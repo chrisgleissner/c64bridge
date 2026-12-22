@@ -71,6 +71,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
     async resourceGet(name) { client.calls.push(name); return { type: "int", value: name === "MonitorChisLines" ? 8192 : 1 }; },
     async resourceSet(name, value) { client.calls.push(`${name}=${value}`); },
   };
+  const chips = new Map();
   let kept;
   const control = {
     wasStopped: false,
@@ -83,6 +84,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
         if (before.length) return { stopped: true, checkpointIds: before, jammed: false };
         first = false;
         executed.push({ pc: cpu.pc, a: cpu.a, x: cpu.x, y: cpu.y, sp: cpu.sp, flags: cpu.status() & 0xef, cycle: BigInt(cpu.cycles), bytes: [mem[cpu.pc], mem[(cpu.pc + 1) & 0xffff], mem[(cpu.pc + 2) & 0xffff]] });
+        for (const [address, read] of chips) mem[address] = read();
         const found = new Set();
         const operand = cpu.pc;
         cpu.bus = (address, data, isWrite) => { if (address < operand || address > operand + 2) for (const id of hits(isWrite ? "store" : "load", address)) found.add(id); };
@@ -94,5 +96,5 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
       return { stopped: false, checkpointIds: [], jammed: false };
     },
   };
-  return { client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; } };
+  return { live: (address, read) => chips.set(address, read), client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; } };
 }

@@ -134,6 +134,11 @@ test("a trial ends where the program ends, so its idle time does not hide its wo
   const key = fakeVice(`${work}w: lda $dc01\n cmp #$ff\n beq w`, { idle: true, memory: { 0xdc01: [0xff] } });
   assert.match((await trial(key, { address: 0xc000, frames: 50 })).outcome, /^ended: it waits at w .* for \$DC01/);
   assert.ok(key.cpu.cycles < 140_000);
+
+  const raster = fakeVice("*=$c000\nstart: cmp $d012\n bne start\n inc $0400\n ldx #40\nd: dex\n bne d\n jmp start", { idle: true });
+  // The raster line changes with the time, so the wait ends once per frame.
+  raster.live(0xd012, () => Math.floor(raster.cpu.cycles / 63) % 256);
+  assert.match((await trial(raster, { address: 0xc000, frames: 8 })).outcome, /^still running/, "it works between two waits");
 });
 
 test("a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {

@@ -40,9 +40,11 @@ export function handlerName(flow: Flow, frame: CallFrame, symbols: Symbols): str
   return `${frame.kind.toUpperCase()} handler ${place(handlerStart(flow, frame), symbols)}`;
 }
 
-/** BASIC and KERNAL ROM, where the CPU port `port` switches them on, and the CHRGET routine: code that the program did not write. */
+/** BASIC and KERNAL ROM, where the CPU port `port` switches them on, and BASIC's two routines in the zero page (CHRGET and the jump to a function): code that the program did not write. */
 export const isSystemCode = (pc: number, port = 0x37) =>
-  (pc >= 0xa000 && pc < 0xc000 && (port & 3) === 3) || (pc >= 0xe000 && (port & 2) !== 0) || (pc >= 0x73 && pc < 0x8b);
+  (pc >= 0xa000 && pc < 0xc000 && (port & 3) === 3) || (pc >= 0xe000 && (port & 2) !== 0) || inBasicZeroPage(pc);
+
+const inBasicZeroPage = (pc: number) => (pc >= 0x73 && pc < 0x8b) || (pc >= 0x54 && pc < 0x57);
 
 function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   const groups = new Map<string, { count: number; text: string }>();
@@ -165,8 +167,8 @@ export function lastWriter(flow: Flow, address: number, index = flow.steps.lengt
   return undefined;
 }
 
-/** Places where no program runs: zero page outside CHRGET, and the stack. */
-export const wildPlace = (pc: number) => pc < 0x73 || (pc > 0x8a && pc < 0x0200);
+/** Places where no program runs: zero page outside BASIC's routines, and the stack. */
+export const wildPlace = (pc: number) => pc < 0x0200 && !inBasicZeroPage(pc);
 
 function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   const index = flow.steps.findIndex((step) => step.op === 0x00 || wildPlace(step.pc));

@@ -6,6 +6,7 @@ import { analyzeFlow, place, type Executed } from "./flow.js";
 
 export interface IdleLoop {
   readonly start: number;
+  readonly end: number;
   /** Nothing that the loop reads can change any more; otherwise it waits for a chip or a key. */
   readonly stuck: boolean;
   readonly text: string;
@@ -35,7 +36,13 @@ export function idleLoop(history: readonly ViceCpuHistoryEntry[], memory: Uint8A
   const inputs = reads.filter((address) => isChip(address) || isKernalInput(address));
   const names = (addresses: readonly number[]) => addresses.slice(0, 3).map((address) => place(address, symbols)).join(", ");
   return {
-    start: loop.start, stuck: inputs.length === 0,
+    start: loop.start, end: loop.end, stuck: inputs.length === 0,
     text: `waits at ${place(loop.start, symbols)}${inputs.length ? ` for ${names(inputs)}` : reads.length ? ` for ${names(reads)}, which nothing changes` : ""}`,
   };
+}
+
+/** True when the main program executed nothing but the loop. */
+export function stayedIn(history: readonly ViceCpuHistoryEntry[], memory: Uint8Array, loop: IdleLoop): boolean {
+  const flow = analyzeFlow(history, memory);
+  return flow.steps.every((step) => (step.pc >= loop.start && step.pc <= loop.end) || interruptOf(flow, step) !== undefined);
 }

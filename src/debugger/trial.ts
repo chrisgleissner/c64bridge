@@ -3,7 +3,7 @@ import type { CpuControl } from "../device.js";
 import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
 import { diagnose } from "./diagnosis.js";
-import { idleLoop } from "./idle.js";
+import { idleLoop, stayedIn } from "./idle.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText } from "./flow.js";
 import type { Symbols } from "./findings.js";
 import { summarizeWrites } from "./writes.js";
@@ -121,6 +121,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     let returned = false;
     let waiting = 0;
     let waitedAt = -1;
+    let waitedSince = 0;
     let slice = 21;
     const deadline = Date.now() + 2_000 + options.frames * 80;
     while (outcome === undefined && cycles < budget && Date.now() < deadline) {
@@ -142,8 +143,15 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       if (outcome !== undefined || stop.stopped) continue;
       const [tail, memory] = await Promise.all([client.cpuHistoryGet(TAIL, 0, metadata), client.memGet(0, 0xffff)]);
       const idle = idleLoop(tail.filter((entry) => Number(entry.cycle) > startCycle), Uint8Array.from(memory), symbols);
-      waiting = idle && idle.start === waitedAt ? waiting + 1 : idle ? 1 : 0;
+      if (!idle || idle.start !== waitedAt) { waiting = 0; waitedSince = cycles; }
       waitedAt = idle?.start ?? -1;
+      if (idle) waiting += 1;
+      if (idle && !idle.stuck && waiting >= WAIT_SLICES) {
+        // A program that waits for the raster once per frame does its work in between.
+        const since = startCycle + waitedSince;
+        const all = await client.cpuHistoryGet(Math.min(HISTORY, Math.ceil((cycles - waitedSince) / 2) + 64), 0, metadata);
+        if (!stayedIn(all.filter((entry) => Number(entry.cycle) >= since), Uint8Array.from(memory), idle)) { waiting = 0; waitedAt = -1; }
+      }
       if (idle && (idle.stuck || waiting >= WAIT_SLICES)) outcome = `ended: it ${idle.text}`;
       // Short slices find an early end; later ones cost less.
       if (cycles > 10 * FRAME_CYCLES) slice = 100;

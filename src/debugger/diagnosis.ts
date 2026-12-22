@@ -80,8 +80,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const faults: Finding[] = [
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
     ...(basic?.findings ?? []),
-    ...findFaults(flow, symbols, memory),
     ...logic.faults,
+    ...findFaults(flow, symbols, memory),
     ...findSetupFaults(input.io, flow, code, symbols, input.complete ?? false),
     ...vic.findings,
   ];
