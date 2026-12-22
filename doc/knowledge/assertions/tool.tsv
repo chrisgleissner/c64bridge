@@ -534,14 +534,14 @@ TOOL-946	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`translateSourc
 TOOL-947	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`parseVicState` in src/tools/registry/graphics.ts; hardware rule: VIC-073, VIC-074, VIC-075
 TOOL-948	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`vicSeesCharRom` in src/ioRange.ts; hardware rule: VIC-012, VIC-026
 TOOL-949	test	bridge	test:test/gd2ConvertAssets.test.mjs	2026-12-21	`convertSprites` in src/assets/sprites.ts compares all pairs of the 16 colours; equal pairs: the colours used by the most sprites
-TOOL-960	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:53 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	one stop, whole recorded history; default depth 8192 is the VICE resource MonitorChisLines
+TOOL-960	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:65 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	one stop, whole recorded history; default depth 8192 is the VICE resource MonitorChisLines
 TOOL-961	design	bridge	src:BRIDGE:src/debugger/trace.ts:53-98 ; see:test/debuggerControl.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	a stop freezes the emulated time, so only real time grows
-TOOL-962	design	bridge	src:BRIDGE:src/debugger/trial.ts:56-132 ; see:test/debuggerControl.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	the restored state is listed in the result field state
+TOOL-962	design	bridge	src:BRIDGE:src/debugger/trial.ts:71-190 ; see:test/debuggerControl.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	the restored state is listed in the result field state
 TOOL-963	design	bridge	src:BRIDGE:src/debugger/condition.ts:9 ; see:test/debuggerCondition.test.mjs	2026-12-22	translated to the full parentheses and $ numbers that VICE needs
-TOOL-964	design	bridge	src:BRIDGE:src/debugger/findings.ts:391-403 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	the checks are heuristics over the recorded instructions
-TOOL-965	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:94 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs ; see:test/debuggerTimeline.test.mjs	2026-12-22	verdict names come from src; activeCheckpoints is in src/tools/debugStop.ts
+TOOL-964	design	bridge	src:BRIDGE:src/debugger/findings.ts:393-405 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	the checks are heuristics over the recorded instructions
+TOOL-965	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:122 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs ; see:test/debuggerTimeline.test.mjs	2026-12-22	verdict names come from src; activeCheckpoints is in src/tools/debugStop.ts
 TOOL-966	design	bridge	src:BRIDGE:src/tools/debugStop.ts:66-90 ; see:test/debuggerVice.test.mjs ; see:test/hard06ProgramTools.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
-TOOL-967	design	bridge	src:BRIDGE:src/tools/debug.ts:400 ; see:test/gd2Diagnose.test.mjs ; see:test/debuggerDiagnosis.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
+TOOL-967	design	bridge	src:BRIDGE:src/tools/debug.ts:401 ; see:test/gd2Diagnose.test.mjs ; see:test/debuggerDiagnosis.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
 TOOL-968	design	bridge	src:BRIDGE:src/debugger/timeline.ts:33-106 ; see:test/debuggerTimeline.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
 TOOL-969	test	bridge	test:test/findVariable.test.mjs	2026-12-22	each round filters the candidates of the round before it
 TOOL-970	test	bridge	test:test/debuggerControl.test.mjs	2026-12-22	selfJumps and hasOwnHandler in src/debugger/code.ts, idleLoop in src/debugger/idle.ts; verdict in test/debuggerDiagnosis.test.mjs

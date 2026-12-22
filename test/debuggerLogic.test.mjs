@@ -105,6 +105,13 @@ test("a sum without CLC is a remark, with the origin of the carry", () => {
   assert.deepEqual(logic("*=$c000\nstart: lda #5\n adc #6\nd: jmp d", { complete: false }).remarks, [], "the history may start later than the program");
 });
 
+test("a pointer whose high byte is never incremented is a remark; a correct increment is not", () => {
+  const program = (step) => `*=$c000\nstart: lda #$f0\n sta $fb\n lda #$30\n sta $fc\n ldy #0\n ldx #40\nl: sta ($fb),y\n${step}\nn: dex\n bne l\nd: jmp d`;
+  assert.match(logic(program(" inc $fb"), { instructions: 200 }).remarks[0], /^INC \$FB at l\+2 .* went from \$FF to \$00, but \$00FC did not change before STA \(\$FB\),Y at l .* add BNE and INC \$FC/);
+  assert.deepEqual(logic(program(" inc $fb\n bne n\n inc $fc"), { instructions: 200 }).remarks, []);
+  assert.deepEqual(logic(program(" inc $fb\n lda $fb\n sta $fb"), { instructions: 200 }).remarks, [], "the low byte was set again");
+});
+
 /** Set-up faults of a program; `io` holds register values by offset from $D000. */
 function setup(source, io = {}, complete = true) {
   const run = record(`*=$c000\n${source}`, { instructions: 400 });
@@ -156,6 +163,11 @@ test("the store summary shows ranges, repetitions and stray places at one look",
   assert.ok(addresses.has(0x30ff) && addresses.has(0xd020));
   const far = record("*=$c000\nstart: ldx #1\nl: lda #1\n sta $03\n lda pages,x\n sta $04\n ldy #0\n tya\n sta ($03),y\n dex\n bpl l\nd: jmp d\npages: .byte $20,$50", { instructions: 60 });
   assert.match(summarizeWrites(analyzeFlow(far.entries, far.memory), far.symbols, { loops: 1, chips: 1, single: 1 }).lines.join("\n"), /2x to \$2001 \$5001/);
+});
+
+test("a counter whose old value is not in the history shows its value in memory", () => {
+  const run = record("*=$c000\nstart: inc $3000\nd: jmp d", { instructions: 5, memory: { 0x3000: [6] } });
+  assert.deepEqual(summarizeWrites(analyzeFlow(run.entries, run.memory), run.symbols, { now: run.memory, loops: 1, chips: 1, single: 1 }).lines, ["single: $3000=$07"]);
 });
 
 test("the end of a program is recognized: a provable stop, or a wait for a chip", () => {

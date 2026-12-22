@@ -197,6 +197,27 @@ function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] 
   return [];
 }
 
+/** A pointer whose low byte ran over while the high byte stayed: `INC ptr` without `BNE / INC ptr+1`. */
+function pointerWrap(flow: Flow, symbols: Symbols): Finding[] {
+  const wrapped = new Map<number, Executed>();
+  const steps = flow.steps;
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index]!;
+    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
+    if (step.ea !== undefined && step.access !== undefined && step.access !== "load") {
+      wrapped.delete(step.ea);
+      wrapped.delete(step.ea - 1);
+      const after = steps[index + 1];
+      if (step.mnemonic === "INC" && step.ea < 0xff && after !== undefined && after.frame === step.frame && (after.p & 2) !== 0) wrapped.set(step.ea, step);
+    }
+    const increment = step.mode === "indirectY" ? wrapped.get(step.operand) : undefined;
+    if (increment) {
+      return [{ kind: "pointer_without_carry", text: `${at(increment, symbols)} went from $FF to $00, but $${hex4(increment.ea! + 1)} did not change before ${at(step, symbols)} used the pointer: it starts again in the same page. Unless that is meant, add BNE and INC $${hex2(increment.ea! + 1)} after it.` }];
+    }
+  }
+  return [];
+}
+
 export interface LogicFindings {
   readonly faults: readonly Finding[];
   /** Often a mistake, sometimes intended. */
@@ -212,6 +233,6 @@ export function findLogicFaults(flow: Flow, code: ProgramCode, symbols: Symbols,
       ...endlessLoop(flow, symbols),
       ...lostCompare(new Map([...code.handlers, ...code.main]), executed, symbols),
     ],
-    remarks: strayCarry(flow, symbols, complete),
+    remarks: [...strayCarry(flow, symbols, complete), ...pointerWrap(flow, symbols)],
   };
 }

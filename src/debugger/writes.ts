@@ -43,7 +43,7 @@ function rangeText(store: Store, symbols: Symbols): string {
   return `${store.count}x to ${gaps}${ranges}${each >= 2 ? `, ${Number.isInteger(each) ? "" : "about "}${Math.round(each)}x each` : ""}`;
 }
 
-export function summarizeWrites(flow: Flow, symbols: Symbols, options: { readonly before?: Uint8Array; readonly loops: number; readonly chips: number; readonly single: number }): WriteSummary {
+export function summarizeWrites(flow: Flow, symbols: Symbols, options: { readonly before?: Uint8Array; readonly now?: Uint8Array; readonly loops: number; readonly chips: number; readonly single: number }): WriteSummary {
   const { before, loops: limit } = options;
   const stores = new Map<number, Store>();
   const addresses = new Set<number>();
@@ -70,7 +70,9 @@ export function summarizeWrites(flow: Flow, symbols: Symbols, options: { readonl
   }
   for (const step of flow.steps) if (step.ea !== undefined && step.access !== "load" && single.has(step.ea) && step.value !== undefined && !isSystemCode(step.pc, flow.port)) single.get(step.ea)!.value = step.value;
   const describe = (entries: Array<[number, { count: number; value?: number }]>, chip: boolean) => {
-    const shown = entries.slice(0, chip ? options.chips : options.single).map(([address, { count, value }]) => {
+    const shown = entries.slice(0, chip ? options.chips : options.single).map(([address, { count, value: seen }]) => {
+      // An INC of a byte whose old value the history does not show: memory holds the result.
+      const value = seen ?? (chip ? undefined : options.now?.[address]);
       const name = chip ? `$${hex4(address)}` : place(address, symbols).replace(/ \(.*\)$/, "");
       const old = !chip && before && value !== undefined && before[address] !== value ? `$${hex2(before[address]!)}->` : "";
       return `${name}=${value === undefined ? "?" : `${old}$${hex2(value)}`}${count > 1 ? ` (${count}x)` : ""}`;

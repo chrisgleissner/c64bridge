@@ -195,16 +195,18 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
 export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   const code = new Map<number, Executed>();
   for (const step of flow.steps) for (let offset = 0; offset < step.size; offset += 1) code.set(step.pc + offset, step);
-  const writes = new Map<number, { step: Executed; count: number }>();
+  // One note per changed instruction: an address operand often has two or three writers.
+  const targets = new Map<number, { step: Executed; count: number; writers: Set<number> }>();
   for (const step of flow.steps) {
     if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, flow.port)) continue;
-    const seen = writes.get(step.pc);
-    writes.set(step.pc, { step, count: (seen?.count ?? 0) + 1 });
+    const { pc } = code.get(step.ea)!;
+    const seen = targets.get(pc);
+    targets.set(pc, { step, count: (seen?.count ?? 0) + 1, writers: (seen?.writers ?? new Set()).add(step.pc) });
   }
-  return [...writes.values()].slice(0, 4).map(({ step, count }) => {
-    const target = code.get(step.ea!)!;
-    const part = step.ea === target.pc ? "the opcode" : "the operand";
-    return { kind: "writes_code", text: `${at(step, symbols)} changes ${part} of the instruction at ${place(target.pc, symbols)}, which runs (${count}x, last ${effectText(step, symbols)}). Self-modifying code, if intended.` };
+  return [...targets].slice(0, 2).map(([pc, { step, count, writers }]) => {
+    const part = step.ea === pc ? "the opcode" : "the operand";
+    const others = writers.size > 1 ? ` (and ${writers.size - 1} more)` : "";
+    return { kind: "writes_code", text: `${at(step, symbols)}${others} changes ${part} of the instruction at ${place(pc, symbols)}, which runs (${count}x, last ${effectText(step, symbols)}). Self-modifying code, if intended.` };
   });
 }
 

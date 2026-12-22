@@ -245,6 +245,13 @@ test("the instructions are left out where the loop repeats them, unless the call
   assert.ok(report(run, { showLast: true }).last.length > 0);
 });
 
+test("the writers of one changed instruction share a note", () => {
+  const run = record("*=$c000\nstart: ldx #0\n stx src+1\n lda #$30\n sta src+2\nsrc: lda $3000\n jmp start", { instructions: 60 });
+  const { notes } = report(run);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /\(and 1 more\) changes the operand of the instruction at src .*Self-modifying code/);
+});
+
 test("BASIC calls its functions through $0054, which is no crash", () => {
   const run = record("*=$c000\nstart: jsr $0054\n jmp start", { instructions: 100, memory: { 0x54: [0x4c, 0x00, 0x20], 0x2000: [0x60] } });
   assert.equal(report(run).faults, undefined);
