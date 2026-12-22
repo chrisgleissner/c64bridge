@@ -27,7 +27,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { readDocumentSections } from "./rag/documentSections.js";
+import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { listedDescription } from "./rag/resourceListing.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
@@ -123,10 +123,11 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it lists what to read. A #name or #number reads a section of any document.",
-  "For any other program (tool, disk utility, text adventure, demo, network client, cartridge, C) start with c64://skills/assembly-program: it names the recipe and the build tool.",
+  "Shortest way: write the source to a file, start it with one c64_program call by `path` (it assembles, runs and lists errors), check the result once, done. Send independent calls in one request, or as c64_batch.",
+  "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
+  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it names the section of the genre.",
+  "For a disk utility, text adventure, demo, network client, cartridge or C program c64://skills/assembly-program names the tested recipe and the build tool.",
   "Other workflows are c64://skills/<name> (hello-world, basic-program, sid-music, graphics-demo, drive-manager, ...).",
-  "Search the knowledge base with c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} before you read a whole document.",
   "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
@@ -397,10 +398,11 @@ async function main() {
         }
         // Knowledge text names skills by repository path; clients read them as c64://skills/<name>.
         const text = rewriteSkillPaths(result.text);
-        const section = fragment && result.mimeType === "text/markdown" ? readDocumentSections(text, fragment) : undefined;
-        response = {
-          contents: [{ ...result, ...(section?.found ? { uri: request.params.uri } : {}), text: section?.text ?? text }],
-        };
+        // A skill is a list of steps, so its answer starts with them; another long document answers with the names of its sections.
+        const read = result.mimeType === "text/markdown"
+          ? readDocument(text, fragment, skill ? true : undefined)
+          : readFileParts(text, fragment, result.mimeType === "application/yaml");
+        response = { contents: [{ ...result, ...(read.found && fragment ? { uri: request.params.uri } : {}), text: read.text }] };
       }
 
       const latency = Date.now() - startedAt;

@@ -1,5 +1,6 @@
 // The listing of upload_run_asm: complete in files, and in the result only the lines that answer a question.
 import test from "#test/runner";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
@@ -35,7 +36,7 @@ test("a short listing is returned whole, and PRG, labels and listing are in file
   assert.match(fs.readFileSync(files.labels, "utf8"), /al C:c002 \.copy/);
 });
 
-test("a long listing is only named, with the way to ask for a part", async () => {
+knowledgeTest(["TOOL-996"], "a long listing is only named, with the way to ask for a part", async () => {
   const long = `* = $1000\nstart:\n${" lda #1\n sta $0400\n".repeat(600)} rts\nend: !byte 1`;
   const { text, files } = await answer(true, long);
   assert.ok(text.length < 500, text);
@@ -47,7 +48,7 @@ test("a long listing is only named, with the way to ask for a part", async () =>
   assert.ok(part.length < 3500, `${part.length} characters`);
 });
 
-test("a label returns its routine, with the cycles of the lines and of one pass of a loop", async () => {
+knowledgeTest(["TOOL-996"], "a label returns its routine, with the cycles of the lines and of one pass of a loop", async () => {
   const { text } = await answer("copy, delay");
   // LDA abs,X 4-5, BEQ 2-3, STA abs,X 5, INX 2, BNE 2-3, JSR 6, JMP 3. In the loop BEQ is not taken and BNE is.
   assert.match(text, /^copy: \(input\) lines 3-9, \$C002-\$C012, 17 bytes, 24-27 cycles when each line runs once, without the routines that JSR calls; loop to line 7: 16-17 cycles per pass$/m);

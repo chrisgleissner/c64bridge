@@ -34,7 +34,7 @@ import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
   detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
-  planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, ShortenedResult, writeArtifacts, writeScore,
+  planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, shortenedWithFile, ShortenedResult, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
 import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
@@ -282,7 +282,8 @@ const definitions: Definition[] = [
       }
       const result = actions[args.action as keyof typeof actions]();
       const written = { action: args.action, report: result.report, ...(await writeScore(args, input, args.action!, result.text, ctx)) };
-      return new ShortenedResult(written, { report: shownReport({ ...result.report }) });
+      const report = shownReport({ ...result.report });
+      return report.changed === result.report.changed ? new ShortenedResult(written, {}) : shortenedWithFile("transform", written, { report });
     },
   },
   {
@@ -371,7 +372,7 @@ const definitions: Definition[] = [
         ...rest, motifs: shownMotifs.items, techniques: shownTechniques.items,
         omitted: { motifs: shownMotifs.omitted, techniques: shownTechniques.omitted },
       };
-      return new ShortenedResult(data, shownAnalysis(data));
+      return shortenedWithFile("analysis", data, shownAnalysis(data));
     },
   },
   {

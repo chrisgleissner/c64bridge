@@ -17,28 +17,31 @@ test("MCP-14 resources/templates/list answers with an empty list", async () => {
   });
 });
 
-knowledgeTest(["TOOL-669b", "TOOL-669d"], "a resource link with a #fragment (as c64_rag returns) reads that section", async () => {
+knowledgeTest(["TOOL-669e", "TOOL-669f"], "a resource link with a #fragment (as c64_rag returns) reads that section", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const read = async (uri) => (await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema)).contents[0];
     const plain = await read("c64://gamedev/genres-action");
     const section = await read("c64://gamedev/genres-action#2");
     assert.equal(section.uri, "c64://gamedev/genres-action#2");
     assert.ok(section.text.startsWith(plain.text.split("\n")[0]));
-    assert.match(section.text, /^> Sections left out .*1\. Single-screen arcade and maze; 3\. Shoot/m);
+    assert.match(section.text, /^> Other sections .*1\. Single-screen arcade and maze; 3\. Shoot/m);
     assert.match(section.text, /^## 2\. Platformer/m);
     assert.equal(/^## 3\./m.test(section.text), false);
-    assert.ok(section.text.length < plain.text.length / 3);
+    assert.ok(plain.text.length <= 4000, `${plain.text.length} characters`);
+    assert.match(plain.text, /^> The document has \d+\.\d KB\. Read a section with #number or #name, several with commas, all with #all\. Sections: 1\. Single-screen arcade and maze \(\d/m);
+    assert.ok((await read("c64://gamedev/genres-action#all")).text.includes(section.text.slice(section.text.indexOf("## 2. "))));
     const unknown = await read("c64://memory/map#no-such-section");
     assert.match(unknown.text, /^> This document has no section "no-such-section"/);
     assert.ok(unknown.text.endsWith((await read("c64://memory/map")).text));
-    // A large document is not sent for a wrong name: its opening and its sections name the right ones.
     const large = await read("c64://sound/sidwave/spec#1");
-    assert.match(large.text, /^> This document has no section "1"\. It has \d+ KB, so here are its opening and its sections/);
-    assert.ok(large.text.length < 4000, `${large.text.length} characters`);
-    const names = /all without #\): (.*)\.$/m.exec(large.text)[1].split("; ");
+    assert.ok(large.text.length < 4200, `${large.text.length} characters`);
+    const names = /Sections: (.*)\.$/m.exec(large.text)[1].split("; ").map((name) => name.replace(/ \([\d.]+ KB\)$/, ""));
     assert.ok(names.length > 5);
-    assert.match((await read(`c64://sound/sidwave/spec#${encodeURIComponent(names[2])}`)).text, /^> Sections left out/m);
-    assert.match((await read("c64://skills/memory-debug#Validation")).text, /^> Sections left out/m);
+    assert.match((await read(`c64://sound/sidwave/spec#${encodeURIComponent(names[2])}`)).text, /^> \d+ other sections; the URI without # lists them\.$/m);
+    assert.match((await read("c64://skills/memory-debug#Validation")).text, /^> Other sections/m);
+    // A skill starts with its first steps; a source answers with lines.
+    assert.match((await read("c64://skills/game-development")).text, /^## Intent/);
+    assert.equal((await read("c64://gamedev/exemplar/src/main.asm#2-3")).text.split("\n").length, 2);
   });
 });
 
@@ -51,6 +54,7 @@ test("the resource list as a client passes it to the model stays below 12,000 by
     assert.ok(!resources.some(({ uri }) => uri.startsWith("c64://sound/examples/")));
     const example = await client.request({ method: "resources/read", params: { uri: "c64://sound/examples/funk_bass" } }, ReadResourceResultSchema);
     assert.match(example.contents[0].text, /^sidwave:/m);
+    assert.ok(example.contents[0].text.length <= 4000);
   });
 });
 
