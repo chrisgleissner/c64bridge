@@ -23,7 +23,7 @@ import { reconstructSid } from "sidwave/reconstruct";
 import { retargetSidwave } from "sidwave/retarget";
 import { humanise, quantise, restructure, scaleTempo, setTempo, substituteInstrument, transpose } from "sidwave/transform";
 import { DEFAULT_MAX_READ_BYTES, defaultHostOutputDir, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
-import { playbackSetupWarnings, resolveSidSystem } from "./audio.js";
+import { playbackSetupWarnings, resolveSidSystem, sidwaveLoops } from "./audio.js";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./errors.js";
 import type { ToolEffect } from "./access.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
@@ -203,8 +203,12 @@ const definitions: Definition[] = [
         if (gameOnly) throw new ToolValidationError(`${gameOnly} needs output: "game"`, { path: "$.output" });
         const compiled = compileSidwaveBytes(document, { format: kind, loop: args.loop, song: args.song });
         const artifact = await planOutput(args, input.stem, `.${kind}`, [input.file]).write(compiled.bytes, ctx);
-        const { warnings: compileWarnings, ...summary } = compiled.summary;
-        return { ...artifact, ...summary, ...target, warnings: [...compileWarnings, ...warnings] };
+        const { warnings: compileWarnings, lintFindings: _count, ...summary } = compiled.summary;
+        const { arrangement, lint = [] } = compiled.result;
+        return {
+          ...artifact, ...summary, loop: sidwaveLoops(document, args.song, args.loop), ...(arrangement ? { arrangement } : {}), lint, ...target,
+          warnings: [...compileWarnings, ...warnings],
+        };
       }
 
       const origin = required(args, "origin") as number;

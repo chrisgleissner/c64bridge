@@ -8,7 +8,7 @@ import { loadConfig } from "../config.js";
 import { effectiveViceArgs } from "../device.js";
 import { defaultHostOutputDir, resolveHostPath } from "../hostPaths.js";
 import { hostSidwaveReadOptions } from "../sidwaveHost.js";
-import { cancelGeneratedSidPlayback, playbackSetupWarnings, resolveSidSystem, startCompiledSidwave } from "./audio.js";
+import { cancelGeneratedSidPlayback, playbackSetupWarnings, resolveSidSystem, startCompiledSidwave, sidwaveLoops } from "./audio.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import type { ToolExecutionContext } from "./types.js";
@@ -145,7 +145,7 @@ export const playDefinition: Definition = {
     const losses = converted ? lossReport(converted.losses, 15) : undefined;
     const title = document.song.title;
     const duration = Math.round(compiled.durationSeconds * 10) / 10;
-    const loops = document.songs ? document.songs[song ?? 0]!.loop : !document.end;
+    const loops = sidwaveLoops(document, song);
     const kind = reconstructed ? "reconstructed (approximate)" : label.approximate ? "converted (approximate)" : "converted";
     const how = converted ? `${format.name}, ${kind}` : "SIDWave score";
     const lossCount = losses ? losses.total : 0;
