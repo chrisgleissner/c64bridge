@@ -9,7 +9,5 @@ setup:  sei
         sta $d01a
         cli
         rts
-irq:    pha
-        inc $d020
-        pla
-        rti
+irq:    inc $d020
+        jmp $ea81

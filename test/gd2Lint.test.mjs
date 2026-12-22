@@ -122,6 +122,29 @@ test("handlers installed through $0314 skip the save checks", async () => {
   assert.deepEqual(await rules(VEC + "irq: ldx #1\n asl $d019\n jmp $ea81\n"), []);
 });
 
+test("a handler installed through $0314 has to pull the registers that the KERNAL pushed before its own RTI", async () => {
+  const bad = payload(await lint({ source: VEC + "irq: asl $d019\n inc $d020\n rti\n" }));
+  assert.deepEqual(bad.findings.map((f) => [f.rule, f.line]), [["irq-no-restore", 13]]);
+  assert.match(bad.findings[0].message, /the KERNAL pushed A, X and Y .* JMP \$EA81, or with PLA TAY PLA TAX PLA RTI/);
+  // Its own balanced save does not help, and one path without the pulls is enough.
+  assert.deepEqual(await rules(VEC + "irq: pha\n asl $d019\n pla\n rti\n"), ["irq-no-restore"]);
+  assert.deepEqual(await rules(VEC + "irq: asl $d019\n bne a\n jmp $ea81\na: rti\n"), ["irq-no-restore"]);
+  const PULLS = " pla\n tay\n pla\n tax\n pla\n rti\n";
+  for (const good of [
+    ` asl $d019\n${PULLS}`, " asl $d019\n jmp $ea31\n", " asl $d019\n jmp $ea81\n", ` lda $01\n pha\n lda #$35\n sta $01\n asl $d019\n pla\n sta $01\n${PULLS}`,
+    " asl $d019\n ldx #2\nl: pla\n dex\n bpl l\n rti\n", " asl $d019\n ldx #$f0\n txs\n rti\n", ` php\n asl $d019\n plp\n${PULLS}`,
+  ]) assert.deepEqual(await rules(`${VEC}irq:${good}`), [], good);
+  // A handler that both vectors use may tell the two entries apart.
+  assert.deepEqual(await rules(HW.replace(" cli\n", " lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n cli\n") + "irq: asl $d019\n rti\n"), []);
+});
+
+test("an NMI handler installed through $0318 saves the registers itself, because the KERNAL has pushed nothing", async () => {
+  const NMI = "*=$C000\n lda #<nmi\n sta $0318\n lda #>nmi\n sta $0319\n rts\n";
+  for (const good of ["nmi: rti\n", "nmi: pha\n lda $dd0d\n pla\n rti\n", "nmi: inc $d020\n rti\n"]) assert.deepEqual(await rules(NMI + good), [], good);
+  assert.deepEqual(await rules(NMI + "nmi: lda $dd0d\n rti\n"), ["irq-no-save"]);
+  assert.deepEqual((await rules(NMI + "nmi: pla\n tay\n pla\n tax\n pla\n rti\n")).sort(), ["irq-no-restore", "irq-no-save"]);
+});
+
 test("reading $D019 is not an acknowledgement", async () => {
   assert.deepEqual(await rules(VEC + "irq: lda $d019\n jmp $ea31\n"), ["irq-no-ack"]);
 });
