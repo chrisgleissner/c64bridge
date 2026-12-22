@@ -47,8 +47,8 @@ function interruptLoad(flow: Flow, symbols: Symbols, chips: ChipState | undefine
   const long = own.filter((frame) => cycles(frame) > frameCycles);
   if (long.length) {
     const longest = long.reduce((best, frame) => (cycles(frame) > cycles(best) ? frame : best));
-    const often = long.length > 1 ? `${long.length} of ${own.length} times more than a frame, at most ` : longest.exit === undefined ? "at least " : own.length > 1 ? "once " : "";
-    findings.push({ kind: "handler_too_long", text: `The ${handlerName(flow, longest, symbols)} took ${often}${(cycles(longest) / frameCycles).toFixed(1)} frames. The main program stands still meanwhile, and interrupts that come once a frame are lost.` });
+    const often = long.length > 1 ? ` (more than one in ${long.length} of ${own.length} calls)` : longest.exit === undefined ? " so far" : own.length > 1 ? ` in one of ${own.length} calls` : "";
+    findings.push({ kind: "handler_too_long", text: `The ${handlerName(flow, longest, symbols)} took ${(cycles(longest) / frameCycles).toFixed(1)} frames${often}. The main program stands still meanwhile, and interrupts that come once a frame are lost.` });
   }
   if (own.length && chips && chips.vicMask & 1 && chips.cia1.mask & 3) {
     const asks = flow.steps.some((step) => step.access === "load" && (step.ea === 0xd019 || step.ea === 0xdc0d) && !isSystemCode(step.pc, step.port ?? flow.port) && interruptOf(flow, step)?.kind === "irq");

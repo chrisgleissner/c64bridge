@@ -205,7 +205,7 @@ test("the report of try_run about random programs and routines agrees with an in
     checkWrites(report.writes ?? [], entries, did, { before: initial, now: copy.mem, port: copy.mem[1] }, fail);
     for (const fault of report.faults ?? []) fail(`fault: ${fault}`);
     for (const note of report.notes ?? []) {
-      const long = /^The IRQ handler .* took .*?([\d.]+) frames\. The main program stands still meanwhile/.exec(note)?.[1];
+      const long = /^The IRQ handler .* took ([\d.]+) frames.*\. The main program stands still meanwhile/.exec(note)?.[1];
       if (long === undefined ? !ALLOWED_NOTE.test(note) : long !== (longest / PAL_FRAME).toFixed(1)) fail(`note: ${note}, really ${longest} cycles`);
     }
   }
