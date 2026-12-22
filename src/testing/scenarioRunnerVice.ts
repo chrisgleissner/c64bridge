@@ -317,6 +317,15 @@ export class ViceScenarioDriver implements FuzzDriver {
     }
   }
 
+  /** Deletes the checkpoint of the clock: the caller has its frame 0 and lets the CPU run in its own way from there. */
+  async disarmClock(): Promise<void> {
+    const id = this.clockCheckpoint;
+    if (id === undefined) return;
+    this.clockCheckpoint = undefined;
+    await this.monitor.checkpointDelete(id);
+    this.forget(id);
+  }
+
   async applyJoystick(port: 1 | 2, activeLow: number): Promise<void> {
     if (!this.savedJoyport.has(port)) {
       // Attached on first use: on port 1 the device's low bits 5-7 look like held keys to the keyboard scan.

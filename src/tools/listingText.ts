@@ -41,7 +41,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run BASIC or assembly source, PRG and CRT files; check source.",
-    searchHint: "run start launch load BASIC program listing, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
+    searchHint: "run start launch load BASIC program listing, test and check a game or demo after a change, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG.",
@@ -51,6 +51,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run PRG and CRT files in turn, with checks.",
       bundle_run: "Save screen and memory to a folder.",
       cross_platform_greeting: "Show a greeting; without platforms on each backend.",
+      run_and_check: "Check a program in one call: build, start, play script; gives each fault with its source line, and an image.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -61,6 +62,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       machine: "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}.",
       program: "Source text.",
       listing: { type: "string", description: "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing." },
+      frames: "",
+      script: {
+        type: "array", items: { type: "object" },
+        description: '{at|after|waitFor, joy2: "fire left", hold, key, expect: {text, lives: 2, "$D021": ">5"}}',
+      },
+      bothStandards: "",
       platforms: { type: "array", items: { type: "string", enum: ["vice", "c64u", "u2"] } },
       messageTemplate: "{PLATFORM} is replaced.",
       ...bare("source", "cycles"),

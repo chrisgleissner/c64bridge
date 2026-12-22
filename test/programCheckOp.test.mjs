@@ -1,0 +1,125 @@
+// The operation c64_program run_and_check: what it accepts, how it builds, and its answer, with the model of the C64 as VICE.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { programModule } from "../src/tools/registry/program.js";
+import { buildForCheck, looksLikeBasic, otherStandard, sourceLines } from "../src/tools/programReview.js";
+import { publishedToolDescription } from "../src/tools/types.js";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
+import { getProgramImage, getSymbolAddress } from "../src/tools/translation/symbolRegistry.js";
+import { CHECKED } from "./fixtures/reviewCorpus.mjs";
+import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
+
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** Calls the operation as the server does; the machine is the model with `source` in it. */
+async function check(source, args, { platform = "vice" } = {}) {
+  const monitors = [];
+  const client = {
+    viceRunsHere: async () => false,
+    viceBreakpoints: async () => [],
+    async viceExclusiveMonitor(fn) {
+      const monitor = reviewMonitor(source);
+      monitors.push(monitor);
+      // A second run needs a machine at the start of the program again.
+      return await fn(monitor, { bootToBasic: async () => { if (monitor.machine.executed() > 0) Object.assign(monitor, { ...reviewMonitor(source), values: monitor.values, resourceGet: monitor.resourceGet, resourceSet: monitor.resourceSet }); return { promptOk: true }; } });
+    },
+  };
+  const ctx = { client, rag: {}, logger: quiet, platform: { id: platform, features: [], limitedFeatures: [] }, setPlatform() {} };
+  const result = await programModule.invoke("c64_program", { op: "run_and_check", ...args }, ctx);
+  return { result, monitors, text: result.content.filter(({ type }) => type === "text").map(({ text }) => text).join("\n") };
+}
+
+test("a model finds run_and_check in the tool list, with its parameters", () => {
+  const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
+  assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
+  for (const name of ["program", "path", "frames", "script", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
+  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*each fault/);
+});
+
+test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
+  const { bad } = CHECKED.torn_sprite;
+  const { result, text } = await check(bad, { program: bad, frames: 60 });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /^Checked 60 frames \(PAL\): \d faults?\./);
+  // The line of the store in the source.
+  const line = bad.split("\n").findIndex((row) => row.startsWith("mv:")) + 1;
+  assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
+  assert.ok(text.length <= 1600, `${text.length} characters`);
+  assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
+  assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
+  assert.equal(getSymbolAddress("mv") !== undefined, true);
+  assert.equal(getProgramImage().address, 0xc000);
+});
+
+test("run_and_check compares both video standards and leaves the machine as it was", async () => {
+  const { good } = CHECKED.late_loop;
+  const { result, text, monitors } = await check(good, { program: good, frames: 50, bothStandards: true });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /NTSC/);
+  assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
+});
+
+test("run_and_check refuses what it cannot use before the machine is touched", async () => {
+  const refused = async (args, message) => {
+    const { result, text, monitors } = await check("*=$c000\n rts", args);
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match(text, message);
+    assert.equal(monitors.length, 0);
+  };
+  await refused({ program: "*=$c000\n lda #\n bogus x" }, /Assembly failed with 2 errors:\n.*:2/);
+  await refused({}, /exactly one of program .* and path/);
+  await refused({ program: "*=$c000\n rts", script: [{ joy2: "jump" }] }, /script\[0\]\.joy2/);
+  await refused({ program: "*=$c000\n rts", script: [{ expect: { nolabel: 1 } }] }, /nolabel/);
+  await refused({ program: "*=$c000\n rts", frames: 3 }, /frames/);
+});
+
+test("run_and_check builds source, BASIC, a PRG with its labels, and a project", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-check-op-"));
+  try {
+    const file = (name, data) => { const target = path.join(directory, name); fs.writeFileSync(target, data); return target; };
+    const source = "*=$c000\nstart: inc $d020\n jmp start\n";
+    const assembled = await buildForCheck({ path: file("a.asm", source) });
+    assert.equal(assembled.symbols.get("start"), 0xc000);
+    assert.equal(assembled.lines.get(0xc003), "3");
+    const basic = await buildForCheck({ path: file("b.bas", '10 PRINT "HI"') });
+    assert.deepEqual([...basic.prg.slice(0, 2)], [0x01, 0x08]);
+    assert.equal((await buildForCheck({ program: '10 PRINT "HI"' })).prg.length, basic.prg.length);
+    const prg = file("c.prg", assemblyToPrgDetailed(source).prg);
+    const labelled = await buildForCheck({ path: prg, symbolsFile: file("c.labels", "al C:c000 .start\n") });
+    assert.equal(labelled.symbols.get("start"), 0xc000);
+    assert.equal((await buildForCheck({ path: prg })).prg.length, 8);
+    await assert.rejects(buildForCheck({ path: file("d.prg", "x") }), /shorter than 3 bytes/);
+    file("main.asm", " .segment \"code\"\nstart: inc $d020\n jmp start\n");
+    const manifest = (entry) => JSON.stringify({ name: "demo", toolchain: { kind: "builtin" }, sources: [entry], entry, segments: [{ name: "code", start: "$C000", end: "$C0FF", kind: "code" }], vicBank: 0, port01Plan: [{ phase: "all", value: 55 }] });
+    file("c64project.json", manifest("main.asm"));
+    const project = await buildForCheck({ path: directory });
+    assert.equal(project.symbols.get("start"), 0xc000);
+    assert.equal(project.lines.get(0xc003), "3");
+    assert.equal(project.segments[0].name, "code");
+    file("broken.asm", " .segment \"code\"\n lda #\n");
+    file("c64project.json", manifest("broken.asm"));
+    await assert.rejects(buildForCheck({ path: path.join(directory, "c64project.json") }), /The build failed:\n.*broken\.asm:2/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a listing is told from source, and lines name their file when there are several", () => {
+  assert.equal(looksLikeBasic("10 PRINT 5"), true);
+  assert.equal(looksLikeBasic("\n 20?\"A\""), true);
+  assert.equal(looksLikeBasic("*=$c000\n rts"), false);
+  assert.equal(looksLikeBasic("start: rts"), false);
+  const row = (file, address) => ({ file, line: 7, address, byteCount: 1, bytes: [0], text: "" });
+  assert.deepEqual([...sourceLines([row("/p/a.asm", 1), row("/p/src/b.asm", 2)], "/p")], [[1, "a.asm:7"], [2, "src/b.asm:7"]]);
+});
+
+test("the other standard adds only what is wrong there", () => {
+  const report = (summary, ...faults) => ({ summary, faults, notes: [], measured: "" });
+  const pal = report("Checked 500 frames (PAL): 1 fault.", "The loop is late 5 times.");
+  assert.deepEqual(otherStandard(pal, report("Checked 500 frames (NTSC): 1 fault.", "The loop is late 9 times."), "NTSC"), ["NTSC: no other fault."]);
+  assert.deepEqual(otherStandard(pal, report("Checked.", "A sprite is torn."), "NTSC"), ["Only on NTSC: A sprite is torn."]);
+  assert.match(otherStandard(pal, report("The program jammed in frame 3: 1 fault.", "JAM."), "NTSC")[0], /^Only on NTSC: The program jammed in frame 3: 1 fault\. JAM\.$/);
+});

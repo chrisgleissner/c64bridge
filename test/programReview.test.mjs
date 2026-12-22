@@ -1,0 +1,171 @@
+// c64_program run_and_check: every kind of fault that it names is planted once, and the same program without the fault
+// has none. The programs run in a model of the C64; the runner gets its bytes as VICE sends them.
+import test from "#test/runner";
+import assert from "#test/assert";
+import { PAL, NTSC } from "../src/debugger/timeline.js";
+import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
+import { isSeen } from "../src/testing/review/picture.js";
+import { runForReview } from "../src/testing/review/runVice.js";
+import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
+import { different, sheet } from "../src/testing/review/sheet.js";
+import { groups } from "../src/testing/review/verdict.js";
+import { CHECKED } from "./fixtures/reviewCorpus.mjs";
+import { judged } from "./helpers/replayModel.mjs";
+import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
+
+for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
+  test(`[A:TOOL-960r] run_and_check names the planted fault ${name}, and nothing without it`, () => {
+    const { report } = judged(bad);
+    assert.match([report.summary, ...report.faults].join("\n"), named);
+    assert.deepEqual(judged(good).report.faults, []);
+  });
+}
+
+test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
+  // Its loop takes one cycle more than a frame, with the screen off: the border changes one cycle later each time.
+  const free = `*=$c000\n sei\n lda #$0b\n sta $d011\n ldx #0\nw1: dex\n bne w1\n ldx #128\nw2: dex\n bne w2\nmain: inc $d020\n ldy #177\nd2: ldx #21\nd1: dex\n bne d1\n dey\n bne d2\n jmp main`;
+  assert.deepEqual(judged(free, 75).report.faults, []);
+});
+
+/** A run through the runner, with the model behind the monitor. */
+async function run(source, { script = [], frames = 60, patience = 50, monitor = reviewMonitor(source), ...options } = {}) {
+  const { prg, symbols } = monitor.machine;
+  const player = new ScriptPlayer(parseScript(script, symbols), patience);
+  const result = await runForReview(monitor, { prg, frames, player, bootToBasic: async () => ({ promptOk: true }), symbols: new Map([...symbols].map(([label, address]) => [address, label])), ...options });
+  return { result, player, monitor };
+}
+
+const GAME = `*=$c000
+start: sei
+ lda #$1b
+ sta $d011
+main: lda #251
+w1: cmp $d012
+ bne w1
+ lda $dc00
+ and #$10
+ bne w2
+ inc shots
+ lda #7
+ sta $0400
+w2: lda $d012
+ cmp #251
+ beq w2
+ jmp main
+shots: !byte 0`;
+
+test("the runner holds an input for its frames, takes pictures around it and puts the machine back", async () => {
+  const progress = [];
+  const { result, player, monitor } = await run(GAME, {
+    frames: 40, onProgress: (frame) => progress.push(frame),
+    script: [{ at: 15, joy2: "fire", hold: 4 }, { after: 10, expect: { shots: 4, $0400: [7], text: "G" } }, { after: 1, expect: { shots: ">=4", noText: "GAME" } }],
+  });
+  assert.deepEqual(player.failures, []);
+  assert.equal(player.expectations, 5);
+  assert.equal(result.replay.gap, false);
+  assert.deepEqual(result.pictures.map(({ label }) => label), ["start", "fire", "end"]);
+  assert.equal(result.inputs[0].label, "fire");
+  const joystick = monitor.log.filter((line) => line.startsWith("joy2"));
+  assert.match(joystick[0], /^joy2 ef at 1[56]$/);
+  assert.match(joystick[1], /^joy2 ff at (19|20)$/);
+  assert.equal(monitor.values.get("VICIIFilter"), 1);
+  assert.equal(monitor.values.get("MonitorChisLines"), 8192);
+  assert.equal(monitor.values.get("JoyPort2Device"), 1);
+  // An input is watched for a second, although the run was to end before.
+  assert.ok(result.replay.completed >= 75, `${result.replay.completed} frames`);
+  assert.ok(progress.length > 3);
+});
+
+test("a long run is stepped in stretches without a gap in the history", async () => {
+  const { result } = await run(GAME, { frames: 150 });
+  assert.equal(result.replay.gap, false);
+  assert.ok(result.replay.completed >= 150 && result.replay.completed < 153, `${result.replay.completed} frames`);
+  assert.equal(result.replay.instructions > 400_000, true);
+});
+
+test("a missed text and a wrong value are reported with what the machine shows", async () => {
+  const { result, player } = await run(GAME, { frames: 30, patience: 10, script: [{ waitFor: "GAME OVER" }, { after: 1, key: "Y" }, { after: 1, expect: { shots: "$02", text: "WON", $0400: "< 3" } }] });
+  const report = reportRun({ ...result, symbols: new Map(), failures: player.failures, expectations: player.expectations });
+  assert.match(report.faults.join("\n"), /"GAME OVER" did not appear within 10 frames .*the screen shows no text/);
+  assert.match(report.faults.join("\n"), /shots \(\$C0[0-9A-F]{2}\) is \$00, expected \$02/);
+  assert.match(report.faults.join("\n"), /the text "WON" is not on the screen/);
+  assert.match(report.faults.join("\n"), /\$0400 is \$20, expected < \$03/);
+});
+
+test("a crash and a halted CPU end the run at once", async () => {
+  const crashed = await run(CHECKED.crash.bad, { frames: 5000, script: [{ at: 300, joy2: "fire" }] });
+  assert.equal(crashed.result.replay.end.kind, "brk");
+  assert.equal(crashed.player.remaining, 1);
+  const jammed = await run("*=$c000\n sei\n ldx #0\nl: inx\n bne l\n jam: !byte $02", { frames: 5000 });
+  const report = reportRun({ ...jammed.result, symbols: new Map() });
+  assert.match(report.summary, /^The program jammed in frame 0: \d faults?\.$/);
+  assert.match(report.faults.join("\n"), /JAM/);
+});
+
+test("a program that returns to BASIC ends the run, but not when its interrupt goes on", async () => {
+  const ended = await run("*=$c000\n lda #0\n sta $d021\n lda #$ff\n sta $3a\n rts", { frames: 2000 });
+  assert.ok(ended.result.replay.completed < 60, `${ended.result.replay.completed} frames`);
+  assert.match(reportRun({ ...ended.result, symbols: new Map() }).summary, /the program returned to BASIC in frame \d: no fault/);
+  const goesOn = await run("*=$c000\n sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n lda #$ff\n sta $3a\n cli\n rts\nirq: inc $0400\n jmp $ea31", { frames: 40 });
+  assert.ok(goesOn.result.replay.completed >= 40, `${goesOn.result.replay.completed} frames`);
+});
+
+test("a cancelled run stops and puts the machine back", async () => {
+  const controller = new AbortController();
+  const monitor = reviewMonitor(GAME);
+  await assert.rejects(run(GAME, { monitor, frames: 500, signal: controller.signal, onProgress: (frame) => { if (frame > 5) controller.abort(); } }), /abort/i);
+  assert.equal(monitor.values.get("VICIIFilter"), 1);
+});
+
+test("a script names its mistakes with their place", () => {
+  const symbols = new Map([["lives", 0xc010]]);
+  const refused = (step, message) => assert.throws(() => parseScript([step], symbols), message);
+  refused({ at: 5, after: 3 }, /script\[0\]: use one of at, after and waitFor/);
+  refused({ joy2: "jump" }, /script\[0\]\.joy2: "jump" is not up, down, left, right or fire/);
+  refused({ expect: { nolabel: 1 } }, /nolabel/);
+  refused({ expect: { lives: "many" } }, /"many" is not a number/);
+  refused({ expect: { lives: [300] } }, /each byte must be at most 255/);
+  refused({ expect: { text: 5 } }, /expect\.text: must be a string/);
+  assert.throws(() => parseScript([{ at: 50 }, { at: 20 }], symbols), /frame 20 comes before frame 50/);
+  assert.equal(parseScript([{ joy1: ["up", "fire"], joy2: "left, fire" }], symbols)[0].label, "up+fire, left, fire");
+});
+
+test("relations and words in an expectation", () => {
+  const symbols = new Map([["n", 0x20]]);
+  const failures = (value, byte = 5) => {
+    const player = new ScriptPlayer(parseScript([{ expect: { n: value } }], symbols), 10);
+    player.frame(0, { text: () => "", byte: (address) => (address === 0x20 ? byte : 1) });
+    return player.failures.length;
+  };
+  for (const met of ["<6", "> 4", "<=5", ">=5", "!=4", "=5", 5, "$05", 0x105]) assert.equal(failures(met), 0, String(met));
+  for (const missed of ["<5", ">5", "<=4", ">=6", "!=5", "=4", 4, 0x205]) assert.equal(failures(missed), 1, String(missed));
+});
+
+test("the report names the source line once, and stays below its limit", () => {
+  assert.equal(addLines("a ($C000) b ($C000) c ($E000)", (address) => (address === 0xc000 ? "12" : undefined)), "a ($C000, line 12) b ($C000) c ($E000)");
+  const many = { summary: "S.", faults: Array.from({ length: 12 }, (_, index) => `fault ${index} ${"word ".repeat(80)}`), notes: ["note"], measured: "m ".repeat(400) };
+  const text = reportText(many, ["Pictures: end."]);
+  assert.ok(text.length <= 1500, `${text.length} characters`);
+  assert.match(text, /^S\.\n1\. fault 0 .*\.\.\.\n/);
+  assert.match(text, /\d+ more faults not shown\./);
+  assert.match(text, /Pictures: end\.$/);
+});
+
+test("the horizontal blank hides a colour change, and the window hides the border", () => {
+  assert.equal(isSeen(0x20, 100, 30, PAL.lines), false);
+  assert.equal(isSeen(0x20, 100, 57, PAL.lines), true);
+  assert.equal(isSeen(0x20, 40, 30, PAL.lines), true);
+  assert.equal(isSeen(0x20, 40, 61, PAL.lines), false);
+  assert.equal(isSeen(0x20, 295, 30, PAL.lines), false);
+  assert.equal(isSeen(0x20, 5, 30, NTSC.lines), true);
+  assert.equal(isSeen(0x21, 100, 30, PAL.lines), true);
+  assert.equal(isSeen(0x21, 40, 30, PAL.lines), false);
+  assert.equal(groups([5, 6, 7, 20]), 2);
+});
+
+test("the pictures of a run form one image, without repeated ones", () => {
+  const picture = (colour) => ({ picture: { width: 4, height: 2, pixels: new Uint8Array(8).fill(colour) } });
+  assert.deepEqual(different([picture(1), picture(1), picture(2), picture(1)]).map(({ picture: { pixels } }) => pixels[0]), [1, 2, 1]);
+  const size = (count) => { const { width, height } = sheet(Array.from({ length: count }, () => picture(1).picture)); return [width, height]; };
+  assert.deepEqual([size(1), size(2), size(4), size(5)], [[4, 2], [10, 2], [10, 6], [16, 6]]);
+});

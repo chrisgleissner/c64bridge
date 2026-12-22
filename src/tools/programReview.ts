@@ -1,0 +1,194 @@
+/** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports everything that is wrong with it. */
+import fs from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
+import { MANIFEST_FILE } from "../project/manifest.js";
+import type { ViceClient } from "../vice/viceClient.js";
+import { reportRun, reportText, type RunReport } from "../testing/review/report.js";
+import { runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
+import { different, sheet } from "../testing/review/sheet.js";
+import { ToolExecutionError, ToolValidationError } from "./errors.js";
+import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
+import { textResult } from "./responses.js";
+import { assembleWithDiagnostics, type ListingEntry } from "./translation/assembler.js";
+import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
+import { parseSymbolFile, setProgramImage, setProgramSegments, setViceSymbols, type ProgramSegment } from "./translation/symbolRegistry.js";
+import type { ToolExecutionContext, ToolRunResult } from "./types.js";
+
+export interface CheckArgs {
+  readonly program?: string;
+  readonly path?: string;
+  readonly symbolsFile?: string;
+  readonly frames?: number;
+  readonly script?: readonly ScriptStep[];
+  readonly bothStandards?: boolean;
+}
+
+export const CHECK_FRAMES = 500;
+export const MOST_CHECK_FRAMES = 5000;
+/** Frames that a waitFor may take. */
+const PATIENCE = 500;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MOST_PRG_BYTES = 0x10002;
+
+interface Built {
+  readonly prg: Uint8Array;
+  readonly symbols: ReadonlyMap<string, number>;
+  readonly segments: readonly ProgramSegment[];
+  readonly lines: ReadonlyMap<number, string>;
+}
+
+/** Source line by address. The file is named only when the program has more than one. */
+export function sourceLines(listing: readonly ListingEntry[], root?: string): Map<number, string> {
+  const files = new Set(listing.map(({ file }) => file));
+  const lines = new Map<number, string>();
+  for (const { file, line, address, byteCount } of listing) {
+    const name = path.isAbsolute(file) && root ? path.relative(root, file) : file;
+    for (let offset = 0; offset < byteCount; offset += 1) lines.set(address + offset, files.size > 1 ? `${name}:${line}` : `${line}`);
+  }
+  return lines;
+}
+
+function assemble(text: string, fileName?: string): Built {
+  const result = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
+  if (!result.ok || !result.prg) throw assemblyFailure(result);
+  return { prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)) };
+}
+
+const basic = (text: string): Built => ({ prg: Uint8Array.from(basicToPrgDetailed(text).prg), symbols: new Map(), segments: [], lines: new Map() });
+/** A BASIC listing begins with a line number and a keyword or a variable. */
+export const looksLikeBasic = (text: string) => /^\s*\d+\s*[A-Za-z?]/.test(text) && !/^\s*\d+\s*[$%]/.test(text);
+
+async function buildFromProject(directory: string, signal: AbortSignal | undefined): Promise<Built> {
+  const root = resolveProjectDir(directory);
+  const result = await buildProject(root, signal ? { signal } : {});
+  if (!result.ok || !result.prgPath) {
+    const errors = [
+      ...result.diagnostics.filter(({ severity }) => severity === "error").map(({ file, line, message }) => `${file}:${line} ${message}`),
+      ...result.memoryMap.findings.filter(({ severity }) => severity === "error").map(({ message }) => message),
+      ...result.memoryMap.overlaps.map((overlap) => `Segments overlap: ${JSON.stringify(overlap)}`),
+    ];
+    throw new ToolValidationError(`The build failed:\n${errors.slice(0, 10).join("\n") || "see c64_project build"}`, { path: "$.path" });
+  }
+  const manifest = await loadManifest(root);
+  const symbols = result.labelsPath ? parseSymbolFile(await readFile(result.labelsPath, "utf8")) : new Map<string, number>();
+  return { prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest) };
+}
+
+/** Only the built-in assembler gives the address of each source line; without it the report has labels. */
+async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>): Promise<Map<number, string>> {
+  if (manifest.toolchain.kind !== "builtin") return new Map();
+  const file = path.join(root, manifest.entry);
+  const loadAddress = manifest.toolchain.options?.loadAddress;
+  const result = assembleWithDiagnostics(await readFile(file, "utf8"), {
+    ...assemblerHostResolvers, fileName: file, ...(typeof loadAddress === "number" ? { loadAddress } : {}),
+    ...(manifest.segments.length > 0 ? { segments: Object.fromEntries(manifest.segments.map(({ name, start, end }) => [name, { start, end }])) } : {}),
+  });
+  return result.ok ? sourceLines(result.listing, root) : new Map();
+}
+
+/** Builds what `program` or `path` holds: a project directory, a PRG, a BASIC listing or assembly source. */
+export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Promise<Built> {
+  if (args.path !== undefined && args.program === undefined) {
+    // As for c64_project: only a path with this purpose may be a directory.
+    const file = resolveHostPath(args.path, { purpose: "write" });
+    const isDirectory = fs.existsSync(file) && fs.statSync(file).isDirectory();
+    if (isDirectory || path.basename(file) === MANIFEST_FILE) return await buildFromProject(isDirectory ? file : path.dirname(file), signal);
+    if (/\.prg$/i.test(file)) {
+      const prg = await readHostFile(resolveHostPath(args.path, { purpose: "read" }), { maxBytes: MOST_PRG_BYTES });
+      if (prg.length < 3) throw new ToolValidationError(`${args.path} is shorter than 3 bytes.`, { path: "$.path" });
+      const project = args.symbolsFile === undefined ? await projectOfPrg(file) : undefined;
+      const symbols = args.symbolsFile === undefined ? project?.labels : parseSymbolFile((await readHostFile(resolveHostPath(args.symbolsFile, { purpose: "read" }), { maxBytes: MAX_FILE_BYTES })).toString("utf8"));
+      return { prg, symbols: symbols ?? new Map(), segments: project?.segments ?? [], lines: new Map() };
+    }
+  }
+  const { text, fileName } = await readProgramSource({ ...(args.program === undefined ? {} : { program: args.program }), ...(args.path === undefined ? {} : { path: args.path }) });
+  return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : assemble(text, fileName);
+}
+
+/** What a run on the other video standard shows besides the faults that are known. */
+export function otherStandard(first: RunReport, second: RunReport, name: string): string[] {
+  const plain = (text: string) => text.replace(/\$?[\d.,]+/g, "#").replace(/^Frame #: /, "");
+  const known = new Set(first.faults.map(plain));
+  const own = second.faults.filter((fault) => !known.has(plain(fault)));
+  const end = second.summary.startsWith("Checked") ? "" : ` ${second.summary}`;
+  if (own.length === 0) return [`${name}:${end || " no other fault"}.`.replace("..", ".")];
+  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => (fault.length > 240 ? `${fault.slice(0, 237)}...` : fault)).join(" ")}`];
+}
+
+async function snapshotOf(client: ViceClient): Promise<Uint8Array> {
+  const directory = await mkdtemp(path.join(tmpdir(), "c64bridge-check-"));
+  try {
+    const file = path.join(directory, "state.vsf");
+    await client.dumpSnapshot(file);
+    return await readFile(file);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+const STANDARD = "MachineVideoStandard";
+
+export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const built = await buildForCheck(args, ctx.signal);
+  const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
+  const steps = parseScript(args.script ?? [], built.symbols);
+  const frames = args.frames ?? CHECK_FRAMES;
+  const here = await ctx.client.viceRunsHere();
+  let done = 0;
+  const runs = args.bothStandards ? 2 : 1;
+  const run = async (client: ViceClient, bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>) => {
+    const player = new ScriptPlayer(steps, PATIENCE);
+    const result = await runForReview(client, {
+      prg: built.prg, frames, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
+      onProgress: (frame) => ctx.reportProgress?.(done * frames + Math.min(frame, frames), runs * frames, `frame ${frame}`),
+    });
+    done += 1;
+    return { result, report: judge(result, player, names, built.lines) };
+  };
+  const { first, second } = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
+    setViceSymbols(built.symbols.entries());
+    setProgramSegments(built.segments);
+    if (!args.bothStandards) return { first: await run(client, tools.bootToBasic), second: undefined };
+    // The other standard comes first, so that the program goes on in the machine that was set up.
+    const standard = Number((await client.resourceGet(STANDARD)).value);
+    const other = standard === 2 ? 1 : 2;
+    let second;
+    try {
+      await client.resourceSet(STANDARD, other);
+      second = { ...await run(client, tools.bootToBasic), name: other === 2 ? "NTSC" : "PAL" };
+    } finally {
+      await client.resourceSet(STANDARD, standard);
+    }
+    return { first: await run(client, tools.bootToBasic), second };
+  });
+  setProgramImage(first.result.image);
+  const pictures = different(first.result.pictures);
+  const extra = [
+    ...(second ? otherStandard(first.report, second.report, second.name) : []),
+    ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
+  ];
+  const text = reportText(first.report, extra);
+  const result = textResult(text);
+  if (pictures.length === 0) return result;
+  return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => picture))] };
+}
+
+function judge({ replay, diagnoses, pictures }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>): RunReport {
+  return reportRun({
+    replay, diagnoses, pictures, symbols, failures: player.failures, expectations: player.expectations, remaining: player.remaining,
+    ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),
+  });
+}
+
+async function image(pictures: ReadonlyArray<ReviewRun["pictures"][number]["picture"]>) {
+  const { width, height, data } = sheet(pictures);
+  const { Jimp } = await import("jimp");
+  const png = await new Jimp({ width, height, data: Buffer.from(data.buffer, data.byteOffset, data.length) }).getBuffer("image/png");
+  if (png.length === 0) throw new ToolExecutionError("The pictures could not be written as PNG.");
+  return { type: "image" as const, data: Buffer.from(png).toString("base64"), mimeType: "image/png" };
+}
