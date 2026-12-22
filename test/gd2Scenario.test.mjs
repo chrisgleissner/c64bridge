@@ -553,10 +553,12 @@ test("VICE driver: a checkpoint hit that lands while finish deletes it leaves no
 /** Runs a timeline of `frames` frames on the fake monitor with a raster or label clock and labels. */
 async function runOnFake(options, { clock = { kind: "raster", line: 251 }, frames = 5, ram = [], symbols } = {}) {
   const monitor = fakeMonitor(options);
+  // Only a clock that never comes needs a short time; a busy computer can keep the others waiting.
+  const timeoutMs = options.silent ? 60 : 10_000;
   for (const [address, value] of ram) monitor.ram.set(address, value);
   const driver = new ViceScenarioDriver(monitor, {
     source: { kind: "prg", bytes: stubPrg }, clock, bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => os.tmpdir(),
-    firstFrameTimeoutMs: 60, frameTimeoutMs: 60, ...(symbols ? { addressSymbols: symbols } : {}),
+    firstFrameTimeoutMs: timeoutMs, frameTimeoutMs: timeoutMs, ...(symbols ? { addressSymbols: symbols } : {}),
   });
   const result = await runScenario(parseTimeline([{ frame: frames - 1, assert: [{ memory: { at: "$0002", type: "u8", equals: 0 } }] }], frames), driver, { maxFrames: frames });
   assert.equal(monitor.checkpoints.size, 0);

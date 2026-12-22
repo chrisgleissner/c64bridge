@@ -107,15 +107,18 @@ test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realV
     await realViceSession({ port: 6600, display: ":166" }, async (call) => {
       for (const file of manifest.scenarios) {
         const steps = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, file), "utf8"));
-        const report = await call("c64_test", {
-          op: "matrix",
-          scenarioPath: path.join(dir, file),
-          program: { project: dir },
-          frameClock: { label: "frame_tick" },
-          maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
-          axes: { videoStandard: file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"] },
-        });
-        assert.equal(report.passed, true, `${file}: ${JSON.stringify(report.configurations.map(({ trace: _trace, ...c }) => c))}`);
+        // One request for each video standard, because the soak runs 3000 frames and a request may take 120 s.
+        for (const videoStandard of file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"]) {
+          const report = await call("c64_test", {
+            op: "matrix",
+            scenarioPath: path.join(dir, file),
+            program: { project: dir },
+            frameClock: { label: "frame_tick" },
+            maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
+            axes: { videoStandard: [videoStandard] },
+          });
+          assert.equal(report.passed, true, `${file} ${videoStandard}: ${JSON.stringify(report.configurations)}`);
+        }
       }
     });
   } finally {

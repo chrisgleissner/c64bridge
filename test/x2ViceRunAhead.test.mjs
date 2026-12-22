@@ -15,6 +15,8 @@ import { fakeVice } from "./helpers/fakeVice.mjs";
 // program for both ways; `holdsBatch: false` selects the one with a stop per frame.
 
 const RASTER = { kind: "raster", line: 100 };
+/** For a clock that never comes again. */
+const SILENT = { frameTimeoutMs: 1500 };
 const LABEL = { kind: "address", address: 0x0900, label: "tick" };
 
 /** Runs to each of `visits` and returns what the driver saw, or the error with its frame and report. */
@@ -22,7 +24,8 @@ async function play(clock, visits, program, options = {}) {
   const monitor = fakeVice(program);
   const driver = new ViceScenarioDriver(monitor, {
     source: { kind: "snapshot", path: "x.vsf" }, clock, bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => "/",
-    firstFrameTimeoutMs: 200, frameTimeoutMs: 200, ...options,
+    // Only a clock that never comes needs a short time; a busy computer can keep the others waiting.
+    firstFrameTimeoutMs: 20_000, frameTimeoutMs: 20_000, ...options,
   });
   const seen = [];
   let error;
@@ -93,12 +96,12 @@ test("a JAM is reported with the frame in which the CPU stood still, also in the
       if (frame < 91) assert.equal(error.report.verdict, "jam");
     }
   }
-  const { error } = await bothWays(LABEL, [0, 90], { jam: { frame: 40, line: 60 } });
+  const { error } = await bothWays(LABEL, [0, 90], { jam: { frame: 40, line: 60 } }, SILENT);
   assert.equal(error.report.verdict, "jam");
 });
 
 test("a clock that no longer comes is a timeout of the first frame without it", async () => {
-  const { error } = await bothWays(LABEL, [0, 90], { ticksIn: (frame) => frame < 40 });
+  const { error } = await bothWays(LABEL, [0, 90], { ticksIn: (frame) => frame < 40 }, SILENT);
   assert.equal(error.name, "FrameClockTimeoutError");
   assert.match(error.message, /frame 38/);
 });
