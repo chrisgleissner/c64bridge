@@ -90,6 +90,9 @@ export const builtinAdapter: ToolchainAdapter = {
       ...(result.prg ? { prg: result.prg } : {}),
       labels: result.symbols ?? new Map(),
       placed: placedRanges(result, request.segments),
+      written: result.listing.filter((entry) => entry.byteCount > 0).map((entry) => ({
+        start: entry.address, end: entry.address + entry.byteCount - 1, instruction: entry.cycles !== undefined, text: entry.text,
+      })),
       ...(request.listing && result.ok ? { listing: formatListing(result.listing) } : {}),
     };
   },

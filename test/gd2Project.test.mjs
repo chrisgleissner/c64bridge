@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
+import { parseTassListing, parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
 import { resolveLauncher } from "../src/project/toolchain.js";
 import { buildMemoryMap } from "../src/project/memoryMap.js";
 import { setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
@@ -537,4 +537,86 @@ test("review 9: diagnose treats banked-in BASIC and KERNAL ROM as known code whe
   }
   memory[0x01] = 0x34;
   assert.equal(diagnoseCrash({ samples: [{ pc: 0xe5a8, sp: 0xf0 }], memory, stackDepth: 4, segments }).verdict, "pc_outside_code");
+});
+
+const GROWN = { segments: [{ name: "code", start: 0x0801, end: 0x1fff, kind: "code" }, { name: "sprites", start: 0x2000, end: 0x23ff, kind: "sprites" }] };
+/** A program whose code, `size` bytes of filling included, ends at $080D + size + 15. */
+const grownSource = (size, tail = "") => `* = $0801
+ .word nl, 10
+ .text $9e, "2061", 0
+nl: .word 0
+start: lda #$01
+ sta $0400
+ jmp far
+ .fill ${size}, $ea
+far: lda #$02
+ sta $0401
+stop: jmp stop
+${tail}`;
+/** Filling after which the code ends at $1FFF, directly below the sprites. */
+const FULL = 0x2000 - 0x080d - 16;
+
+async function buildGrown(kind, source) {
+  const dir = makeProject({ toolchain: { kind }, ...GROWN }, { "src/main.asm": source });
+  const result = payload(await project({ op: "build", dir }));
+  return { ok: result.ok, findings: result.memoryMap.findings.map((f) => [f.severity, f.code, f.address]), messages: result.memoryMap.findings.map((f) => f.message).join("\n"), result };
+}
+
+for (const kind of ["builtin", "64tass"]) {
+  test(`${kind}: code that grows into the sprite segment fails with the address; full segments build`, { skip: kind === "64tass" && !HAVE_64TASS }, async () => {
+    const grown = await buildGrown(kind, grownSource(6200));
+    assert.equal(grown.ok, false);
+    assert.deepEqual(grown.findings, [["error", "spill", "$2000"]]);
+    assert.match(grown.messages, /The block \$0801-\$2054 runs from code into sprites \(sprites\) at \$2000/);
+    // Code that ends at the last byte of its segment, followed by the sprites at the first byte of theirs.
+    const full = await buildGrown(kind, grownSource(FULL, "* = $2000\nspr: .fill 128, 0\n"));
+    assert.deepEqual([full.ok, full.findings], [true, []], full.messages);
+    // The same without an origin line: the data was placed there by padding.
+    const padded = await buildGrown(kind, grownSource(FULL - 100, " .fill $2000-*, 0\nspr: .fill 128, 0\n"));
+    assert.deepEqual([padded.ok, padded.findings], [true, []], padded.messages);
+    const apart = await buildGrown(kind, grownSource(100, "* = $2000\nspr: .fill 128, 0\n"));
+    assert.deepEqual([apart.ok, apart.findings], [true, []], apart.messages);
+    // One data statement over two segments may be intended.
+    const blob = await buildGrown(kind, grownSource(FULL - 100, "blob: .fill 200, 0\n"));
+    assert.deepEqual([blob.ok, blob.findings], [true, [["warning", "spill", "$2000"]]]);
+  });
+}
+
+test("64tass: output that a later block replaced is an error for instructions and a warning for data", { skip: !HAVE_64TASS }, async () => {
+  const lost = await buildGrown("64tass", grownSource(6200, "* = $2000\nspr: .fill 128, 0\n"));
+  assert.equal(lost.ok, false);
+  assert.deepEqual(lost.findings, [["error", "overwritten", "$2000"], ["error", "spill", "$2000"]]);
+  assert.match(lost.messages, /Output at \$2000-\$2054 was written twice: "spr: \.fill 128, 0" replaced "\.fill 6200, \$ea"/);
+  assert.equal(lost.result.prgPath, undefined);
+  // A patch of an included file is a known technique.
+  const patched = await buildGrown("64tass", grownSource(100, "* = $1000\ntune: .fill 64, $ea\n* = $1003\n nop\n"));
+  assert.deepEqual([patched.ok, patched.findings], [true, [["warning", "overwritten", "$1003"]]]);
+});
+
+test("64tass listing: statements, continued rows, repeated rows, .logical and .virtual", () => {
+  const listing = [";Offset\t;PC\t;Hex\t\t;Monitor\t;Source", "",
+    ">0801\t\t0b 08 0a 00\t\t\t .word (+), 10", ".080d\t\ta9 01\t\tlda #$01\tstart lda #$01", ".0817\tc000\ta9 01\t\tlda #$01\txx lda #1",
+    ">0002\t\t\t\t\t\tzp .byte ?", ">2000\t\t00 00 00 00 00 00 00 00\t\tspr .fill 128, $00", ">2008\t\t00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+    ";\t\t...repeated 6 times (96 bytes)...", ">2078\t\t00 00 00 00 00 00 00 00", ">2080\t\t2a 20\t\t .binary \"a\""].join("\n");
+  assert.deepEqual(parseTassListing(listing), [
+    { start: 0x0801, end: 0x0804, instruction: false, text: ".word (+), 10" },
+    { start: 0x080d, end: 0x080e, instruction: true, text: "start lda #$01" },
+    { start: 0x0817, end: 0x0818, instruction: true, text: "xx lda #1" },
+    { start: 0x2000, end: 0x207f, instruction: false, text: "spr .fill 128, $00" },
+    { start: 0x2080, end: 0x2081, instruction: false, text: '.binary "a"' },
+  ]);
+  // Without .logical and .virtual there is no column for the program counter.
+  assert.deepEqual(parseTassListing(">0801\t0b 08\t\t\t .word nl\n.0803\ta9 01\t\tlda #$01\tstart: lda #$01\n"), [
+    { start: 0x0801, end: 0x0802, instruction: false, text: ".word nl" },
+    { start: 0x0803, end: 0x0804, instruction: true, text: "start: lda #$01" },
+  ]);
+});
+
+test("memory map: code that runs into a data segment is a warning, and named output is checked by its own range", () => {
+  const segments = [{ name: "code", start: 0x1000, end: 0x10ff, kind: "code" }, { name: "tables", start: 0x1100, end: 0x11ff, kind: "data" }];
+  const map = (placed, written) => buildMemoryMap({ segments, placed, written, vicBank: 0, port01Plan: [{ phase: "run", value: 0x37 }] }).findings.map((f) => [f.severity, f.code]);
+  const written = [{ start: 0x1000, end: 0x10fe, instruction: false, text: ".fill" }, { start: 0x10ff, end: 0x1101, instruction: true, text: "jmp x" }];
+  assert.deepEqual(map([{ start: 0x1000, end: 0x1101, bytes: 0x102 }], written), [["warning", "spill"]]);
+  const named = [{ start: 0x1000, end: 0x10ff, instruction: true, text: "a" }, { start: 0x1100, end: 0x1101, instruction: true, text: "b" }];
+  assert.deepEqual(map([{ name: "code", start: 0x1000, end: 0x10ff, bytes: 256 }, { name: "tables", start: 0x1100, end: 0x1101, bytes: 2 }], named), []);
 });

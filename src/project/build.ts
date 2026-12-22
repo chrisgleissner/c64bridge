@@ -10,7 +10,7 @@ import { ioLoadProblem } from "../prgRange.js";
 import { emptyLedger, readLedger, writeLedger, type Ledger } from "./ledger.js";
 import { LEDGER_FILE, MANIFEST_FILE, MAX_MANIFEST_BYTES, INIT_SOURCE, parseManifest, resolveProjectFile, type ProjectManifest } from "./manifest.js";
 import { buildMemoryMap, hex, type Finding, type MemoryMap } from "./memoryMap.js";
-import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
+import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type BuildOutput, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
 import { ca65Adapter } from "./adapters/ca65.js";
@@ -193,8 +193,8 @@ function outputFiles(outDir: string, name: string): [string, string, string] {
 async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledger, outDir: string, options: { listing?: boolean; signal?: AbortSignal }): Promise<BuildResult> {
   for (const [i, source] of manifest.sources.entries()) resolveProjectFile(realDir, source, `$.sources[${i}]`);
   resolveProjectFile(realDir, manifest.entry, "$.entry");
-  const baseMap = (placed: Parameters<typeof buildMemoryMap>[0]["placed"]) => buildMemoryMap({
-    segments: manifest.segments, placed, vicBank: manifest.vicBank, port01Plan: manifest.port01Plan, ...(ledger.baseline ? { previous: ledger.baseline } : {}),
+  const baseMap = (placed: BuildOutput["placed"], written?: BuildOutput["written"]) => buildMemoryMap({
+    segments: manifest.segments, placed, ...(written ? { written } : {}), vicBank: manifest.vicBank, port01Plan: manifest.port01Plan, ...(ledger.baseline ? { previous: ledger.baseline } : {}),
   });
   const [prgFile, labelsFile, listingFile] = outputFiles(outDir, manifest.name);
 
@@ -241,7 +241,7 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
     if (error instanceof ToolError || (error instanceof Error && error.name === "AbortError")) throw error;
     throw new ToolExecutionError(`${adapter.kind} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const memoryMap = baseMap(output.placed);
+  const memoryMap = baseMap(output.placed, output.written);
   const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg) : undefined;
   if (described) memoryMap.findings.push(...described.findings);
   const ok = output.ok && !memoryMap.findings.some((f) => f.severity === "error");
