@@ -126,7 +126,7 @@ for (const [standard, viceArgs] of [["PAL", "-pal"], ["NTSC", "-ntsc"]]) {
   });
 }
 
-test("[A:TOOL-594b A:TOOL-760b A:TOOL-760c] x64sc: screen tools, PRG files over I/O and the raster clock see the machine as it is", async (t) => {
+test("[A:TOOL-594c A:TOOL-760b A:TOOL-760c] x64sc: screen tools, PRG files over I/O and the raster clock see the machine as it is", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;
   const directory = workDirectory(t);
