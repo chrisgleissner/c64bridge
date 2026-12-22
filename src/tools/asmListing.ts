@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { viceLabelText } from "../project/toolchain.js";
 import { createDefaultRunDirectory } from "../runArtifacts.js";
+import { constantsOf } from "./translation/symbolRegistry.js";
 import type { ListingEntry } from "./translation/assembler.js";
 
 /** A listing up to this length is returned whole. */
@@ -118,11 +119,10 @@ function partText(name: string, entries: readonly ListingEntry[]): string {
 }
 
 /** The lines that one item names: a label, `$C020`, `120`, `120-160` or `file.asm:120-160`. */
-function part(item: string, entries: readonly ListingEntry[], symbols: ReadonlyMap<string, number>, labels: ReadonlySet<number>): string {
+function part(item: string, main: string, entries: readonly ListingEntry[], symbols: ReadonlyMap<string, number>, labels: ReadonlySet<number>): string {
   const lines = /^(?:(.+):)?(\d+)(?:-(\d+))?$/.exec(item);
   if (lines) {
     const [, file, from, to] = lines;
-    const main = entries[0]?.file;
     return partText(item, entries.filter((entry) => (file ? basename(entry.file) === basename(file) : entry.file === main)
       && entry.line >= Number(from) && entry.line <= Number(to ?? from)));
   }
@@ -153,6 +153,13 @@ export interface ListingAnswer {
   readonly text: string;
 }
 
+/** Places in the program and numbers apart, so that a later debug call does not take a number for the name of a place. */
+function placesAndNumbers(symbols: ReadonlyMap<string, number>): [ReadonlyMap<string, number>, ReadonlyMap<string, number>] {
+  const constants = constantsOf(symbols);
+  const of = (isNumber: boolean) => new Map([...symbols].filter(([name]) => constants.has(name) === isNumber));
+  return [of(false), of(true)];
+}
+
 /** Writes PRG, label file and listing to a new folder and returns the paths with the parts that were asked for. */
 export async function answerListing({ entries, symbols, prg, fileName, listing }: ListingRequest): Promise<ListingAnswer> {
   const whole = listingText(entries);
@@ -162,7 +169,7 @@ export async function answerListing({ entries, symbols, prg, fileName, listing }
     const folder = await createDefaultRunDirectory("asm");
     const stem = join(folder, fileName ? basename(fileName, extname(fileName)) : "program");
     files = { prg: `${stem}.prg`, labels: `${stem}.labels`, listing: `${stem}.lst` };
-    await Promise.all([writeFile(files.prg, prg), writeFile(files.labels, viceLabelText(symbols)), writeFile(files.listing, `${whole}\n`)]);
+    await Promise.all([writeFile(files.prg, prg), writeFile(files.labels, viceLabelText(...placesAndNumbers(symbols))), writeFile(files.listing, `${whole}\n`)]);
     head = `Files: ${stem}.prg, .labels (a symbolsFile) and .lst (line, address, bytes, cycles | source).`;
   } catch (error) {
     // The program runs already, so the answer still names what was asked for.
@@ -175,7 +182,7 @@ export async function answerListing({ entries, symbols, prg, fileName, listing }
     let used = 0;
     const items = listing.split(",").map((item) => item.trim()).filter(Boolean);
     for (const [index, item] of items.entries()) {
-      const text = part(item, entries, symbols, labels);
+      const text = part(item, fileName ?? "(input)", entries, symbols, labels);
       if (used > 0 && used + text.length > PARTS_CHARS) { parts.push(`No space for ${items.slice(index).join(", ")}: read the .lst file.`); break; }
       parts.push(text);
       used += text.length;

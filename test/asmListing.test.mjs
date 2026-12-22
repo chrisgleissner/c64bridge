@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { answerListing } from "../src/tools/asmListing.js";
+import { constantsOf, parseSymbolFile } from "../src/tools/translation/symbolRegistry.js";
 import { assembleWithDiagnostics, assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 
 const SOURCE = [
@@ -86,4 +87,26 @@ test("without a folder for the files the parts are still answered", async () => 
     assert.match(text, /^The listing could not be written: /);
     assert.match(text, /5 cycles per pass/);
   } finally { process.env.C64BRIDGE_STATE_DIR = state; }
+});
+
+test("the label file tells numbers from places, so an address keeps the name of its routine", async () => {
+  const source = "BONUS = 2100\nyellow = 7\n* = $0811\ndraw: ldx #yellow\n lda #<BONUS\n rts\n .fill 40, 0\n";
+  const { files } = await answer(true, source);
+  const read = parseSymbolFile(fs.readFileSync(files.labels, "utf8"));
+  const { symbols } = assemblyToPrgDetailed(source);
+  assert.deepEqual([...constantsOf(read)].sort(), ["BONUS", "yellow"]);
+  assert.deepEqual(new Map(read), new Map(symbols));
+  assert.equal(constantsOf(read).has("draw"), false);
+});
+
+test("a line number without a file belongs to the main source, also when an include has the first output", async () => {
+  const main = '* = $c000\n .include "head.inc"\n lda #1\n sta $d020\n rts\n';
+  for (const fileName of ["/work/mm.asm", undefined]) {
+    const options = { ...(fileName ? { fileName } : {}), resolveInclude: () => ({ contents: " nop\n nop\n nop\n nop\n", fileName: "/work/head.inc" }) };
+    const { listing: entries } = assembleWithDiagnostics(main, options);
+    const { symbols, prg } = assemblyToPrgDetailed(main, options);
+    const { text } = await answerListing({ entries, symbols, prg, listing: "3-5", fileName });
+    assert.match(text, fileName ? /^3-5: mm\.asm lines 3-5/m : /^3-5: \(input\) lines 3-5/m);
+    assert.match(text, /lda #1/);
+  }
 });
