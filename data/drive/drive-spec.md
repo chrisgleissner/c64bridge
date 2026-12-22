@@ -320,6 +320,25 @@ dir:    .text "$"
 blocks: .byte 0
 ```
 
+### Write and read records of a relative file (BASIC)
+
+```basic
+10 OPEN 15,8,15
+20 OPEN 2,8,3,"BOOK,L,"+CHR$(40)
+30 R=20:GOSUB 100:PRINT E;E$
+40 PRINT#2,"EVA,555-1234"
+50 R=20:GOSUB 100:INPUT#2,N$,T$:PRINT N$;" ";T$
+60 R=2:GOSUB 100:GET#2,A$:IF A$=CHR$(255) THEN PRINT "RECORD 2 IS FREE"
+70 CLOSE 2:CLOSE 15:END
+100 PRINT#15,"P"+CHR$(3)+CHR$(R)+CHR$(0)+CHR$(1)
+110 INPUT#15,E,E$,T,S:RETURN
+```
+
+Line 20 creates the file with records of 40 bytes, the RETURN of `PRINT#` included, or opens the one that exists. <!-- A:DRV-105 -->
+`P` takes the secondary address of the `OPEN`, the record number from 1 as low and high byte, and the first byte in the record from 1. <!-- A:DRV-106 -->
+Status 50 (RECORD NOT PRESENT) is normal for a record behind the end of the file: `PRINT#` creates it and all records before it. A new file begins with one block of 254 bytes, here 6 records. An unused record begins with `CHR$(255)`. <!-- A:DRV-107 -->
+A text longer than the record is cut and gives status 51. <!-- A:DRV-108 -->
+
 ### Load a data or machine-code file from a BASIC program
 
 ```basic

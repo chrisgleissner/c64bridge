@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
-import { refuseCartridge } from "../vice/cartridge.js";
+import { isSourceFileName } from "../sourceText.js";
+import { refuseOtherThanPrg } from "../vice/cartridge.js";
 import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
@@ -26,7 +27,7 @@ import { withStartLock } from "./startLock.js";
 import { getPlatformStatus } from "../platform.js";
 import { rangeWarnings } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
-import { projectOfPrg } from "../project/build.js";
+import { hookInRom, projectOfPrg } from "../project/build.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
 import { clearViceSymbols, constantsOf, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
@@ -462,15 +463,24 @@ const prgFileArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-const runPrgArgsSchema = objectSchema({
-  description: "Arguments for running a PRG file.",
-  properties: {
+const runPrgProperties = {
     ...prgFileProperties,
     verify: booleanSchema({
       description: "Poll the screen until the program ends, shows a BASIC error (with its line) or output, or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. An error with undecided:true means that the evidence does not show whether it ran. Without verify nothing is observed.",
       default: false,
     }),
-  },
+};
+
+const runPrgArgsSchema = objectSchema({
+  description: "Arguments for running a PRG file.",
+  properties: runPrgProperties,
+  required: ["path"],
+  additionalProperties: false,
+});
+
+/** The arguments of run_prg in c64_program, which also takes a machine profile. */
+const runPrgWithMachineSchema = objectSchema({
+  properties: { ...runPrgProperties, machine: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })) },
   required: ["path"],
   additionalProperties: false,
 });
@@ -503,7 +513,7 @@ const locked = (run: (rawArgs: unknown, ctx: ToolExecutionContext) => Promise<To
   };
 
 /** Remarks on a BASIC source that runs, but not as its text reads. */
-function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly number[]): { note: string; fields: Record<string, unknown> } {
+export function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly number[]): { note: string; fields: Record<string, unknown> } {
   const mixed = mixedCaseLines.length > 0
     ? `Line(s) ${mixedCaseLines.join(", ")}: a string has letters in both cases, but both are stored as unshifted PETSCII and look the same. For a capital in the lower-case character set write its code, for example {$c8} for H.`
     : undefined;
@@ -515,12 +525,20 @@ function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly 
   };
 }
 
+/** Refuses the name of a file where source text is expected; the assembler would report its name as an instruction. */
+export function refuseFileName(source: string, argument: string): void {
+  if (isSourceFileName(source)) throw new ToolValidationError(`${source.trim()} is a file name, not source text; pass it as path.`, { path: argument });
+}
+
 /** The source of upload_run_basic and upload_run_asm: the text itself, or the text of a host file with the file's real path. */
-async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
+export async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
   if ((parsed.program === undefined) === (parsed.path === undefined)) {
     throw new ToolValidationError("Pass exactly one of program (source text) and path (source file on the host).", { path: "$.program" });
   }
-  if (parsed.program !== undefined) return { text: parsed.program };
+  if (parsed.program !== undefined) {
+    refuseFileName(parsed.program, "$.program");
+    return { text: parsed.program };
+  }
   const fileName = resolveHostPath(parsed.path!, { purpose: "read", maxBytes: MAX_ASM_INCLUDE_BYTES });
   const text = (await readHostFile(fileName, { maxBytes: MAX_ASM_INCLUDE_BYTES })).toString("utf8").replace(/^\uFEFF/, "");
   if (text.includes("\0")) throw new ToolValidationError(`${parsed.path} is a binary file, not source text; start a PRG with run_prg.`, { path: "$.path" });
@@ -914,7 +932,9 @@ function listingText(rows: ReturnType<typeof listingRows>): string {
 }
 
 /** Data of a program start that its message states, or that names no fact about the start. */
-const START_COVERS = ["kind", "format", "resources", "entryAddress", "loadAddress", "addresses", "replacedLines", "verified"] as const;
+const START_COVERS = [
+  "kind", "format", "resources", "entryAddress", "loadAddress", "addresses", "replacedLines", "verified", "symbolsLoaded", "labels", "labelsTruncated",
+] as const;
 
 const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
@@ -1180,6 +1200,17 @@ function withRangeWarning<T extends { note: string; fields: Record<string, unkno
 
 type PrgSource = { location: "host" | "device"; bytes?: Buffer; loadAddress?: number; header?: Buffer };
 
+async function readPrgBytes(file: string): Promise<Buffer> {
+  const bytes = await readHostFile(file, { maxBytes: MAX_UPLOAD_PRG_BYTES + 1 });
+  if (bytes.length < 2 || bytes.length > MAX_UPLOAD_PRG_BYTES) {
+    throw new ToolValidationError(
+      `PRG file must be 2 to ${MAX_UPLOAD_PRG_BYTES} bytes (load address plus at most 64 KiB); ${file} is ${bytes.length} bytes.`,
+      { path: "$.path" },
+    );
+  }
+  return bytes;
+}
+
 // Decides where the PRG comes from. Host files are read and validated here, so
 // nothing reaches the device when the path or size is unacceptable.
 async function resolvePrgSource(
@@ -1188,7 +1219,7 @@ async function resolvePrgSource(
 ): Promise<PrgSource> {
   const requested = parsed.location ?? "auto";
   const isVice = ctx.platform.id === "vice";
-  if (isVice || requested === "host") await refuseCartridge(parsed.path, "$.path");
+  if (isVice || requested === "host") await refuseOtherThanPrg(parsed.path, "$.path");
   if (isVice) {
     if (requested === "device") {
       throw new ToolValidationError("location \"device\" is not available on VICE; PRG paths are host paths there.", { path: "$.location" });
@@ -1197,13 +1228,7 @@ async function resolvePrgSource(
     return { location: "host", ...(peeked ? { header: peeked, loadAddress: peeked.readUInt16LE(0) } : {}) };
   }
   if (requested !== "host") return { location: "device" };
-  const bytes = await readHostFile(parsed.path, { maxBytes: MAX_UPLOAD_PRG_BYTES + 1 });
-  if (bytes.length < 2 || bytes.length > MAX_UPLOAD_PRG_BYTES) {
-    throw new ToolValidationError(
-      `PRG file must be 2 to ${MAX_UPLOAD_PRG_BYTES} bytes (load address plus at most 64 KiB); ${parsed.path} is ${bytes.length} bytes.`,
-      { path: "$.path" },
-    );
-  }
+  const bytes = await readPrgBytes(parsed.path);
   return { location: "host", bytes, header: bytes, loadAddress: bytes.readUInt16LE(0) };
 }
 
@@ -1355,6 +1380,18 @@ async function basicTextIsEmpty(ctx: ToolExecutionContext): Promise<boolean> {
   }
 }
 
+/**
+ * Checks the arguments and the host files of run_prg before a machine profile is applied, because a profile can reset the
+ * machine. `args` still holds `machine`, so that the message for an unknown argument names it as well.
+ */
+export async function checkRunPrg(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<void> {
+  const parsed = runPrgWithMachineSchema.parse(stripOperationDiscriminator(args));
+  if (parsed.machine === undefined) return;
+  const source = await resolvePrgSource(parsed, ctx);
+  if (source.location === "host" && !source.header) await readPrgBytes(parsed.path);
+  await readProgramSymbols(parsed, source);
+}
+
 const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = runPrgArgsSchema.parse(rawArgs ?? {});
@@ -1445,6 +1482,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       });
     }
     const labels = applySymbols(symbols, ctx, true); // labels belong to one program
+    const warning = hookInRom(symbols);
 
     const data = {
       kind: "run_crt" as const,
@@ -1454,7 +1492,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       resources: ["c64://guide/bootstrap"],
       location,
     };
-    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}`, {
+    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}${warning ? ` ${warning}` : ""}`, {
       success: true,
       path: parsed.path,
       location,

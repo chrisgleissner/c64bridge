@@ -58,7 +58,7 @@
     {
       "name": "Game Toolchain",
       "uri": "c64://gamedev/toolchain",
-      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 29 KB.",
+      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 30 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",

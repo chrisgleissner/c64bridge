@@ -1,5 +1,8 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { programRunnersModule } from "../src/tools/programRunners.js";
@@ -224,4 +227,34 @@ test("unit says where a case was stopped and that a ROM routine is missing", asy
   assert.equal((await run("*=$c000\ns: lda #65\n jsr $ffd2\n rts", { in: { memory: [{ at: "$FFD2", bytes: "60" }] } })).passed, true);
   const own = await run("*=$a000\ns: jsr t\n rts\nt: jmp t");
   assert.equal(/ROM/.test(own.failures[0].message), false);
+});
+
+test("[A:TOOL-578d] unit reads its source from path, with includes relative to the file, and a file name is refused as source text", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unit-path-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "mul.asm");
+  const [head, rest] = MUL16.split("loop:");
+  fs.writeFileSync(path.join(dir, "loop.inc"), `loop:${rest}`);
+  fs.writeFileSync(file, `${head}        .include "loop.inc"\n`);
+  const cases = [{ in: { memory: [{ at: "$FB", bytes: [3, 0, 5, 0] }] }, expect: { memory: [{ at: 2, bytes: [15, 0] }] } }];
+  const byPath = await unit({ path: file, entry: "mul16", cases });
+  const bySource = await unit({ source: MUL16, entry: "mul16", cases });
+  assert.equal(byPath.structuredContent?.data.passed, true, JSON.stringify(byPath));
+  assert.deepEqual(byPath.structuredContent.data, bySource.structuredContent.data);
+
+  fs.writeFileSync(file, " frob\n");
+  const failed = await unit({ path: file, entry: "mul16", cases });
+  assert.match(failed.content[0].text, /mul\.asm:1: /);
+  assert.equal(failed.metadata.error.path, "$.path");
+  assert.match((await unit({ path: file, source: MUL16, entry: "mul16", cases })).content[0].text, /exactly one of source .*path .*prgPath/);
+  for (const [tool, args, argument] of [
+    ["c64_test", { op: "unit", source: "pack/packer.asm", entry: "pack", cases }, "$.source"],
+    ["c64_program", { op: "lint", source: "pack/packer.asm" }, "$.source"],
+    ["c64_program", { op: "upload_run_asm", program: "pack/packer.asm" }, "$.program"],
+    ["c64_program", { op: "upload_run_basic", program: "menu.bas\n" }, "$.program"],
+  ]) {
+    const refused = await toolRegistry.invoke(tool, args, context("vice"));
+    assert.match(refused.content[0].text, /(packer\.asm|menu\.bas) is a file name, not source text; pass it as path/);
+    assert.equal(refused.metadata.error.path, argument);
+  }
 });

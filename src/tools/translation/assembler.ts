@@ -234,6 +234,32 @@ export function assemblyToPrg(source: string, options?: AssembleOptions): Uint8A
   return assemblyToPrgDetailed(source, options).prg;
 }
 
+/** The lines of diagnostics, with the file where it is not that of the first one. */
+function linesOf(diagnostics: ReadonlyArray<{ readonly file: string; readonly line: number }>): string {
+  const lines = diagnostics.slice(0, 20).map(({ file, line }) => (file === diagnostics[0]!.file ? `${line}` : `${file}:${line}`));
+  return `lines ${lines.join(", ")}${diagnostics.length > 20 ? ", ..." : ""}`;
+}
+
+const LATE_ZERO_PAGE = /^([A-Z]{3}) operand (\$[0-9A-F]+) is in zero page but is assembled as absolute /;
+
+/** One warning for all uses of a zero-page name that is defined after them. */
+function mergeLateZeroPage<T extends { readonly file: string; readonly line: number; readonly message: string; readonly text: string }>(diagnostics: readonly T[]): T[] {
+  const byName = new Map<string, T[]>();
+  for (const diagnostic of diagnostics) {
+    const [, mnemonic, address] = LATE_ZERO_PAGE.exec(diagnostic.message) ?? [];
+    if (!mnemonic) continue;
+    const name = new RegExp(`\\b${mnemonic}\\s+([A-Za-z_.][\\w.]*)`, "i").exec(diagnostic.text)?.[1] ?? address!;
+    byName.set(name, [...(byName.get(name) ?? []), diagnostic]);
+  }
+  const merged = new Map<T, T | undefined>();
+  for (const [name, uses] of byName) {
+    if (uses.length === 1) continue;
+    uses.forEach((use) => merged.set(use, undefined));
+    merged.set(uses[0]!, { ...uses[0]!, message: `${name}: ${uses.length} zero-page operands are assembled as absolute, with 3 bytes instead of 2 and one cycle more (${linesOf(uses)}); define ${name} before its first use` });
+  }
+  return diagnostics.flatMap((diagnostic) => (merged.has(diagnostic) ? merged.get(diagnostic) ?? [] : [diagnostic]));
+}
+
 const PAGE_CROSSING = / crosses a page: a taken branch costs 4 cycles instead of 3$/;
 
 /** Most sources have some branches that cross a page, and only timed code depends on them: one warning names all of them. */
@@ -241,8 +267,7 @@ function mergePageCrossings<T extends { readonly file: string; readonly line: nu
   const crossing = diagnostics.filter(({ severity, message }) => severity === "warning" && PAGE_CROSSING.test(message));
   const first = crossing[0];
   if (!first || crossing.length === 1) return [...diagnostics];
-  const lines = crossing.slice(0, 20).map(({ file, line }) => (file === first.file ? `${line}` : `${file}:${line}`));
-  const message = `${crossing.length} branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only (lines ${lines.join(", ")}${crossing.length > 20 ? ", ..." : ""})`;
+  const message = `${crossing.length} branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only (${linesOf(crossing)})`;
   return diagnostics.filter((entry) => entry === first || !crossing.includes(entry)).map((entry) => (entry === first ? { ...entry, message } : entry));
 }
 
@@ -283,7 +308,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   });
   return {
     ...result,
-    diagnostics: mergePageCrossings(withoutLostIfs(diagnostics)),
+    diagnostics: mergeLateZeroPage(mergePageCrossings(withoutLostIfs(diagnostics))),
     ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
     listing: result.listing.map((entry) => ({
       ...entry,

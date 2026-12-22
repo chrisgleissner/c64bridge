@@ -149,6 +149,15 @@ test("c64_input.write_text expands numeric PETSCII tokens", async () => {
   assert.deepEqual(Array.from(inject.bytes), [65, 29, 29, 17]);
 });
 
+test("c64_input.write_text types SHIFT letters by their code only, and says so for a text in both cases", async () => {
+  const { ctx, writes } = createInputContext({ platformId: "vice" });
+  const write = async (text) => (await toolRegistry.invoke("c64_input", { op: "write_text", text }, ctx)).content[0].text;
+  assert.match(await write("Dear C64,"), /typed without SHIFT; \{\$C1\} to \{\$DA\}/);
+  assert.equal(await write("{$C4}ear {CLR}c64\\n"), "Sent 10 character(s) to keyboard buffer.");
+  assert.equal(await write("DEAR"), "Sent 4 character(s) to keyboard buffer.");
+  assert.deepEqual([...writes.filter(({ kind }) => kind === "kbd_queue").at(-2).bytes].slice(0, 5), [0xc4, 0x45, 0x41, 0x52, 0x20]);
+});
+
 test("c64_input.write_text sends lowercase letters as PETSCII letters so BASIC accepts them", async () => {
   // On an Ultimate 64, typing ASCII "print 1+2" produced ?SYNTAX ERROR because
   // $61-$7A are shifted graphics characters in PETSCII.

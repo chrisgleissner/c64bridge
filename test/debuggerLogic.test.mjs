@@ -231,6 +231,9 @@ test("a voice that cannot be heard is named with the register that is wrong", ()
   assert.match(setup(idle, { ...voice, 0x418: 0x10 })[0], /^Voice 1 plays, but the volume in \$D418 is 0 and the program never sets it/);
   assert.match(setup(idle, { ...voice, 0x404: 1 })[0], /no waveform is selected \(\$D404=\$01\)/);
   assert.match(setup(idle, { ...voice, 0x404: 0x19 })[0], /test bit/);
+  assert.deepEqual(setup(idle, { ...voice, 0x404: 0x49, 0x406: 0xff }), [], "a constant level for samples through $D418");
+  assert.match(setup(idle, { ...voice, 0x404: 0x49, 0x406: 0x0f })[0], /test bit/);
+  assert.match(setup(idle, { ...voice, 0x404: 0x19, 0x406: 0xff })[0], /test bit/);
   // A hard restart: the test bit is set for a frame before each note, so the value is one step of a sequence.
   assert.deepEqual(setup("start: lda #$09\n sta $d404\nd: jmp d", { ...voice, 0x404: 0x09 }), []);
   assert.match(setup(idle, { ...voice, 0x404: 9 })[0], /no waveform is selected/);

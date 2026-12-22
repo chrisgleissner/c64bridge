@@ -34,6 +34,32 @@ A frame interrupt from a CIA timer is not covered: its timer keeps running durin
 
 A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th_halt` in the label file. <!-- A:GDEV-598 -->
 
+## In a cartridge
+
+The hook writes to its first lines, `th_frame` to `th_read`, so they must be in RAM. In ROM they keep their start values: `th_frame` stays 0 and `th_joy` shows no input. <!-- A:GDEV-812 -->
+For a program in ROM replace the lines of the include before `th_tick` with these, set `th_ram` to 21 free bytes of RAM, and call `th_init` before the frame interrupt starts: <!-- A:GDEV-812b -->
+
+```asm
+th_ram   = $c000          ; 21 bytes of RAM
+th_frame = th_ram
+th_mode  = th_ram+2
+th_tape  = th_ram+3
+th_halt  = th_ram+5
+th_joy   = th_ram+7
+th_run   = th_ram+9
+th_line  = th_ram+12
+th_wait  = th_ram+15
+th_read  = th_ram+17
+th_init  ldx #20          ; copies the start values to RAM
+th_copy  lda th_rom,x
+         sta th_ram,x
+         dex
+         bpl th_copy
+         rts
+th_rom   .byte 0,0,0,0,0,$ff,$ff,$ff,$ff,0,0,0,0,0,0,0,0
+         .byte $bd,$ff,$ff,$60 ; th_read: lda $ffff,x and rts
+```
+
 ## Use with c64_test
 
 - On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`. <!-- A:GDEV-599 --> With `counter: "th_frame"` in `frameClock` it stops only at frames with a step, which is faster for a long run. <!-- A:TOOL-594e -->
@@ -120,6 +146,7 @@ th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
 th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
 th_wait  .byte 0,0        ; raster wait after the halt: previous $D012, raster wraps left
+th_read  .byte $bd,$ff,$ff,$60 ; lda tape,x and rts; th_play writes the tape address
 th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
@@ -179,16 +206,16 @@ th_poll  lda th_mode
          rts
 th_play  lda th_run
          bne th_hold
-         lda th_tape      ; patch the tape address into th_read
+         lda th_tape      ; put the tape address into th_read
          sta th_read+1
          lda th_tape+1
          sta th_read+2
          ldx #0
-th_read  lda $ffff,x
+th_next  jsr th_read
          sta th_run,x
          inx
          cpx #3
-         bne th_read
+         bne th_next
          lda th_run
          beq th_end
          lda th_run+1

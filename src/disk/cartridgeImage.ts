@@ -12,6 +12,8 @@ export interface CartridgeRom {
   /** Host file name, for messages. */
   readonly name: string;
   readonly bytes: Uint8Array;
+  /** The bytes begin with a load address; without it the name decides. */
+  readonly prg?: boolean;
 }
 
 export interface CartridgeImage {
@@ -38,8 +40,7 @@ export function buildCartridge(name: string, files: readonly CartridgeRom[]): Ca
   let banks = 0;
   /** The file for the upper half of a 16 KB cartridge. With a third bank the cartridge becomes a Magic Desk, which shows each bank at $8000. */
   let upperHalf: string | undefined;
-  for (const { name: file, bytes } of files) {
-    const prg = /\.prg$/i.test(file);
+  for (const { name: file, bytes, prg = /\.prg$/i.test(file) } of files) {
     const data = bytes.subarray(prg ? 2 : 0);
     if (data.length === 0) throw new Error(`${file} is empty`);
     if (prg) {

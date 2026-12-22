@@ -47,7 +47,7 @@ import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase, type UnitExpect, type UnitInput } from "../../testing/unit.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers, assemblyFailure } from "../programRunners.js";
+import { assemblerHostResolvers, assemblyFailure, readProgramSource, refuseFileName } from "../programRunners.js";
 import {
   MAX_FUZZ_FRAMES,
   MAX_FUZZ_RUNS,
@@ -211,8 +211,9 @@ const unitArgsSchema = objectSchema({
   description: "Headless subroutine test",
   properties: {
     op: literalSchema("unit"),
-    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), { type: "string" }),
-    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), {}),
+    path: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
+    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     entry: listed(entrySchema, {}),
     cases: listed(arraySchema(unitCaseSchema, { minItems: 1, maxItems: MAX_UNIT_CASES }), { type: "array" }),
@@ -443,6 +444,13 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
     : new Map<string, number>();
   const prg = needPrg ? await readPrgFile(prgPath!, "$.program.prgPath", MAX_PRG_BYTES) : undefined;
   return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
+}
+
+/** Reads the files of a program and resolves its frame clock without touching the machine. */
+async function checkProgram(parsed: ScenarioRequest, ctx: ToolExecutionContext): Promise<void> {
+  const clock = clockSpecOf(parsed.frameClock);
+  const { symbols } = await loadProgram(parsed.program, true);
+  if (isVice(ctx)) resolveFrameClock(clock, symbols);
 }
 
 /** The run starts a program: its labels and segments replace those of an earlier program. */
@@ -700,7 +708,7 @@ const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecution
     }
     // One validation error for the call: a bad file, timeline, label or clock is not a per-configuration result.
     const steps = await loadTimeline(scenario, scenario.maxFrames);
-    clockSpecOf(scenario.frameClock);
+    await checkProgram(scenario, ctx);
     const every = Math.max(diffEvery ?? 1, Math.ceil(scenario.maxFrames / MAX_TRACE_SAMPLES));
     const report = await runMatrix(configs, async (config) => {
       if (config.backend !== "vice") {
@@ -727,21 +735,23 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
   unit: async (args, ctx) => {
     try {
       const parsed = unitArgsSchema.parse(args) as {
-        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCaseArg[]; defaultMaxCycles?: number;
+        source?: string; path?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCaseArg[]; defaultMaxCycles?: number;
       };
-      if ((parsed.source === undefined) === (parsed.prgPath === undefined)) validation("Pass exactly one of source and prgPath.", "$.source");
+      if ([parsed.source, parsed.path, parsed.prgPath].filter((value) => value !== undefined).length !== 1) validation("Pass exactly one of source (text), path (source file on the host) and prgPath.", "$.source");
       let prg: Uint8Array;
       let symbols: ReadonlyMap<string, number>;
-      if (parsed.source !== undefined) {
-        const assembled = assembleWithDiagnostics(parsed.source, assemblerHostResolvers);
+      if (parsed.prgPath === undefined) {
+        if (parsed.source !== undefined) refuseFileName(parsed.source, "$.source");
+        const { text, fileName } = parsed.path === undefined ? { text: parsed.source!, fileName: undefined } : await readProgramSource({ path: parsed.path });
+        const assembled = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
         if (!assembled.ok || !assembled.prg) {
-          throw assemblyFailure(assembled, { path: "$.source" });
+          throw assemblyFailure(assembled, { path: fileName ? "$.path" : "$.source" });
         }
         prg = assembled.prg;
         symbols = assembled.symbols ?? new Map();
         if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
       } else {
-        prg = await readPrgFile(parsed.prgPath!, "$.prgPath", MAX_PRG_BYTES);
+        prg = await readPrgFile(parsed.prgPath, "$.prgPath", MAX_PRG_BYTES);
         symbols = parsed.symbolsFile !== undefined
           ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
           : new Map<string, number>();
@@ -775,18 +785,18 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     if (profile && rest.snapshot !== undefined) {
       throw new ToolValidationError("machine cannot be combined with snapshot: the VICE snapshot restores its own resources, so the profile would not be in effect. Use a PRG, or apply the profile in the snapshot.", { path: "$.machine" });
     }
-    const run = async (): Promise<ToolRunResult> => {
-      try {
-        const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
-        clockSpecOf(parsed.frameClock);
-        checkServerBind(parsed.server);
-        const steps = await loadTimeline(parsed, parsed.maxFrames);
-        return scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
-      } catch (error) {
-        return failure(error, "run_scenario");
-      }
-    };
-    return profile ? withMachineProfile(profile, ctx, run) : run();
+    let run: () => Promise<ToolRunResult>;
+    try {
+      const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
+      checkServerBind(parsed.server);
+      const steps = await loadTimeline(parsed, parsed.maxFrames);
+      await checkProgram(parsed, ctx); // before a profile resets the machine
+      run = async () => scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
+    } catch (error) {
+      return failure(error, "run_scenario");
+    }
+    const reported = () => run().catch((error) => failure(error, "run_scenario"));
+    return profile ? withMachineProfile(profile, ctx, reported) : reported();
   },
   matrix: matrixOperation,
   replay: async (args, ctx) => {

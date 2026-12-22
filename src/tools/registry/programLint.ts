@@ -6,7 +6,7 @@ import { jsonResult } from "../responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers } from "../programRunners.js";
+import { assemblerHostResolvers, refuseFileName } from "../programRunners.js";
 import { MANIFEST_FILE } from "../../project/manifest.js";
 import { assembleWithTass, projectAbove } from "../../testing/lint/tass.js";
 import { LINT_RULES, lintListing, type LintInput, type LintRule } from "../../testing/lint/index.js";
@@ -94,6 +94,7 @@ export const lintOperation: GroupedOperationConfig = {
         }
         return name as LintRule;
       });
+      if (parsed.source !== undefined) refuseFileName(parsed.source, "$.source");
       let text = parsed.source;
       let fileName: string | undefined;
       if (parsed.path !== undefined) {

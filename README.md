@@ -558,7 +558,7 @@ Grouped entry point for disk mounts, listings, image creation, and program disco
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `build_image` | Write a host D64 from PRG and data files, or a blank one; path .crt: a cartridge from ROM files in bank order (8 or 16 KB, more is Magic Desk). | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
+| `build_image` | Write a host .d64 from files, or blank; .crt from ROMs in bank order (8, 16 KB, more: Magic Desk); .prg from one source. Compiles .bas and .asm. | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `create_image` | Create a blank disk image. Fails if the file already exists. | `format`, `path` | `diskname`, `tracks` | ✅ | ✅ |  |
 | `file_info` | Inspect a file on the Ultimate filesystem. | `path` | — | ✅ | ✅ |  |
 | `find_and_run` | Find a PRG/CRT by name substring and run the first match. | `nameContains` | `root="/"`, `extensions`, `caseInsensitive=true`, `sort="discovered"`, `waitMs=0`, `captureCandidates=10` | ✅ | ✅ |  |
@@ -797,7 +797,7 @@ Test scenarios; mode: auto|exact|tolerance.
 | `record` | Record joystick input | `program`, `frameClock`, `frames`, `outputPath` | `overwrite`, `timeline` |  |  | ✅ |
 | `replay` | Replay a recorded timeline | `program`, `frameClock`, `timelinePath`, `maxFrames` | `verbose` | ✅ |  | ✅ |
 | `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `hardReset`, `verbose`, `machine` | ✅ |  | ✅ |
-| `unit` | Headless subroutine test | `entry`, `cases` | `source`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
+| `unit` | Headless subroutine test | `entry`, `cases` | `source`, `path`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
 
 #### c64_vice
 

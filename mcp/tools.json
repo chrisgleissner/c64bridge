@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, autoFix?): Run BASIC V2 source.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run.\n- batch_run(programs, continueOnError?, durationMs?, outputPath?): Run programs in turn and check assertions.\n- bundle_run(runId, outputPath, captureScreen?, memoryRanges?, captureDebugReg?): Save screen, memory and debug registers to a folder.\n- cross_platform_greeting(platforms?, messageTemplate?, verify?, captureScreenshot?, outputPath?, restoreActiveBackend?, timeoutMs?): Show a greeting on each backend, with screenshots.\n- lint(source?, path?, rules?, cycles?): Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
+      "description": "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, autoFix?): Run BASIC V2 source. To save it as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run. To save: as BASIC.\n- batch_run(programs, continueOnError?, durationMs?, outputPath?): Run programs in turn and check assertions.\n- bundle_run(runId, outputPath, captureScreen?, memoryRanges?, captureDebugReg?): Save screen, memory and debug registers to a folder.\n- cross_platform_greeting(platforms?, messageTemplate?, verify?, captureScreenshot?, outputPath?, restoreActiveBackend?, timeoutMs?): Show a greeting on each backend, with screenshots.\n- lint(source?, path?, rules?, cycles?): Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1614,7 +1614,7 @@
     {
       "name": "c64_disk",
       "title": "Mount or unmount images, create new disks, list drives, and find programs from one tool.",
-      "description": "Mount, create and upload disk images; find and run programs on Ultimate storage.\n- list_drives\n- mount(drive, image, type?, attachmentMode?, location?, driveMode?, waitForLoad?, verify?): VICE: readonly protects drive 8, later mounts too, until readwrite.\n- unmount(drive) [c64u, u2]\n- file_info(path) [c64u, u2]\n- create_image(format, path, diskname?, tracks?) [c64u, u2] [destructive]: New blank image; fails if the file exists.\n- build_image(path, files?, diskname?, overwrite?): Write a host D64 from PRG and data files, or a blank one; path .crt: a cartridge from ROM files in bank order (8 or 16 KB, more is Magic Desk).\n- read_image(path?, name?, outputPath?, overwrite?): Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE.\n- upload(inputPath, path, overwrite?) [c64u, u2] [destructive]: Host file or folder to SD or USB by FTP. Refuses /Flash, /Temp, disk images, empty files, and existing names without overwrite. A failed transfer can leave a truncated file.\n- find_and_run(nameContains, root?, extensions?, caseInsensitive?, sort?, waitMs?) [c64u, u2]: Run the first PRG or CRT whose name matches.\n- find_paths(nameContains, root?, extensions?, maxResults?, caseInsensitive?) [c64u, u2]: List files whose name matches.",
+      "description": "Mount, create and upload disk images; find and run programs on Ultimate storage.\n- list_drives\n- mount(drive, image, type?, attachmentMode?, location?, driveMode?, waitForLoad?, verify?): VICE: readonly protects drive 8, later mounts too, until readwrite.\n- unmount(drive) [c64u, u2]\n- file_info(path) [c64u, u2]\n- create_image(format, path, diskname?, tracks?) [c64u, u2] [destructive]: New blank image; fails if the file exists.\n- build_image(path, files?, diskname?, overwrite?): Write a host .d64 from files, or blank; .crt from ROMs in bank order (8, 16 KB, more: Magic Desk); .prg from one source. Compiles .bas and .asm.\n- read_image(path?, name?, outputPath?, overwrite?): Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE.\n- upload(inputPath, path, overwrite?) [c64u, u2] [destructive]: Host file or folder to SD or USB by FTP. Refuses /Flash, /Temp, disk images, empty files, and existing names without overwrite. A failed transfer can leave a truncated file.\n- find_and_run(nameContains, root?, extensions?, caseInsensitive?, sort?, waitMs?) [c64u, u2]: Run the first PRG or CRT whose name matches.\n- find_paths(nameContains, root?, extensions?, maxResults?, caseInsensitive?) [c64u, u2]: List files whose name matches.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1834,7 +1834,7 @@
           "find_and_run": "write",
           "find_paths": "read"
         },
-        "anthropic/searchHint": "C64 mount d64 disk image floppy, create blank disk, directory listing files, upload save file, USB SD storage, find software"
+        "anthropic/searchHint": "C64 mount d64 disk image floppy, create blank disk, save BASIC or assembly program as PRG file or on disk, directory listing files, upload save file, USB SD storage, find software"
       }
     },
     {
@@ -2693,7 +2693,7 @@
           },
           "text": {
             "type": "string",
-            "description": "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512."
+            "description": "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512. Letters go without SHIFT; SHIFT letters: {$C1}-{$DA}."
           },
           "delayMs": {
             "type": "integer"
@@ -2923,7 +2923,7 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step forms: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, prgPath?, symbolsFile?): Call a routine without a machine: no ROM or I/O. All case forms: c64://gamedev/workflow#3.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
+      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step forms: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, path?, prgPath?, symbolsFile?): Call a routine: no ROM or I/O. Cases: c64://gamedev/workflow#3.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2976,6 +2976,9 @@
           "source": {
             "type": "string"
           },
+          "path": {
+            "type": "string"
+          },
           "prgPath": {
             "type": "string"
           },
@@ -2987,7 +2990,7 @@
           },
           "cases": {
             "type": "array",
-            "description": "{in: {a}, expect: {a, x, y, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
+            "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
           },
           "frames": {
             "type": "integer"

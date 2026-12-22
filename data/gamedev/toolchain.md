@@ -112,7 +112,7 @@ run: build/game.prg
 ## 4. Formats and packaging
 | Output | How | Notes |
 |---|---|---|
-| `.prg` | assembler output | 2-byte load address first; runs on all targets |
+| `.prg` | `c64_disk` `build_image` for one `.bas` or `.asm` source; `c64_project` `build` for several files or C | 2-byte load address first; runs on all targets | <!-- A:TOOL-973b -->
 | `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `c64_disk` `build_image` by default (8 KB, 16 KB, Magic Desk; see below); `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10) in a build script or for the other types of `cartconv --types`, for example EasyFlash | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
@@ -132,6 +132,15 @@ In a build script, this line writes the same files:
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
 ```
 Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec#load-the-next-part`. <!-- A:TCH-108 -->
+
+### Save a BASIC or assembly source as a PRG file or on a D64
+
+`c64_disk` `build_image` tokenizes a `.bas` source and assembles an `.asm`, `.s` or `.a65` source. The ending of `path` selects a PRG file on the host or a disk image: <!-- A:TOOL-973b -->
+
+```json
+{"op": "build_image", "path": "build/menu.prg", "files": [{"path": "menu.bas"}]}
+{"op": "build_image", "path": "build/menu.d64", "files": [{"path": "menu.bas"}, {"path": "game.asm"}]}
+```
 
 ### Cartridge image (CRT) that starts by itself, 8 KB
 
@@ -171,17 +180,20 @@ cartconv -t normal -i build/cart.prg -o build/cart.crt -n cart
 x64sc -cartcrt build/cart.crt
 ```
 `c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+Every variable of the program must be in RAM, not in a `.byte` line of the ROM: a write to the ROM is lost. That holds for the variables of the test hook as well: `c64://gamedev/test-hook#in-a-cartridge`. <!-- A:TCH-113 A:GDEV-812 -->
 Pass its label file as `symbolsFile`: `run_crt` ends the labels of the program before it. <!-- A:TCH-110b -->
 To test the cartridge on VICE with `c64_test`, call `run_crt` and `c64_vice` `snapshot_save`, then `run_scenario` with that file as `snapshot` and `program: { prgPath, symbolsFile }` of the assembled program. <!-- A:TCH-110c -->
 
 ### Cartridge image larger than 16 KB: Magic Desk bank switching
-Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->
+Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM, with interrupts off, because an interrupt handler in bank 0 is switched off as well. <!-- A:TCH-112c --> In the source above replace the line `main:` with: <!-- A:TCH-112 -->
 ```asm
 main:   lda #1
         jsr getbank         ; bank 1 is now at $4000-$5FFF
 idle:   jmp idle            ; your program
 
-getbank: pha                ; A = bank: copies its 8 KB to $4000-$5FFF
+getbank: php                ; A = bank: copies its 8 KB to $4000-$5FFF
+        sei
+        pha
         ldx #ramend-ram-1
 copy:   lda ram,x
         sta $0340,x         ; tape buffer
@@ -201,6 +213,7 @@ to:     sta $4000,y
         dex
         bne from
         stx $de00           ; X = 0: back to bank 0
+        plp
         rts
 ramend:
 ```

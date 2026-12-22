@@ -299,6 +299,9 @@ test("HARD06 WORKFLOW-12 run_prg with a symbols file names a bounded sample of t
     assert.equal(data.labels.label00, "$C000");
     assert.equal(data.labelsTruncated, true);
     assert.match(result.content[0].text, /label00=\$C000/);
+    const { resultText } = await import("../src/mcp/resultText.js");
+    assert.equal(resultText(result).split("label00").length, 2, `each label once: ${resultText(result)}`);
+    assert.match(resultText(result), /Loaded 25 debug symbol\(s\); the first 20 by address/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     clearViceSymbols();

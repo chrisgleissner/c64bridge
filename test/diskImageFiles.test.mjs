@@ -146,7 +146,7 @@ test("[A:TOOL-973] build_image writes a D64 from host files, read_image lists it
 
     fs.writeFileSync(at("text.d64"), "no disk");
     for (const [args, message] of [
-      [{ op: "build_image", path: at("game.d81") }, /build_image writes D64 and CRT images/],
+      [{ op: "build_image", path: at("game.d81") }, /build_image writes D64, CRT and PRG files/],
       [{ op: "build_image", path: at("none/x.d64") }, /Directory does not exist/],
       [{ op: "build_image", path: "/etc/x.d64" }, /outside the allowed directories/],
       [{ op: "build_image", path: at("y.d64"), files: [{ path: at("levels.bin"), name: "A:B" }] }, /character that a C64 disk command cannot use/],
