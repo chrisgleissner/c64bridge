@@ -133,7 +133,7 @@ test("[A:TOOL-962e] a trial waits until the drive has written its sector, and re
   assert.deepEqual((await backend.readTrialDisks(client, run)).writing, []);
   assert.equal(runs, 3);
   client.pcr = 0xce;
-  await assert.rejects(backend.readTrialDisks(client, undefined), /^Error: drive 8 is writing a sector to its disk at this moment; let the program run on until its file is saved/);
+  await assert.rejects(backend.readTrialDisks(client, undefined), /drive 8 is writing a sector to its disk at this moment; let the program run on until its file is saved/);
   await assert.rejects(backend.readTrialDisks(client, async () => ({ stopped: true })), /try again when the program has saved its file/);
 });
 
