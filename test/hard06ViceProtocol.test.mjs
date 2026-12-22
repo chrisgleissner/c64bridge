@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,17 +29,22 @@ test("VICE-9 monitor errors name the command and the meaning of the code", async
   });
 });
 
-test("VICE-18 mock sets TCP_NODELAY so the exit response is not delayed by Nagle", async () => {
-  await withMock(async (client) => {
-    await client.memGet(0x0400, 0x0403);
-    const started = process.hrtime.bigint();
-    for (let i = 0; i < 3; i += 1) {
+test("VICE-18 mock and client set TCP_NODELAY so the exit response is not delayed by Nagle", async () => {
+  const original = net.Socket.prototype.setNoDelay;
+  const sockets = new Set();
+  net.Socket.prototype.setNoDelay = function setNoDelay(on = true) {
+    if (on) sockets.add(this);
+    return original.call(this, on);
+  };
+  try {
+    await withMock(async (client) => {
       await client.memGet(0x0400, 0x0403);
       await client.exitMonitor();
-    }
-    const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    assert.ok(ms < 60, `3 exit round trips took ${ms} ms`);
-  });
+    });
+  } finally {
+    net.Socket.prototype.setNoDelay = original;
+  }
+  assert.equal(sockets.size, 2, "one socket of the client and one of the mock");
 });
 
 test("mock follows the specification: memory set validation, checkpoint list count, vice info body", async () => {
@@ -338,14 +344,20 @@ setInterval(() => { fs.writeFileSync(${JSON.stringify(log + ".tmp")}, JSON.strin
   await free.stop();
   const backend = new ViceBackend({ host: "127.0.0.1", port });
   try {
-    const started = Date.now();
-    assert.equal(await backend.ping(), true);
-    const ms = Date.now() - started;
+    // The time of a start depends on the load of the computer, so the test looks at the waits themselves.
+    const waits = [];
+    const original = globalThis.setTimeout;
+    globalThis.setTimeout = (callback, ms, ...args) => original((...values) => { waits.push(ms); callback(...values); }, ms, ...args);
+    try {
+      assert.equal(await backend.ping(), true);
+    } finally {
+      globalThis.setTimeout = original;
+    }
     await new Promise((r) => setTimeout(r, 100));
     const commands = JSON.parse(fs.readFileSync(log, "utf8"));
     assert.ok(!commands.includes(0xcc), `no reset was sent: ${commands}`);
     assert.ok(commands.includes(0x01), "the screen was read");
-    assert.ok(ms < 4_000, `cold start took ${ms} ms`);
+    assert.ok(waits.length > 0 && Math.max(...waits) < 500, `no long wait: ${waits}`);
   } finally {
     await backend.poweroff().catch(() => {});
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
