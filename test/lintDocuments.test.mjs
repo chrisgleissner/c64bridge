@@ -55,9 +55,9 @@ test("the stable raster listing has no finding with 64tass either", { skip: !hav
   try {
     const file = path.join(dir, "main.asm");
     fs.writeFileSync(file, `* = $0810\n${blockWith(readDoc("techniques.md"), "irq2:   txs")}\n`);
-    const built = await assembleWithTass(file, undefined, dir);
+    const built = await assembleWithTass({ file }, dir);
     assert.equal(built.ok, true, JSON.stringify(built));
-    const result = lintListing(built.input);
+    const result = lintListing(built);
     assert.deepEqual([...result.handlers].sort(), ["irq1", "irq2"]);
     assert.deepEqual(result.findings, []);
   } finally {

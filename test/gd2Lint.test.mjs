@@ -241,7 +241,7 @@ test("findings are capped, and a source that does not assemble is not checked", 
   // One line per use of a missing directive is no use to the caller: one error with the lines is.
   const foreign = await lint({ source: " .foo $02\n".repeat(30) });
   assert.deepEqual([payload(foreign).errors, payload(foreign).findings.length], [1, 1]);
-  assert.match(payload(foreign).note, /no rule ran.*built-in assembler; pass a 64tass source as path/);
+  assert.match(payload(foreign).note, /no rule ran.*built-in assembler, and of 64tass where that is installed/);
   assert.ok(JSON.stringify(payload(foreign)).length < 1500);
 });
 

@@ -173,7 +173,7 @@ test("a failed assembly reports every error, alone and in a batch", async () => 
   assert.equal(batch.structuredContent.data.results[0].error, text);
   assert.ok(textOf(toCallToolResult(batch)).endsWith(text));
 
-  const many = textOf(toCallToolResult(await invoke("c64_program", { op: "upload_run_asm", program: ` * = $0810\n${" foo #1\n".repeat(30)}` }, ctx))).split("\n");
+  const many = textOf(toCallToolResult(await invoke("c64_program", { op: "upload_run_asm", program: ` * = $0810\n${Array.from({ length: 30 }, (_, index) => ` lda gone${index}\n`).join("")}` }, ctx))).split("\n");
   assert.equal(many[0], "Assembly failed with 30 errors:");
   assert.equal(many.length, 22);
   assert.equal(many[21], "10 more not shown.");

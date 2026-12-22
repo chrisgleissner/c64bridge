@@ -15,6 +15,8 @@ import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilo
 import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
 import { different, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
+import { assembleWithTass } from "../testing/lint/tass.js";
+import { assembleSource } from "./sourceAssembly.js";
 import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
 import { textResult } from "./responses.js";
 import { assembleWithDiagnostics, type ListingEntry } from "./translation/assembler.js";
@@ -45,6 +47,8 @@ interface Built {
   readonly symbols: ReadonlyMap<string, number>;
   readonly segments: readonly ProgramSegment[];
   readonly lines: ReadonlyMap<number, string>;
+  /** Which assembler was used, when it was not the built-in one. */
+  readonly note?: string;
 }
 
 /** Source line by address. The file is named only when the program has more than one. */
@@ -58,10 +62,13 @@ export function sourceLines(listing: readonly ListingEntry[], root?: string): Ma
   return lines;
 }
 
-function assemble(text: string, fileName?: string): Built {
-  const result = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
+async function assemble(text: string, fileName: string | undefined, signal: AbortSignal | undefined): Promise<Built> {
+  const result = await assembleSource(text, { ...(fileName ? { fileName } : {}), ...(signal ? { signal } : {}) });
   if (!result.ok || !result.prg) throw assemblyFailure(result);
-  return { prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)) };
+  return {
+    prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)),
+    ...(result.note ? { note: result.note } : {}),
+  };
 }
 
 const basic = (text: string): Built => ({ prg: Uint8Array.from(basicToPrgDetailed(text).prg), symbols: new Map(), segments: [], lines: new Map() });
@@ -81,13 +88,17 @@ async function buildFromProject(directory: string, signal: AbortSignal | undefin
   }
   const manifest = await loadManifest(root);
   const symbols = result.labelsPath ? parseSymbolFile(await readFile(result.labelsPath, "utf8")) : new Map<string, number>();
-  return { prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest) };
+  return { prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest, signal) };
 }
 
-/** Only the built-in assembler gives the address of each source line; without it the report has labels. */
-async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>): Promise<Map<number, string>> {
-  if (manifest.toolchain.kind !== "builtin") return new Map();
+/** The built-in assembler and 64tass give the address of each source line; without it the report has labels. */
+async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>, signal: AbortSignal | undefined): Promise<Map<number, string>> {
   const file = path.join(root, manifest.entry);
+  if (manifest.toolchain.kind === "64tass") {
+    const result = await assembleWithTass({ file, project: { dir: root, manifest } }, tmpdir(), signal);
+    return result?.ok ? sourceLines(result.listing, root) : new Map();
+  }
+  if (manifest.toolchain.kind !== "builtin") return new Map();
   const loadAddress = manifest.toolchain.options?.loadAddress;
   const result = assembleWithDiagnostics(await readFile(file, "utf8"), {
     ...assemblerHostResolvers, fileName: file, ...(typeof loadAddress === "number" ? { loadAddress } : {}),
@@ -112,7 +123,7 @@ export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Prom
     }
   }
   const { text, fileName } = await readProgramSource({ ...(args.program === undefined ? {} : { program: args.program }), ...(args.path === undefined ? {} : { path: args.path }) });
-  return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : assemble(text, fileName);
+  return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : await assemble(text, fileName, signal);
 }
 
 /** What a run on the other video standard shows besides the faults that are known. */
@@ -206,6 +217,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
   const extra = [
+    ...(built.note === undefined ? [] : [built.note]),
     ...(first.pilot ? [first.pilot.summary()] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
     ...(missing === undefined ? [] : [missing]),

@@ -63,6 +63,8 @@ export interface InputUse {
 export interface CheckInputsOptions {
   /** Whether a file outside the project directory may be read as well; `real` has no symbolic links. Default: none may. */
   readonly permits?: (real: string) => boolean;
+  /** Directory of the relative names in the roots, when it is not that of the root. */
+  readonly rootDir?: string;
   /** A line that ends in a backslash goes on in the next one. */
   readonly continued?: boolean;
 }
@@ -107,7 +109,7 @@ export function checkProjectInputs(projectDir: string, roots: readonly string[],
         const literal = (call ? /^\s*(?:"([^"]*)"|'([^']*)')\s*[,)]/ : /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:,|;|$)/).exec(rest);
         if (!literal) throw new ToolValidationError(`${where}: ${call ? `${name}()` : `.${name}`} must name its file with a plain string literal; an expression cannot be checked.`, { path: where });
         const requested = literal[1] ?? literal[2]!;
-        const real = resolveInclude(projectDir, path.dirname(file), requested);
+        const real = resolveInclude(projectDir, depth === 0 && options.rootDir !== undefined ? options.rootDir : path.dirname(file), requested);
         if (real === undefined) continue;
         if (!permits(real.path)) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
         if (real.exists && !directive.binary.has(name) && fs.statSync(real.path).isFile()) visit(real.path, depth + 1);

@@ -3,11 +3,11 @@ import path from "node:path";
 import { OPCODE_CYCLES } from "6502-toolkit/opcodeInventory";
 import type { ListingEntry } from "6502-toolkit/assembler";
 import { MANIFEST_FILE, parseManifest, type ProjectManifest } from "../../project/manifest.js";
-import { parseTassOutput, tass64Adapter, tassArguments } from "../../project/adapters/tass64.js";
+import { checkTassInputs, parseTassOutput, permittedDiagnostics, tass64Adapter, tassArguments, withNamedOptions } from "../../project/adapters/tass64.js";
 import { resolveLauncher, removeWorkDirectory, runProgram, type BuildRequest } from "../../project/toolchain.js";
-import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
-import { resolveHostPath } from "../../hostPaths.js";
-import type { LintInput } from "./index.js";
+import type { TassOptions } from "../../project/adapters/tassOptions.js";
+import { parseSymbolFile, SymbolTable } from "../../tools/translation/symbolRegistry.js";
+import { isWithin, resolveHostPath } from "../../hostPaths.js";
 
 /** Line number, address in the output file, address at which the code runs (only in a source with `.logical` or `.virtual`), bytes and text. */
 const LISTING_ROW = /^(\d*)\t([.>])([0-9a-f]{4,6})(?:\t([0-9a-f]{4,6})?)?\t([0-9a-f]{2}(?: [0-9a-f]{2})*)?(.*)$/i;
@@ -80,28 +80,72 @@ export function projectAbove(file: string): { dir: string; manifest: ProjectMani
   }
 }
 
-export type TassLint = { ok: true; input: LintInput } | { ok: false; errors: Array<{ file: string; line: number; message: string }> };
+/** A source for 64tass: a file, or a text that is not in a file. */
+export interface TassSource {
+  /** The file; for a text the name that stands for it in messages. */
+  readonly file: string;
+  readonly text?: string;
+  readonly project?: { readonly dir: string; readonly manifest: ProjectManifest };
+  /** Options for a source without a 64tass project; a project has its own. */
+  readonly options?: TassOptions;
+}
 
-/** Assembles a file with 64tass for the lint rules; undefined when 64tass is not installed. Nothing is written beside the source. */
-export async function assembleWithTass(file: string, project: { dir: string; manifest: ProjectManifest } | undefined, workParent: string, signal?: AbortSignal): Promise<TassLint | undefined> {
+interface TassProblem { readonly file: string; readonly line: number; readonly message: string }
+
+export type TassResult =
+  | { readonly ok: true; readonly prg: Uint8Array; readonly listing: ListingEntry[]; readonly symbols: SymbolTable; readonly warnings: TassProblem[] }
+  | { readonly ok: false; readonly errors: TassProblem[] };
+
+/** Any file that the tools may read; the error of `resolveHostPath` names the allowed directories. */
+const permitsHostFile = (real: string): boolean => { resolveHostPath(real, { purpose: "read" }); return true; };
+
+/** Labels of the first list, and the names of the second one that are only numbers. */
+function symbolsOf(labels: string, numeric: string): SymbolTable {
+  const places = withShortNames(parseSymbolFile(labels));
+  const all = new SymbolTable(places);
+  for (const [name, value] of withShortNames(parseSymbolFile(numeric))) {
+    if (all.has(name)) continue;
+    all.set(name, value);
+    all.constants.add(name);
+  }
+  return all;
+}
+
+/** Assembles a source with 64tass; undefined when 64tass is not installed. Nothing is written beside the source. */
+export async function assembleWithTass(source: TassSource, workParent: string, signal?: AbortSignal): Promise<TassResult | undefined> {
   const tool = resolveLauncher(tass64Adapter.tools[0]!);
   if (!tool) return undefined;
-  const root = project?.dir ?? path.dirname(file);
-  const manifest = project?.manifest.toolchain.kind === "64tass" ? project.manifest : { toolchain: { kind: "64tass" } } as ProjectManifest;
-  const request: BuildRequest = { projectDir: root, entry: path.relative(root, file), outDir: workParent, listing: true, manifest, segments: [] };
-  tass64Adapter.checkInputs!(request);
-  const work = fs.mkdtempSync(path.join(workParent, "c64bridge-lint-"));
+  const project = source.project?.manifest.toolchain.kind === "64tass" ? source.project : undefined;
+  const work = fs.mkdtempSync(path.join(workParent, "c64bridge-64tass-"));
   try {
-    const files = { prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst") };
-    const run = await runProgram(tool, ["--line-numbers", ...tassArguments(request, files)], { cwd: root, ...(signal ? { signal } : {}) });
-    const errors = parseTassOutput(`${run.stderr}\n${run.stdout}`).diagnostics.filter((d) => d.severity === "error");
-    const absolute = (name: string) => path.resolve(root, name);
-    if (run.code !== 0 || errors.length > 0) {
-      return { ok: false, errors: errors.length > 0 ? errors.map((d) => ({ file: absolute(d.file), line: d.line, message: d.message })) : [{ file, line: 0, message: run.timedOut ? "64tass timed out." : "64tass failed." }] };
+    let main = source.file;
+    if (source.text !== undefined) {
+      main = path.join(work, "source.asm");
+      fs.writeFileSync(main, source.text);
     }
-    const symbols = withShortNames(parseSymbolFile(fs.readFileSync(files.labels, "utf8")));
-    const listing = tassListingEntries(fs.readFileSync(files.listing, "utf8"), symbols).map((entry) => ({ ...entry, file: absolute(entry.file) }));
-    return { ok: true, input: { listing, symbols } };
+    // The includes of a text are taken from the working directory, as the built-in assembler does.
+    const root = project?.dir ?? (source.text === undefined ? path.dirname(source.file) : work);
+    const manifest = project ? withNamedOptions(project.manifest, fs.readFileSync(main, "utf8"))
+      : { toolchain: { kind: "64tass", options: { caseSensitive: false, warnings: false, ...source.options } } } as unknown as ProjectManifest;
+    const request: BuildRequest = { projectDir: root, entry: path.relative(root, main), outDir: workParent, listing: true, manifest, segments: [] };
+    const { hidden } = checkTassInputs(request, project ? {} : { permits: permitsHostFile, ...(source.text === undefined ? {} : { rootDir: process.cwd() }) });
+    const file = (name: string) => path.join(work, name);
+    const files = { prg: file("out.prg"), labels: file("out.lbl"), numeric: file("numeric.lbl"), map: file("out.map"), listing: file("out.lst"), reads: file("out.dep") };
+    const search = source.text === undefined ? [] : ["-I", process.cwd()];
+    const run = await runProgram(tool, ["--line-numbers", ...search, ...tassArguments(request, files)], { cwd: root, ...(signal ? { signal } : {}) });
+    const reported = permittedDiagnostics(parseTassOutput(`${run.stderr}\n${run.stdout}`).diagnostics, {
+      ruleFile: files.reads, cwd: root, hidden, permits: (real) => isWithin(root, real) || (!project && permitsHostFile(real)),
+    });
+    const named = (name: string) => (path.resolve(root, name) === main ? source.file : path.resolve(root, name));
+    const found = reported.map((d) => ({ ...d, file: named(d.file) }));
+    const errors = found.filter(({ severity }) => severity === "error");
+    if (run.code !== 0 || errors.length > 0) {
+      return { ok: false, errors: errors.length > 0 ? errors : [{ file: source.file, line: 0, message: run.timedOut ? "64tass timed out." : "64tass failed." }] };
+    }
+    const read = (name: string) => fs.readFileSync(name, "utf8");
+    const symbols = symbolsOf(read(files.labels), read(files.numeric));
+    const listing = tassListingEntries(read(files.listing), symbols).map((entry) => ({ ...entry, file: named(entry.file) }));
+    return { ok: true, prg: new Uint8Array(fs.readFileSync(files.prg)), listing, symbols, warnings: found };
   } finally {
     removeWorkDirectory(work);
   }

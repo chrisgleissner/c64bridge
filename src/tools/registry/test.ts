@@ -46,8 +46,8 @@ import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js"
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase, type UnitExpect, type UnitInput } from "../../testing/unit.js";
-import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers, assemblyFailure, readProgramSource, refuseFileName } from "../programRunners.js";
+import { assembleSource } from "../sourceAssembly.js";
+import { assemblyFailure, readProgramSource, refuseFileName } from "../programRunners.js";
 import {
   MAX_FUZZ_FRAMES,
   MAX_FUZZ_RUNS,
@@ -745,7 +745,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if (parsed.prgPath === undefined) {
         if (parsed.source !== undefined) refuseFileName(parsed.source, "$.source");
         const { text, fileName } = parsed.path === undefined ? { text: parsed.source!, fileName: undefined } : await readProgramSource({ path: parsed.path });
-        const assembled = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
+        const assembled = await assembleSource(text, { ...(fileName ? { fileName } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
         if (!assembled.ok || !assembled.prg) {
           throw assemblyFailure(assembled, { path: fileName ? "$.path" : "$.source" });
         }

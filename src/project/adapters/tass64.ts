@@ -4,7 +4,9 @@ import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import type { PlacedRange, WrittenStatement } from "../memoryMap.js";
 import { ToolValidationError } from "../../tools/errors.js";
 import { isWithin } from "../../hostPaths.js";
-import { checkProjectInputs, physicalRealpath, type InputDirective } from "./inputScan.js";
+import type { ProjectManifest } from "../manifest.js";
+import { namedTassOptions, SAFE_DEFINE_NAME, SAFE_DEFINE_VALUE } from "./tassOptions.js";
+import { checkProjectInputs, physicalRealpath, type CheckInputsOptions, type InputDirective, type InputUse } from "./inputScan.js";
 import {
   removeWorkDirectory, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
@@ -93,21 +95,27 @@ export function parseTassListing(text: string): WrittenStatement[] {
   return written;
 }
 
-const SAFE_DEFINE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const SAFE_DEFINE_VALUE = /^[A-Za-z0-9_$.+-]{1,64}$/;
+const FLAGS = { ascii: "-a", longBranch: "-B", undocumented: "-i" } as const;
+const ALLOWED_OPTIONS = ["caseSensitive", "warnings", ...Object.keys(FLAGS), "defines"];
 
 /**
  * The argument list comes from this fixed table. Manifest options are limited to `caseSensitive` (default true),
- * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources) and `defines` (name to number or identifier); everything else is rejected.
+ * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources), `ascii`, `longBranch` and
+ * `undocumented` (default: what the entry source names in a comment, see `tassOptions.ts`) and `defines` (name to number or identifier); everything else is rejected.
  */
 export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; numeric?: string; map: string; listing?: string; reads?: string }): string[] {
   const options = request.manifest.toolchain.options ?? {};
   for (const key of Object.keys(options)) {
-    if (!["caseSensitive", "warnings", "defines"].includes(key)) throw new ToolValidationError(`Unknown 64tass option ${key}; allowed: caseSensitive, warnings, defines.`);
+    if (!ALLOWED_OPTIONS.includes(key)) throw new ToolValidationError(`Unknown 64tass option ${key}; allowed: ${ALLOWED_OPTIONS.join(", ")}.`);
   }
   const args = ["-q", "--no-caret-diag"];
   if (options.caseSensitive !== false) args.push("-C");
   if (options.warnings !== false) args.push("-Wall", "-Wno-implied-reg");
+  for (const [option, flag] of Object.entries(FLAGS)) {
+    const value = options[option];
+    if (value !== undefined && typeof value !== "boolean") throw new ToolValidationError(`64tass option ${option} must be true or false.`, { path: `$.toolchain.options.${option}` });
+    if (value) args.push(flag);
+  }
   const defines = options.defines;
   if (defines !== undefined) {
     if (typeof defines !== "object" || defines === null || Array.isArray(defines)) throw new ToolValidationError("64tass option defines must be an object.", { path: "$.toolchain.options.defines" });
@@ -130,14 +138,22 @@ function withoutTexts(line: string): string {
   return line.replace(/"[^"]*"?|'[^']*'?|;.*$/g, (part) => (part.startsWith(";") ? "" : "_".repeat(part.length)));
 }
 
-const TASS_DIRECTIVE: InputDirective = {
-  *uses(line) {
-    for (const match of withoutTexts(line).matchAll(TASS_READS)) {
-      yield { name: (match[1] ?? match[2]!).toLowerCase(), rest: line.slice(match.index + match[0].length), ...(match[2] ? { call: true } : {}) };
-    }
-  },
-  binary: new Set(["binary"]),
-};
+/** The manifest with the options that the entry source names and the manifest leaves open. */
+export function withNamedOptions(manifest: ProjectManifest, entryText: string): ProjectManifest {
+  const named = namedTassOptions(entryText);
+  if (!named) return manifest;
+  const { caseSensitive: _, ...options } = named;
+  return { ...manifest, toolchain: { ...manifest.toolchain, options: { ...options, ...manifest.toolchain.options } } };
+}
+
+/** A directive or a function whose name comes from a macro parameter, or the function `binary` under another name: the text does not show what is read. */
+const TASS_HIDDEN = /\.[\\@]|[\\@][\w{}]+\s*\(|(?<![\w.])binary\b(?!\s*\()/i;
+
+function* tassUses(bare: string, line: string): Generator<InputUse> {
+  for (const match of bare.matchAll(TASS_READS)) {
+    yield { name: (match[1] ?? match[2]!).toLowerCase(), rest: line.slice(match.index + match[0].length), ...(match[2] ? { call: true } : {}) };
+  }
+}
 
 /** The files of a rule for `make` as 64tass writes it with `-M`. */
 export function dependenciesOf(rule: string): string[] {
@@ -147,17 +163,25 @@ export function dependenciesOf(rule: string): string[] {
 
 /**
  * Refuses the result of a run that read a file it may not read. The textual check before the run cannot see a directive whose name
- * comes from a macro parameter; the list of 64tass has every file. Without a list, after a fatal error, `fatal` is true: then only
- * the last message may be shown, because the others can quote such a file.
+ * comes from a macro parameter; the list of 64tass has every file. 64tass writes no list when it stops early. Then only messages about
+ * permitted files count, and of a source that hides what it reads only the last one, because a message can quote what was read.
  */
-export function checkTassDependencies(ruleFile: string, cwd: string, permits: (real: string) => boolean): { fatal: boolean } {
-  if (!fs.existsSync(ruleFile)) return { fatal: true };
+export function permittedDiagnostics(
+  diagnostics: readonly BuildDiagnostic[],
+  { ruleFile, cwd, hidden, permits }: { ruleFile: string; cwd: string; hidden: boolean; permits: (real: string) => boolean },
+): BuildDiagnostic[] {
+  const realOf = (file: string): string | undefined => {
+    try { return physicalRealpath(path.resolve(cwd, file)); } catch { return undefined; /* its name cannot be read back, so it cannot be checked */ }
+  };
+  if (!fs.existsSync(ruleFile)) {
+    const known = diagnostics.filter(({ file }) => { const real = realOf(file); return real !== undefined && permits(real); });
+    return hidden ? known.slice(-1) : known;
+  }
   for (const file of dependenciesOf(fs.readFileSync(ruleFile, "utf8"))) {
-    let real: string | undefined;
-    try { real = physicalRealpath(path.resolve(cwd, file)); } catch { /* its name cannot be read back, so it cannot be checked */ }
+    const real = realOf(file);
     if (real === undefined || !permits(real)) throw new ToolValidationError(`${file} is outside the project directory.`, { path: file });
   }
-  return { fatal: false };
+  return [...diagnostics];
 }
 
 /**
@@ -165,8 +189,18 @@ export function checkTassDependencies(ruleFile: string, cwd: string, permits: (r
  * `.binclude` and `.binary` itself, so this runs before it starts; see `checkProjectInputs` for the rules and the
  * limits of the textual scan.
  */
-export function checkTassInputs(request: BuildRequest, permits?: (real: string) => boolean): void {
-  checkProjectInputs(request.projectDir, [request.entry], TASS_DIRECTIVE, { continued: true, ...(permits ? { permits } : {}) });
+export function checkTassInputs(request: Pick<BuildRequest, "projectDir" | "entry">, options: Pick<CheckInputsOptions, "permits" | "rootDir"> = {}): { hidden: boolean } {
+  let hidden = false;
+  const directive: InputDirective = {
+    uses(line) {
+      const bare = withoutTexts(line);
+      hidden ||= TASS_HIDDEN.test(bare);
+      return tassUses(bare, line);
+    },
+    binary: new Set(["binary"]),
+  };
+  checkProjectInputs(request.projectDir, [request.entry], directive, { continued: true, ...options });
+  return { hidden };
 }
 
 export const tass64Adapter: ToolchainAdapter = {
@@ -180,7 +214,7 @@ export const tass64Adapter: ToolchainAdapter = {
       return undefined;
     }
   },
-  checkInputs: checkTassInputs,
+  checkInputs: (request) => { checkTassInputs(request); },
   async build(request, tools): Promise<BuildOutput> {
     const tool = tools["64tass"]!;
     // Outputs go to a directory of the tool's own so that a failed run leaves no partial file in the build directory.
@@ -189,12 +223,11 @@ export const tass64Adapter: ToolchainAdapter = {
       const files = {
         prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), numeric: path.join(work, "numeric.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst"), reads: path.join(work, "out.dep"),
       };
-      const run = await runProgram(tool, tassArguments(request, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
-      const { fatal } = checkTassDependencies(files.reads, request.projectDir, (real) => isWithin(request.projectDir, real));
+      const run = await runProgram(tool, tassArguments({ ...request, manifest: withNamedOptions(request.manifest, fs.readFileSync(path.join(request.projectDir, request.entry), "utf8")) }, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
+      const { hidden } = checkTassInputs(request);
       const text = `${run.stderr}\n${run.stdout}`;
-      const parsed = parseTassOutput(text);
-      const diagnostics = fatal ? parsed.diagnostics.slice(-1) : parsed.diagnostics;
-      const unparsed = fatal ? [] : parsed.unparsed;
+      const { diagnostics: reported, unparsed } = parseTassOutput(text);
+      const diagnostics = permittedDiagnostics(reported, { ruleFile: files.reads, cwd: request.projectDir, hidden, permits: (real) => isWithin(request.projectDir, real) });
       const hasError = diagnostics.some((d) => d.severity === "error");
       const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file) : undefined);
       const prg = run.code === 0 && !hasError ? readIf(files.prg) : undefined;
@@ -209,7 +242,7 @@ export const tass64Adapter: ToolchainAdapter = {
         placed: parseTassMap(readIf(files.map)?.toString("utf8") ?? ""),
         written: parseTassListing(listing),
         ...(request.listing && prg ? { listing } : {}),
-        ...((unexplained || (unparsed.length > 0 && !prg)) ? { rawOutput: (run.timedOut ? "64tass timed out.\n" : "") + text.trim() } : {}),
+        ...((unexplained || (unparsed.length > 0 && !prg && diagnostics.length === reported.length)) ? { rawOutput: (run.timedOut ? "64tass timed out.\n" : "") + text.trim() } : {}),
       };
     } finally {
       removeWorkDirectory(work);

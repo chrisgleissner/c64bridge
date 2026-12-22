@@ -548,6 +548,18 @@ const FEATURE_END = /\.(?:next|end\w*|bend|pend|ends|here)\b/i;
 /** Errors that a missing feature causes in other lines: names that it would have defined, and the ends of its blocks. */
 const CONSEQUENCE = /^Undefined symbol|calls a macro that is not defined|without a matching|^Unknown instruction|already defined|^Duplicate/i;
 
+/** Whether an assembly failed because the source uses features of 64tass that this assembler lacks. */
+export function lacksFeature(diagnostics: ReadonlyArray<{ readonly severity: string; readonly message: string }>): boolean {
+  return diagnostics.some(({ severity, message }) => severity === "error" && /^\S.* is not supported here; |^\.virtual |^unsupported directive \.enc\b/.test(message));
+}
+
+/** The result of an assembly for the operations that take a source, from whichever assembler accepted it. */
+export interface AssembledSource extends DiagnosticsResult {
+  readonly assembler: "builtin" | "64tass";
+  /** Which assembler was used and how, or what is missing, in one sentence. */
+  readonly note?: string;
+}
+
 /** The feature that a line needs and the assembler lacks. */
 function missingFeature(code: string): { feature: string; instead: string } | undefined {
   for (const [pattern, instead] of FEATURES) {

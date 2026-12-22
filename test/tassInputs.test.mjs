@@ -51,3 +51,16 @@ test("a file that only 64tass can name is refused after the run, and nothing of 
     assert.equal(fs.readFileSync(result.prgPath).subarray(2).toString(), "INSIDE");
   });
 });
+
+test("the errors of a run that stopped early are listed, but not what a hidden name may have read", { skip: !HAVE_64TASS }, async () => {
+  const errors = async (source) => await inProject(source, async (dir) => {
+    const result = await buildProject(dir);
+    return { lines: result.diagnostics.filter(({ severity }) => severity === "error").map(({ line }) => line), all: JSON.stringify(result) };
+  });
+  assert.deepEqual((await errors(" lda\t(\n nop\n .byte ]\n jmp nowhere")).lines, [2, 4, 5]);
+  for (const source of ['b = binary\n .error b("SECRET")\n .byte ]\n .byte )', 'q .macro\n .error \\1("SECRET")\n .endm\n #q binary\n .byte ]', 'q .macro\n .\\1 "SECRET"\n .endm\n #q include\n .byte ]\n lda (']) {
+    let all = "";
+    try { all = (await errors(source)).all; } catch (error) { all = error.message; }
+    assert.equal(/SECRET\b/.test(all), false, all);
+  }
+});
