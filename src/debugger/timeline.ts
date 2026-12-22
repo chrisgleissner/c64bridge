@@ -1,7 +1,7 @@
 /** Where the time of a frame goes: routines by raster line, interrupts, waiting and cycles that the VIC took, from the CPU history. */
 import { analyzeFlow, isBranch, place, symbolAt, type Executed, type Flow } from "./flow.js";
 import { handlerName, interruptOf, isSystemCode, type Symbols } from "./findings.js";
-import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
+import type { ViceClient, ViceCpuHistoryEntry } from "../vice/viceClient.js";
 
 export interface VideoTiming {
   readonly name: string;
@@ -11,6 +11,17 @@ export interface VideoTiming {
 
 export const PAL: VideoTiming = { name: "PAL", lines: 312, cyclesPerLine: 63 };
 export const NTSC: VideoTiming = { name: "NTSC", lines: 263, cyclesPerLine: 65 };
+/** By the value of the VICE resource MachineVideoStandard (machine.h, c64/c64.h). */
+const STANDARDS: ReadonlyMap<number, VideoTiming> = new Map([
+  [1, PAL], [2, NTSC], [3, { name: "NTSC (6567R56A)", lines: 262, cyclesPerLine: 64 }], [4, { name: "PAL-N", lines: 312, cyclesPerLine: 65 }],
+]);
+
+export async function videoTiming(client: Pick<ViceClient, "resourceGet">): Promise<VideoTiming> {
+  const standard = await client.resourceGet("MachineVideoStandard").catch(() => undefined);
+  return STANDARDS.get(Number(standard?.value)) ?? PAL;
+}
+
+export const cyclesPerFrame = (timing: VideoTiming): number => timing.lines * timing.cyclesPerLine;
 
 export interface TimelineReport {
   readonly frames: number;
@@ -34,7 +45,7 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
   const flow = analyzeFlow(history, memory);
   const { steps } = flow;
   const last = steps[steps.length - 1]!;
-  const frameCycles = timing.lines * timing.cyclesPerLine;
+  const frameCycles = cyclesPerFrame(timing);
   // Cycle count at the top of the frame in which the CPU stopped; the last instruction took 2 to 7 cycles.
   const top = last.cycle + 4 - (now.line * timing.cyclesPerLine + now.cycle);
   const frameOf = (cycle: number) => Math.floor((cycle - top) / frameCycles);

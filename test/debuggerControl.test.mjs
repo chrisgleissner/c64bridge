@@ -1,5 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
 import { recordTrace, describeTrace } from "../src/debugger/trace.js";
 import { runTrial } from "../src/debugger/trial.js";
 import { debugModuleGroup } from "../src/tools/debug.js";
@@ -112,6 +114,86 @@ test("a routine is called, its result and changes are reported, and everything i
   assert.equal(vice.checkpoints.size, 0);
 });
 
+test("a trial runs between a save and a load of the whole machine, also when it is cancelled or fails", async () => {
+  const vice = fakeVice(GAME, { idle: true });
+  const clear = vice.names.get("clear");
+  const before = Uint8Array.from(vice.mem);
+  const { state } = await trial(vice, { address: clear });
+  assert.deepEqual(vice.control.calls, ["save", "wake", "restore"]);
+  assert.equal(state, "Restored: the whole machine. What the trial wrote to a disk stays there.");
+  assert.deepEqual(vice.mem, before, "every byte, with the stack, the port and the chips");
+  assert.equal(vice.history.length, 0, "the history of the trial would be taken for the program's");
+
+  const cancel = new AbortController();
+  const endless = fakeVice("*=$c000\nstart: inc $0400\n jmp start", { idle: true });
+  const { run } = endless.control;
+  endless.control.run = async (ms) => { cancel.abort(new Error("cancelled")); return run(ms); };
+  await assert.rejects(trial(endless, { address: 0xc000, signal: cancel.signal }), /cancelled/);
+  assert.deepEqual([endless.mem[0x0400], endless.cpu.pc, endless.checkpoints.size, endless.control.calls.at(-1)], [0, 0x0810, 0, "restore"]);
+
+  const failing = fakeVice(GAME, { idle: true });
+  failing.control.run = async () => { failing.mem[0x4000] = 1; throw new Error("connection lost"); };
+  await assert.rejects(trial(failing, { address: clear }), /connection lost/);
+  assert.equal(failing.mem[0x4000], 0);
+});
+
+test("a trial that cannot save the machine does not start, and one that cannot load it says that VICE has reset", async () => {
+  const unsaved = fakeVice(GAME, { idle: true });
+  unsaved.control.save = async () => { throw new Error("no space"); };
+  await assert.rejects(trial(unsaved, { address: 0xc000 }), /could not save the machine.*\(no space\)\. With keep: true it runs without that/);
+  assert.equal(unsaved.cpu.cycles, 1000, "nothing ran");
+  assert.equal((await trial(unsaved, { address: unsaved.names.get("clear"), keep: true })).outcome, "returned");
+  const unloaded = fakeVice(GAME, { idle: true });
+  unloaded.control.restore = async () => { throw new Error("0x8f"); };
+  await assert.rejects(trial(unloaded, { address: unloaded.names.get("clear") }), /has reset the machine \(0x8f\)\. Start the program again/);
+});
+
+test("a trace that calls a routine gives the interrupted program its registers back when the routine returns", async () => {
+  const source = `*=$c000
+main: ldx #$11
+ ldy #$22
+loop: cpx #$11
+ bne bad
+ cpy #$22
+ bne bad
+ jmp loop
+bad: inc $0400
+ jmp bad
+sub: ldx #0
+ ldy #0
+ lda #7
+ sta $3000
+ sta $3001
+ rts`;
+  for (const maxHits of [200, 1]) {
+    const vice = fakeVice(source);
+    await vice.control.run(1);
+    const { record } = await trace(vice, { start: 0x3000, end: 0x3001, entry: vice.names.get("sub"), maxHits, frames: 3 });
+    assert.equal(record.hits.length, Math.min(2, maxHits));
+    assert.equal(record.unreturned, undefined);
+    await vice.control.run(20);
+    assert.deepEqual([vice.mem[0x0400], vice.mem[0x3001], vice.cpu.sp, vice.checkpoints.size], [0, 7, 0xf6, 0], `maxHits ${maxHits}`);
+  }
+  // A routine that does not return in the frames given goes on, and the report says so.
+  const vice = fakeVice("*=$c000\nmain: jmp main\nsub: inc $3000\n jmp sub");
+  const { report } = await trace(vice, { start: 0x3000, end: 0x3000, entry: vice.names.get("sub"), maxHits: 1, frames: 1 });
+  assert.match(report.note, /The called routine had not returned; the program goes on/);
+  assert.equal(vice.checkpoints.size, 0);
+});
+
+test("the frames of a trial and a trace are those of the machine's video standard", async () => {
+  const source = "*=$c000\nstart: inc $3000\n jmp start";
+  for (const [standard, cycles] of [[1, 19_656], [2, 17_095], [3, 16_768], [4, 20_280]]) {
+    const vice = fakeVice(source, { idle: true, standard });
+    assert.match((await trial(vice, { address: 0xc000, frames: 3, keep: true })).outcome, /^still running after 3\.[01] frames/);
+    assert.ok(Math.abs(vice.cpu.cycles - 1000 - 3 * cycles) < 1100, `${standard}: ${vice.cpu.cycles}`);
+    const traced = fakeVice(source, { standard });
+    const { record, report } = await trace(traced, { start: 0x4000, end: 0x4000, frames: 3 });
+    assert.equal(record.frameCycles, cycles);
+    assert.ok(report.frames >= 3 && report.frames <= 3.1, `${report.frames}`);
+  }
+});
+
 test("keep leaves the changes; a trial of the entry starts from the loaded bytes", async () => {
   const vice = fakeVice("*=$c000\nstart: inc count\n lda #6\n sta $d020\n sta $01\n sta $d850\n rts\ncount: .byte 4", { idle: true });
   vice.mem[vice.names.get("count")] = 99;
@@ -125,6 +207,31 @@ test("keep leaves the changes; a trial of the entry starts from the loaded bytes
   assert.equal(kept.state, "The changes stay.");
   assert.equal(vice.mem[vice.names.get("count")], 5);
   assert.equal(vice.mem[0xd020], 6);
+});
+
+test("a trial and a trace of the entry start as after RUN, whatever state the program left", async () => {
+  // The start with SYS has I=0, D=0 and all ROMs; the interrupt then finds no handler at $FFFE.
+  const source = "*=$c000\nstart: php\n pla\n sta $3000\n lda $01\n sta $3001\n tsx\n stx $3002\n rts";
+  const wreck = () => {
+    const vice = fakeVice(source, { idle: true });
+    vice.cpu.setStatus(0x0c);
+    vice.cpu.sp = 0x20;
+    vice.mem[1] = 0x35;
+    return vice;
+  };
+  const tried = wreck();
+  assert.equal((await trial(tried, { address: 0xc000, image: tried.image, keep: true })).outcome, "returned");
+  assert.deepEqual([tried.mem[0x3000] & 0x0c, tried.mem[0x3001], tried.mem[0x3002]], [0, 0x37, 0xf6]);
+  const traced = wreck();
+  assert.equal((await trace(traced, { start: 0x3000, end: 0x3002, entry: 0xc000, image: traced.image })).record.hits.length, 3);
+  assert.deepEqual([traced.mem[0x3000] & 0x0c, traced.mem[0x3001], traced.mem[0x3002]], [0, 0x37, 0xf6]);
+  // Another routine is called from the state that the program is in, and given flags win.
+  const routine = wreck();
+  await trial(routine, { address: 0xc000, keep: true });
+  assert.deepEqual([routine.mem[0x3000] & 0x0c, routine.mem[0x3001], routine.mem[0x3002]], [4, 0x35, 0x1e]);
+  const given = wreck();
+  await trial(given, { address: 0xc000, image: given.image, registers: new Map([["P", 0x24]]), keep: true });
+  assert.equal(given.mem[0x3000] & 4, 4);
 });
 
 test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", async () => {
@@ -165,22 +272,39 @@ test("[A:TOOL-970] a trial ends where the program ends, so its idle time does no
 test("a trial longer than the history says that its beginning is missing", async () => {
   const source = "*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l";
   const long = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 12 });
-  assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial; fewer frames show/);
+  assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial, so writes and faults are from these; .* Fewer frames show/);
   const short = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 1 });
   assert.equal(short.notes, undefined);
   assert.match(short.writes[0], /\$3000=/);
 });
 
+test("the values of a trial that is longer than the history are those of the recorded part, and never older ones", async () => {
+  const source = "*=$c000\nstart: inc lives\n ldy #0\n lda #$55\n sta ($fb),y\n inc $fb\n ldx #0\nd: nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n dex\n bne d\n jmp start\nlives: .byte $88";
+  for (const address of [undefined, 0xc000]) {
+    const vice = fakeVice(source, { idle: address !== undefined, memory: { 0xfb: [0x88, 0x20] } });
+    const long = await trial(vice, { ...(address === undefined ? {} : { address }), frames: 30, keep: true });
+    const [now, pointer] = [vice.mem[vice.names.get("lives")], vice.mem[0xfb]];
+    const values = long.writes.join("\n");
+    const last = new RegExp(`lives=\\$${now.toString(16).toUpperCase()} `);
+    assert.match(values, last, "the last value is the one in memory");
+    assert.doesNotMatch(values, /\$88->/);
+    const stored = /STA \(\$FB\),Y .*x to \$20([0-9A-F]{2})-\$20([0-9A-F]{2})/.exec(values) ?? [values];
+    assert.equal(parseInt(stored[2], 16), pointer - 1, values);
+    assert.match(long.notes.join(" "), /The history holds only the last \d+\.\d frames/);
+    assert.ok(long.changed.some((line) => /88 -> /.test(line)), long.changed.join("\n"));
+  }
+});
+
 test("[A:TOOL-970] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
   const vice = fakeVice("*=$c000\nstart: lda #0\n sta $0314\n cli\nhalt: jmp halt", { idle: true });
-  assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after [4-6]/);
+  assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after 4\.0 frames/);
   assert.equal(vice.checkpoints.size, 0);
 });
 
 test("without an address the program runs on for the frames; many changes are cut", async () => {
   const vice = fakeVice("*=$c000\nstart: ldx #0\nl: inc $3000,x\n inx\n inx\n jmp l");
   const report = await trial(vice, { frames: 2, registers: new Map([["X", 4]]) });
-  assert.match(report.outcome, /^still running after [2-4]\.\d frames$/);
+  assert.match(report.outcome, /^still running after 2\.0 frames$/);
   assert.equal(report.returned, undefined);
   assert.match(report.writes[0], /^INC \$3000,X at l: \d+x to 128 addresses in \$3000-\$30FE, about \d+x each/);
   assert.match(report.loop, /INC \$3000,X/);
@@ -253,5 +377,48 @@ test("controlCpu runs to a checkpoint, times out, and keeps a foreign stop as a 
     assert.equal(vice.running, false);
     assert.equal(await client.viceRunsHere(), true, "127.0.0.1 is this machine");
     await client.viceExitMonitor();
+  });
+});
+
+test("a CPU that has moved on from a stop no longer has its reason; a restored one has", async () => {
+  await withMocks("vice", async (client, vice) => {
+    const stop = async () => {
+      const { id } = await client.viceCheckpointCreate({ start: 0xc000, end: 0xc000, stopOnHit: true, enabled: true, temporary: false, operations: { execute: true, load: false, store: false } });
+      while (!vice.hitCheckpoint(id)) await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.deepEqual((await client.viceWaitForStop(500)).checkpointIds, [id]);
+      return id;
+    };
+    const id = await stop();
+    await client.viceControlCpu(async (_monitor, cpu) => { await cpu.save(); await cpu.run(5); await cpu.restore(); });
+    assert.deepEqual((await client.viceWaitForStop(0)).checkpointIds, [id], "restored");
+    await client.viceControlCpu(async (_monitor, cpu) => { await cpu.run(5); });
+    const state = await client.viceWaitForStop(0);
+    assert.equal(state.stopped, true);
+    assert.deepEqual(state.checkpointIds ?? [], []);
+    assert.deepEqual(fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("c64bridge-machine-")), [], "no snapshot is left");
+    await client.viceCheckpointDelete(id);
+    await client.viceExitMonitor();
+  });
+});
+
+test("a JAM is recognised with VICE's default JAMAction, and the CPU can be woken", async () => {
+  await withMocks("vice", async (client, vice) => {
+    await client.writeMemory("$C000", "$02EA");
+    await client.viceControlCpu(async (monitor, cpu) => {
+      const metadata = await monitor.registersAvailable(0);
+      await monitor.registersSet([{ name: "PC", value: 0xc001 }], { metadata });
+      assert.equal((await cpu.run(5)).jammed, false);
+      await cpu.wake();
+      assert.deepEqual(vice.resetTypes, [], "a CPU that runs is left alone");
+      await cpu.save();
+      await monitor.registersSet([{ name: "PC", value: 0xc000 }], { metadata });
+      assert.deepEqual(await cpu.run(5), { stopped: true, checkpointIds: [], jammed: true });
+      await cpu.restore();
+      // VICE records no history after a JAM until a reset, which the snapshot replaces before the CPU sees it.
+      assert.deepEqual(vice.resetTypes, [0]);
+      await monitor.registersSet([{ name: "PC", value: 0xc000 }], { metadata });
+      await cpu.wake();
+      assert.deepEqual(vice.resetTypes, [0, 0]);
+    });
   });
 });

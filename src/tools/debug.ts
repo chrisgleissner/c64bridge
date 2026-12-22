@@ -39,7 +39,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseChipState, type ChipState } from "../debugger/chips.js";
-import { describeTimeline, NTSC, PAL } from "../debugger/timeline.js";
+import { CYCLES_PER_MS } from "../debugger/pace.js";
+import { cyclesPerFrame, describeTimeline, videoTiming } from "../debugger/timeline.js";
 import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
@@ -505,6 +506,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (end < start) throw new ToolValidationError(`endAddress ${formatAddress(end)} is below address ${formatAddress(start)}.`, { path: "$.endAddress" });
       const operations = parsed.operations ?? ({} as CheckpointOperationsRecord);
       const condition = parsed.condition === undefined ? undefined : conditionFor(parsed.condition, "$.condition");
+      // Read before the checkpoint exists: a running CPU may hit it at once, and that stop is the one to report.
+      const wasStopped = parsed.waitMs !== undefined && await cpuState(ctx) === "stopped";
       const created = await ctx.client.viceCheckpointCreate({
         start,
         end,
@@ -523,14 +526,14 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       ctx.logger.info("Created VICE checkpoint", { id: created.id, start: formatAddress(created.start), label: parsed.label });
       if (parsed.waitMs !== undefined) {
         // Waiting for the hit means running to it, also from a stop.
-        if (await cpuState(ctx) === "stopped") await ctx.client.viceExitMonitor();
+        if (wasStopped) await ctx.client.viceExitMonitor();
         await ctx.client.viceWaitForStop(parsed.waitMs, ctx.signal);
         const report = await reportCpu(ctx);
         const hit = report.checkpointIds?.includes(created.id) ?? false;
         return jsonResult(
           {
             checkpoint: { id: created.id, ...(condition ? { condition } : {}) }, hit,
-            ...(hit ? {} : { note: `Checkpoint ${created.id} was not hit within ${parsed.waitMs} ms and stays set.` }),
+            ...(hit ? {} : { note: `Checkpoint ${created.id} was not hit ${report.cpu === "stopped" ? "before the CPU stopped for another reason" : `within ${parsed.waitMs} ms`} and stays set.` }),
             ...report,
           },
           { success: true, id: created.id, hit },
@@ -1099,14 +1102,12 @@ async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: 
 async function frameTimeline(ctx: DebugCtx, frames: number) {
   return await ctx.client.viceControlCpu(async (client, cpu) => {
     const metadata = await cachedRegisterMetadata(client, 0);
-    const number = async (name: string) => Number((await client.resourceGet(name)).value);
-    const timing = [2, 4].includes(await number("MachineVideoStandard").catch(() => 1)) ? NTSC : PAL;
+    const timing = await videoTiming(client);
     // A frame holds at most 9,828 instructions of 2 cycles.
     const wanted = (frames + 2) * 9828;
     const depth = await startFreshHistory(client);
     try {
-      const frameMs = 1000 * timing.lines * timing.cyclesPerLine / (timing === PAL ? 985_248 : 1_022_727);
-      const stop = await cpu.run(Math.ceil((frames + 1.5) * frameMs));
+      const stop = await cpu.run(Math.ceil((frames + 1.5) * cyclesPerFrame(timing) / CYCLES_PER_MS));
       const view = await readMachine(client, metadata, { history: Math.min(65535, wanted) });
       if (stop.stopped) cpu.leaveStopped(stop);
       if (!view.history?.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
@@ -1119,11 +1120,11 @@ async function frameTimeline(ctx: DebugCtx, frames: number) {
 }
 
 /** Interrupt sources from a snapshot that VICE writes to a temporary directory; undefined when that does not work. */
-async function readChips(client: Pick<ViceClient, "dumpSnapshot">): Promise<ChipState | undefined> {
+async function readChips(saveSnapshot: (file: string) => Promise<void>): Promise<ChipState | undefined> {
   const directory = await mkdtemp(join(tmpdir(), "c64bridge-chips-"));
   try {
     const file = join(directory, "state.vsf");
-    await client.dumpSnapshot(file);
+    await saveSnapshot(file);
     return parseChipState(await readFile(file));
   } catch {
     return undefined;
@@ -1136,7 +1137,7 @@ async function readChips(client: Pick<ViceClient, "dumpSnapshot">): Promise<Chip
 async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; showLast?: boolean; frameCounter?: number; codeRange?: { start: number; end: number } }): Promise<(Diagnosis & CpuState) | undefined> {
   const state = await cpuStateOf(ctx);
   const here = await ctx.client.viceRunsHere();
-  const read = await ctx.client.viceInspect(async (client) => {
+  const read = await ctx.client.viceInspect(async (client, saveSnapshot) => {
     const view = await readMachine(client, await cachedRegisterMetadata(client, 0), { history: 8192, ...(state.checkpointIds ? { checkpointIds: state.checkpointIds } : {}) });
     if (!view.history?.length) return undefined;
     const banks = await client.banksAvailable();
@@ -1144,8 +1145,8 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; show
       const bank = banks.find((entry) => entry.name === name);
       return bank ? Uint8Array.from(await client.memGetBank(start, end, bank.id)) : view.memory.subarray(start, end + 1);
     };
-    const [ram, io, chips] = await Promise.all([read("ram", 0, 0xffff), read("io", 0xd000, 0xdfff), here ? readChips(client) : undefined]);
-    return { view, ram, io, ...(chips ? { chips } : {}) };
+    const [ram, io, chips] = await Promise.all([read("ram", 0, 0xffff), read("io", 0xd000, 0xdfff), here ? readChips(saveSnapshot) : undefined]);
+    return { view, ram, io, frameCycles: cyclesPerFrame(await videoTiming(client)), ...(chips ? { chips } : {}) };
   });
   if (!read) return undefined;
   const symbols = getViceSymbols();

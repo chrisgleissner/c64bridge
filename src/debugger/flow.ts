@@ -180,6 +180,9 @@ function ownCycles(step: Executed): number {
   return timing.base + (((step.ea - index) ^ step.ea) & 0xff00 ? 1 : 0);
 }
 
+const COUNTS: Readonly<Record<string, number>> = { INC: 1, ISC: 1, DEC: -1, DCP: -1 };
+const isIo = (address: number) => address >= 0xd000 && address < 0xe000;
+
 /**
  * Follows memory through the history: `at(address)` is the byte before the current instruction. A
  * byte that is written later in the history but whose earlier value never shows is unknown.
@@ -191,9 +194,16 @@ class MemoryTrack {
   private readonly lost = new Set<number>();
   constructor(private readonly final: Uint8Array | undefined, private readonly initial: Uint8Array | undefined, steps: readonly Executed[]) {
     this.writtenLater = new Map();
+    const counted = new Map<number, number | undefined>();
     steps.forEach((step, index) => {
-      if (step.ea !== undefined && step.access !== "load" && step.access !== undefined) this.writtenLater.set(step.ea, index);
+      if (step.ea === undefined || step.access === "load" || step.access === undefined) return;
+      this.writtenLater.set(step.ea, index);
+      const change = COUNTS[step.mnemonic];
+      const sum = counted.has(step.ea) ? counted.get(step.ea) : 0;
+      counted.set(step.ea, change === undefined || sum === undefined ? undefined : sum + change);
     });
+    // A byte that is only counted up and down had this value before the first instruction.
+    if (final && !initial) for (const [address, sum] of counted) if (sum !== undefined && !isIo(address)) this.known.set(address, (final[address]! - sum) & 0xff);
   }
 
   at(address: number, index: number): number | undefined {
@@ -225,16 +235,16 @@ function resumedAt(steps: readonly Executed[], first: number): number | undefine
 
 /**
  * `memory` is the 64 KB the CPU sees after the last instruction, `initial` the same before the first one, when it is
- * known. They resolve pointers and values and are optional.
+ * known. They resolve pointers and values and are optional. `vector` is the NMI vector when `memory` is not given.
  */
-export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Uint8Array, initial?: Uint8Array): Flow {
+export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Uint8Array, initial?: Uint8Array, vector?: number): Flow {
   const steps = entries.map(decode);
   resolveMemory(steps, memory, initial);
 
   const frames: CallFrame[] = [{ kind: "main", entry: -1, target: steps[0]?.pc ?? 0, from: -1, parent: -1, sp: 0x1ff }];
   const oddReturns: OddReturn[] = [];
   const stackWriters: Array<number | undefined> = new Array(256).fill(undefined);
-  const nmiVector = memory ? memory[0xfffa]! | (memory[0xfffb]! << 8) : undefined;
+  const nmiVector = memory ? memory[0xfffa]! | (memory[0xfffb]! << 8) : vector;
   let current = 0;
   const enter = (kind: FrameKind, entry: number, target: number, from: number, sp: number) => {
     frames.push({ kind, entry, target, from, parent: current, sp });
@@ -309,11 +319,9 @@ function resolveMemory(steps: Executed[], memory: Uint8Array | undefined, initia
     const before = track.at(step.ea, index);
     step.value = step.access === "store" ? storedValue(step)
       : before === undefined ? undefined
-        : step.mnemonic === "INC" || step.mnemonic === "ISC" ? (before + 1) & 0xff
-          : step.mnemonic === "DEC" || step.mnemonic === "DCP" ? (before - 1) & 0xff
-            : undefined;
+        : COUNTS[step.mnemonic] === undefined ? undefined : (before + COUNTS[step.mnemonic]!) & 0xff;
     // Writes to $D000-$DFFF usually reach a chip, whose register reads back differently.
-    track.set(step.ea, step.ea >= 0xd000 && step.ea < 0xe000 ? undefined : step.value);
+    track.set(step.ea, isIo(step.ea) ? undefined : step.value);
   });
 }
 

@@ -9,9 +9,9 @@ import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { loadIntoViceRam } from "../vice/memoryBanks.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText, type Executed } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Symbols } from "./findings.js";
+import { paced } from "./pace.js";
+import { cyclesPerFrame, videoTiming } from "./timeline.js";
 import { callChain, cpuRegisters, type CpuRegisters } from "./inspect.js";
-
-export const FRAME_CYCLES = 19656;
 
 export type TraceAccess = "store" | "load" | "execute" | "access";
 
@@ -41,25 +41,30 @@ export interface TraceHit {
 export interface TraceRecord {
   readonly hits: readonly TraceHit[];
   readonly cycles: number;
+  readonly frameCycles: number;
   readonly before: number;
   readonly after: number;
   readonly ended: "frames" | "hits" | "stopped";
   /** A stop that the trace did not cause: the user's own checkpoint or a JAM. The CPU stays stopped there. */
   readonly stop?: ControlledStop;
+  /** The routine that was called first has not returned. */
+  readonly unreturned?: boolean;
 }
 
 type TraceMonitor = Pick<ViceClient, "memSet" | "registersSet" | "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "cpuHistoryGet" | "memGet" | "resourceGet" | "resourceSet">;
 
 const HISTORY = 96;
 /** A trace reads the history at every hit, so it starts an empty one again before the buffer can be full. */
-const FRESH_CYCLES = 40 * FRAME_CYCLES;
+const FRESH_CYCLES = 786_240;
 
 export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadata: readonly ViceRegisterMetadata[], symbols: Symbols, options: TraceOptions): Promise<TraceRecord> {
   const { start, end, access } = options;
   const watched = await client.memGet(start, start);
   const [first] = await client.cpuHistoryGet(1, 0, metadata);
   const startCycle = Number(first?.cycle ?? 0);
-  const budget = options.frames * FRAME_CYCLES;
+  const frameCycles = cyclesPerFrame(await videoTiming(client));
+  const budget = options.frames * frameCycles;
+  const pace = paced(cpu, budget);
   const checkpoint: ViceCheckpoint = await client.checkpointCreate({
     start, end, stopOnHit: true, enabled: true, temporary: false, memspace: 0,
     operations: { execute: access === "execute", load: access === "load" || access === "access", store: access === "store" || access === "access" },
@@ -69,33 +74,50 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let cycles = 0;
   let ended: TraceRecord["ended"] = "frames";
   let foreign: ControlledStop | undefined;
+  let watching = true;
   let depth: number | undefined;
   let freshAt = 0;
+  let called: CalledRoutine | undefined;
   try {
+    // Before the history starts, because VICE resets the CPU for a moment to wake it.
+    if (options.entry !== undefined) await cpu.wake();
     depth = await startFreshHistory(client);
     if (options.entry !== undefined) {
-      if (options.image?.entry === options.entry) await loadIntoViceRam(client, options.image.address, Buffer.from(options.image.bytes));
-      await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata);
+      const program = options.image?.entry === options.entry;
+      if (options.image && program) await loadIntoViceRam(client, options.image.address, Buffer.from(options.image.bytes));
+      called = await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata, program);
     }
     if (options.condition) await client.checkpointSetCondition(checkpoint.id, options.condition);
     const deadline = Date.now() + 2_000 + options.frames * 80;
     while (cycles < budget && Date.now() < deadline) {
       options.signal?.throwIfAborted();
-      const stop = await cpu.run(Math.min(250, Math.max(20, Math.ceil((budget - cycles) / 985))));
+      const stop = await pace.run(250);
       const [values, history, stack] = await Promise.all([client.registersGet(0), client.cpuHistoryGet(HISTORY, 0, metadata), client.memGet(0x100, 0x1ff)]);
       const registers = cpuRegisters(values, metadata);
       const newest = history[history.length - 1];
       if (newest) cycles = Number(newest.cycle) - startCycle;
-      if (stop.jammed || stop.checkpointIds.some((id) => id !== checkpoint.id)) {
-        foreign = stop;
+      pace.reached(cycles);
+      const returned = called !== undefined && stop.checkpointIds.includes(called.trap);
+      const others = stop.checkpointIds.filter((id) => id !== checkpoint.id && !(returned && id === called?.trap));
+      if (stop.jammed || others.length) {
+        foreign = { ...stop, checkpointIds: stop.checkpointIds.filter((id) => id !== called?.trap) };
         ended = "stopped";
       }
-      if (stop.checkpointIds.includes(checkpoint.id)) {
+      if (stop.checkpointIds.includes(checkpoint.id) && ended !== "hits") {
         const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
         if (hit) hits.push(hit);
-        if (hits.length >= options.maxHits) ended = "hits";
+        if (hits.length >= options.maxHits) {
+          ended = "hits";
+          await client.checkpointDelete(checkpoint.id);
+          watching = false;
+        }
       }
-      if (ended !== "frames") break;
+      if (returned) {
+        await called!.finish();
+        called = undefined;
+      }
+      // After the last hit the called routine still runs to its end, where the program gets its registers back.
+      if (ended === "stopped" || (ended === "hits" && !called)) break;
       if (cycles - freshAt > FRESH_CYCLES) {
         depth = (await startFreshHistory(client)) ?? depth;
         freshAt = cycles;
@@ -103,24 +125,49 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
     }
   } finally {
     if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
-    await client.checkpointDelete(checkpoint.id);
+    if (watching) await client.checkpointDelete(checkpoint.id);
+    if (called) await client.checkpointDelete(called.trap).catch(() => undefined);
   }
   if (foreign) cpu.leaveStopped(foreign);
   const after = await client.memGet(start, start);
-  return { hits, cycles, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}) };
+  return { hits, cycles, frameCycles, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
 }
 
-/** Lets the stopped CPU call a routine that returns to the interrupted code. */
+export interface CalledRoutine {
+  /** Checkpoint at the interrupted instruction, for the stack depth that the return leaves. */
+  readonly trap: number;
+  /** After the return: gives the interrupted code its registers back and removes the checkpoint. */
+  readonly finish: () => Promise<void>;
+}
+
+/** The stack pointer that a program started with SYS finds, before the return address. */
+const START_SP = 0xf8;
+const BASIC_READY = 0xa474;
+
+/** Lets the stopped CPU call a routine that returns to the interrupted code. The return is watched, so no program memory is touched. */
 export async function callRoutine(
-  client: Pick<ViceClient, "memSet" | "registersSet">, registers: CpuRegisters, address: number, set: Map<string, number>, metadata: readonly ViceRegisterMetadata[],
-): Promise<void> {
-  const back = (registers.pc - 1) & 0xffff;
-  await client.memSet(0x100 + registers.sp, Buffer.from([back >> 8]));
-  await client.memSet(0x100 + ((registers.sp - 1) & 0xff), Buffer.from([back & 0xff]));
+  client: Pick<ViceClient, "memSet" | "registersSet" | "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete">,
+  registers: CpuRegisters, address: number, set: Map<string, number>, metadata: readonly ViceRegisterMetadata[], start = false,
+): Promise<CalledRoutine> {
+  // A program starts as after RUN: ROMs on, interrupts on, binary arithmetic, and a return goes to the BASIC prompt.
+  const { a, x, y, sp, p, pc } = start ? { ...registers, sp: START_SP, p: registers.p & ~0x0c, pc: BASIC_READY } : registers;
+  if (start) await client.memSet(0, Buffer.from([0x2f, 0x37]));
+  const { id } = await client.checkpointCreate({ start: pc, end: pc, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations: { execute: true, load: false, store: false } });
+  await client.checkpointSetCondition(id, `SP == $${hex2(sp)}`);
+  const back = (pc - 1) & 0xffff;
+  await client.memSet(0x100 + sp, Buffer.from([back >> 8]));
+  await client.memSet(0x100 + ((sp - 1) & 0xff), Buffer.from([back & 0xff]));
   set.set("PC", address);
-  set.set("SP", (registers.sp - 2) & 0xff);
-  if (!set.has("FL")) set.set("FL", registers.p & ~0x08);
+  set.set("SP", (sp - 2) & 0xff);
+  if (!set.has("FL")) set.set("FL", p & ~0x08);
   await client.registersSet([...set].map(([name, value]) => ({ name, value })), { metadata });
+  return {
+    trap: id,
+    async finish() {
+      await client.registersSet([["A", a], ["X", x], ["Y", y], ["FL", p]].map(([name, value]) => ({ name: name as string, value: value as number })), { metadata });
+      await client.checkpointDelete(id);
+    },
+  };
 }
 
 async function describeHit(
@@ -129,7 +176,8 @@ async function describeHit(
   // An execute checkpoint stops before the instruction, which the history does not hold yet.
   const { a, x, y, sp, p, pc } = registers;
   const cycleNow = (history[history.length - 1]?.cycle ?? 0n) + 1n;
-  const flow = analyzeFlow(options.access === "execute" ? [...history, { pc, a, x, y, sp, flags: p, cycle: cycleNow, bytes: [0xea] }] : history);
+  const vector = await client.memGet(0xfffa, 0xfffb);
+  const flow = analyzeFlow(options.access === "execute" ? [...history, { pc, a, x, y, sp, flags: p, cycle: cycleNow, bytes: [0xea] }] : history, undefined, undefined, vector[0]! | (vector[1]! << 8));
   const step = flow.steps[flow.steps.length - 1];
   const interrupt = step && interruptOf(flow, step);
   const from = await caller(client, stack, registers.sp, symbols, cache);
@@ -211,7 +259,7 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   }
   const verb = { store: "stores to", load: "loads from", execute: "execution of", access: "accesses to" }[options.access];
   const range = options.end === options.start ? place(options.start, symbols) : `${place(options.start, symbols)}-$${options.end.toString(16).toUpperCase().padStart(4, "0")}`;
-  const frames = Math.round(record.cycles / FRAME_CYCLES * 10) / 10;
+  const frames = Math.round(record.cycles / record.frameCycles * 10) / 10;
   const by = [...groups.values()].sort((x, y) => y.length - x.length).slice(0, 12).map((group) => {
     const last = group[group.length - 1]!;
     const values = [...new Set(group.map((hit) => hit.value).filter((value): value is number => value !== undefined))];
@@ -230,6 +278,7 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const notes = [
     record.ended === "hits" ? `Ended at maxHits=${options.maxHits} after ${frames} frames.` : "",
     record.ended === "stopped" ? "Ended early: the CPU stopped at another checkpoint or a JAM and stays stopped." : "",
+    record.unreturned ? "The called routine had not returned; the program goes on with the registers that it returns with." : "",
     hits.length === 0 ? `No ${verb} ${range} in ${frames} frames. If it happens rarely, give more frames; if only at the start of the program, give its label as entry.` : "",
   ].filter(Boolean).join(" ");
   return {

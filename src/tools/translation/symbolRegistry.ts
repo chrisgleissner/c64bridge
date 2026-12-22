@@ -22,6 +22,8 @@ export interface ProgramImage {
   readonly address: number;
   readonly bytes: Uint8Array;
   readonly entry: number;
+  /** The program may give the memory of its start-up code to something else, so changes there are no damage. */
+  readonly reusesStart?: boolean;
 }
 let programImage: ProgramImage | undefined;
 

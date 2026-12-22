@@ -1,12 +1,13 @@
 /** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
-import { hasOwnHandler, programCode, type ProgramImage } from "./code.js";
-import { analyzeFlow, place, type Flow } from "./flow.js";
+import { handlerMayChange, programCode, type ProgramImage } from "./code.js";
+import { analyzeFlow, JSR, place, type Flow } from "./flow.js";
 import { findLogicFaults } from "./logic.js";
 import { findSetupFaults } from "./setup.js";
 import { summarizeWrites } from "./writes.js";
 import { readBasic, type BasicReport } from "./basic.js";
 import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
+import { cyclesPerFrame, PAL } from "./timeline.js";
 import { describeVic } from "./vic.js";
 import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
 import { diagnoseCrash, type CrashInput, type CrashVerdict } from "../testing/crashDiagnosis.js";
@@ -36,6 +37,8 @@ export interface DiagnosisInput {
   readonly segments?: CrashInput["segments"];
   /** A counter that the program increments once per frame. */
   readonly frameCounter?: number;
+  /** Cycles of a video frame; PAL when it is not given. */
+  readonly frameCycles?: number;
   readonly lines: number;
   /** The caller asked for the instructions, so they are shown although the loop repeats them. */
   readonly showLast?: boolean;
@@ -60,11 +63,10 @@ export interface Diagnosis extends Partial<StopReport> {
 /** The KERNAL loop that waits for a key at the BASIC prompt or in INPUT. */
 const isInputLoop = (pc: number) => pc >= 0xe5cd && pc <= 0xe5d6;
 
-const FRAME_CYCLES = 19656;
-
 export function diagnose(input: DiagnosisInput): Diagnosis {
   const { view, symbols, ram } = input;
   const { memory, registers } = view;
+  const frameCycles = input.frameCycles ?? cyclesPerFrame(PAL);
   const flow = input.flow ?? analyzeFlow(view.history ?? [], memory);
   const main = flow.steps.filter((step) => !interruptOf(flow, step));
   const idle = main.length > 0 && main.slice(-8).every((step) => isInputLoop(step.pc));
@@ -72,18 +74,18 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     samples: [{ pc: registers.pc, sp: registers.sp }], memory, halted: true, stackDepth: 16, symbols,
     ...(input.codeRange ? { codeRange: input.codeRange } : {}), ...(input.segments?.length ? { segments: input.segments } : {}),
   });
-  const loop = idle ? undefined : hotLoop(flow, symbols);
+  const code = programCode(flow, memory, input.image);
+  const loop = idle ? undefined : hotLoop(flow, symbols, (address, disabled) => handlerMayChange(flow, code, memory, address, disabled));
   const vic = describeVic(input.io, ram);
   const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
   const outside = crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
-  const code = programCode(flow, memory, input.image);
   const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
   const faults: Finding[] = [
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
     ...(basic?.findings ?? []),
     ...logic.faults,
-    ...findFaults(flow, symbols, memory),
+    ...findFaults(flow, symbols, memory, input),
     ...findSetupFaults(input.io, flow, code, symbols, input.complete ?? false),
     ...vic.findings,
   ];
@@ -91,7 +93,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   // The CPU may have stopped inside a handler, where I is always set.
   const disabled = ((main[main.length - 1] ?? registers).p & 4) !== 0;
   // An interrupt handler of the program's own may do all the work.
-  const driven = !disabled && flow.frames.some((frame) => frame.kind !== "main" && frame.kind !== "jsr" && !handlerName(flow, frame, symbols).includes("KERNAL"));
+  const driven = flow.frames.some((frame) => (frame.kind === "nmi" || (!disabled && frame.kind !== "main" && frame.kind !== "jsr")) && !handlerName(flow, frame, symbols).includes("KERNAL"));
   // A jump to itself is the usual end of a test program and no fault.
   const ended = stuck && !driven;
   const sources = input.chips ? interruptSources(input.chips) : undefined;
@@ -102,21 +104,28 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (input.chips && input.chips.vicMask & 1 && input.chips.rasterLine > 311) {
     faults.push({ kind: "raster_line_unreachable", text: `The raster interrupt waits for line ${input.chips.rasterLine}, which does not exist ($D012 and bit 7 of $D011): it never comes.` });
   }
-  if (input.chips && input.chips.cia2.mask & input.chips.cia2.pending && !flow.frames.some((frame) => frame.kind === "nmi")) {
-    const vector = memory[1]! & 2 ? 0x0318 : 0xfffa;
+  const nmiPending = input.chips !== undefined && (input.chips.cia2.mask & input.chips.cia2.pending) !== 0 && !flow.frames.some((frame) => frame.kind === "nmi");
+  const vector = memory[1]! & 2 ? 0x0318 : 0xfffa;
+  // A handler that is only RTI leaves the NMI pending on purpose, so that RESTORE does nothing.
+  const lockedOut = nmiPending && memory[memory[vector]! | (memory[vector + 1]! << 8)] === 0x40;
+  if (nmiPending && !lockedOut) {
     faults.push({ kind: "nmi_not_acknowledged", text: `The NMI of CIA2 stays pending, so no further NMI comes: the handler ${place(memory[vector]! | (memory[vector + 1]! << 8), symbols)} must read $DD0D to acknowledge it.` });
   }
   const { image } = input;
-  if (image && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, flow.port))) {
+  // A KERNAL routine that the program called, LOAD for example, can run for many frames.
+  const called = image !== undefined && Array.from({ length: Math.max(0, 0xfe - registers.sp) }, (_, offset) => 0x101 + registers.sp + offset)
+    .map((address) => ((memory[address]! | (memory[address + 1]! << 8)) - 2) & 0xffff)
+    .some((site) => site >= image.address && site < image.address + image.bytes.length && memory[site] === JSR);
+  if (image && !called && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, flow.port))) {
     faults.push({ kind: "left_program", text: `None of the last ${flow.steps.length} instructions belongs to the program (${place(image.address, new Map())}-${place(image.address + image.bytes.length - 1, new Map())}); only ROM code runs. The program returned or crashed: try_run with its start address shows where.` });
   }
   const counter = input.frameCounter;
   const counted = counter === undefined ? 0 : flow.steps.filter((step) => step.ea === counter && step.access !== "load").length;
-  if (counter !== undefined && counted === 0 && cycles > FRAME_CYCLES * 1.2) {
-    faults.push({ kind: "frame_counter_stopped", text: `Nothing wrote the frame counter ${place(counter, symbols)} in the last ${(cycles / FRAME_CYCLES).toFixed(1)} frames: the main loop or its interrupt does not run.` });
+  if (counter !== undefined && counted === 0 && cycles > frameCycles * 1.2) {
+    faults.push({ kind: "frame_counter_stopped", text: `Nothing wrote the frame counter ${place(counter, symbols)} in the last ${(cycles / frameCycles).toFixed(1)} frames: the main loop or its interrupt does not run.` });
   }
   // A running program may change its own opcodes on purpose; one that ended or fails probably did not.
-  const damage = input.image ? damagedCode(input.image, ram, symbols) : [];
+  const damage = input.image ? damagedCode(input.image, ram, symbols, new Set(main.map((step) => step.pc))) : [];
   const failed = faults.length > 0 || (idle && basic === undefined);
   if (failed) faults.unshift(...damage);
   const verdict: DiagnosisVerdict = input.reason ? "stopped_at_checkpoint"
@@ -127,6 +136,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(ended && !input.complete ? [`The program has ended: it jumps to itself at ${place(loop.start, symbols)}.${disabled ? " Interrupts are disabled, so if this is not its normal end, it is a trap." : ""}${!entry ? "" : ` try_run with address "${entry}" shows what it did.`}`] : []),
     ...logic.remarks.map((note) => note.text),
     ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
+    ...(lockedOut ? ["An NMI of CIA2 stays pending and its handler is only RTI: RESTORE has no effect, which many programs do on purpose."] : []),
     ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),
   ];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
@@ -151,7 +161,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(counter === undefined ? {} : { frameCounter: `${place(counter, symbols)}=${word(counter)}, written ${counted}x in the history` }),
     seen: idle && !basic
       ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run."
-      : `Checked the last ${flow.steps.length} instructions (${(cycles / FRAME_CYCLES).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
+      : `Checked the last ${flow.steps.length} instructions (${(cycles / frameCycles).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
   };
 }
 

@@ -6,8 +6,8 @@ import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js"
 export const REGISTERS = [["A", 0], ["X", 1], ["Y", 2], ["PC", 3], ["SP", 4], ["FL", 5], ["LIN", 53], ["CYC", 54], ["00", 55], ["01", 56]]
   .map(([name, id]) => ({ name, id, bits: name === "PC" ? 16 : 8, size: name === "PC" ? 2 : 1 }));
 
-/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from. */
-export function fakeVice(source, { memory = {}, idle = false, history = true } = {}) {
+/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from; `standard` is VICE's MachineVideoStandard. */
+export function fakeVice(source, { memory = {}, idle = false, history = true, standard = 1 } = {}) {
   const { prg, symbols } = assemblyToPrgDetailed(source);
   const load = prg[0] | (prg[1] << 8);
   const mem = new Uint8Array(0x10000);
@@ -72,7 +72,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
     async memGetBank(start, end) { return Buffer.from(mem.subarray(start, end + 1)); },
     async memSet(start, bytes) { mem.set(bytes, start); touched.push(start); },
     async banksAvailable() { return [{ id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 3, name: "io" }]; },
-    async resourceGet(name) { client.calls.push(name); return { type: "int", value: name === "MonitorChisLines" ? ring.lines : 1 }; },
+    async resourceGet(name) { client.calls.push(name); return { type: "int", value: name === "MonitorChisLines" ? ring.lines : name === "MachineVideoStandard" ? standard : 1 }; },
     async resourceSet(name, value) {
       client.calls.push(`${name}=${value}`);
       if (name !== "MonitorChisLines") return;
@@ -84,8 +84,25 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
   };
   const chips = new Map();
   let kept;
+  const registers = ["a", "x", "y", "sp", "pc", "cycles", "jammed"];
+  let saved;
   const control = {
     wasStopped: false,
+    calls: [],
+    async save() {
+      control.calls.push("save");
+      saved = { mem: Uint8Array.from(mem), status: cpu.status(), ...Object.fromEntries(registers.map((name) => [name, cpu[name]])) };
+    },
+    async restore() {
+      control.calls.push("restore");
+      mem.set(saved.mem);
+      for (const name of registers) cpu[name] = saved[name];
+      cpu.setStatus(saved.status);
+    },
+    async wake() {
+      control.calls.push("wake");
+      cpu.jammed = false;
+    },
     leaveStopped(stop) { kept = stop ?? {}; },
     async run(timeoutMs) {
       const until = cpu.cycles + timeoutMs * 985;
@@ -108,5 +125,5 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
       return { stopped: false, checkpointIds: [], jammed: false };
     },
   };
-  return { live: (address, read) => chips.set(address, read), ring, client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; } };
+  return { live: (address, read) => chips.set(address, read), ring, client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; }, get history() { return executed; } };
 }
