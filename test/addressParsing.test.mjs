@@ -228,4 +228,7 @@ test("addressSchema enforces maxLength on labels and accepts integers beside it"
   assert.equal(schema.parse("loop", "$.entry"), "loop");
   assert.equal(schema.parse(49152, "$.entry"), "49152");
   assert.throws(() => schema.parse("loop2", "$.entry"), /length ≤ 4/);
+  assert.throws(() => schema.parse("", "$.entry"), /length ≥ 1/);
+  assert.throws(() => schema.parse(null, "$.entry"), /required/);
+  for (const value of [-1, 65536, 1.5]) assert.throws(() => schema.parse(value, "$.entry"), /integer from 0 to 65535/);
 });
