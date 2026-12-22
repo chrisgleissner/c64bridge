@@ -196,7 +196,7 @@ These work while the KERNAL IRQ runs.
 
 - Make all keys repeat: `lda #$80 / sta $028a` (BASIC `POKE 650,128`). <!-- A:MEM-131 -->
 - Detect SHIFT, C= or CONTROL held without another key: `lda $028d`, then `and #1`, `and #2` or `and #4`. <!-- A:MEM-131 -->
-- Lock the upper/lower case switch by SHIFT and C=: `lda #$80 / sta $0291`. <!-- A:MEM-131 -->
+- Keep SHIFT and C= from changing the character set: `lda #$80 / sta $0291`. <!-- A:MEM-131 -->
 - Turn the cursor on while your program waits for a key with GETIN: `lda #0 / sta $cc`. Turn it off with `lda #1 / sta $cc` while `$CF` is 0; in the other phase a reversed character stays on the screen. <!-- A:MEM-129 -->
 
 ---

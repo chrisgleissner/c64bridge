@@ -920,7 +920,7 @@ A file that cannot be autostarted is rejected with `0x8f`. <!-- A:MON-119 -->
 
 The VICE manual says autostart "returns to the monitor"; in VICE 3.10 that applies only to a snapshot, not to a PRG or disk image. <!-- A:MON-120 -->
 
-C64 Bridge mapping: `c64_drive` `mount` on VICE uses it with `RL = 0` for disk images on drive 8. <!-- A:MON-046 -->
+C64 Bridge mapping: `c64_disk` `mount` on VICE uses it with `RL = 0` for disk images on drive 8. <!-- A:MON-046 -->
 
 `run_prg` and `upload_run_*` do not use it; they write memory (`0x02`) and type `RUN` or `SYS` (`0x72`). <!-- A:MON-121 -->
 
@@ -1036,7 +1036,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | Exit                 | `0xaa` |                   `0xaa` | `c64_debug.continue_execution`                                                      |
 | Quit                 | `0xbb` |                   `0xbb` | managed VICE lifecycle                                                              |
 | Reset                | `0xcc` |                   `0xcc` | `c64_system.reset`, `c64_system.reboot`, `c64_drive.reset`                          |
-| Autostart / Autoload | `0xdd` |                   `0xdd` | `c64_drive.mount` (disk images, drive 8)                                            |
+| Autostart / Autoload | `0xdd` |                   `0xdd` | `c64_disk.mount` (disk images, drive 8)                                             |
 
 The last column names the C64 Bridge operations that send the command. <!-- A:MON-046 -->
 

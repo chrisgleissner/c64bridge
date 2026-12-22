@@ -784,11 +784,11 @@ function kernalMachine(kernal) {
   };
 }
 const KEY = { A: 10, DOWN: 7, SHIFT: 15, CTRL: 58, CBM: 61 };
-const withKernal = (t) => { const file = gateRom(t, "C64/kernal-901227-03.bin"); return file ? kernalMachine(fs.readFileSync(file)) : null; };
 
 knowledgeTest(["MEM-129"], "$CC = 0 lets the IRQ blink the cursor, $CF is 1 while the character is reversed, and other values of $CC stop it", (t) => {
-  const m = withKernal(t);
-  if (!m) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
   m.print(0x41);
   const cell = 0x0400 + m.mem[0xd3];
   const phases = (n) => { const seen = new Set(); for (let i = 0; i < n; i++) { m.irq(); seen.add(`${m.mem[0xcf]}:${m.mem[cell]}`); } return [...seen].sort(); };
@@ -804,8 +804,9 @@ knowledgeTest(["MEM-129"], "$CC = 0 lets the IRQ blink the cursor, $CF is 1 whil
 });
 
 knowledgeTest(["MEM-130"], "$D3 and $D6 are the cursor column and row, $D4 the quote mode, $D7 the printed character, $0286 the colour of the next character", (t) => {
-  const m = withKernal(t);
-  if (!m) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
   m.print(0x41, 0x42, 0x43);
   assert.deepEqual([m.mem[0xd3], m.mem[0xd6], m.mem[0xd4], m.mem[0xd7]], [3, 0, 0, 0x43]);
   m.print(0x22);
@@ -822,8 +823,9 @@ knowledgeTest(["MEM-130"], "$D3 and $D6 are the cursor column and row, $D4 the q
 });
 
 knowledgeTest(["MEM-131"], "$028A selects the repeating keys, $028D shows SHIFT, C= and CTRL, $0291 = $80 locks the character set switch", (t) => {
-  const m = withKernal(t);
-  if (!m) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
   const typed = (key, mode) => {
     m.held.clear(); m.scan(2);
     m.mem[0x028a] = mode;
@@ -849,8 +851,9 @@ knowledgeTest(["MEM-131"], "$028A selects the repeating keys, $028D shows SHIFT,
 });
 
 knowledgeTest(["KRN-035"], "after the served code, STOP reports \"not pressed\" and the NMI routine no longer takes the RUN/STOP+RESTORE path", (t) => {
-  const m = withKernal(t);
-  if (!m) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
   const source = servedBlock("c64://memory/zero-page-and-workspace", "Disable RUN/STOP", "asm");
   const built = assemblyToPrgDetailed(`* = $c000\n${source}`);
   m.mem.set(built.prg.slice(2), 0xc000);

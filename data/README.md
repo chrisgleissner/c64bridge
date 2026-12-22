@@ -10,7 +10,7 @@ The `embeddings_*.json` files contain the **vectorized representations** of the 
 
 The embeddings are generated from:
 
-- Documents stored in this directory and its subdirectories.
+- Documents in this directory that are served as `c64://` resources, and the skills in `.github/skills`.
 - External sources declared in [`src/rag/sources.csv`](../src/rag/sources.csv) and downloaded to the `external` folder. <!-- A:MEM-112 -->
 
 When new knowledge files are added, re-run the embedding process (`npm run rag:rebuild`) to keep the RAG index synchronized. The RAG environment variables are listed in the [README](../README.md). <!-- A:MEM-111 -->

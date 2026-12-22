@@ -11,12 +11,13 @@ import {
   EmbeddingRecord,
 } from "./types.js";
 import { EmbeddingModel, cosineSimilarity } from "./embeddings.js";
-import { listKnowledgeResources } from "./knowledgeIndex.js";
+import { linkServedDocuments, listKnowledgeResources } from "./knowledgeIndex.js";
+import { rewriteSkillPaths } from "../mcp/skills.js";
 
 // Language signals (KNOWLEDGE-5). They are a ranking hint, not a filter: a numbered line or an
 // upper-case BASIC keyword followed by an operand, and a line that starts with a 6502 mnemonic and
 // an operand or comment. Case-sensitive for BASIC, so ordinary prose ("Read the manual") is not code.
-export const BASIC_SIGNAL_RE = /(^\s*\d{1,5}\s+[A-Z])|\b(?:PRINT|POKE|GOTO|GOSUB|INPUT|CHR\$|TI\$|PEEK)[ (#$"0-9]|\bTAB\(/m;
+export const BASIC_SIGNAL_RE = /(^\s*\d{1,5}\s+[A-Z])|\b(?:PRINT|POKE|GOTO|GOSUB|INPUT|CHR\$|TI\$|PEEK)[ (#$"0-9]|\bTAB\(|\bGET ?(?:#\d+,)?[A-Z][A-Z0-9]?\$/m;
 // Mnemonics that are not English words may be followed by any operand; "and", "bit", "dec", "inc"
 // and "sec" count only with an immediate, hex, binary or indirect operand.
 const MNEMONIC_PLAIN =
@@ -145,7 +146,8 @@ export class LocalRagRetriever implements IRagRetriever {
     const deduplicated = deduplicateAndDiversify(candidates, topK);
     
     return deduplicated.map((candidate) => ({
-      snippet: candidate.snippet,
+      // As resources/read does: a client can open the URI of a document or skill, not its repository path.
+      snippet: rewriteSkillPaths(linkServedDocuments(candidate.snippet, candidate.record.sourcePath)),
       origin: candidate.origin,
       uri: candidate.uri,
       score: candidate.score,
@@ -175,7 +177,6 @@ const STOP_WORDS = new Set([
 const ALIASES: Record<string, string[]> = {
   irq: ["interrupt"],
   interrupt: ["irq"],
-  badline: ["bad line"],
   mux: ["multiplex"],
   joystick: ["joy"],
   rom: ["kernal", "basic"],
@@ -203,14 +204,25 @@ export function stemToken(token: string): string {
   return t;
 }
 
-function tokenize(text: string): string[] {
-  return (text.toLowerCase().match(/\$?[a-z0-9_]+/g) ?? []).map(stemToken);
+/** The words of a text as written. "bad line" and "bad-line" are one term, as "badline" is: neither word alone means it. */
+function words(text: string): string[] {
+  return text.replace(/\bbad[\s-]+(?=lines?\b)/gi, "bad").match(/\$?[a-z0-9_]+/gi) ?? [];
 }
 
-/** The search terms of a query without stop words: per term its stem and the stems of its aliases. */
+function tokenize(text: string): string[] {
+  return words(text).map(stemToken);
+}
+
+/**
+ * The search terms of a query without stop words: per term its stem and the stems of its aliases. A stop word written in
+ * capitals is a keyword (GET, FOR, ON) and stays, unless the whole query of several words is in capitals.
+ */
 export function queryTermGroups(query: string): string[][] {
-  const rawTerms = (query.toLowerCase().match(/\$?[a-z0-9_]+/g) ?? [])
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+  const raw = words(query);
+  const keywords = raw.length === 1 || /[a-z]/.test(query);
+  const rawTerms = raw
+    .filter((t) => t.length >= 2 && (!STOP_WORDS.has(t.toLowerCase()) || (keywords && t === t.toUpperCase())))
+    .map((t) => t.toLowerCase());
   const groups: string[][] = [];
   const seen = new Set<string>();
   for (const raw of rawTerms.slice(0, 32)) {

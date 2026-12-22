@@ -244,7 +244,7 @@ text:   .text "HELLO FROM THE BOTTOM LINE ...   " ; at most 255 characters
 - Sprite coordinates: X 24-343 covers the 320 pixels of the text area, Y 50-249 its 200 lines (a sprite with Y = 50 starts in line 51, the first text line with RSEL = 1; Bauer 3.8.1, 3.9); X above 255 needs the sprite's bit in `$D010`. <!-- A:GDEV-056 -->
 - Check collisions in the main loop after movement, not in the IRQ; use the hardware flags only to prefilter.
 
-## 5. Input
+## 5. Input: read the joystick, act only on a new button press (fire button, edge, debounce)
 Joystick port 2: `$DC00`, port 1: `$DC01`; bits 0-4 = up, down, left, right, fire; 0 = pressed. <!-- A:GDEV-057 -->
 ```
         lda $dc00         ; port 2
