@@ -25,3 +25,8 @@ test("an expression that is not understood names the part and the accepted synta
     assert.throws(() => translate(text), (error) => reason.test(error.message) && /Accepted: registers A X Y/.test(error.message), text);
   }
 });
+
+test("a number with a leading zero in a condition is refused as ambiguous, as in every other argument", () => {
+  assert.throws(() => translateCondition("PC == 0400", () => undefined), /Ambiguous number "0400".*"\$0400" for hex or "400" for decimal/);
+  assert.equal(translateCondition("PC == $0400", () => undefined), translateCondition("PC == 1024", () => undefined));
+});
