@@ -114,7 +114,7 @@ run: build/game.prg
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
 | `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
-| `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
+| `.crt` | `c64_disk` `build_image` by default (8 KB, 16 KB, Magic Desk; see below); `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10) in a build script or for the other types of `cartconv --types`, for example EasyFlash | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
 - Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
@@ -159,6 +159,13 @@ text:   .text "CARTRIDGE RUNS"
         .byte 0
         .fill $a000-*, $ff  ; cartconv accepts only full ROM sizes
 ```
+Call `c64_disk` with this, which also fills up a shorter file: <!-- A:TCH-110d -->
+
+```json
+{"op": "build_image", "path": "build/cart.crt", "diskname": "MY GAME", "files": [{"path": "build/cart.prg"}]}
+```
+In a build script, the first line writes the same file:
+
 ```sh
 cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
 x64sc -cartcrt build/cart.crt
@@ -197,11 +204,18 @@ to:     sta $4000,y
         rts
 ramend:
 ```
+Call `c64_disk` with the banks in order; each file begins a new bank, and missing banks are filled up with `$FF`: <!-- A:TCH-112b -->
+
+```json
+{"op": "build_image", "path": "build/game.crt", "diskname": "MY GAME", "files": [{"path": "build/cart.prg"}, {"path": "build/bank1.bin"}, {"path": "build/bank2.bin"}, {"path": "build/bank3.bin"}]}
+```
+In a build script, these lines write the same file:
+
 ```sh
 { tail -c +3 build/cart.prg; cat build/bank1.bin build/bank2.bin build/bank3.bin; } > build/all.bin
 cartconv -t md -i build/all.bin -o build/game.crt -n "MY GAME"
 ```
-Each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
+For `cartconv` each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
 
 ## 5. Asset tools
 Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sidwave` `compile` (`c64://gamedev/workflow#4`); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->

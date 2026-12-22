@@ -51,7 +51,7 @@ export class ViceCartridgeSlot {
   /** Attaches the image; VICE then power-cycles the machine, which starts the cartridge as soon as the CPU runs. */
   async attach(client: Pick<ViceClient, "resourceSet">, crt: Uint8Array): Promise<{ hardwareType: number }> {
     if (crt.length < CRT_HEADER_BYTES || !isCartridge(crt)) {
-      throw new ToolValidationError("The file is not a C64 cartridge image: a CRT file starts with \"C64 CARTRIDGE\". Convert a ROM image with cartconv.", { path: "$.path" });
+      throw new ToolValidationError("The file is not a C64 cartridge image: a CRT file starts with \"C64 CARTRIDGE\". Convert a ROM image with c64_disk build_image or cartconv.", { path: "$.path" });
     }
     const hardwareType = (crt[0x16]! << 8) | crt[0x17]!;
     this.attached = false; // VICE detaches the previous cartridge first, also when it refuses the new one
