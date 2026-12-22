@@ -58,7 +58,7 @@ export function storesTo(flow: Flow, code: ProgramCode, ram: Uint8Array, start: 
   const within = (address: number | undefined) => address !== undefined && address >= start && address <= end;
   const own = [...code.main.values(), ...code.handlers.values()];
   const stores = (step: Executed) => (step.access === "store" || step.access === "rmw");
-  if (flow.steps.some((step) => stores(step) && within(step.ea) && !isSystemCode(step.pc, flow.port))) return true;
+  if (flow.steps.some((step) => stores(step) && within(step.ea) && !isSystemCode(step.pc, step.port ?? flow.port))) return true;
   // An indexed store can begin up to 255 bytes below the range.
   if (own.some((step) => stores(step) && (within(step.operand) || (step.mode.startsWith("absolute") && step.mode !== "absolute" && within(step.operand + 0xff))))) return true;
   return within(ram[0x0288]! << 8) && (atPrompt || own.some((step) => step.op === JSR && step.operand === 0xffd2));

@@ -52,7 +52,7 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
   const lineOf = (cycle: number) => Math.floor((((cycle - top) % frameCycles) + frameCycles) % frameCycles / timing.cyclesPerLine);
   const firstFull = frameOf(steps[0]!.cycle) + 1;
   const frames = -firstFull;
-  if (frames < 1) return { frames: 0, perFrame: "", routines: [], timeline: [], note: "The CPU stopped before a complete frame had passed: a checkpoint stopped it, or the computer is very busy. Repeat the call." };
+  if (frames < 1) return { frames: 0, perFrame: "", routines: [], timeline: [], note: "The CPU history holds no complete frame: a checkpoint stopped the CPU before, or the computer is very busy. Repeat the call." };
   const inFrames = (step: Executed) => { const frame = frameOf(step.cycle); return frame >= firstFull && frame < 0; };
 
   const waiting = waitLoops(flow);

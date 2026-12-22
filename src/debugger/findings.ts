@@ -4,7 +4,7 @@
  */
 import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
-import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -75,18 +75,11 @@ function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   return [...groups.values()].map(({ count, text }) => ({ kind: "irq_changes_register", text: `${text} (${count} of ${handled} interrupts).` }));
 }
 
-/** The CPU port at every step; undefined until the history shows it. */
-function ports(flow: Flow, memory: Uint8Array | undefined): Array<number | undefined> {
-  let port = flow.steps.some((step) => step.ea === 1 && step.access !== "load") ? undefined : memory?.[1];
-  return flow.steps.map((step) => {
-    if (step.ea === 1) port = step.value;
-    return port;
-  });
-}
-
-const ioVisible = (port: number) => (port & 4) !== 0 && (port & 3) !== 0;
-
-function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined, chips: ChipState | undefined): Finding[] {
+/**
+ * A handler that is entered again at once in most cases, and that leaves an interrupt pending which can cause it. The
+ * return alone proves nothing: a source that comes faster than the handler runs looks the same.
+ */
+function unacknowledged(flow: Flow, symbols: Symbols, chips: ChipState | undefined): Finding[] {
   const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.entry >= 0 && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
   const immediate = interrupts.filter((frame) => {
     const next = flow.steps[frame.exit! + 1];
@@ -97,22 +90,20 @@ function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undef
   if (immediate.length < 3 || immediate.length < interrupts.length * 0.6) return [];
   const frame = immediate[immediate.length - 1]!;
   const body = flow.steps.slice(frame.entry, frame.exit! + 1);
-  const touches = (address: number, stores: boolean) => body.some((step) => step.ea === address && (stores ? step.access !== "load" : step.access !== "store"));
-  const vic = touches(0xd019, true);
-  const cia = touches(0xdc0d, false);
+  const enabled = chips && { vic: chips.vicMask & 0x0f, cia: chips.cia1.mask & 0x1f };
+  const touched = { vic: body.filter((step) => step.ea === 0xd019 && step.access !== "load"), cia: body.filter((step) => step.ea === 0xdc0d && step.access !== "store") };
   // An acknowledge that $01 keeps from the chip is reported with that cause (banking).
-  const port = ports(flow, memory);
-  if ((vic || cia) && flow.steps.slice(frame.entry, frame.exit! + 1).some((step, index) => (step.ea === 0xd019 || step.ea === 0xdc0d) && !ioVisible(port[frame.entry + index] ?? 7))) return [];
-  const onlyVic = chips !== undefined && chips.vicMask !== 0 && chips.cia1.mask === 0;
-  const onlyCia = chips !== undefined && chips.vicMask === 0 && chips.cia1.mask !== 0;
-  if (cia && !vic && onlyCia) return [];
-  const why = !vic && onlyVic ? "it never writes $D019 (VIC)"
-    : !cia && onlyCia ? "it never reads $DC0D (CIA 1)"
-    : vic && !cia && onlyVic ? "check the value written to $D019: only bits written as 1 are cleared"
-    : !vic && !cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)"
-    : !vic ? "it reads $DC0D (CIA 1) but never writes $D019, so a VIC interrupt stays pending"
-      : !cia ? "it writes $D019 (VIC) but never reads $DC0D, so a CIA 1 interrupt stays pending"
-        : "check the value written to $D019: only bits written as 1 are cleared";
+  if ([...touched.vic, ...touched.cia].some((step) => step.port !== undefined && !seesChips(step.port))) return [];
+  // A read-modify-write instruction writes the bits that it has read back first.
+  const cleared = touched.vic.some((step) => step.access === "rmw" || step.value === undefined || (step.value & (enabled?.vic || 0x0f)) !== 0);
+  const missing = {
+    vic: cleared || enabled?.vic === 0 ? undefined : touched.vic.length ? "check the value written to $D019: only bits written as 1 are cleared" : "it never writes $D019 (VIC)",
+    cia: touched.cia.length || enabled?.cia === 0 ? undefined : "it never reads $DC0D (CIA 1)",
+  };
+  // Without the masks one missing acknowledge can be right, because only the other chip sends interrupts.
+  const why = enabled ? [missing.vic, missing.cia].filter(Boolean).join(", and ")
+    : missing.vic && missing.cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)" : "";
+  if (!why) return [];
   return [{
     kind: "irq_not_acknowledged",
     text: `The ${handlerName(flow, frame, symbols)} is entered again right after its RTI (${immediate.length} of ${interrupts.length} times), so the main program hardly runs. The interrupt is not acknowledged: ${why}.`,
@@ -129,7 +120,7 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
     const pushes = writers.filter((writer) => writer.op !== JSR);
     // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS, an interrupt aside.
     const between = (from: number, to: number) => flow.steps.slice(from, to).filter((entry) => interruptOf(flow, entry) === interruptOf(flow, step)).length;
-    if (writers.every((writer) => isSystemCode(writer.pc, flow.port))) continue;
+    if (writers.every((writer) => isSystemCode(writer.pc, writer.port ?? flow.port))) continue;
     const table = pushes.length === writers.length && odd.writers.length === 2 && between(Math.min(...odd.writers), odd.at) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
@@ -149,7 +140,7 @@ function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
   const depth: number[] = [];
   for (const [index, step] of main.entries()) {
     depth.push(index === 0 ? 0 : depth[index - 1]! - ((step.sp - main[index - 1]!.sp) << 24 >> 24));
-    if (isSystemCode(step.pc, flow.port)) continue;
+    if (isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const seen = visits.get(step.pc);
     if (!seen) visits.set(step.pc, { first: step, last: step, from: index, to: index, count: 1, total: 0, falling: true, rising: true });
     else {
@@ -236,7 +227,7 @@ export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   // One note per changed instruction: an address operand often has two or three writers.
   const targets = new Map<number, { step: Executed; count: number; writers: Set<number> }>();
   for (const step of flow.steps) {
-    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, flow.port)) continue;
+    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const { pc } = code.get(step.ea)!;
     const seen = targets.get(pc);
     targets.set(pc, { step, count: (seen?.count ?? 0) + 1, writers: (seen?.writers ?? new Set()).add(step.pc) });
@@ -328,7 +319,7 @@ function inheritedDecimal(flow: Flow, symbols: Symbols, memory: Uint8Array | und
       cleared.add(context);
     }
     if (step.mnemonic === "SED") setters.set(context, step);
-    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08) || isSystemCode(step.pc, flow.port)) continue;
+    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08) || isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const setter = setters.get(context);
     let source: string;
     if (context && !setter) {
@@ -351,21 +342,17 @@ function inheritedDecimal(flow: Flow, symbols: Symbols, memory: Uint8Array | und
   return [];
 }
 
-function banking(flow: Flow, memory: Uint8Array | undefined, symbols: Symbols): Finding[] {
-  const changes = flow.steps.some((step) => step.ea === 1 && step.access !== "load");
-  let port = changes ? undefined : memory?.[1];
+function banking(flow: Flow, symbols: Symbols): Finding[] {
   let setter: Executed | undefined;
   const findings = new Map<number, Finding>();
   for (const step of flow.steps) {
-    if (step.ea === 1) {
-      port = step.value;
-      if (step.access !== "load") setter = step;
-    }
+    const { port } = step;
+    if (step.ea === 1 && step.access !== "load") setter = step;
     if (port === undefined || findings.size >= 3 || findings.has(step.pc)) continue;
     const by = setter ? `, set by ${at(setter, symbols)}` : "";
     // With bit 2 of $01 clear the CPU reads the character ROM there, which programs copy.
     const characterRom = (port & 7) >= 1 && (port & 7) <= 3 && step.access === "load";
-    if (!ioVisible(port) && !characterRom && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
+    if (!seesChips(port) && !characterRom && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
       const name = hardwareName(step.operand);
       findings.set(step.pc, { kind: "io_not_visible", text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} RAM and not the chip${name ? ` (${name})` : ""}: $01 is $${hex2(port)}${by}, which hides the I/O area.` });
     } else if (!(port & 2) && (step.op === JSR || step.op === 0x4c) && step.operand >= 0xff81 && step.operand <= 0xfff3) {
@@ -482,10 +469,10 @@ export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, ha
   return [
     ...oddReturns(flow, symbols),
     ...wildExecution(flow, symbols),
-    ...unacknowledged(flow, symbols, memory, hardware.chips),
+    ...unacknowledged(flow, symbols, hardware.chips),
     ...changedRegisters(flow, symbols),
     ...stackDrift(flow, symbols),
-    ...banking(flow, memory, symbols),
+    ...banking(flow, symbols),
     ...inheritedDecimal(flow, symbols, memory),
     ...indexOverruns(flow, symbols, hardware.io),
     ...races(flow, symbols),

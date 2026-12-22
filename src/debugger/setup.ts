@@ -41,7 +41,7 @@ export function findSetupFaults(io: Uint8Array, flow: Flow, code: ProgramCode, s
   if (complete) {
     for (const voice of [0, 1, 2]) {
       const address = 0xd404 + voice * 7;
-      const writes = flow.steps.filter((step) => step.ea === address && step.access !== "load" && !isSystemCode(step.pc, flow.port));
+      const writes = flow.steps.filter((step) => step.ea === address && step.access !== "load" && !isSystemCode(step.pc, step.port ?? flow.port));
       const waveform = writes.find((step) => (step.value ?? 0) & 0xf0);
       if (waveform && !(voice === 2 && random) && writes.every((step) => step.value !== undefined && !(step.value & 1))) {
         findings.push({ kind: "sid_gate", text: `Voice ${voice + 1} never starts: ${at(waveform, symbols)} selects a waveform, but no value with the gate bit (bit 0) reaches $${hex4(address)}.` });

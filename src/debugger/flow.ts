@@ -34,6 +34,8 @@ export interface Executed {
   ea?: number;
   /** Byte that was stored or loaded. */
   value?: number;
+  /** The CPU port ($01) that the instruction ran with, when the history shows it. */
+  port?: number;
   /** Index into `Flow.frames` of the call or interrupt the instruction ran in. */
   frame: number;
 }
@@ -181,45 +183,101 @@ function ownCycles(step: Executed): number {
 }
 
 const COUNTS: Readonly<Record<string, number>> = { INC: 1, ISC: 1, DEC: -1, DCP: -1 };
-const isIo = (address: number) => address >= 0xd000 && address < 0xe000;
+
+/** RAM with every value of the CPU port. */
+const alwaysRam = (address: number) => address < 0xa000 || (address >= 0xc000 && address < 0xd000);
+
+/** Whether the CPU sees RAM at `address` with this CPU port, and not a ROM or the chips. */
+export function seesRam(address: number, port: number): boolean {
+  if (alwaysRam(address)) return true;
+  if (address < 0xc000) return (port & 3) !== 3;
+  return address < 0xe000 ? (port & 3) === 0 : (port & 2) === 0;
+}
+
+/** Whether the CPU sees the chips at $D000-$DFFF. */
+export const seesChips = (port: number) => (port & 4) !== 0 && (port & 3) !== 0;
+
+/** The bytes that an instruction and an interrupt after it push, from the top down; a value that the history does not show is undefined. */
+function pushed(step: Executed, next: Executed | undefined): Array<{ readonly address: number; readonly value?: number }> {
+  const back = step.pc + 2;
+  const values: Array<number | undefined> = step.op === JSR ? [(back >> 8) & 0xff, back & 0xff]
+    : step.op === BRK ? [(back >> 8) & 0xff, back & 0xff, step.p | 0x30]
+      : step.op === 0x48 ? [step.a] : step.op === 0x08 ? [step.p | 0x30] : [];
+  const bytes = values.map((value, index) => ({ address: 0x100 | ((step.sp - index) & 0xff), ...(value === undefined ? {} : { value }) }));
+  const after = spAfter(step);
+  // An interrupt pushes three bytes, and another one that follows at once three more.
+  const more = next ? (after - next.sp) & 0xff : 0;
+  for (let index = 0; more <= 6 && index < more; index += 1) bytes.push({ address: 0x100 | ((after - index) & 0xff) });
+  return bytes;
+}
 
 /**
- * Follows memory through the history: `at(address)` is the byte before the current instruction. A
- * byte that is written later in the history but whose earlier value never shows is unknown.
+ * Follows memory through the history: `at(address)` is the byte that the CPU would read before the current instruction,
+ * and only when that is proved: by a store, a push or a load in the history, by the memory at the start when nothing was
+ * stored since, or by the memory at the end when nothing is stored any more. A store to an address that is not known can
+ * have changed any byte, except that it is taken not to hit the zero page: pointers would otherwise never be known.
  */
 class MemoryTrack {
-  private readonly known = new Map<number, number>();
-  private readonly writtenLater: Map<number, number>;
-  /** Written with a value that is not known. */
-  private readonly lost = new Set<number>();
-  constructor(private readonly final: Uint8Array | undefined, private readonly initial: Uint8Array | undefined, steps: readonly Executed[]) {
-    this.writtenLater = new Map();
+  private readonly known = new Map<number, { readonly value: number | undefined; readonly index: number }>();
+  private readonly lastWrite = new Map<number, number>();
+  /** The last store to an unknown address in the whole history, and the last one so far. */
+  private lastUnknown = -1;
+  private unknownSoFar = -1;
+
+  constructor(private readonly final: Uint8Array | undefined, private readonly initial: Uint8Array | undefined, steps: readonly Executed[], addresses: ReadonlyArray<number | undefined>, pushes: ReadonlyArray<ReturnType<typeof pushed>>) {
     const counted = new Map<number, number | undefined>();
     steps.forEach((step, index) => {
-      if (step.ea === undefined || step.access === "load" || step.access === undefined) return;
-      this.writtenLater.set(step.ea, index);
-      const change = COUNTS[step.mnemonic];
-      const sum = counted.has(step.ea) ? counted.get(step.ea) : 0;
-      counted.set(step.ea, change === undefined || sum === undefined ? undefined : sum + change);
+      if (step.access && step.access !== "load") {
+        const ea = addresses[index];
+        if (ea === undefined) this.lastUnknown = index;
+        else {
+          this.lastWrite.set(ea, index);
+          const change = COUNTS[step.mnemonic];
+          const sum = counted.has(ea) ? counted.get(ea) : 0;
+          counted.set(ea, change === undefined || sum === undefined ? undefined : sum + change);
+        }
+      }
+      for (const { address } of pushes[index]!) {
+        this.lastWrite.set(address, index);
+        counted.set(address, undefined);
+      }
     });
     // A byte that is only counted up and down had this value before the first instruction.
-    if (final && !initial) for (const [address, sum] of counted) if (sum !== undefined && !isIo(address)) this.known.set(address, (final[address]! - sum) & 0xff);
+    if (final && !initial) for (const [address, sum] of counted) {
+      if (sum !== undefined && address > 1 && alwaysRam(address) && (address < 0x100 || this.lastUnknown < 0)) this.known.set(address, { value: (final[address]! - sum) & 0xff, index: -1 });
+    }
+  }
+
+  /** The CPU port before the current instruction. */
+  port(index: number): number | undefined {
+    return this.at(1, index);
   }
 
   at(address: number, index: number): number | undefined {
-    const value = this.known.get(address);
-    if (value !== undefined) return value;
-    if (this.initial && !this.lost.has(address)) return this.initial[address];
-    const last = this.writtenLater.get(address);
-    return last === undefined || last < index ? this.final?.[address] : undefined;
+    const stored = this.known.get(address);
+    const steady = address < 0x100 || (stored?.index ?? -1) >= this.unknownSoFar;
+    if (!alwaysRam(address)) {
+      // RAM under a ROM or a chip: which of them the CPU reads depends on the port now, and what a picture of the memory shows on the port then.
+      const port = this.port(index);
+      if (port === undefined || !seesRam(address, port)) return undefined;
+      if (stored) return steady ? stored.value : undefined;
+      if (this.initial) return steady && seesRam(address, this.initial[1]!) ? this.initial[address] : undefined;
+      if (!this.final || !seesRam(address, this.final[1]!)) return undefined;
+    } else {
+      if (stored && steady) return stored.value;
+      if (this.initial && !stored) return steady ? this.initial[address] : undefined;
+    }
+    return (this.lastWrite.get(address) ?? -1) < index && (address < 0x100 || this.lastUnknown < index) ? this.final?.[address] : undefined;
   }
 
-  set(address: number, value: number | undefined): void {
-    if (value === undefined) {
-      this.known.delete(address);
-      this.lost.add(address);
-    }
-    else this.known.set(address, value);
+  set(address: number, value: number | undefined, index: number): void {
+    // Bit 4 of the port is an input that reads as 1, and bits 6 and 7 do not exist.
+    this.known.set(address, { value: address === 1 && value !== undefined ? (value & 0x3f) | 0x10 : value, index });
+  }
+
+  /** A store whose address is not known. */
+  setAnywhere(index: number): void {
+    this.unknownSoFar = index;
   }
 }
 
@@ -274,9 +332,30 @@ function follow(steps: Executed[], memory: Uint8Array | undefined, vector: numbe
     frames.push({ kind, entry, target, from, parent: current, sp });
     current = frames.length - 1;
   };
+  // A program with a second stack puts the first pointer back later. Until then the calls and interrupts of the first stack go on.
+  const switches: Array<{ readonly back: number; readonly current: number }> = [];
+  const pointers = new Map<number, number[]>();
+  steps.forEach((step, index) => {
+    if (step.op !== TXS || step.x === step.sp) return;
+    const known = pointers.get(step.x);
+    if (known) known.push(index);
+    else pointers.set(step.x, [index]);
+  });
+  const backAt = (sp: number, index: number) => {
+    const back = pointers.get(sp)?.find((later) => later > index);
+    const outer = switches[switches.length - 1];
+    return back === undefined || (outer && back > outer.back) ? undefined : back;
+  };
+  const inInterrupt = () => {
+    for (let index = current; index > 0; index = frames[index]!.parent) if (frames[index]!.kind !== "jsr") return true;
+    return false;
+  };
+  /** A handler has set the stack pointer and not put it back. It has left the interrupt when it allows interrupts again. */
+  let leaving = false;
+  const base = () => switches[switches.length - 1]?.current ?? 0;
   /** Ends frames whose return address is no longer on the stack. */
   const unwind = (sp: number, index: number) => {
-    while (current > 0) {
+    while (current > base()) {
       const frame = frames[current]!;
       if (sp < frame.sp + (frame.kind === "jsr" ? 2 : 3)) break;
       frame.exit = index;
@@ -286,6 +365,10 @@ function follow(steps: Executed[], memory: Uint8Array | undefined, vector: numbe
 
   for (let index = 0; index < steps.length; index += 1) {
     const step = steps[index]!;
+    if (leaving && (step.p & 4) === 0) {
+      leaving = false;
+      for (; current > base(); current = frames[current]!.parent) frames[current]!.exit = index - 1;
+    }
     step.frame = current;
     const next = steps[index + 1];
     const after = spAfter(step);
@@ -314,7 +397,15 @@ function follow(steps: Executed[], memory: Uint8Array | undefined, vector: numbe
       }
     }
     if (after > step.sp) for (let at = step.sp + 1; at <= after; at += 1) stackWriters[at] = undefined;
-    unwind(after, index);
+    if (step.op === TXS && after !== step.sp) {
+      const back = backAt(step.sp, index);
+      if (switches[switches.length - 1]?.back === index) {
+        for (; current > base(); current = frames[current]!.parent) frames[current]!.exit = index;
+        switches.pop();
+      } else if (back !== undefined) switches.push({ back, current });
+      else if (inInterrupt()) leaving = true;
+      else unwind(after, index);
+    } else unwind(after, index);
     if (step.op === JSR && !interrupted) enter("jsr", index + 1, next.pc, step.pc, next.sp);
     else if (step.op === JSR) enter("jsr", index + 1, step.operand, step.pc, after);
     else if (step.op === BRK && !interrupted) enter("brk", index + 1, next.pc, step.pc, next.sp);
@@ -329,27 +420,61 @@ function follow(steps: Executed[], memory: Uint8Array | undefined, vector: numbe
   return { steps, frames, oddReturns, stackWriters, port: memory?.[1] ?? 0x37, openReturns };
 }
 
+/** The address of an indirect access, and which stores hit which bytes, depend on each other: repeated until nothing changes. */
 function resolveMemory(steps: Executed[], memory: Uint8Array | undefined, initial: Uint8Array | undefined): void {
-  const track = new MemoryTrack(memory, initial, steps);
-  steps.forEach((step, index) => {
-    if (step.access && step.ea === undefined) {
-      const zero = step.mode === Mode.IndX ? (step.operand + step.x) & 0xff : step.operand;
-      const low = track.at(zero, index);
-      const high = track.at((zero + 1) & 0xff, index);
-      if (low !== undefined && high !== undefined) step.ea = ((low | (high << 8)) + (step.mode === Mode.IndY ? step.y : 0)) & 0xffff;
+  const direct = steps.map((step) => step.ea);
+  const pushes = steps.map((step, index) => pushed(step, steps[index + 1]));
+  const indirect = steps.some((step) => step.access !== undefined && step.access !== "load" && step.ea === undefined);
+  // The first pass takes the indirect stores to hit no pointer.
+  let addresses: ReadonlyArray<number | undefined> = steps.map((step, index) => direct[index] ?? (step.access && step.access !== "load" ? -1 : undefined));
+  for (let pass = 0; pass < 6; pass += 1) {
+    const track = new MemoryTrack(memory, initial, steps, addresses, pushes);
+    steps.forEach((step, index) => {
+      step.ea = direct[index];
+      step.value = undefined;
+      resolveStep(track, step, index, steps[index + 1]);
+      for (const { address, value } of pushes[index]!) track.set(address, value, index);
+    });
+    const found = steps.map((step) => step.ea);
+    const settled = !indirect || steps.every((step, index) => step.access === undefined || step.access === "load" || found[index] === addresses[index]);
+    addresses = found;
+    if (settled) return;
+  }
+  steps.forEach((step, index) => { if (direct[index] === undefined) { step.ea = undefined; step.value = undefined; } });
+}
+
+function resolveStep(track: MemoryTrack, step: Executed, index: number, next: Executed | undefined): void {
+  const port = track.port(index);
+  if (port !== undefined) step.port = port;
+  if (!step.access) return;
+  if (step.ea === undefined) {
+    const zero = step.mode === Mode.IndX ? (step.operand + step.x) & 0xff : step.operand;
+    const low = track.at(zero, index);
+    const high = track.at((zero + 1) & 0xff, index);
+    if (low !== undefined && high !== undefined) step.ea = ((low | (high << 8)) + (step.mode === Mode.IndY ? step.y : 0)) & 0xffff;
+  }
+  const { ea } = step;
+  if (ea === undefined) {
+    if (step.access === "load") step.value = loadedValue(step, next);
+    else {
+      step.value = step.access === "store" ? storedValue(step) : undefined;
+      track.setAnywhere(index);
     }
-    if (!step.access || step.ea === undefined) return;
-    if (step.access === "load") {
-      step.value = loadedValue(step, steps[index + 1]);
-      return;
-    }
-    const before = track.at(step.ea, index);
-    step.value = step.access === "store" ? storedValue(step)
-      : before === undefined ? undefined
-        : COUNTS[step.mnemonic] === undefined ? undefined : (before + COUNTS[step.mnemonic]!) & 0xff;
-    // Writes to $D000-$DFFF usually reach a chip, whose register reads back differently.
-    track.set(step.ea, isIo(step.ea) ? undefined : step.value);
-  });
+    return;
+  }
+  // The chips at $D000 read back differently, and so does a ROM.
+  const ram = alwaysRam(ea) || (port !== undefined && seesRam(ea, port));
+  if (step.access === "load") {
+    step.value = loadedValue(step, next);
+    if (step.value !== undefined && ram && ea > 1) track.set(ea, step.value, index);
+    return;
+  }
+  const before = track.at(ea, index);
+  const change = COUNTS[step.mnemonic];
+  step.value = step.access === "store" ? storedValue(step) : before === undefined || change === undefined ? undefined : (before + change) & 0xff;
+  // Where the chips are, or can be, the byte in the RAM below them stays as it was.
+  if (ea < 0xd000 || ea >= 0xe000 || (port !== undefined && !seesChips(port))) track.set(ea, step.value, index);
+  else if (port === undefined) track.set(ea, undefined, index);
 }
 
 export const hex2 = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");

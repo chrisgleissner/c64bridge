@@ -19,7 +19,7 @@ function kernalCollision(flow: Flow, code: ProgramCode, symbols: Symbols): Findi
   }
   for (const step of flow.steps) {
     const use = step.ea === undefined || step.ea > 0x3ff || SHARED.has(step.ea) || !isStore(step) ? undefined : uses.get(step.ea);
-    if (!use || !isSystemCode(step.pc, flow.port) || !interruptOf(flow, step)) continue;
+    if (!use || !isSystemCode(step.pc, step.port ?? flow.port) || !interruptOf(flow, step)) continue;
     const role = use.access === "rmw" ? "counts in" : "uses as a pointer";
     return [{ kind: "kernal_changes_main_data", text: `The KERNAL's interrupt writes ${place(step.ea!, symbols)} (${at(step, symbols)}), which the main program ${role} (${at(use, symbols)}). Use another address, for example $02 or $FB-$FE.` }];
   }
@@ -47,7 +47,7 @@ function interruptLoad(flow: Flow, symbols: Symbols, chips: ChipState | undefine
   const long = own.find((frame) => cycles(frame) > frameCycles);
   if (long) findings.push({ kind: "handler_too_long", text: `The ${handlerName(flow, long, symbols)} took ${(cycles(long) / frameCycles).toFixed(1)} frames: interrupts are lost and the main program hardly runs.` });
   if (own.length && chips && chips.vicMask & 1 && chips.cia1.mask & 3) {
-    const asks = flow.steps.some((step) => step.access === "load" && (step.ea === 0xd019 || step.ea === 0xdc0d) && !isSystemCode(step.pc, flow.port) && interruptOf(flow, step)?.kind === "irq");
+    const asks = flow.steps.some((step) => step.access === "load" && (step.ea === 0xd019 || step.ea === 0xdc0d) && !isSystemCode(step.pc, step.port ?? flow.port) && interruptOf(flow, step)?.kind === "irq");
     if (!asks) findings.push({ kind: "two_interrupt_sources", text: `The VIC raster and the CIA 1 timer both enter the ${handlerName(flow, own[own.length - 1]!, symbols)}, which reads neither $D019 nor $DC0D to tell them apart, so it runs more than once per frame. LDA #$7F / STA $DC0D switches the timer off.` });
   }
   return findings;
@@ -118,7 +118,7 @@ function ignoredError(flow: Flow, code: ProgramCode, memory: Uint8Array, symbols
   const main = flow.steps.filter((step) => interruptOf(flow, step) === undefined);
   for (const [index, step] of main.entries()) {
     const first = main[index + 1];
-    if (step.op !== RTS || !isSystemCode(step.pc, flow.port) || !first || !(first.p & 1) || first.a >= ERRORS.length) continue;
+    if (step.op !== RTS || !isSystemCode(step.pc, step.port ?? flow.port) || !first || !(first.p & 1) || first.a >= ERRORS.length) continue;
     const from = (first.pc - 3) & 0xffff;
     const name = isSystemCode(from, flow.port) || memory[from] !== JSR ? undefined : FILE_CALLS.get(memory[from + 1]! | (memory[from + 2]! << 8));
     if (!name || !ignoresCarry(main.slice(index + 1, index + 2 + GOES_ON), crashed)) continue;

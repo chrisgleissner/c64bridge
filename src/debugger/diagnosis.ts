@@ -126,7 +126,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const called = image !== undefined && Array.from({ length: Math.max(0, 0xfe - registers.sp) }, (_, offset) => 0x101 + registers.sp + offset)
     .map((address) => ((memory[address]! | (memory[address + 1]! << 8)) - 2) & 0xffff)
     .some((site) => site >= image.address && site < image.address + image.bytes.length && memory[site] === JSR);
-  if (image && !called && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, flow.port))) {
+  if (image && !called && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, step.port ?? flow.port))) {
     faults.push({ kind: "left_program", text: `None of the last ${flow.steps.length} instructions belongs to the program (${place(image.address, new Map())}-${place(image.address + image.bytes.length - 1, new Map())}); only ROM code runs. The program returned or crashed: try_run with its start address shows where.` });
   }
   const counter = input.frameCounter;
@@ -152,7 +152,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   ];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
-  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, flow.port);
+  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, registers.port ?? flow.port);
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
   // The loop line already holds what a folded loop would repeat.
   const repeats = !input.showLast && loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;

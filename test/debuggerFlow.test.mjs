@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { analyzeFlow, effectText, instructionText, place, symbolAt } from "../src/debugger/flow.js";
 import { findFaults, hotLoop } from "../src/debugger/findings.js";
+import { summarizeWrites } from "../src/debugger/writes.js";
 import { record } from "./helpers/cpuHistory.mjs";
 
 const faults = (run) => findFaults(analyzeFlow(run.entries, run.memory), run.symbols, run.memory);
@@ -224,4 +225,72 @@ test("a label in the zero page names no place outside of it", () => {
   assert.equal(symbolAt(0x07, symbols), "score");
   assert.equal(symbolAt(0x0810, symbols), "start+15");
   assert.equal(place(0x0401, symbols), "$0401");
+});
+
+/** The decoded instruction at a label. */
+const stepAt = (run, label, options = {}) => {
+  const { from = 0, initial } = options;
+  const flow = analyzeFlow(run.entries.slice(from), run.memory, initial);
+  return flow.steps.find((step) => step.pc === run.names.get(label));
+};
+
+test("a byte of the stack that a push changes later is not taken from the memory at the end", () => {
+  // $01F6 holds 1 at the INC, and 7 at the end.
+  const run = record("*=$c000\nstart: lda #1\n pha\nadd: inc $01f6\n pla\n lda #7\n pha\nend: jmp end", { instructions: 9 });
+  assert.equal(stepAt(run, "add").value, 2);
+  assert.equal(stepAt(run, "add", { from: 2 }).value, undefined);
+});
+
+test("a byte that an indirect store changes later is not taken from the memory at the end", () => {
+  const run = record("*=$c000\nstart: inc count\n ldy #0\n lda #9\n sta ($fb),y\nend: jmp end\ncount: .byte 4", { instructions: 6, memory: { 0xfb: [0x0c, 0xc0] } });
+  assert.equal(run.memory[0xc00c], 9);
+  assert.equal(stepAt(run, "start").value, undefined);
+  assert.equal(stepAt(run, "start", { initial: Uint8Array.from(run.memory).fill(4, 0xc00c, 0xc00d) }).value, 5);
+});
+
+test("the byte below a ROM or a chip is known only while the CPU port shows the RAM", () => {
+  const source = (port) => `*=$c000\nstart: lda #${port}\n sta $01\n lda #3\n sta $a000\n sta $d020\nrom: inc $a000\nio: inc $d020\nend: jmp end`;
+  const [visible, hidden] = ["$37", "$34"].map((port) => record(source(port), { instructions: 8 }));
+  assert.deepEqual(["rom", "io"].map((label) => stepAt(visible, label).value), [undefined, undefined]);
+  assert.deepEqual(["rom", "io"].map((label) => stepAt(hidden, label).value), [4, 4]);
+  const lines = (run) => summarizeWrites(analyzeFlow(run.entries, run.memory), run.symbols, { loops: 4, chips: 4, single: 4 }).lines.join(" ");
+  assert.match(lines(visible), /chips: \$D020=\? \(2x\)/);
+  assert.match(lines(hidden), /^single: .*\$D020 border=\$04 \(2x\)/);
+});
+
+test("the port of the moment decides what a store reached, and not the port at the end", () => {
+  const run = record("*=$c000\nstart: lda #5\n sta $d020\n lda #$34\n sta $01\n lda #6\n sta $d021\nend: jmp end", { instructions: 7 });
+  const { lines } = summarizeWrites(analyzeFlow(run.entries, run.memory, Uint8Array.from(run.memory).fill(0x37, 1, 2)), new Map(), { loops: 4, chips: 4, single: 4 });
+  assert.equal(lines[0], "chips: $D020=$05");
+  assert.match(lines[1], /\$D021 background=\$06/);
+});
+
+test("a handler with a stack of its own is still the handler, and a restart from a handler ends it", () => {
+  const handler = (body) => record(`*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: pha\n txa\n pha\n ${body}`, { instructions: 90, irqEvery: 40, memory: { 0xfffe: [0x07, 0xc0] } });
+  const contexts = (run, label) => {
+    const flow = analyzeFlow(run.entries, run.memory);
+    return [...new Set(flow.steps.filter((step) => step.pc === run.names.get(label)).map((step) => flow.frames[step.frame].kind))];
+  };
+  const own = handler("tsx\n stx $02\n ldx #$40\n txs\nwork: inc $0401\n ldx $02\n txs\nafter: pla\n tax\n pla\n rti");
+  assert.deepEqual([contexts(own, "work"), contexts(own, "after"), contexts(own, "main")], [["irq"], ["irq"], ["main"]]);
+  const restart = handler("ldx #$ff\n txs\nstill: lda #1\n jmp start");
+  assert.deepEqual([contexts(restart, "still"), contexts(restart, "main")], [["irq"], ["main"]]);
+});
+
+test("a handler that acknowledges its source is not blamed when the next interrupt comes at once", () => {
+  const run = (body) => {
+    const handler = `*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: pha\n ${body}\n pla\n rti`;
+    return record(handler, { instructions: 200, irqEvery: 3, memory: { 0xfffe: [0x07, 0xc0] } });
+  };
+  const found = (body, vicMask, ciaMask) => {
+    const { entries, memory, symbols } = run(body);
+    const chips = vicMask === undefined ? {} : { chips: { vicMask, cia1: { mask: ciaMask } } };
+    return findFaults(analyzeFlow(entries, memory), symbols, memory, chips).filter(({ kind }) => kind === "irq_not_acknowledged").map(({ text }) => text.replace(/.*not acknowledged: /, ""));
+  };
+  assert.deepEqual(found("lda #1\n sta $d019", 1, 0), []);
+  assert.deepEqual(found("asl $d019", 1, 0), []);
+  assert.deepEqual(found("lda #1\n sta $d019"), []);
+  assert.deepEqual(found("lda #1\n sta $d019", 1, 1), ["it never reads $DC0D (CIA 1)."]);
+  assert.deepEqual(found("lda #0\n sta $d019", 1, 0), ["check the value written to $D019: only bits written as 1 are cleared."]);
+  assert.deepEqual(found("nop"), ["it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)."]);
 });
