@@ -39,7 +39,7 @@ export interface RunAheadOptions {
 /** Most stops of one write. The commands of a stop take about 40 bytes, so a write fits into the smallest socket buffer. */
 export const MOST_STOPS = 300;
 /** The commands wait in VICE until the emulation comes to them; a connection that breaks reports it by itself. */
-export const BATCH_TIMEOUT_MS = 60_000;
+export const BATCH_TIMEOUT_MS = 120_000;
 
 /**
  * Keeps VICE from drawing its window again at each stop, and returns what puts the setting back. The window is drawn for
