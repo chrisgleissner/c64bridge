@@ -18,6 +18,7 @@ const SAME = {
   "byte selectors and comparisons keep their meaning": ["v = $1234\n .byte <v, >v, (1 < 2), (1 > 2), (1 <= 1), <(v+1) ; a <> b\n .text \"<>\"", "341201000135" + "3c3e"],
   "anonymous labels": ["-\tlda $d012\n\tbne -\n\tbeq +\n\tnop\n+\trts\n-\n-\tnop\n\tjmp --\n\tbcc ++\n+\tnop\n+\trts", undefined],
   "anonymous labels and named ones": ["start\tldx #2\n-\tdex\n\tbne -\nnext\tbne -\n\tbeq +\nlast\tnop\n+\trts", undefined],
+  "a default yields to the program, before or after an include of the same name": ["ON = 0\n.weak\nON = 1 ; default\nSIZE = 3\n.endweak\n.if ON\n .byte $aa\n.endif\n .fill SIZE, 7", "070707"],
   "terminated text": ["\t.null \"HI\" ; two letters\nx:\t.null \"A;B\", 13\n\t.byte 1", "4849004" + "13b420d0001"],
 };
 
@@ -43,6 +44,17 @@ test("an .if with a condition that cannot be read gives one error, and an .endif
   assert.deepEqual(errors(".if (1)&&(1)\n.endif\n.endif"), [[2, unread], [4, ".endif without a matching .if"]]);
   assert.deepEqual(errors(".if nope\n.endif\n.endif").map(([line]) => line), [2, 4]);
   assert.deepEqual(errors(" rts\n.else"), [[3, ".else without a matching .if"]]);
+});
+
+test("a default of .weak yields to definitions of the main source, and a .weak without its end is an error", () => {
+  const module = ".weak\nON = 1\n.endweak\n.if ON\n .byte 1\n.else\n .byte 2\n.endif";
+  const include = { resolveInclude: () => module };
+  assert.equal(bytes(".include \"m\"", include), "01");
+  assert.equal(bytes("ON = 0\n.include \"m\"", include), "02");
+  assert.equal(bytes(".include \"m\"\n.include \"m\"", include), "0101");
+  const errors = (source) => assembleWithDiagnostics(`* = $c000\n${source}`).diagnostics.filter((d) => d.severity === "error").map((d) => d.line);
+  assert.deepEqual(errors(".weak\nA = 1\n nop"), [2]);
+  assert.deepEqual(errors("A = 1\n.endweak"), [3]);
 });
 
 test("a source that defines -- or ++ uses the labels of ACME, where the number of signs is part of the name", () => {
