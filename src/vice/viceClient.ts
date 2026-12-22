@@ -150,6 +150,8 @@ interface PendingRequest {
   resolve: (frame: Buffer) => void;
   reject: (err: unknown) => void;
   onFrame?: (type: number, frame: Buffer) => void;
+  /** The command lets the CPU run, so the answer means that it runs. */
+  resumes?: boolean;
   timer?: NodeJS.Timeout;
 }
 
@@ -157,6 +159,7 @@ interface SendOptions {
   readonly responseType?: number;
   readonly onFrame?: (type: number, frame: Buffer) => void;
   readonly timeoutMs?: number;
+  readonly resumes?: boolean;
 }
 
 /** How long a TCP connect to the monitor may take before it is abandoned. */
@@ -465,6 +468,9 @@ export class ViceClient {
         continue;
       }
 
+      // A running CPU enters the monitor for the command first, which VICE reports as a stop. The resumed event follows the
+      // answer and can be late on a busy computer; until then the stop must not count as one of a checkpoint.
+      if (pending.resumes) this.cpuRunningState = true;
       pending.resolve(frame);
       if (pending.timer) clearTimeout(pending.timer);
       this.pending.delete(reqId);
@@ -499,6 +505,7 @@ export class ViceClient {
         resolve,
         reject,
         onFrame: options?.onFrame,
+        resumes: options?.resumes,
       };
       const timeoutMs = options?.timeoutMs ?? viceRequestTimeoutMs(cmd);
       pending.timer = setTimeout(() => {
@@ -640,8 +647,8 @@ export class ViceClient {
    * lets the CPU run on without a stop (mon_instructions_step and monitor_check_icount in monitor/monitor.c).
    */
   async exitMonitor(): Promise<void> {
-    if (!this.stepArmed) { await this.send(0xAA); return; }
-    await this.send(0x71, Buffer.from([0, 0, 0]));
+    if (!this.stepArmed) { await this.send(0xAA, undefined, { resumes: true }); return; }
+    await this.send(0x71, Buffer.from([0, 0, 0]), { resumes: true });
     this.stepArmed = false;
   }
   /** Reads what the CPU sees with the current $01. */

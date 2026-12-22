@@ -27,7 +27,7 @@ const CALLS = {
   vice: [
     ["c64_program", { op: "upload_run_basic", program: '10 PRINT "HI"\n20 PRINT "HI"' }, { ignore: ["entryAddress"] }], // decimal form of the load address
     ["c64_program", { op: "upload_run_asm", program: ASM }, START],
-    ["c64_program", { op: "upload_run_asm", program: ASM, listing: true }, START],
+    ["c64_program", { op: "upload_run_asm", program: ASM, listing: true }, { ignore: [...START.ignore, "labels", "listing"] }], // the text gives the path once with the three extensions
     ["c64_program", { op: "lint", source: ASM, cycles: true }],
     ["c64_memory", { op: "read_screen" }, { ignore: ["length"] }], // length of the screen text that is shown
     ["c64_memory", { op: "read", address: "start", length: 16 }],
@@ -54,7 +54,7 @@ const CALLS = {
     ["c64_sidwave", { op: "validate", inputPath: "tune.yaml" }],
     ["c64_sidwave", { op: "lint", inputPath: "tune.yaml" }],
     ["c64_sidwave", { op: "inspect", inputPath: "tune.yaml" }],
-    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }, { ignore: ["method", "runs"] }], // how a value is computed; barLabels states runs of one bar
+    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }, { ignore: ["method", "runs", "barLabels", "occurrences", "summary"] }], // completeFile names the file that holds them
     ["c64_sidwave", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
     ["c64_sidwave", { op: "sid_info", inputPath: "tune.sid" }],
     ["c64_sidwave", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
@@ -81,7 +81,7 @@ const CALLS = {
 
 /** Facts the client would not see, or structured data that was sent as JSON. */
 function problemsOf(label, result, ignore) {
-  const wire = toCallToolResult(result);
+  const wire = toCallToolResult(result, { C64BRIDGE_MAX_RESULT_CHARS: "0" }); // the text that a file holds when it is long
   const text = textOf(wire);
   const problems = missingFacts(result.structuredContent?.data, text, result.wire?.text === undefined ? ignore : [...(ignore ?? []), "message"]).map((fact) => `${label}: ${fact} is not in the text`);
   if ("structuredContent" in wire) problems.push(`${label}: structuredContent is sent`);

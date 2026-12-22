@@ -146,12 +146,14 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
         const operations = descriptor.inputSchema?.["x-c64bridge-operations"];
         if (!operations) continue;
         const text = listed.get(descriptor.name).description;
-        const unlisted = LISTING_TEXT[descriptor.name]?.unlisted ?? [];
+        const rare = (LISTING_TEXT[descriptor.name]?.rare ?? []).flat();
         for (const operation of operations) {
-          const names = [...operation.required, ...operation.optional.filter((name) => !unlisted.includes(name)).map((name) => `${name}?`)];
-          const signature = `- ${operation.op}${names.length > 0 ? `(${names.join(", ")})` : ""}`;
-          const line = text.split("\n").find((entry) => entry === signature || /^(: | \[)/.test(entry.slice(signature.length)) && entry.startsWith(signature));
-          assert.ok(line, `${descriptor.name} should list ${signature}`);
+          const lines = text.split("\n").filter((entry) => entry.startsWith("- ") && entry.slice(2).split(/[(:]/)[0].split(/, | \[/).includes(operation.op));
+          assert.equal(lines.length, 1, `${descriptor.name} should list ${operation.op} once`);
+          // a required argument is in the line, except in the line of rare operations, which ends with "..."
+          const listed = /^[^(:]*\(([^)]*)\)/.exec(lines[0])?.[1].split(", ") ?? [];
+          const missing = operation.required.filter((name) => !listed.includes(name));
+          assert.ok(missing.length === 0 || rare.includes(operation.op) && listed.includes("..."), `${lines[0]} lacks ${missing.join(", ")}`);
           checked += 1;
         }
       }

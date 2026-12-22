@@ -1,5 +1,6 @@
 import { hasRegisteredSecrets, redactResultText, redactResultValue, redactValue } from "../redact.js";
 import type { ToolResponseContentText, ToolRunResult } from "../tools/types.js";
+import { limitResultText } from "./resultLimit.js";
 import { isPlainRecord, resultText } from "./resultText.js";
 
 /** Set to 1 to send `structuredContent` with every tool result, for scripts that read fields. */
@@ -68,11 +69,12 @@ function redactResult(result: ToolRunResult): ToolRunResult {
 
 /**
  * The result as sent to the client. MCP clients pass only one of text and `structuredContent` to the model, and
- * those that prefer `structuredContent` drop the images beside it, so the text is complete and is sent alone.
+ * those that prefer `structuredContent` drop the images beside it, so the text states every fact and is sent alone.
+ * `name` names the file that takes a text above the limit.
  */
-export function toCallToolResult(toolResult: ToolRunResult, env: NodeJS.ProcessEnv = process.env): WireResult {
+export function toCallToolResult(toolResult: ToolRunResult, env: NodeJS.ProcessEnv = process.env, name?: string): WireResult {
   const result = hasRegisteredSecrets() ? redactResult(toolResult) : toolResult;
-  const textBlock: ToolResponseContentText = { type: "text", text: resultText(result) };
+  const textBlock: ToolResponseContentText = { type: "text", text: limitResultText(resultText(result), name, result.wire?.limit, env) };
   const firstText = result.content.findIndex((block) => block.type === "text");
   const wire: WireResult = {
     content: firstText < 0

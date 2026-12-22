@@ -1,0 +1,125 @@
+/**
+ * The complete arguments of a tool. The listing that a client sends with every request leaves out rare arguments and
+ * operations ("..."), so they are in the resource c64://help/<tool>#<op>, and an argument without a listed type is read
+ * as the type that the operation expects.
+ */
+import type { JsonSchema, OperationInputMetadata, ToolDescriptor, ToolRunResult } from "./types.js";
+import { LISTING_TEXT } from "./listingText.js";
+import { ToolValidationError, toolErrorResult } from "./errors.js";
+import { OPERATION_DISCRIMINATOR, unlistedParameters } from "./types.js";
+
+export const HELP_URI_PREFIX = "c64://help/";
+
+const typesOf = (schema: JsonSchema | undefined): string[] => (schema?.type === undefined ? [] : [schema.type].flat().filter((type) => type !== "null"));
+
+export function operationsOf(tool: ToolDescriptor): readonly OperationInputMetadata[] {
+  return (tool.inputSchema as { "x-c64bridge-operations"?: readonly OperationInputMetadata[] } | undefined)?.["x-c64bridge-operations"] ?? [];
+}
+
+/** ` 1-12` for a number, `, at most 64 entries` for a list, `, at most 64 characters` for a text. */
+function limitsText({ minimum, maximum, maxItems, maxLength }: JsonSchema): string {
+  if (maxItems !== undefined) return `, at most ${maxItems} entries`;
+  if (maxLength !== undefined) return `, at most ${maxLength} characters`;
+  if (maximum !== undefined) return minimum === undefined ? ` up to ${maximum}` : ` ${minimum}-${maximum}`;
+  return minimum === undefined ? "" : `, ${minimum} or more`;
+}
+
+/** `integer 1-12`, `"png" | "gif"`, `array of {path, type}` */
+function typeText(schema: JsonSchema): string {
+  if (schema.const !== undefined) return JSON.stringify(schema.const);
+  if (schema.enum) return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
+  const alternatives = schema.anyOf ?? schema.oneOf;
+  if (alternatives) return alternatives.map(typeText).join(" | ");
+  const names = typesOf(schema).map((type) => {
+    if (type === "array" && schema.items && !Array.isArray(schema.items)) return `array of ${typeText(schema.items as JsonSchema)}`;
+    if (type === "object" && schema.properties && Object.keys(schema.properties).length > 0) {
+      const required = new Set(schema.required);
+      return `{${Object.entries(schema.properties).map(([name, property]) => `${name}${required.has(name) ? "" : "?"}: ${typeText(property)}`).join(", ")}}`;
+    }
+    return type;
+  });
+  return `${names.join(" or ") || "any value"}${limitsText(schema)}`;
+}
+
+function operationHelp(tool: ToolDescriptor, { op, description, required, inputSchema }: OperationInputMetadata): string {
+  const properties = Object.entries(inputSchema.properties ?? {}).filter(([name]) => name !== OPERATION_DISCRIMINATOR);
+  const rows = properties
+    .sort(([a], [b]) => Number(required.includes(b)) - Number(required.includes(a)))
+    .map(([name, schema]) => {
+      const text = LISTING_TEXT[tool.name]?.help?.[name] ?? schema.description;
+      return `- ${name}${required.includes(name) ? " (required)" : ""}: ${typeText(schema)}`
+        + `${schema.default === undefined ? "" : `, default ${JSON.stringify(schema.default)}`}${text ? `. ${text}` : ""}`;
+    });
+  const examples = tool.metadata.examples?.filter((example) => example.arguments?.[OPERATION_DISCRIMINATOR] === op) ?? [];
+  const backends = tool.metadata.operationPlatforms?.[op] ?? tool.metadata.platforms;
+  return [
+    `## ${op}`,
+    ...(description ? [description] : []),
+    ...(backends ? [`Backends: ${backends.join(", ")}.`] : []),
+    rows.length > 0 ? rows.join("\n") : "No arguments.",
+    ...examples.map((example) => `Example: ${JSON.stringify(example.arguments)}`),
+  ].join("\n");
+}
+
+/** The help of a tool as Markdown: one section for each operation, or only the operations that `names` lists with commas. */
+export function toolHelp(tool: ToolDescriptor, names?: string): string {
+  const operations = operationsOf(tool);
+  const chosen = names?.split(",").map((name) => operations.find(({ op }) => op === name.trim()));
+  if (chosen && chosen.every((operation) => operation !== undefined)) {
+    return [`# ${tool.name}`, ...chosen.map((operation) => operationHelp(tool, operation!))].join("\n\n");
+  }
+  return [
+    `# ${tool.name}`,
+    tool.description,
+    ...(operations.length > 0
+      ? operations.map((operation) => operationHelp(tool, operation))
+      : [typeText(tool.inputSchema ?? { type: "object" })]),
+  ].join("\n\n");
+}
+
+/** An error about a missing or an unknown argument names the help of the operation, because the listing leaves out rare arguments. */
+const ARGUMENT_ERROR = /^(Missing required|Unexpected) property /;
+
+function argumentHelp(tool: ToolDescriptor, op: unknown): string {
+  const known = operationsOf(tool).some((operation) => operation.op === op);
+  return ` All arguments: ${HELP_URI_PREFIX}${tool.name}${known ? `#${String(op)}` : ""}`;
+}
+
+/** Runs a call and adds the address of the help to an error about its arguments. */
+export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
+  let result: ToolRunResult;
+  try { result = await call(); }
+  catch (error) {
+    if (!(error instanceof ToolValidationError) || !ARGUMENT_ERROR.test(error.message)) throw error;
+    result = toolErrorResult(error);
+  }
+  const [first, ...rest] = result.content;
+  if (!result.isError || first?.type !== "text" || !ARGUMENT_ERROR.test(first.text)) return result;
+  return { ...result, content: [{ ...first, text: `${first.text}${argumentHelp(tool, op)}` }, ...rest] };
+}
+
+/** Whether a value read from JSON has one of the types. */
+function hasType(value: unknown, types: readonly string[]): boolean {
+  if (Array.isArray(value)) return types.includes("array");
+  if (typeof value === "number") return types.includes("number") || (types.includes("integer") && Number.isInteger(value));
+  if (typeof value === "boolean") return types.includes("boolean");
+  return typeof value === "object" && value !== null && types.includes("object");
+}
+
+/** Some clients send an argument without a listed type as text, so `"3"` or `"{...}"` is read as the number or object that the operation expects. */
+export function readUnlistedArguments(tool: ToolDescriptor, args: unknown): unknown {
+  if (typeof args !== "object" || args === null || Array.isArray(args)) return args;
+  const op = (args as Record<string, unknown>)[OPERATION_DISCRIMINATOR];
+  const properties = operationsOf(tool).find((operation) => operation.op === op)?.inputSchema.properties;
+  if (!properties) return args;
+  const unlisted = unlistedParameters(tool.inputSchema, tool.name);
+  const read = Object.entries(args).map(([name, value]) => {
+    const types = Object.keys(properties).includes(name) ? typesOf(properties[name]) : [];
+    if (typeof value !== "string" || !unlisted.has(name) || types.length === 0 || types.includes("string")) return [name, value];
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return [name, hasType(parsed, types) ? parsed : value];
+    } catch { return [name, value]; }
+  });
+  return Object.fromEntries(read);
+}

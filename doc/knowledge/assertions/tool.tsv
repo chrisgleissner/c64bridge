@@ -302,9 +302,11 @@ TOOL-666	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src
 TOOL-667	design	bridge	src:BRIDGE:src/mcp-server.ts:663 ; see:test/hard06McpPromptErrors.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-668	design	bridge	src:BRIDGE:src/tools/access.ts:139 ; see:test/publishedMeta.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-669	retired	bridge		2026-12-22	replaced by TOOL-669b (a fragment reads a section) and TOOL-669c (template list and unknown URI)
-TOOL-669b	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:52 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
+TOOL-669b	retired	bridge		2026-12-22	replaced by TOOL-669e (#all, line ranges and YAML blocks; a long list of other sections is only counted)
 TOOL-669c	design	bridge	src:BRIDGE:src/mcp-server.ts:360 ; see:test/hard06McpResourceReads.test.mjs	2026-12-22	not tested by ID: the listed test file covers the template list; behaviour read from the cited source
-TOOL-669d	test	bridge	test:test/hard06McpResourceReads.test.mjs ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
+TOOL-669d	retired	bridge		2026-12-22	replaced by TOOL-669f (a document above 4,000 characters answers with its opening and its sections)
+TOOL-669e	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:130-212 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
+TOOL-669f	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:130-212 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-670	design	bridge	src:BRIDGE:src/mcp/skills.ts:17 ; see:test/hard06McpSkillResources.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-671	retired	bridge		2026-12-22	replaced by TOOL-671b (the instructions state the backends and the access mode instead of naming c64://platform/status)
 TOOL-671b	test	bridge	test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/mcp-server.ts:118 ; see:test/hard06McpSkillResources.test.mjs	2026-12-22	implementation under test against the text of the document (not circular)
@@ -624,3 +626,6 @@ TOOL-993	test	bridge	test:test/importGrid.test.mjs	2026-12-22	src/tools/sidwaveG
 TOOL-993b	test	bridge	test:test/importGrid.test.mjs	2026-12-22	`exactGrid` in src/tools/sidwaveGrid.ts: within 0.5 percent of 4/3, 2/3, 1/3, 1/6, 1/12, 1/24 or 1/48 beat; also for the quantise action of transform
 TOOL-993c	test	bridge	test:test/importGrid.test.mjs	2026-12-22	the importers of sidwave 0.13.0 count the limited tempos in their report only; the server makes a loss of them; the test compares the durations of the score at 220 and 250 BPM
 TOOL-994	test	bridge	test:test/gd2EditorFormats.test.mjs	2026-12-22	`readTmx` in src/assets/mapFormats.ts; `trans` and `opacity` as in the TMX map format reference of Tiled; not compared with a picture exported by Tiled
+TOOL-995	test	bridge	test:test/resultLimit.test.mjs ; src:BRIDGE:src/mcp/resultLimit.ts:12-24	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
+TOOL-996	test	bridge	test:test/asmListing.test.mjs ; src:BRIDGE:src/tools/asmListing.ts:148-177	2026-12-22	the expected addresses, bytes and cycles are counted by hand from the 6510 instruction table
+TOOL-997	test	bridge	test:test/toolHelp.test.mjs ; src:BRIDGE:src/tools/toolHelp.ts:62-125 ; see:test/toolListingText.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)

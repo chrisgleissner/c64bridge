@@ -7,15 +7,47 @@ type DataRecord = Record<string, unknown>;
 const WHOLE_TEXT_CHARS = 120;
 /** Characters kept on both sides of the part that differs. */
 const CONTEXT_CHARS = 20;
+/** Places of a motif that are listed. */
+const MOTIF_PLACES = 3;
+/** Changed places of a score that are listed. */
+const CHANGED_PLACES = 5;
 
 /** An analysis without the texts that describe each method, and without the runs when every bar is a run of its own. */
 export function shownAnalysis(data: DataRecord): DataRecord {
   const shown = withoutMethods(data) as DataRecord;
   if (isPlainRecord(shown.form) && Array.isArray(shown.form.runs) && shown.form.runs.every((run) => isPlainRecord(run) && run.bars === 1)) {
-    const { runs: _runs, ...form } = shown.form;
-    shown.form = form; // barLabels states the same
+    const { runs, ...form } = shown.form as DataRecord & { runs: unknown[] }; // barLabels states the same
+    // With more bars than letters the labels are "#52#53"; when every bar is new, they say nothing.
+    if (typeof form.barLabels === "string" && form.barLabels.length > 60 && form.distinctBars === runs.length) delete form.barLabels;
+    shown.form = form;
+  }
+  if (Array.isArray(shown.motifs)) shown.motifs = shown.motifs.map((motif) => (isPlainRecord(motif) ? shownMotif(motif) : motif));
+  // The name of a technique says what its summary says.
+  if (Array.isArray(shown.techniques)) {
+    shown.techniques = shown.techniques.map((technique) => {
+      if (!isPlainRecord(technique)) return technique;
+      const { summary: _summary, ...rest } = technique;
+      return rest;
+    });
   }
   return shown;
+}
+
+/** A motif with its first places; occurrenceCount states how many there are. */
+function shownMotif(motif: DataRecord): DataRecord {
+  const { occurrences, ...rest } = motif;
+  if (!Array.isArray(occurrences) || occurrences.length <= MOTIF_PLACES) return motif;
+  return {
+    ...rest,
+    firstOccurrences: occurrences.slice(0, MOTIF_PLACES).map((place) => (isPlainRecord(place) ? `voice ${String(place.voice)} bar ${String(place.bar)} beat ${String(place.beat)}` : place)),
+  };
+}
+
+/** The report of a transformation: how many places changed and the first of them. */
+export function shownReport(report: DataRecord): DataRecord {
+  const { changed } = report;
+  if (!Array.isArray(changed) || changed.length <= CHANGED_PLACES) return report;
+  return { ...report, changed: `${changed.length} places, first ${changed.slice(0, CHANGED_PLACES).join(", ")}` };
 }
 
 function withoutMethods(value: unknown): unknown {
