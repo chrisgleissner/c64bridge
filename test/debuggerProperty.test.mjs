@@ -52,7 +52,9 @@ function checkSteps(flow, truth, whole, fail) {
       if (whole && step.ea === undefined) fail(`the address at $${hex4(step.pc)} is not known in a whole history`);
       if ((step.access !== "load") !== writes.length > 0) fail(`access at $${hex4(step.pc)}`);
     }
-    if (whole && (interruptOf(flow, step) !== undefined) !== depth > 0) fail(`interrupt context of ${index} at $${hex4(step.pc)}: ${flow.frames[step.frame].kind}, really depth ${depth}`);
+    // A history that is cut need not show that it begins in an interrupt.
+    const interrupt = interruptOf(flow, step) !== undefined;
+    if (interrupt !== depth > 0 && (whole || interrupt)) fail(`interrupt context of ${index} at $${hex4(step.pc)}: ${flow.frames[step.frame].kind}, really depth ${depth}`);
   });
 }
 
@@ -90,6 +92,9 @@ function checkWrites(lines, steps, truth, { before, now, port }, fail) {
   }
 }
 
+/** One line for each program: the first difference usually causes the others. */
+const firstOfEach = (failures) => failures.filter((text, index) => failures.findIndex((other) => other.split(" ")[1] === text.split(" ")[1]) === index);
+
 test("the analysis of random correct programs, also from a history that is cut, agrees with an independent 6502", () => {
   const failures = [];
   let histories = 0;
@@ -116,9 +121,7 @@ test("the analysis of random correct programs, also from a history that is cut, 
       for (const note of result.notes ?? []) if (!ALLOWED_NOTE.test(note)) fail(`note: ${note}`);
     }
   }
-  // One line for each program: the first difference usually causes the others.
-  const first = failures.filter((text, index) => failures.findIndex((other) => other.split(" ")[1] === text.split(" ")[1]) === index);
-  assert.deepEqual([failures.length, ...first.slice(0, 12)], [0], `${histories} histories`);
+  assert.deepEqual([failures.length, ...firstOfEach(failures).slice(0, 12)], [0], `${histories} histories`);
   if (process.env.DEBUGGER_PROGRAMS) console.log(`${histories} histories`);
 });
 
@@ -140,7 +143,8 @@ test("the report of try_run about random programs and routines agrees with an in
     const options = { memory: { ...KERNAL, 0x0314: [0x81, 0xea] }, irqEvery: interrupts ? 1500 + r.below(20_000) : 0 };
     const vice = fakeVice(source, options);
     await vice.control.run(1 + r.below(60));
-    const sub = subs.length && r.chance(0.7) ? r.pick(subs) : undefined;
+    // On its second stack the program cannot call a routine that uses the same one.
+    const sub = subs.length && vice.cpu.sp >= 0x80 && r.chance(0.7) ? r.pick(subs) : undefined;
     const frames = 1 + r.below(sub ? 5 : 3);
     const { cpu, mem } = copyOf(vice, source, options);
     const copy = copyOf(vice, source, options);
@@ -193,6 +197,6 @@ test("the report of try_run about random programs and routines agrees with an in
     for (const fault of report.faults ?? []) fail(`fault: ${fault}`);
     for (const note of report.notes ?? []) if (!ALLOWED_NOTE.test(note)) fail(`note: ${note}`);
   }
-  assert.deepEqual([failures.length, ...failures.slice(0, 12)], [0], JSON.stringify(outcomes));
+  assert.deepEqual([failures.length, ...firstOfEach(failures).slice(0, 12)], [0], JSON.stringify(outcomes));
   if (process.env.DEBUGGER_PROGRAMS) console.log(JSON.stringify(outcomes));
 });

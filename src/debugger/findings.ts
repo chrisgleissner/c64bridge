@@ -4,7 +4,7 @@
  */
 import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
-import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -138,14 +138,18 @@ function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
   const main = flow.steps.filter((step) => !interruptOf(flow, step));
   /** Bytes on the stack at each step, counted from the start of the history; it does not wrap as SP does. */
   const depth: number[] = [];
+  /** How far TXS has moved SP so far. The program is on the same stack as before when this is the same. */
+  const moved: number[] = [];
   for (const [index, step] of main.entries()) {
     depth.push(index === 0 ? 0 : depth[index - 1]! - ((step.sp - main[index - 1]!.sp) << 24 >> 24));
+    const before = main[index - 1];
+    moved.push(before === undefined ? 0 : (moved[index - 1]! + (before.op === TXS ? step.sp - before.sp : 0)) & 0xff);
     if (isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const seen = visits.get(step.pc);
     if (!seen) visits.set(step.pc, { first: step, last: step, from: index, to: index, count: 1, total: 0, falling: true, rising: true });
     else {
       // SP wraps from $00 to $FF, so the shorter way round is the change.
-      const change = (step.sp - seen.last.sp) << 24 >> 24;
+      const change = moved[index] === moved[seen.to] ? (step.sp - seen.last.sp) << 24 >> 24 : 0;
       seen.falling &&= change < 0;
       seen.rising &&= change > 0;
       seen.total += change;

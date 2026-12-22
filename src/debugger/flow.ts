@@ -82,7 +82,7 @@ export const RTI = 0x40;
 const BRK = 0x00;
 const PUSHES = new Set([0x48, 0x08]);
 const PULLS = new Set([0x68, 0x28]);
-const TXS = 0x9a;
+export const TXS = 0x9a;
 
 export function isBranch(op: number): boolean {
   return BRANCHES[op] !== undefined;
@@ -395,6 +395,8 @@ function follow(steps: Executed[], memory: Uint8Array | undefined, vector: numbe
       if (!expected && step.op === RTS && target !== undefined && writers.some((w) => steps[w]!.op !== JSR)) {
         oddReturns.push({ at: index, target, writers: [...new Set(writers)] });
       }
+      // A return proves on which stack its frame began. A history that begins on the second stack made the first one look like the second.
+      while (expected && switches.length > 0 && current <= base()) switches.pop();
     }
     if (after > step.sp) for (let at = step.sp + 1; at <= after; at += 1) stackWriters[at] = undefined;
     if (step.op === TXS && after !== step.sp) {

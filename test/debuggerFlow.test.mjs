@@ -282,6 +282,20 @@ test("a handler with a stack of its own is still the handler, and a restart from
   assert.deepEqual([contexts(restart, "still"), contexts(restart, "main")], [["irq"], ["main"]]);
 });
 
+test("a history that begins on the second stack of a handler still shows where the handler ends", () => {
+  const source = "*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: pha\n txa\n pha\n tsx\n stx $02\n ldx #$40\n txs\nwork: inc $0401\n ldx $02\n txs\n pla\n tax\n pla\n rti";
+  const run = record(source, { instructions: 200, irqEvery: 40, memory: { 0xfffe: [0x07, 0xc0] } });
+  const flow = analyzeFlow(run.entries.slice(run.entries.findIndex(({ pc }) => pc === run.names.get("work"))), run.memory);
+  const kinds = (label) => [...new Set(flow.steps.filter((step) => step.pc === run.names.get(label)).map((step) => flow.frames[step.frame].kind))];
+  assert.deepEqual([kinds("work"), kinds("main")], [["irq"], ["main"]]);
+});
+
+test("a routine that runs on two stacks in turn does not make the stack grow", () => {
+  // The stacks are 128 bytes apart, so each change of SP can be read as 128 bytes more.
+  const run = record("*=$c000\nstart: ldx #$fd\n txs\nmain: jsr sub\n tsx\n stx $02\n ldx #$7d\n txs\n jsr sub\n ldx $02\n txs\n jmp main\nsub: inc $0400\n rts", { instructions: 400 });
+  assert.deepEqual(kinds(run), []);
+});
+
 test("a handler that acknowledges its source is not blamed when the next interrupt comes at once", () => {
   const run = (body) => {
     const handler = `*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: pha\n ${body}\n pla\n rti`;
