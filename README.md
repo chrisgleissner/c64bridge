@@ -486,7 +486,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **70 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **71 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -832,6 +832,7 @@ VICE resources, snapshots.
 | [`c64://basic/spec`](data/basic/basic-spec.md) | Token definitions, syntax rules, and device I/O guidance for BASIC v2. |
 | [`c64://basic/pitfalls`](data/basic/basic-pitfalls.md) | Quickref covering quotation handling, line length, tokenization, variable names, and other BASIC traps. |
 | [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
+| [`c64://assembly/recipes`](data/assembly/recipes.md) | Tested routines for tools and text adventures: text input and output, memory and strings. |
 | [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
 | [`c64://sound/sidwave/quick`](data/sound/sidwave-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
 | [`c64://sound/sidwave/spec`](data/sound/sidwave.md) | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
@@ -881,7 +882,7 @@ Served as `c64://skills/<name>` and through the MCP Skills extension: [assembly-
 
 | Name | Description |
 | --- | --- |
-| [`assembly-program`](.github/skills/assembly-program/SKILL.md) | Route 6502/6510 routine requests to the canonical assembly skill. |
+| [`assembly-program`](.github/skills/assembly-program/SKILL.md) | Route requests for a routine, tool, disk utility, demo, network client, cartridge or C program to the assembly skill. |
 | [`basic-program`](.github/skills/basic-program/SKILL.md) | Route bespoke Commodore BASIC v2 requests to the canonical BASIC skill. |
 | [`cross-platform-demo`](.github/skills/cross-platform-demo/SKILL.md) | Route quick visible demo requests to the cross-platform demo skill. |
 | [`drive-manager`](.github/skills/drive-manager/SKILL.md) | Route disk-image and drive-state requests to the canonical drive skill. |

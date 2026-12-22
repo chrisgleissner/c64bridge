@@ -36,6 +36,7 @@ data/README.md	knowledge	packaged	audited
 data/api/basic-api-spec.md	knowledge	resource	audited	
 data/api/kernal-api-spec.md	knowledge	resource	audited	
 data/assembly/assembly-spec.md	knowledge	resource	audited	
+data/assembly/recipes.md	knowledge	resource	audited	
 data/assembly/examples/sid-file-structure.md	knowledge	packaged	audited	
 data/assembly/examples/sid-overview.md	knowledge	packaged	audited	
 data/basic/basic-pitfalls.md	knowledge	resource	audited	

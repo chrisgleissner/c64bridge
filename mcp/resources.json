@@ -309,6 +309,17 @@
       }
     },
     {
+      "name": "Assembly Recipes",
+      "uri": "c64://assembly/recipes",
+      "description": "Line input, printing numbers and strings, fill, copy, string compare and a two-word command parser",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "languages",
+        "priority": "reference",
+        "order": 3
+      }
+    },
+    {
       "name": "SID Chip Programming Guide",
       "uri": "c64://sound/sid/spec",
       "description": "Sound Interface Device registers and music programming",
@@ -762,7 +773,7 @@
     {
       "name": "Skill: assembly-program",
       "uri": "c64://skills/assembly-program",
-      "description": "Use when the user wants a custom 6502/6510 assembly routine assembled, run and verified on the C64 (raster, sprites, IRQs, SID or VIC code written in assembly).",
+      "description": "Use when the user wants a C64 program other than a game written in 6502/6510 assembly or C, such as a routine, tool, file or disk utility, text adventure, demo or intro, terminal or network client, cartridge or multi-part disk; or raster, sprite, IRQ, SID or VIC code in assembly.",
       "mimeType": "text/markdown"
     },
     {

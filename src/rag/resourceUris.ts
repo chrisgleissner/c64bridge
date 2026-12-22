@@ -43,6 +43,7 @@ export const RESOURCE_URIS = {
   },
   assembly: {
     spec6510: "c64://assembly/6510-spec",
+    recipes: "c64://assembly/recipes",
   },
   sound: {
     examples: SIDWAVE_EXAMPLES_URI,
@@ -130,6 +131,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.basic.spec,
   RESOURCE_URIS.basic.pitfalls,
   RESOURCE_URIS.assembly.spec6510,
+  RESOURCE_URIS.assembly.recipes,
   RESOURCE_URIS.sound.sid.spec,
   RESOURCE_URIS.sound.sidwave.quick,
   RESOURCE_URIS.sound.sidwave.spec,

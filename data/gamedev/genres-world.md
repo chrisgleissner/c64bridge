@@ -59,7 +59,7 @@ Reference games name a technique only where a public source states it; the sourc
 - Sprites: cursor and actors (point-and-click).
 - Collision: the cursor against object rectangles of the room; walk boxes for actors.
 - Data: vocabulary as a sorted word table with token numbers; rooms, objects and messages compressed; a script interpreter (bytecode) so the engine stays small and the content loads from disk.
-- Input: keyboard line editor (`GETIN`) for a parser; joystick or paddle for a cursor (POTX and POTY, techniques section 5). <!-- A:GDEV-061 -->
+- Input: a typed line and a two-word parser (code: `c64://assembly/recipes`), or a line editor on `GETIN` when the KERNAL interrupt is off; joystick or paddle for a cursor (POTX and POTY, techniques section 5). <!-- A:GDEV-061 -->
 - Sound: a tune per scene at most, stopped or kept in the IRQ during disk loads.
 - Memory: template D of `c64://gamedev/architecture`; pictures and scripts loaded into the window.
 - Budget, point-and-click: `19,656 frame - 1,081 badlines - 798 dma(16x21) - 2,035 mux(16) - 1,500 music = 14,242 logic` <!-- A:GDEV-727 -->

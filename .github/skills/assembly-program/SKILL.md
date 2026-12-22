@@ -1,17 +1,32 @@
 ---
 name: assembly-program
-description: Use when the user wants a custom 6502/6510 assembly routine assembled, run and verified on the C64 (raster, sprites, IRQs, SID or VIC code written in assembly).
+description: Use when the user wants a C64 program other than a game written in 6502/6510 assembly or C, such as a routine, tool, file or disk utility, text adventure, demo or intro, terminal or network client, cartridge or multi-part disk; or raster, sprite, IRQ, SID or VIC code in assembly.
 ---
 
 ## Intent
 
-Use this skill for custom assembly routines, register work, IRQ handlers, and hardware-timed code.
+Use this skill for programs in assembly or C and for register work, IRQ handlers and hardware-timed code. Games go to `.github/skills/game-development/SKILL.md`.
 
 ## Inputs
 
 - Hardware focus: VIC-II, SID, CIA, or mixed.
 - Memory layout constraints, zero-page usage, and interrupt ownership.
 - Validation target: screen state, memory state, or register state.
+
+## Choose the recipe and the build tool
+
+Read the row of the request before writing code; the documents hold tested code.
+
+| Program | Read first |
+|---|---|
+| Tool, text input or output, text adventure | `c64://assembly/recipes`; for a text adventure also `c64://gamedev/genres-world`, section 4 |
+| Program that loads, saves or lists files, disk utility | `c64://drive/spec` |
+| Demo, intro, raster effect, scroller, music in the background | `c64://gamedev/techniques`, sections 1, 3 and 6 |
+| Terminal, network client | `c64://ultimate/networking`, then `c64://ultimate/uci`; it runs only on an Ultimate, VICE has no UCI | <!-- A:TCH-034 -->
+| Program in C | `c64://gamedev/toolchain`, section 1 |
+| Cartridge, D64 with several files or parts | `c64://gamedev/toolchain`, section 4; code to load the next part: `c64://drive/spec` |
+
+Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_project` for several source files, binary data, C, or a PRG file to hand over or to package as D64 or CRT: `op: "init"` (`dir`, `name`, `toolchain`: `"64tass"`, or `"oscar64"` for C), `op: "build"`, then `c64_program` `op: "run_prg"` with the returned `prgPath`, `location: "host"` and `symbolsFile`. <!-- A:GDEV-612 -->
 
 ## Execution
 

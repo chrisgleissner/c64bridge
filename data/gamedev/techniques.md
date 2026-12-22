@@ -169,6 +169,71 @@ wrap:   lda $d016           ; fine X is 0 and the hidden screen is complete:
 - MODERN: turbo can do the full shift in the frame; a world map can live in REU and deliver one new column or row per frame (one 256-byte fetch). `c64://ultimate/reu`. Upic scrolls by re-pointing byte columns (2 pixels per step), see `c64://ultimate/upic`. <!-- A:REU-130 A:REU-131 -->
 **Seen in:** Corescape and Oscar64 `hscrollshmup` (character-mode parallax, two screens, 8 px fine scroll), Tony (flip-screen alternative, no scroll), Upic projects (ring buffer scroll).
 
+### Text scroller in one line (intro, demo)
+
+The bottom text row moves left one pixel per frame; the rows above stay still. One row is copied in the lower border, so no second screen is needed. Runs with `upload_run_asm`. <!-- A:GDEV-807 -->
+```asm
+start:  sei
+        lda #$7f
+        sta $dc0d           ; CIA 1 timer interrupt off
+        lda $dc0d
+        lda #<split
+        sta $0314
+        lda #>split
+        sta $0315
+        lda #$1b
+        sta $d011
+        lda #242            ; last raster line above the bottom row
+        sta $d012
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+wait:   jmp wait            ; the rest of the intro
+split:  lda #1
+        sta $d019
+        lda $d012
+        cmp #250
+        bcs below
+        lda fine            ; bottom row: fine X, 38 columns
+        sta $d016
+        lda #251
+        sta $d012
+        jmp $ea81
+below:  lda #$c8            ; other rows: no fine scroll, 40 columns
+        sta $d016
+        lda #242
+        sta $d012
+        ; jsr play          ; music player, once per frame
+        lda fine
+        and #7
+        beq shift
+        dec fine
+        jmp $ea31           ; KERNAL: keyboard and clock
+shift:  lda #$c7
+        sta fine
+        ldx #0
+left:   lda $07c1,x         ; row 24 of the screen at $0400
+        sta $07c0,x
+        inx
+        cpx #39
+        bne left
+        ldy next
+        lda text,y
+        bne put
+        tay                 ; end: start again
+        lda text
+put:    and #$3f            ; PETSCII to screen code (upper case, digits, punctuation)
+        sta $07e7
+        iny
+        sty next
+        jmp $ea31
+fine:   .byte $c7
+next:   .byte 0
+text:   .text "HELLO FROM THE BOTTOM LINE ...   " ; at most 255 characters
+        .byte 0
+```
+
 ## 4. Collision
 | Method | Use | Limits |
 |---|---|---|
