@@ -73,7 +73,7 @@ irq_top: pha
 ```
   Never switch RSEL from 0 to 1 in lines 52-54 (the border then stays on over the whole screen, Bauer 3.14.1). This holds when the vertical border was closed at the bottom of the frame before; with the bottom border open the vertical border flip-flop is already clear and stays clear (run on VICE). <!-- A:GDEV-026 A:GDEV-703 -->
   Only sprites and the idle-state byte show in the opened area: the VIC repeats the byte at bank offset `$3FFF` (`$39FF` with ECM), set bits in black; write 0 there for a clean border. Keep RSEL=1 in every other `$D011` write of the chain. <!-- A:GDEV-029 -->
-- Open side border: clear CSEL (`$D016` bit 3) exactly in cycle 56 of each line and set it again before the next line's cycle 56 (Bauer 3.14.1); needs a stable raster and exact cycle counts including bad lines and sprite DMA. To open it inside the top/bottom border area, open that border too (the main border flip-flop is only reset while the vertical flip-flop is clear). <!-- A:GDEV-030 A:GDEV-031 -->
+- Open side border: clear CSEL (`$D016` bit 3) exactly in cycle 56 of each line and set it again before the next line's cycle 56 (Bauer 3.14.1); needs a stable raster and exact cycle counts including bad lines and sprite DMA. To open it inside the top/bottom border area, open that border too (the main border flip-flop is only reset while the vertical flip-flop is clear). Code: section 13. <!-- A:GDEV-030 A:GDEV-031 -->
 - MODERN: under turbo an instruction no longer lasts its 1 MHz cycle count in PHI2 time, so cycle-counted raster code changes timing. Run cycle-exact effects at 1 MHz, or use effects that need only line accuracy (scroll split, charset switch, colour change at a raster IRQ). <!-- A:GDEV-032 -->
 - Sprites reused below another sprite, status-bar splits, `$D018`/`$D016` switches all hang on this chain.
 **Seen in:** Oscar64 `rasterirq.h` library (IRQ chain with register-write lists), Tony (raster "copper" list), Cadaver multiplexer (hand-rolled precomputed chain).
@@ -500,3 +500,77 @@ _d16n   dex
         bne _d16
         rts
 ```
+
+## 13. Open side border and FLI (demo effects)
+Both start from the routine "Stable raster" of section 1, at 1 MHz. Run on VICE only. <!-- A:GDEV-831 A:GDEV-832 -->
+
+### Open side border with a sprite in it, PAL
+The code takes the place of the comment line at `stable`, with `LINE = 248`: it opens the bottom border and, for the 21 lines of sprite 0 with Y = 251, both side borders. Set `$D015` to 1. In the right border a sprite 0 shows up to X 361, where the VIC fetches its next line: with X 338 all of it is visible. <!-- A:GDEV-831 -->
+```asm
+        lda #$13          ; line 250: RSEL 0 keeps the bottom border open
+        sta $d011
+        ldy #22           ; the 21 sprite lines and the end of the last one
+        ldx #19
+delay:  dex
+        bne delay
+        nop
+        nop
+        nop
+side:   dec $d016         ; cycle 56: CSEL 0. Sprite DMA does not stop the two write cycles of DEC
+        inc $d016         ; CSEL 1 again
+        ldx #8
+pause:  dex
+        bne pause
+        nop
+        dey
+        bne side          ; 60 cycles: 63 of a line less 3 for sprite 0
+        lda #$1b          ; RSEL 1 for the next frame
+        sta $d011
+```
+- `$D016` must hold CSEL 1 before (`$C8`). The loop must stay inside one page and outside bad lines (lines 48-247). Another set of sprites changes the 60 cycles: measure with a checkpoint at `side`, which must show `CYC` 50 in every line. <!-- A:GDEV-831 -->
+
+### FLI: new colours in every line of a hires or multicolour bitmap, PAL
+Writing the line's own YSCROLL to `$D011` in cycle 14 makes each line a bad line, and `$D018` selects one of 8 screens for its colours. Use VIC bank 1: screens at `$4000`, `$4400` to `$5C00`, bitmap at `$6000`. Raster line L takes its colours from screen (L - 51) AND 7. `LINE` is 46; `$D011` is `$3B` and `$D018` is `$08` at that time. <!-- A:GDEV-832 -->
+```asm
+        ldy #39           ; to line 52; the bad line 51 stops the CPU on the way
+fwait:  dey
+        bne fwait
+        nop
+        nop
+        nop
+        ldx #52
+fli:    lda tab18,x
+        sta $d018
+        lda tab11,x
+        sta $d011         ; cycle 14; the CPU goes on in cycle 55
+        inx
+        cpx #248          ; the last possible bad line is 247
+        bne fli           ; 23 cycles: 9 behind the bad line and 14
+        lda #$3b          ; as in line 51 of the next frame
+        sta $d011
+        lda #$08
+        sta $d018
+```
+Tables, each at the start of a page (`tab18 = $3000`, `tab11 = $3100`), filled once:
+```asm
+fill:   ldx #52
+ftab:   txa
+        and #7
+        ora #$38
+        sta tab11,x
+        txa
+        sec
+        sbc #51
+        and #7
+        asl a
+        asl a
+        asl a
+        asl a
+        ora #$08
+        sta tab18,x
+        inx
+        bne ftab
+        rts
+```
+- The three left columns show light grey for set and clear pixels, because the VIC reads `$FF` there: plan the picture without them. Lines 248-250 repeat the colours of line 247. No sprite DMA may fall into lines 51-247. <!-- A:GDEV-832 -->
+- NTSC (65 cycles): one `nop` more in the loop and four more before `ldx #52`. <!-- A:GDEV-832 -->

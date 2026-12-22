@@ -43,7 +43,8 @@ A `#` names one or more sections of a document, by number or title; read them in
 | Frame loop that plays the same at 1 MHz and turbo; cycle budget per frame | architecture sections 1 and 3 |
 | Detect and enable turbo; speed probe | techniques section 10, `c64://ultimate/hardware` |
 | Detect REU and its size; load a level from REU to `$4000` | `c64://ultimate/reu` (Recipes, Size detection) |
-| Raster IRQ chain, raster timing, stable raster, open top/bottom and side borders | techniques section 1 |
+| Raster IRQ chain, raster timing, stable raster, open top/bottom border | techniques section 1 |
+| Open side border, FLI | techniques section 13 (with "Stable raster" of section 1) |
 | Sprite multiplexer, collision, scrolling, input | techniques sections 2, 4, 3, 5 |
 | Music and SFX, several SIDs, NTSC speed | techniques section 6, `c64://ultimate/multisid` |
 | Memory map, VIC bank, safe zero page | architecture sections 4 and 5 |
@@ -67,7 +68,7 @@ A `#` names one or more sections of a document, by number or title; read them in
 |---|---|---|
 | `c64://gamedev/index` | this page | 13.0 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 17.0 |
-| `c64://gamedev/techniques` | raster IRQ and timing, stable raster, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller | 36.6 |
+| `c64://gamedev/techniques` | raster IRQ and timing, stable raster, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller, side border, FLI | 39.5 |
 | `c64://gamedev/toolchain` | assemblers, a complete C program, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT (8 KB and banked), `.cfg` and REU image | 27.7 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
 | `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
