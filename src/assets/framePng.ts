@@ -1,12 +1,13 @@
 // PNG files of captured frames. A capture writes hundreds of them, so speed counts more than the last byte: at the
-// highest compression level a picture full of text takes about 200 ms of processor time, at the level used here 3 ms.
+// highest compression level a picture full of text takes 30 to 200 ms of processor time, at the level used here about 3 ms.
 import { Buffer } from "node:buffer";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { pngFile } from "./output.js";
 
-const LEVEL = 2;
+/** Level 6 needs more than twice the time of this one for files that are a tenth smaller. */
+const LEVEL = 5;
 const deflate = promisify<Buffer, zlib.ZlibOptions, Buffer>(zlib.deflate);
 
 /** The bytes R, G, B, A of each palette index as one number in the byte order of this computer. */
