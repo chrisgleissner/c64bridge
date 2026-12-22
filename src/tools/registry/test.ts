@@ -35,7 +35,7 @@ import {
   type FrameClockSpec,
   type ScenarioMode,
 } from "../../testing/scenario.js";
-import { resolveFrameClock } from "../../testing/frameClock.js";
+import { resolveFrameClock, type ResolvedFrameClock } from "../../testing/frameClock.js";
 import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import type { MachineObserver } from "../../testing/assertions.js";
 import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
@@ -103,7 +103,7 @@ export const frameClockSchema = listed(
 
 type ScenarioClockArg = FrameClockArg & { counter?: string };
 
-/** The clock of a run that visits only the frames of its steps. */
+/** `counter` lets a run visit only the frames of its steps. record and fuzz visit every frame: they accept it, so that one clock fits all operations, and do not use it. */
 const scenarioClockSchema = listed(
   objectSchema<ScenarioClockArg>({
     properties: {
@@ -115,9 +115,6 @@ const scenarioClockSchema = listed(
   }),
   { type: "object", properties: { label: {}, rasterLine: {}, counter: {} } },
 );
-
-/** The clock of an operation that needs every frame; published like the other, because all operations of the tool share one listing. */
-const everyFrameClockSchema = listed(frameClockSchema, scenarioClockSchema.jsonSchema);
 
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
@@ -243,7 +240,7 @@ const recordArgsSchema = objectSchema({
   properties: {
     op: literalSchema("record"),
     program: programSchema,
-    frameClock: everyFrameClockSchema,
+    frameClock: scenarioClockSchema,
     frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
     overwrite: listed(optionalSchema(booleanSchema()), {}),
@@ -271,7 +268,7 @@ const fuzzArgsSchema = objectSchema({
   properties: {
     op: literalSchema("fuzz"),
     program: programSchema,
-    frameClock: everyFrameClockSchema,
+    frameClock: scenarioClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     seed: listed(numberSchema({ integer: true, minimum: 0, maximum: 0xffffffff }), { type: "integer" }),
     runs: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_RUNS }), { type: "integer" }),
@@ -413,6 +410,13 @@ function clockSpecOf(frameClock: ScenarioClockArg): FrameClockSpec {
   if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
   if (frameClock.counter !== undefined && frameClock.label === undefined) validation("frameClock.counter needs a label clock.", "$.frameClock.counter");
   return frameClock.label !== undefined ? { label: frameClock.label, ...(frameClock.counter !== undefined ? { counter: frameClock.counter } : {}) } : { rasterLine: frameClock.rasterLine! };
+}
+
+/** The clock without its counter, for an operation that stops at every frame. */
+function everyFrame(clock: ResolvedFrameClock): ResolvedFrameClock {
+  if (clock.kind !== "address") return clock;
+  const { counter: _unused, ...rest } = clock;
+  return rest;
 }
 
 /**
@@ -614,7 +618,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       if (parsed.policy !== undefined && parsed.policy !== "random" && parsed.runs > 1) validation("a script policy gives every run the same input; use runs 1 or the random policy.", "$.runs");
       const clockSpec = clockSpecOf(parsed.frameClock);
       const { symbols, prg, segments, inputs } = await loadProgram(program, parsed.snapshot === undefined);
-      const clock = resolveFrameClock(clockSpec, symbols);
+      const clock = everyFrame(resolveFrameClock(clockSpec, symbols));
       parsed.stateHash.forEach((range, index) => {
         try { resolveAddress(range.at, symbols); } catch (error) {
           validation(error instanceof Error ? error.message : String(error), `$.stateHash[${index}].at`);
@@ -819,7 +823,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
       const { symbols, prg, segments, inputs } = await loadProgram(parsed.program, true);
       refuseInputAsOutput([outputPath], inputs, "$.outputPath");
-      const clock = resolveFrameClock(clockSpec, symbols);
+      const clock = everyFrame(resolveFrameClock(clockSpec, symbols));
       let captureDirectory: Promise<string> | undefined;
       const recorded = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
         registerProgram(symbols, segments);
