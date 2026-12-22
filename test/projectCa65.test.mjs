@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import {
-  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, checkLd65Config, ld65Arguments, parseCa65Output, parseLd65Map, parseLd65Output, stitchPrg,
+  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, checkLd65Config, explainMissingArea, ld65Arguments, parseCa65Output, parseLd65Map, parseLd65Output, stitchPrg,
 } from "../src/project/adapters/ca65.js";
+import { buildProject, initProject } from "../src/project/build.js";
 import { resolveLauncher } from "../src/project/toolchain.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -219,7 +220,7 @@ test("ca65 adapter: init writes a ca65 project, and 64tass and builtin keep thei
   const created = payload(await project({ op: "init", dir, name: "game", toolchain: "ca65" }));
   assert.deepEqual(created.files, ["c64project.json", "src/main.asm", "project.json"]);
   const source = fs.readFileSync(path.join(dir, "src", "main.asm"), "utf8");
-  assert.match(source, /\.segment "code"/);
+  assert.match(source, /\.segment "CODE"/);
   assert.match(source, /\$9e/i);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "c64project.json"), "utf8")).toolchain.kind, "ca65");
   const schema = toolRegistry.list().find((t) => t.name === "c64_project");
@@ -400,4 +401,26 @@ test("ca65 adapter: zero-page and far variables take addresses, not bytes of the
   assert.match(labels, /al C:0002 \.ptr\n/);
   assert.match(labels, /al C:c000 \.buffer\n/);
   assert.deepEqual(built.memoryMap.segments.map((s) => [s.name, s.used]), [["zp", 2], ["code", 20], ["tables", 2], ["vars", 16]]);
+});
+
+test("ca65: a segment that the manifest does not declare is reported with the declared names and the way out", async () => {
+  const missing = (segment) => ({ file: "", line: 0, severity: "error", message: `Missing memory area assignment for segment '${segment}'`, tool: "ld65" });
+  assert.equal(explainMissingArea(missing("CODE"), SEGMENTS).message,
+    "Missing memory area assignment for segment 'CODE'. The manifest declares: code, sprites; ca65 segment names are case-sensitive; rename the manifest segment to CODE or use .segment \"code\".");
+  assert.match(explainMissingArea(missing("BSS"), SEGMENTS).message, /declares: code, sprites; add BSS to the segments of the manifest or use \.segment with a declared name\.$/);
+  assert.match(explainMissingArea(missing("CODE"), [SEGMENTS[1]]).message, /CODE is the segment of code without a \.segment line/);
+  const other = { ...missing("X"), message: "Unresolved external" };
+  assert.equal(explainMissingArea(other, SEGMENTS), other);
+  if (!HAVE_CA65) return;
+  // The starter project accepts a source without a .segment line; a manifest segment in another case is named.
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ca65-init-")), "p");
+  await initProject(dir, "p", "ca65");
+  assert.equal((await buildProject(dir)).ok, true);
+  fs.writeFileSync(path.join(dir, "src/main.asm"), "start: rts\n");
+  assert.equal((await buildProject(dir)).ok, true);
+  const manifest = path.join(dir, "c64project.json");
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace('"CODE"', '"code"'));
+  const refused = await buildProject(dir);
+  assert.equal(refused.ok, false);
+  assert.match(refused.diagnostics[0].message, /The manifest declares: code; ca65 segment names are case-sensitive/);
 });

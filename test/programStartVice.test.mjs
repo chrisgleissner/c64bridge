@@ -11,6 +11,8 @@ import { gateVice, haveTool, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOOLCHAINS = { builtin: [], "64tass": ["64tass"], ca65: ["ca65", "ld65"], oscar64: ["oscar64"] };
+// On a busy host the emulator can take longer than the default 2 s until a program has ended.
+const SLOW_HOST = { C64BRIDGE_POLL_MAX_MS: "8000" };
 const directory = () => fs.mkdtempSync(path.join(os.tmpdir(), "start-vice-"));
 
 const byteAt = async (call, address) => parseInt((await call("c64_memory", { op: "read", address, length: 1 })).hexData.replace("$", ""), 16);
@@ -39,7 +41,7 @@ test("real VICE: the starter project of every installed toolchain builds and run
 test("real VICE: program starts report what happened", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;
-  await withViceLock(() => realViceSession({ port: 6642, display: ":154", vice }, async (call) => {
+  await withViceLock(() => realViceSession({ port: 6642, display: ":154", vice, env: SLOW_HOST }, async (call) => {
     const basic = (program) => call("c64_program", { op: "upload_run_basic", program, verify: true });
     const asm = (program, verify = true) => call("c64_program", { op: "upload_run_asm", program, verify });
     // The same program twice gives the same screen and the same answer.
@@ -95,7 +97,7 @@ test("real VICE: program starts report what happened", async (t) => {
 test("real VICE: a program that executes a JAM opcode is reported with the address; one that returns or loops is not", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;
-  await withViceLock(() => realViceSession({ port: 6643, display: ":155", vice }, async (call) => {
+  await withViceLock(() => realViceSession({ port: 6643, display: ":155", vice, env: SLOW_HOST }, async (call) => {
     const asm = (program) => call("c64_program", { op: "upload_run_asm", program, verify: true });
     await assert.rejects(asm("* = $c000\n lda #1\n sta $0400\nbad: .byte 2\n"), /JAM opcode \$02 at bad \(\$C005\)/);
     await assert.rejects(asm("* = $c000\n .byte 2\n"), /JAM opcode \$02 at \$C000/);

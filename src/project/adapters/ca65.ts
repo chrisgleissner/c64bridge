@@ -255,6 +255,17 @@ export function checkCa65Inputs(request: BuildRequest): void {
   checkProjectInputs(request.projectDir, ca65Options(request).units, CA65_DIRECTIVE);
 }
 
+/** ld65 names a segment without a memory area, but not the segments that the manifest declares. */
+export function explainMissingArea(diagnostic: BuildDiagnostic, segments: readonly ManifestSegment[]): BuildDiagnostic {
+  const segment = /^Missing memory area assignment for segment ['‘"]?([^'’"]+)['’"]?/.exec(diagnostic.message)?.[1];
+  if (segment === undefined) return diagnostic;
+  const other = segments.find((s) => s.name.toLowerCase() === segment.toLowerCase());
+  const fix = other
+    ? `ca65 segment names are case-sensitive; rename the manifest segment to ${segment} or use .segment "${other.name}"`
+    : `add ${segment} to the segments of the manifest or use .segment with a declared name${segment === "CODE" ? " (CODE is the segment of code without a .segment line)" : ""}`;
+  return { ...diagnostic, message: `${diagnostic.message.replace(/\.$/, "")}. The manifest declares: ${segments.map((s) => s.name).join(", ")}; ${fix}.` };
+}
+
 async function toolVersion(tool: ResolvedTool): Promise<string | undefined> {
   try {
     const { stdout, stderr } = await runProgram(tool, ["--version"], { cwd: path.dirname(tool.path), timeoutMs: 10_000 });
@@ -319,7 +330,8 @@ export const ca65Adapter: ToolchainAdapter = {
       // The generated configuration names every manifest segment, so a segment that no source uses is not a defect.
       const linkDiagnostics = parsed.diagnostics
         .filter((d) => !(generated && d.file === configFile && /^Segment ‘?[^’]*’? does not exist$/.test(d.message)))
-        .map((d) => (d.file === configFile ? { ...d, file: generated ? "<generated ld65 config>" : options.config! } : d));
+        .map((d) => (d.file === configFile ? { ...d, file: generated ? "<generated ld65 config>" : options.config! } : d))
+        .map((d) => (generated ? explainMissingArea(d, request.segments) : d));
       diagnostics.push(...linkDiagnostics);
       timedOut ||= run.timedOut;
       const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file) : undefined);

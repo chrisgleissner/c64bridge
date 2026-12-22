@@ -298,7 +298,8 @@ export async function initProject(dir: string, name: string, toolchain: string):
     toolchain: { kind: toolchain },
     sources: [entry],
     entry,
-    segments: [{ name: "code", start: 0x0801, end: 0x9fff, kind: "code" }],
+    // The segment of ca65 code without a .segment line is CODE.
+    segments: [{ name: toolchain === "ca65" ? "CODE" : "code", start: 0x0801, end: 0x9fff, kind: "code" }],
     vicBank: 0,
     port01Plan: [{ phase: "run", value: 0x37 }],
   };
@@ -325,8 +326,8 @@ start   lda #$05
 `;
 
 const INIT_SOURCE_CA65 = `; Minimal project: sets the border colour and loops.
-; BASIC line 10 SYS 2061 starts the program; the code segment starts at $0801.
-.segment "code"
+; BASIC line 10 SYS 2061 starts the program; the CODE segment starts at $0801.
+.segment "CODE"
         .word next_line, 10
         .byte $9e, "2061", 0
 next_line:
