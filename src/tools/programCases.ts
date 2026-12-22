@@ -29,7 +29,8 @@ export interface CaseSpec {
   readonly name?: string;
   readonly script?: readonly StepSpec[];
   readonly disk?: DiskSpec;
-  readonly files?: Readonly<Record<string, unknown>>;
+  /** The files of the disk at the end: true (present), false (absent) or a text that the file has. */
+  readonly expectFiles?: Readonly<Record<string, unknown>>;
   readonly standard?: string;
 }
 
@@ -116,7 +117,7 @@ export async function planCases(cases: readonly CaseSpec[], { disk, symbols, sta
     const { from, ...own } = await readDisk(spec.disk ?? disk, spec.disk === undefined ? "$.disk" : `${argument}.disk`);
     if (from !== undefined && !names.slice(0, index).includes(from)) bad(`${argument}.disk.from`, `"${from}" is not the name of an earlier case`);
     const steps = parseScript(await readSteps(spec.script ?? [], `${argument}.script`), symbols, { keysWait: true, at: `${argument}.script` });
-    const files = fileTests(spec.files ?? {}, `${argument}.files`);
+    const files = fileTests(spec.expectFiles ?? {}, `${argument}.expectFiles`);
     const wanted = spec.standard === undefined ? standards : [spec.standard === "ntsc" ? 2 : 1];
     for (const standard of wanted) plans.push({ name, steps, ...own, ...(from === undefined ? {} : { from }), files, standard });
   }
@@ -146,16 +147,18 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
   const head = `${results.length} case${results.length === 1 ? "" : "s"} (${[...standards].map(standardName).join(" and ")}, ${emulators} VICE, ${seconds} s): ${failed.length === 0 ? "all passed" : `${results.length - failed.length} passed, ${failed.length} failed`}.`;
   // A case that passed on both standards with the same result takes one line.
   const passed = new Map<string, string>();
+  const width = Math.max(30, Math.min(160, Math.floor(LONGEST_REPORT / 2 / results.length)));
+  let whole = true;
   for (const result of results) {
     if (result.failures.length > 0) continue;
-    const text = `${result.plan.name}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, 160)}`}`;
+    const text = `${result.plan.name}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, width)}`}`;
+    if ((result.changes?.length ?? 0) > width) whole = false;
     const twin = results.some((other) => other !== result && other.plan.name === result.plan.name);
     passed.set(text, twin ? [passed.get(text), standardName(result.plan.standard)].filter((name) => name !== undefined).join(", ") : "");
   }
   const lines = [...passed].map(([text, names]) => `ok ${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
   const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ")}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
   let room = LONGEST_REPORT - head.length - lines.join("\n").length - reasons.reduce((sum, reason) => sum + Math.min(reason.length, 420) + 2, 0);
-  let whole = true;
   const details = failed.map((result, index) => {
     const screen = rows(result.screen ?? "");
     const share = Math.floor(room / (failed.length - index));
@@ -166,6 +169,9 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     if (shown.length < screen.length || reasons[index]!.length > 420) whole = false;
     return [clip(reasons[index]!, 420), ...(result.screen !== undefined && screen.length === 0 ? ["The screen shows no text."] : shown)].join("\n");
   });
-  const file = whole ? undefined : writeSessionArtifact("cases.txt", failed.map((result, index) => [reasons[index], ...rows(result.screen ?? "")].join("\n")).join("\n\n"));
-  return [head, ...lines, ...details, ...(file === undefined ? [] : [`All of the failed cases: ${file}`])].join("\n");
+  const file = whole ? undefined : writeSessionArtifact("cases.txt", results.map((result) => {
+    const index = failed.indexOf(result);
+    return index < 0 ? `ok ${label(result)}${result.changes === undefined ? "" : `: ${result.changes}`}` : [reasons[index], ...rows(result.screen ?? "")].join("\n");
+  }).join("\n\n"));
+  return [head, ...lines, ...details, ...(file === undefined ? [] : [`The complete report: ${file}`])].join("\n");
 }

@@ -5,9 +5,12 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildD64, fillDirectory, leaveBlocks, readDirectory, readDiskFile } from "../src/disk/cbmDisk.js";
 import { programModule } from "../src/tools/registry/program.js";
-import { casesReport, readDisk } from "../src/tools/programCases.js";
+import { casesReport, planCases, readDisk } from "../src/tools/programCases.js";
+import { buildForCheck } from "../src/tools/programReview.js";
+import { toolHelp } from "../src/tools/toolHelp.js";
 import { CaseDisk, contentText, diskChanges } from "../src/testing/review/caseDisk.js";
 import { KeyWatch, runCases } from "../src/testing/review/cases.js";
 import { parseScript } from "../src/testing/review/script.js";
@@ -211,10 +214,10 @@ test("[A:TOOL-109] several cases run at once, each in a fresh machine; one line 
 test("a case goes on with the disk of an earlier one, and expects files", async () => {
   const seen = [];
   const { text } = await check({ cases: [
-    { name: "save", script: [{ type: "s" }], files: { NOTES: "bach", OLD: false } },
-    { name: "open", disk: { from: "save" }, script: [{ type: "o" }], files: { NOTES: true, MORE: true } },
-    { name: "protected", disk: { from: "save", state: "write protected" }, files: { NOTES: false } },
-    { name: "content", files: { NOTES: "MOZART" } },
+    { name: "save", script: [{ type: "s" }], expectFiles: { NOTES: "bach", OLD: false } },
+    { name: "open", disk: { from: "save" }, script: [{ type: "o" }], expectFiles: { NOTES: true, MORE: true } },
+    { name: "protected", disk: { from: "save", state: "write protected" }, expectFiles: { NOTES: false } },
+    { name: "content", expectFiles: { NOTES: "MOZART" } },
   ] }, { disks: (file) => { seen.push(list(fs.readFileSync(file)).join()); fs.writeFileSync(file, buildD64({ title: "T", files: [{ name: "NOTES", type: "SEQ", bytes: bytes("BACH\r1722") }] })); } });
   assert.match(text, /\nok save: \+ "NOTES" \(SEQ, 1 block\)\n/);
   assert.match(text, /FAILED open, the disk has no file "MORE" at the end/);
@@ -257,16 +260,34 @@ test("mistakes in the cases are named before an emulator starts", async () => {
   await refused({ cases: [{ disk: { files: [{ path: "a", text: "b" }] } }] }, /use one of path, text and hex/);
   await refused({ cases: [{ script: [{ disk: "eject" }] }] }, /"eject" is not remove, insert/);
   await refused({ cases: [{ script: [{ disk: { from: "a" } }] }] }, /another disk needs image or files/);
-  await refused({ cases: [{ files: { A: 5 } }] }, /must be true \(present\), false \(absent\) or a text/);
+  await refused({ cases: [{ expectFiles: { A: 5 } }] }, /must be true \(present\), false \(absent\) or a text/);
   await refused({ cases: [{ name: "a", standard: "ntsc" }, { disk: { from: "a" } }] }, /runs on another standard only/);
   await refused({ cases: [{}], script: [] }, /script belongs into a call without cases, or into each case/);
   await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /Label "nolabel" is not in the program's label file/);
   await refused({ disk: { from: "a" } }, /from names a case/);
 });
 
+test("[A:TOOL-109] the example of cases in the help fits the program that it names", async () => {
+  const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
+  const example = tool.metadata.examples.map(({ arguments: args }) => args).find(({ cases }) => cases);
+  const help = toolHelp(tool, "run_and_check");
+  assert.ok(help.includes(`Example: ${JSON.stringify(example)}`));
+  for (const word of [/expectFiles/, /- disk: string or object\. /, /"directory full"/, /- zoom: /, /`within`/]) assert.match(help, word);
+  const { symbols } = await buildForCheck({ path: fileURLToPath(new URL("./fixtures/cases/notes.asm", import.meta.url)) });
+  const plans = await planCases(example.cases, { symbols, standards: [1] });
+  assert.deepEqual(plans.map(({ name, from }) => [name, from]), [["save", undefined], ["load", "save"], ["disk full", undefined]]);
+});
+
+test("a disk that a client sends as text is read as the object that it is", async () => {
+  const { text } = await check({ disk: JSON.stringify({ files: [{ name: "A", text: "B" }] }), cases: [{ name: "a", expectFiles: { A: "B" } }] });
+  assert.match(text, /^1 case \(PAL, 1 VICE, \d+ s\): all passed\./);
+  const { result } = await check({ disk: "{files", cases: [{}] });
+  assert.equal(result.isError, true);
+});
+
 const plan = (name, extra = {}) => ({ name, steps: parseScript([], new Map()), state: {}, files: [], ...extra });
 const PRG = reviewMonitor(ECHO).machine.prg;
-const play = (plans, emulators, size = 2) => runCases(plans, (fn) => emulators.second({}, fn), { prg: PRG, patience: 20, place: String, size });
+const play = (plans, emulators, size = 2, mostMs = undefined) => runCases(plans, (fn) => emulators.second({}, fn), { prg: PRG, patience: 20, place: String, size, ...(mostMs === undefined ? {} : { mostMs }) });
 
 test("an emulator that breaks costs its case only, and one that does not start leaves its case to the others", async () => {
   const broken = farm(ECHO);
@@ -280,6 +301,13 @@ test("an emulator that breaks costs its case only, and one that does not start l
   await assert.rejects(() => play([plan("a"), plan("b")], farm(ECHO, { fail: () => true })), /no VICE/);
   const once = await play([plan("a", { state: { off: true }, disk: image("disk") }), plan("b")], farm(ECHO, { fail: (number) => number > 1 }), 1);
   assert.deepEqual(once.map(({ failures }) => failures), [[], ["not run: no VICE"]]);
+  const brief = await play([plan("a"), plan("b")], farm(ECHO), 1, -1);
+  assert.deepEqual(brief.map(({ failures }) => failures), [["not run, because the call took 0 s"], ["not run, because the call took 0 s"]]);
+});
+
+test("a worker that waits for the disk of a case lets the others work when an emulator fails", async () => {
+  const results = await play([plan("a"), plan("b", { from: "a" }), plan("c", { from: "b" })], farm(ECHO, { fail: (number) => number === 1 }), 3);
+  assert.deepEqual(results.map(({ failures }) => failures), [[], [], []]);
 });
 
 test("a cancelled call stops its cases", async () => {
@@ -295,8 +323,12 @@ test("a long report keeps to its limit and names a file with the rest", () => {
   assert.ok(text.length < 2700, `${text.length} characters`);
   assert.match(text, /^9 cases \(PAL, 4 VICE, 9 s\): 1 passed, 8 failed\.\nok fine\n/);
   for (let index = 0; index < 8; index += 1) assert.ok(text.includes(`FAILED fails ${index}, step 1`));
-  const file = /All of the failed cases: (.*)$/.exec(text)[1];
-  assert.match(fs.readFileSync(file, "utf8"), /24\|ROW 24/);
+  const file = /The complete report: (.*)$/.exec(text)[1];
+  assert.match(fs.readFileSync(file, "utf8"), /24\|ROW 24[^]*\nok fine: disk unchanged$/);
+  // Many cases that change much: each keeps its line.
+  const many = casesReport(Array.from({ length: 40 }, (_, index) => ({ ...result(`saves ${index}`, []), changes: `+ "FILE ${index}" ${"X".repeat(150)}` })), { emulators: 4, seconds: 9 });
+  assert.ok(many.length < 2500, `${many.length} characters`);
+  assert.match(many, /\nok saves 39: \+ "FILE 39" X+\.\.\.\nThe complete report: /);
 });
 
 test("the text monitor changes a disk and reports what VICE says", async () => {
@@ -304,8 +336,11 @@ test("the text monitor changes a disk and reports what VICE says", async () => {
   const server = net.createServer((socket) => socket.on("data", (data) => {
     const line = data.toString().trim();
     commands.push(line);
-    if (line === "detach 9") socket.destroy();
-    else socket.write(line.includes("bad") ? "Cannot attach\n(C:$e5cf) " : "(C:$e5cf) ");
+    // A mark is answered with its number in decimal; the prompt before says nothing.
+    const mark = /^print \$([0-9a-f]+)$/.exec(line);
+    if (mark) { commands.pop(); socket.write(`+${parseInt(mark[1], 16)}\n$1001\n(C:$e5cf) `); }
+    else if (line === "detach 9") socket.destroy();
+    else socket.write(line.includes("bad") ? "Failed.\n(C:$e5cf) " : "(C:$e5cf) ");
   }));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let nudges = 0;
@@ -313,8 +348,9 @@ test("the text monitor changes a disk and reports what VICE says", async () => {
   try {
     await monitor.attach("/tmp/a.d64");
     await monitor.attach("");
-    await assert.rejects(() => monitor.attach("/tmp/bad.d64"), /could not change the disk: Cannot attach/);
+    await assert.rejects(() => monitor.attach("/tmp/bad.d64"), /could not change the disk: Failed\./);
     await assert.rejects(() => monitor.attach('a"b'), /quotation mark/);
+    await assert.rejects(() => monitor.attach("x".repeat(300)), /too long/);
     await assert.rejects(() => monitor.attach("", 9), /closed the connection/);
     assert.deepEqual(commands, ['attach "/tmp/a.d64" 8', "detach 8", 'attach "/tmp/bad.d64" 8', "detach 9"]);
     assert.ok(nudges > 0);

@@ -386,7 +386,9 @@ class Runner {
     if (input.disk !== undefined) await this.options.changeDisk!(input.disk);
     if (input.quiet) return;
     this.inputs.push({ frame, label: input.label });
-    if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: input.shot === undefined ? frame + input.hold + SETTLE : frame, label: input.shot ?? input.label });
+    if (input.shot !== undefined) {
+      if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label: input.shot }); }
+    } else if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
   }
 
   /** Runs to the lines between two pictures, where VICE has drawn the whole last one, and reads it. */

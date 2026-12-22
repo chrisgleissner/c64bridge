@@ -5,10 +5,20 @@
  */
 import net from "node:net";
 
-const PROMPT = /\([CD\d]+:\$[0-9a-f]+\)\s*$/i;
+/** VICE prints a prompt whenever it enters the monitor, so a prompt does not show that a command was executed. */
+const PROMPTS = /\([CD\d]+:\$[0-9a-f]+\)\s*/gi;
+/** What `print` answers in its first line. */
+const PRINTED = /\+(\d+)\r?\n/g;
 const ANSWER_MS = 10_000;
+/** VICE leaves the second of two lines that arrive together until more comes, so the mark is sent again. */
+const MARK_AGAIN_MS = 200;
+/** The buffer of VICE for a line has 260 bytes. */
+const LONGEST_LINE = 240;
 
 export class TextMonitor {
+  /** The last number that VICE was asked to print. */
+  private mark = 0x1000;
+
   private constructor(private readonly socket: net.Socket, private readonly nudge: () => Promise<unknown>) {}
 
   /** `nudge` is a harmless command of the Binary Monitor: VICE looks at the text connection after each one. */
@@ -23,25 +33,34 @@ export class TextMonitor {
   async attach(file: string, unit = 8): Promise<void> {
     if (file.includes("\"")) throw new Error("The path of a disk image must not contain a quotation mark.");
     const answer = await this.command(file === "" ? `detach ${unit}` : `attach "${file}" ${unit}`);
-    if (/error|failed|cannot|invalid/i.test(answer)) throw new Error(`VICE could not change the disk: ${answer.trim()}`);
+    if (/failed|error|cannot|unimplemented/i.test(answer)) throw new Error(`VICE could not change the disk: ${answer.trim()}`);
   }
 
   close(): void { this.socket.destroy(); }
 
+  /** Sends a command and then marks to print: the first one that is printed shows that the command is done. */
   private async command(line: string): Promise<string> {
+    if (Buffer.byteLength(line) > LONGEST_LINE) throw new Error("The path of a disk image is too long for the text monitor of VICE.");
     let answer = "";
     const read = (data: Buffer) => { answer += data.toString("latin1"); };
     this.socket.on("data", read);
     try {
+      const first = this.mark + 1;
+      const began = Date.now();
+      let marked = 0;
       this.socket.write(`${line}\n`);
-      const last = Date.now() + ANSWER_MS;
-      while (!PROMPT.test(answer)) {
+      for (;;) {
+        const done = [...answer.matchAll(PRINTED)].find(([, number]) => Number(number) >= first);
+        if (done) return answer.slice(0, done.index).replace(PROMPTS, "");
         if (this.socket.destroyed) throw new Error("The text monitor of VICE closed the connection.");
-        if (Date.now() > last) throw new Error(`The text monitor of VICE did not answer "${line.slice(0, 40)}".`);
+        if (Date.now() - began > ANSWER_MS) throw new Error(`The text monitor of VICE did not answer "${line.slice(0, 40)}".`);
         await this.nudge();
         await new Promise((resolve) => setTimeout(resolve, 2));
+        if (Date.now() - marked < MARK_AGAIN_MS) continue;
+        this.mark += 1;
+        marked = Date.now();
+        this.socket.write(`print $${this.mark.toString(16)}\n`);
       }
-      return answer.replace(PROMPT, "");
     } finally {
       this.socket.off("data", read);
     }

@@ -145,8 +145,10 @@ export function reportText({ summary, faults, notes, measured }: RunReport, extr
   if (rest.length > 0) add(`In short: ${rest.map(brief).join("; ")}.`);
   if (before.length > 0) add(`As before: ${before.map(brief).join("; ")}.`);
   for (const fault of fresh.slice(0, shown)) known.add(sameFault(fault));
+  const seen = notes.filter((note) => known.has(sameFault(note)));
+  if (seen.length > 0) add(`Look at, as before: ${seen.map(brief).join("; ")}.`);
   for (const note of notes) {
-    if (known.has(sameFault(note))) continue;
+    if (seen.includes(note)) continue;
     const line = `Look at: ${clip(note, LONGEST_FAULT)}`;
     if (line.length + 1 > room) break;
     add(line);

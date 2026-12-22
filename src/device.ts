@@ -124,12 +124,12 @@ async function whenAnswered<T>(timeoutMs: number, fn: (answered: () => void) => 
 
 /** What withExclusiveMonitor offers besides the monitor connection. */
 export interface ExclusiveMonitorTools {
+  /** Puts a disk image into drive 8, or takes the disk out (""); only in a second emulator that changes disks. */
+  readonly attachDisk?: (file: string) => Promise<void>;
   /**
    * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine. With `reuse` a
    * machine that has just booted, because this operation has started VICE, is not reset; ask for it only before the first use.
    */
-  /** Puts a disk image into drive 8, or takes the disk out (""); only in a second emulator that changes disks. */
-  readonly attachDisk?: (file: string) => Promise<void>;
   readonly bootToBasic: (options?: { readonly shortBoot?: boolean; readonly reuse?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
   readonly loadSnapshot: (file: string) => Promise<number>;
 }

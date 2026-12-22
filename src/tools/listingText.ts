@@ -42,7 +42,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run BASIC or assembly source, PRG and CRT files; check source.",
-    searchHint: "run start launch load BASIC program listing, test and check a game or demo after a change, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
+    searchHint: "run start launch load BASIC program listing, test and check a game, demo or tool after a change, typed input, save and load, disk errors, NTSC, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG.",
@@ -52,7 +52,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run PRG and CRT files in turn, with checks.",
       bundle_run: "Save screen and memory to a folder.",
       cross_platform_greeting: "Show a greeting; without platforms on each backend.",
-      run_and_check: "Build, play and check: each fault with line; image. bothStandards: PAL+NTSC.",
+      run_and_check: "Build, play, type, check: faults with line, image. Disk faults, many cases, PAL+NTSC.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -65,25 +65,36 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       listing: { type: "string", description: "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing." },
       script: {
         type: "array", items: { type: "object" },
-        description: '{at|after|waitFor, joy2: "fire", key, expect: {text, lives: 2}}',
+        description: '{waitFor, joy2, type, expect: {lives: 2}}',
       },
+      cases: { type: "array", description: '{disk: "full", script}' },
       pilot: {
         type: "array", items: { type: "object" },
-        description: 'Per frame: {if: "x < flowerx", joy2: "right"}',
+        description: '{if: "x < 9", joy2: "up"}',
       },
       ...bare("source", "cycles"),
     },
     unlisted: [
-      "platforms", "messageTemplate", "watch", "bothStandards", "frames", "run_and_check.symbolsFile",
+      "platforms", "messageTemplate", "watch", "bothStandards", "frames", "disk", "zoom", "run_and_check.symbolsFile",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
-      script: "Inputs and expectations in their order. A step begins at frame `at`, `after` so many frames or when the text of waitFor is on the screen; joy1 and joy2 are held for `hold` frames (6); key is typed; expect names a text or noText on the screen, or memory with its value or relation.",
+      script: "Inputs and expectations in their order. A step begins at frame `at`, `after` so many frames, or when the text of waitFor is on the screen, which may take `within` frames (500, in a case 1500); with `after` a text counts only from then on. "
+        + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type: "Bach{RETURN}"` gives a key each time the program asks the KERNAL for one, `key` gives all at once (in a case as type does); {F1} or {$1D} is one key. '
+        + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot` takes a picture with this title. "
+        + 'expect: {text: "SAVED", noText: ["ERROR"], label or $address: 5, "> 5" or a list of bytes}.',
+      cases: "Short runs, several at once, each in a machine that was just switched on, with its own disk: {name, script, disk, expectFiles, standard: pal or ntsc}. "
+        + "The report has one line for a case that passed, and the step, the reason and the screen for one that failed: a crash, a missing text, a wrong value. Only a call without cases checks timing, picture and sound. "
+        + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not together with script, pilot, watch and frames.',
+      disk: 'A copy goes into drive 8: of an image (path of a d64, g64, d71, g71 or d81), or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type, text or hex}], state: one of these words, free: blocks that are left}; '
+        + "instead of files: image, or from (name of an earlier case). Cases without a disk of their own get this one, else an empty one. The report names the files that the program changed.",
+      frames: "At most 20000. After 5 minutes the call ends with what it has checked.",
+      zoom: "[left, top, width, height]: the answer shows this part of each picture, enlarged.",
       pilot: "Rules that are evaluated at the start of every frame, when script is over. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire), else it is released. "
         + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}, before the next frame) or ends the run (`end`: true). Without `if` a rule always holds. "
         + `\`if\` is an expression: ${EXPRESSION_SYNTAX}. The report counts for each rule how often it was used.`,
       watch: "Expressions as in pilot; the report gives their value at the end and their range.",
-      bothStandards: "Also runs on the other video standard, at the same time where the computer has the processors for it, and reports what differs.",
+      bothStandards: "Also runs on the other video standard and reports what differs.",
       programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
     },
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],

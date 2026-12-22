@@ -10,7 +10,7 @@ import { MACHINE_ARG_SCHEMA } from "./config.js";
 import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
-import { PILOT_EXAMPLE, runAndCheckOperation } from "./programCheck.js";
+import { CASES_EXAMPLE, PILOT_EXAMPLE, runAndCheckOperation } from "./programCheck.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -167,6 +167,11 @@ export const programModule = defineToolModule({
           name: "Play a game with rules",
           description: "Fly to the flowers, avoid the wasp, and take pictures of two moments, on PAL and NTSC",
           arguments: PILOT_EXAMPLE,
+        },
+        {
+          name: "Play several cases",
+          description: "Type into a program with a menu, save and load its file, and meet a full disk",
+          arguments: CASES_EXAMPLE,
         },
       ],
       execute: async (args, ctx) => {

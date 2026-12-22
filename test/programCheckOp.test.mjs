@@ -37,8 +37,8 @@ async function check(source, args, { platform = "vice", second } = {}) {
 test("a model finds run_and_check in the tool list, with its parameters", () => {
   const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
   assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
-  for (const name of ["program", "path", "frames", "script", "pilot", "watch", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
-  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*each fault/);
+  for (const name of ["program", "path", "frames", "script", "cases", "disk", "pilot", "watch", "zoom", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
+  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*cases\?.*\).*type, check: faults with line.*Disk faults, many cases, PAL\+NTSC/);
 });
 
 test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
@@ -54,7 +54,7 @@ test("[A:TOOL-960r] run_and_check answers with one short text and one image, and
   const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
   for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
   // The second report on the same program names the fault, and does not explain it again.
-  const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 30] });
+  const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
   assert.match(again.text, /\nAs before: /);
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);

@@ -32,7 +32,7 @@ const WIDEST = 760;
 /** The part `[left, top, width, height]` of a picture, each pixel as a square of the largest size that fits. */
 export function enlarge({ width, height, pixels }: BorderFrame, [left = 0, top = 0, wide = width, high = height]: readonly number[]): BorderFrame {
   const x = Math.min(left, width - 1), y = Math.min(top, height - 1);
-  const w = Math.min(wide, width - x), h = Math.min(high, height - y);
+  const w = Math.max(1, Math.min(wide, width - x)), h = Math.max(1, Math.min(high, height - y));
   const scale = Math.max(1, Math.min(8, Math.floor(WIDEST / w), Math.floor(WIDEST / h)));
   const out = new Uint8Array(w * h * scale * scale);
   for (let row = 0; row < h * scale; row += 1) {

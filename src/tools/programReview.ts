@@ -53,7 +53,7 @@ const MOST_MS = 300_000;
 const PATIENCE = 500;
 /** In a case, where a disk may have to be read first: about half a minute on the screen. */
 const CASE_PATIENCE = 1500;
-/** Pictures of all cases together. */
+/** Pictures of all cases that the answer shows. */
 const MOST_SHOTS = 12;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MOST_PRG_BYTES = 0x10002;
@@ -273,7 +273,14 @@ async function onDisk(client: ViceClient, tools: ExclusiveMonitorTools, fn: (dis
   const disk = new CaseDisk(drive, directory);
   try {
     let checked: Checked;
-    try { checked = await fn(disk); } finally { await disk.finish(); }
+    try {
+      checked = await fn(disk);
+    } catch (error) {
+      // The connection may be gone; what ended the run is the message.
+      await disk.finish().catch(() => {});
+      throw error;
+    }
+    await disk.finish();
     const changes = disk.changes();
     return { ...checked, ...(changes === undefined ? {} : { changes }) };
   } finally {
@@ -299,13 +306,13 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
   const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
     ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
   })), {
-    prg: built.prg, patience: CASE_PATIENCE, place, size: emulators, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    prg: built.prg, patience: CASE_PATIENCE, place, size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
     onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
   });
-  const shots = results.flatMap((result) => result.shots).slice(0, MOST_SHOTS);
+  const shots = results.flatMap((result) => result.shots);
   const text = [casesReport(results, { emulators, seconds: Math.round((Date.now() - began) / 1000) }), ...(built.note === undefined ? [] : [built.note]), ...(shots.length > 0 ? [await savePictures(shots)] : [])].join("\n");
   const result = textResult(text);
-  return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
+  return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.slice(0, MOST_SHOTS).map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
 /** The faults that earlier calls have explained, by the path of the program. */
@@ -321,12 +328,16 @@ function knownFaults(program: string): Set<string> {
 /** Writes each picture at full size; the names of the files have the frame and what is shown. */
 async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
   const directory = await createDefaultRunDirectory("check");
+  const taken = new Set<string>();
   const names = await Promise.all(pictures.map(async ({ frame, label, picture: { width, height, pixels } }) => {
-    const name = `${frame}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "picture"}.png`;
+    const base = `${frame}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "picture"}`;
+    let name = `${base}.png`;
+    for (let number = 2; taken.has(name); number += 1) name = `${base}-${number}.png`;
+    taken.add(name);
     await writeFile(path.join(directory, name), await encodeIndexedPng(width, height, pixels));
     return name;
   }));
-  return `Pictures (shown in this order; files in ${directory}): ${names.join(", ")}.`;
+  return `Pictures (${names.length > MOST_SHOTS ? `the first ${MOST_SHOTS} are ` : ""}shown in this order; files in ${directory}): ${names.join(", ")}.`;
 }
 
 function judge({ replay, diagnoses, pictures, late }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {

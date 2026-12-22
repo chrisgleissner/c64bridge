@@ -219,7 +219,7 @@ test("a fault that an earlier report has explained is only named", () => {
   const report = (faults, notes = []) => reportText({ summary: "S.", faults, notes, measured: "" }, [], { known });
   const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) runs every frame, but was late ${count} times, first in frame ${count}0; ${"and so on ".repeat(10)}`;
   assert.match(report([late(3), "Voice 1 is out of tune: 5."], ["Look here 1."]), /^S\.\n1\. The main loop .*\n2\. Voice 1 .*\nLook at: Look here 1\.$/);
-  assert.match(report([late(5), "Voice 2 is out of tune: 5."], ["Look here 2."]), /^S\.\n1\. Voice 2 is out of tune: 5\.\nAs before: The main loop \(wait at w .{20,70}\.$/);
+  assert.match(report([late(5), "Voice 2 is out of tune: 5."], ["Look here 2."]), /^S\.\n1\. Voice 2 is out of tune: 5\.\nAs before: The main loop \(wait at w .{20,70}\.\nLook at, as before: Look here 2\.$/);
 });
 
 test("the horizontal blank hides a colour change, and the window hides the border", () => {

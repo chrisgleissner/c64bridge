@@ -160,7 +160,8 @@ class CaseRun {
   private readonly keys = new KeyWatch();
   private frame = 0;
   private ram: Buffer = Buffer.alloc(0x10000);
-  private io: Buffer = Buffer.alloc(0x800);
+  /** $D000-$DBFF: the VIC-II, the SID and the colour RAM. */
+  private io: Buffer = Buffer.alloc(0xc00);
   private port = 0;
   private pc = 0;
   private sp = 0xff;
@@ -181,7 +182,7 @@ class CaseRun {
     this.metadata = await client.registersAvailable(0);
     const view = {
       text: () => screenTextOf(this.ram, this.io[0x18]!, this.port), lowerCase: () => (this.io[0x18]! & 2) !== 0,
-      byte: (address: number) => address >= 0xd000 && address < 0xd800 ? this.io[address - 0xd000]! : address === 0xdd00 ? this.port : this.ram[address]!,
+      byte: (address: number) => address >= 0xd000 && address < 0xdc00 ? this.io[address - 0xd000]! & (address < 0xd800 ? 0xff : 0x0f) : address === 0xdd00 ? this.port : this.ram[address]!,
       asksForKey: () => this.keys.asks && this.ram[KEY_COUNT] === 0,
     };
     const last = Date.now() + LONGEST_CASE_MS;
@@ -237,7 +238,7 @@ class CaseRun {
         const exit = client.exitMonitor();
         return Promise.all([client.registersGet(0), client.memGet(0, 0x01ff), exit]);
       });
-      const all = [Promise.all(stops), client.memGetBank(0, 0xffff, ram), client.memGetBank(0xd000, 0xd7ff, io), client.memGetBank(0xdd00, 0xdd00, io), player.types ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : Promise.resolve(undefined)] as const;
+      const all = [Promise.all(stops), client.memGetBank(0, 0xffff, ram), client.memGetBank(0xd000, 0xdbff, io), client.memGetBank(0xdd00, 0xdd00, io), player.types ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : Promise.resolve(undefined)] as const;
       return Promise.all(all);
     }, BATCH_TIMEOUT_MS);
     const [stops, memory, registers, port, history] = await read;
@@ -287,57 +288,68 @@ class CaseRun {
  * All cases, `size` at a time. `open` starts a VICE, gives it to its function and stops it. A case that goes on with the
  * disk of another one waits for it.
  */
-export async function runCases<Client extends ReviewMonitor>(plans: readonly CasePlan[], open: <T>(fn: (client: Client, tools: CaseTools) => Promise<T>) => Promise<T>, options: CaseOptions & { readonly size: number; readonly onDone?: (done: number) => void }): Promise<CaseResult[]> {
+export async function runCases<Client extends ReviewMonitor>(plans: readonly CasePlan[], open: <T>(fn: (client: Client, tools: CaseTools) => Promise<T>) => Promise<T>, options: CaseOptions & { readonly size: number; readonly mostMs?: number; readonly onDone?: (done: number) => void }): Promise<CaseResult[]> {
   const results = new Map<CasePlan, CaseResult>();
   const waiting = [...plans];
   const source = (plan: CasePlan) => plans.find(({ name, standard }) => name === plan.from && standard === plan.standard);
   let wake: () => void = () => {};
   let changed = new Promise<void>((resolve) => { wake = resolve; });
-  const finished = (result: CaseResult) => {
-    results.set(result.plan, result);
-    options.onDone?.(results.size);
+  /** Everybody who waits looks again. The next one waits for a new promise: a fulfilled one would never let the others work. */
+  const announce = () => {
     const before = wake;
     changed = new Promise<void>((resolve) => { wake = resolve; });
     before();
   };
+  const finished = (result: CaseResult) => {
+    results.set(result.plan, result);
+    options.onDone?.(results.size);
+    announce();
+  };
+  const last = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
+  /** The next case that can start now. */
+  const ready = (): CasePlan | undefined => {
+    if (Date.now() > last) for (const plan of waiting.splice(0)) finished({ plan, frames: 0, failures: [`not run, because the call took ${Math.round(options.mostMs! / 1000)} s`], shots: [] });
+    const index = waiting.findIndex((plan) => plan.from === undefined || results.has(source(plan)!));
+    return index < 0 ? undefined : waiting.splice(index, 1)[0];
+  };
   const take = async (): Promise<CasePlan | undefined> => {
-    while (waiting.length > 0) {
-      const index = waiting.findIndex((plan) => plan.from === undefined || results.has(source(plan)!));
-      if (index >= 0) return waiting.splice(index, 1)[0];
+    for (;;) {
+      const plan = ready();
+      if (plan || waiting.length === 0) return plan;
       await changed;
     }
-    return undefined;
   };
   const problems: unknown[] = [];
   const worker = async (): Promise<void> => {
-    let next = await take();
-    while (next) {
-      await open(async (client, tools) => {
-        for (; next; next = await take()) {
-          const plan = next;
-          const given = plan.from === undefined ? plan.disk : results.get(source(plan)!)!.disk;
-          try {
-            const result = await runCase(client, tools, plan, options, given);
-            finished(result);
-            if (result.spent) {
-              next = await take();
-              return;
+    let attempts = 0;
+    for (let next = await take(); next; next = await take()) {
+      try {
+        await open(async (client, tools) => {
+          // Nobody waits here for the disk of another case: an emulator without work costs a processor.
+          for (; next; next = ready()) {
+            const plan = next;
+            const given = plan.from === undefined ? plan.disk : results.get(source(plan)!)!.disk;
+            let result: CaseResult;
+            try {
+              result = await runCase(client, tools, plan, options, given);
+            } catch (error) {
+              options.signal?.throwIfAborted();
+              // The emulator may be in any state: the next case gets a new one.
+              result = { plan, frames: 0, failures: [`not finished: ${error instanceof Error ? error.message : String(error)}`], shots: [], spent: true };
             }
-          } catch (error) {
-            options.signal?.throwIfAborted();
-            finished({ plan, frames: 0, failures: [`not finished: ${error instanceof Error ? error.message : String(error)}`], shots: [] });
-            // The emulator may be in any state: the next case gets a new one.
-            next = await take();
-            return;
+            finished(result);
+            if (result.spent) return;
           }
-        }
-      }).catch((error: unknown) => {
+        });
+      } catch (error) {
         options.signal?.throwIfAborted();
         problems.push(error);
-        if (next && !results.has(next)) waiting.unshift(next);
-        next = undefined;
-        wake();
-      });
+        if (!next || results.has(next)) continue;
+        waiting.unshift(next);
+        announce();
+        // A computer under load can miss the start of an emulator once.
+        if ((attempts += 1) > 1) return;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(options.size, plans.length) }, worker));

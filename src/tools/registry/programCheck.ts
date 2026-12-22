@@ -20,6 +20,11 @@ const text = stringSchema({ minLength: 1, maxLength: 200 });
 const long = stringSchema({ minLength: 1, maxLength: 2000 });
 const hostPath = stringSchema({ minLength: 1, maxLength: 4096 });
 const either = <T>(schema: Schema<T>): Schema<T | string> => ({ jsonSchema: {}, parse: (value, path = "$") => typeof value === "string" ? hostPath.parse(value, path) : schema.parse(value, path) });
+/** Some clients send an object as text when the tool list does not name the argument. */
+const objectInText = (value: unknown): unknown => {
+  if (typeof value !== "string" || !value.trimStart().startsWith("{")) return value;
+  try { return JSON.parse(value) as unknown; } catch { return value; }
+};
 const file = either(objectSchema({
   properties: {
     path: optionalSchema(hostPath), name: optionalSchema(stringSchema({ minLength: 1, maxLength: 16 })), type: optionalSchema(stringSchema({ enum: ["prg", "seq", "usr"] })),
@@ -54,7 +59,7 @@ const rule = objectSchema({
 const oneCase = objectSchema({
   properties: {
     name: optionalSchema(stringSchema({ minLength: 1, maxLength: 60 })), script: optionalSchema(arraySchema(step, { maxItems: 100 })), disk: optionalSchema(disk),
-    files: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), standard: optionalSchema(stringSchema({ enum: ["pal", "ntsc"] })),
+    expectFiles: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), standard: optionalSchema(stringSchema({ enum: ["pal", "ntsc"] })),
   },
   additionalProperties: false,
 });
@@ -69,7 +74,7 @@ const schema = objectSchema({
     frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
     script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
     cases: listed(optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 })), { type: "array" }),
-    disk: listed(optionalSchema(disk), {}),
+    disk: listed({ jsonSchema: {}, parse: (value, path) => optionalSchema(disk).parse(objectInText(value), path) }, { type: ["string", "object"] }),
     pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
     watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
     zoom: listed(optionalSchema(arraySchema(numberSchema({ integer: true, minimum: 0, maximum: 1000 }), { minItems: 4, maxItems: 4 })), { type: "array" }),
@@ -92,6 +97,16 @@ export const PILOT_EXAMPLE = {
     { if: "state == 3", end: true },
   ],
   watch: ["word(score)", "lives", "xs[flower & 7]"],
+};
+
+/** Plays test/fixtures/cases/notes.asm: a menu, typed notes and a file. */
+export const CASES_EXAMPLE = {
+  op: "run_and_check", path: "notes.asm",
+  cases: [
+    { name: "save", script: [{ waitFor: "4 LOAD" }, { type: "1Bach{RETURN}3" }, { waitFor: "SAVED" }], expectFiles: { NOTES: "BACH" } },
+    { name: "load", disk: { from: "save" }, script: [{ waitFor: "4 LOAD" }, { type: "42" }, { waitFor: "1 NOTES" }, { expect: { text: "BACH", count: 1 } }] },
+    { name: "disk full", disk: "full", script: [{ waitFor: "4 LOAD" }, { type: "3" }, { waitFor: "DISK ERROR" }] },
+  ],
 };
 
 export const runAndCheckOperation: GroupedOperationConfig = {
