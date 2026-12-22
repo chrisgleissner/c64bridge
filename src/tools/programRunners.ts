@@ -1445,7 +1445,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       resources: ["c64://guide/bootstrap"],
       location,
     };
-    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset." : ""}${labels.note}`, {
+    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}`, {
       success: true,
       path: parsed.path,
       location,
