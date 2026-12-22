@@ -1,6 +1,5 @@
 // Assembler-facing statements of data/assembly/assembly-spec.md, data/context/bootstrap.md and the example sources, tested against the
 // assembler of this server (6502-toolkit) and its CPU emulator, plus the opcode data of that package against the VICE fixture.
-import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +9,6 @@ import { OPCODE_CYCLES } from "../../src/tools/translation/opcodeInventory.ts";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { parseOpcodeTable } from "./cpuTables.mjs";
-import { assemble64tass, have64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
@@ -113,17 +111,11 @@ knowledgeTest(["CPU-020", "CPU-021"], "expression operators and precedence: unar
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
-const BYTE_SELECTORS = "* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n";
 knowledgeTest(["CPU-021d"], "< and > in front of an expression select a byte of all of it; parentheses give the other meaning", () => {
-  assert.deepEqual(body(BYTE_SELECTORS), [0x05, 0x24, 0x10, 0x02, 0x06, 0xa9, 0x05, 0xa9, 0x05, 0xa9, 0x04]);
+  assert.deepEqual(body("* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n"), [0x05, 0x24, 0x10, 0x02, 0x06, 0xa9, 0x05, 0xa9, 0x05, 0xa9, 0x04]);
   // a table that does not end a page tells the two forms apart
   assert.deepEqual(body("* = $c000\ntable = $0400\n lda #>table+1\n lda #(>table)+1\n"), [0xa9, 0x04, 0xa9, 0x05]);
   assert.match(spec, /^\s+\| \("<"\|">"\) , expr ;/m);
-});
-
-test("64tass gives the same bytes for < and > in front of an expression", (t) => {
-  if (!have64tass) return skipOrFail64tass(t, "64tass is required");
-  assert.deepEqual([...assemble64tass(BYTE_SELECTORS).prg], bytes(BYTE_SELECTORS));
 });
 
 knowledgeTest(["CPU-046"], "!scr stores screen codes: lower case shows capitals in the default character set, capitals show graphics characters", () => {

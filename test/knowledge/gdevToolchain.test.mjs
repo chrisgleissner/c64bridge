@@ -1,6 +1,7 @@
 // data/gamedev/toolchain.md (domains TCH and GDEV): tool behaviour is checked by running the installed tool,
 // by pinned extracts of the tools' own source and manuals (test/fixtures/knowledge/gamedev-1), and by the
 // C64 Bridge parsers. Tests that need an external tool skip honestly when it is not installed.
+import test from "#test/runner";
 import assert from "#test/assert";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -19,6 +20,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gdevtc-"));
 const rows = (markdown, startsWith) => markdown.split("\n").filter((l) => l.startsWith(startsWith));
 
 const SAMPLE = "* = $0810\nstart: lda #1\n       sta $d020\nloop:  jmp loop\n";
+
+test("64tass gives the same bytes as the built-in assembler for < and > in front of an expression", (t) => {
+  if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
+  const source = "* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n";
+  assert.deepEqual([...assemble64tass(source).prg], [...assembleWithDiagnostics(source).prg]);
+});
 
 knowledgeTest(["TCH-002", "TCH-003", "TCH-004"], "64tass 1.60: -Wall --cbm-prg -l -L; the label file has lines 'name<TAB><TAB>= $addr' and the PRG starts with its load address", (t) => {
   if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
