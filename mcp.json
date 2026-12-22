@@ -53,8 +53,12 @@
       "default": "200"
     },
     "C64BRIDGE_STRUCTURED_CONTENT": {
-      "description": "Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result is always complete",
+      "description": "Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result states every fact",
       "default": ""
+    },
+    "C64BRIDGE_MAX_RESULT_CHARS": {
+      "description": "Characters of the text of one tool result (500 or more); a longer text goes to a file below C64BRIDGE_STATE_DIR/runs, and the result has its beginning, its end and the path; 0 returns every text complete, for a client that cannot read files of the server",
+      "default": "4000"
     },
     "C64BRIDGE_VERBOSE_SCHEMA": {
       "description": "Set to 1 to include full per-operation schemas in tools/list",

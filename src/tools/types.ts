@@ -135,6 +135,8 @@ export interface ResultWireText {
   readonly covers?: readonly string[];
   /** Shorter forms of top-level keys of the structured data; the text states them instead of the full values. */
   readonly shown?: Readonly<Record<string, unknown>>;
+  /** Characters of the text of this result, instead of RESULT_TEXT_LIMIT (src/mcp/resultLimit.ts). */
+  readonly limit?: number;
 }
 
 export const OPERATION_DISCRIMINATOR = "op" as const;

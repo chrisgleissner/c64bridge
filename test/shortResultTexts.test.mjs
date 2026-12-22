@@ -14,7 +14,7 @@ import { registerSecret } from "../src/redact.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { jsonResult } from "../src/tools/responses.js";
-import { shownAnalysis } from "../src/tools/sidwaveText.js";
+import { shownAnalysis, shownReport } from "../src/tools/sidwaveText.js";
 
 const SCORE = fs.readFileSync(fileURLToPath(new URL("../data/sound/examples/chiptune_drive.yaml", import.meta.url)), "utf8");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-short-"));
@@ -121,6 +121,31 @@ test("an analysis keeps the runs only when a bar repeats", () => {
   assert.equal(shownAnalysis(data(2)).form.runs.length, 1);
 });
 
+test("a long analysis states the first places of a motif and no labels when every bar is new", () => {
+  const places = Array.from({ length: 9 }, (_, bar) => ({ voice: 1, bar, beat: 0.5 }));
+  const shown = shownAnalysis({
+    form: { barLabels: Array.from({ length: 70 }, (_, bar) => `#${bar}`).join(""), distinctBars: 70, runs: Array.from({ length: 70 }, (_, bar) => ({ label: `#${bar}`, startBar: bar, bars: 1 })) },
+    motifs: [{ notes: 4, occurrenceCount: 9, occurrences: places }],
+    techniques: [{ name: "vibrato", voices: [3], summary: "the frequency oscillates", evidence: { runs: 5 } }],
+  });
+  assert.deepEqual(shown.form, { distinctBars: 70 });
+  assert.deepEqual(shown.motifs, [{ notes: 4, occurrenceCount: 9, firstOccurrences: ["voice 1 bar 0 beat 0.5", "voice 1 bar 1 beat 0.5", "voice 1 bar 2 beat 0.5"] }]);
+  assert.deepEqual(shown.techniques, [{ name: "vibrato", voices: [3], evidence: { runs: 5 } }]);
+});
+
+test("a transformation counts the changed places and names the first", () => {
+  const changed = Array.from({ length: 80 }, (_, index) => `/voices/${index}`);
+  assert.deepEqual(shownReport({ changed, warnings: [] }), { changed: "80 places, first /voices/0, /voices/1, /voices/2, /voices/3, /voices/4", warnings: [] });
+  assert.deepEqual(shownReport({ changed: ["/a"] }), { changed: ["/a"] });
+});
+
+test("a write of many bytes does not repeat them", async () => {
+  const { client } = memoryClient();
+  const write = async (count) => textOf(await invoke("c64_memory", { op: "write", address: "$4000", bytes: "A9".repeat(count), verify: true }, context(client)));
+  assert.match(await write(4), /A9A9A9A9/);
+  assert.ok((await write(500)).length < 200);
+});
+
 test("compare states the part of a long pattern that differs", async () => {
   fs.writeFileSync(file("a.yaml"), SCORE);
   // The first change is in a groove of several hundred characters.
@@ -172,7 +197,8 @@ test("extract sprites lists address and row count, and the bytes with includeRow
   const text = textOf(short);
   assert.equal(short.structuredContent.data.sprites.length, 16, text);
   assert.ok(Buffer.byteLength(text) < 1200, `${Buffer.byteLength(text)} bytes`);
-  assert.match(text, /\$2040 .*21/);
+  assert.match(text, /in every row: nonZeroRows=21 /);
+  assert.match(text, /\$2040 \$81/);
   assert.doesNotMatch(text, /3C3C3C/i);
   assert.match(text, /includeRows/);
   assert.match(textOf(await invoke("c64_extract", { ...args, length: 64, includeRows: true }, context(client))), /3C ?3C ?3C/i);

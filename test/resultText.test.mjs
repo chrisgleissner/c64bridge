@@ -82,3 +82,10 @@ test("an error states the details that its message does not name", () => {
   const stated = toolErrorResult(new ToolValidationError("Two problems", { details: { errors: 2 }, stated: ["errors"] }));
   assert.equal(resultText(stated), "Two problems");
 });
+
+test("a table states a value that every row has once", () => {
+  const rows = [1, 2, 3, 4].map((id) => ({ id, file: "/work/main.asm", on: true }));
+  assert.equal(renderData({ rows }), "rows (id; in every row: file=/work/main.asm on=true):\n  1\n  2\n  3\n  4");
+  assert.equal(renderData({ rows: rows.slice(0, 3) }).split("\n")[1], "  1 /work/main.asm true");
+  assert.equal(renderData({ rows: rows.map(() => ({ on: true })) }).split("\n").length, 5, "rows that are all the same are counted by their lines");
+});

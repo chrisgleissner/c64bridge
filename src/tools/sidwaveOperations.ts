@@ -38,7 +38,7 @@ import {
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
 import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
-import { shownAnalysis, shownChange, shownContract } from "./sidwaveText.js";
+import { shownAnalysis, shownChange, shownContract, shownReport } from "./sidwaveText.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -281,7 +281,8 @@ const definitions: Definition[] = [
         throw new ToolValidationError("Unknown transform action", { path: "$.action", details: { allowed: Object.keys(actions) } });
       }
       const result = actions[args.action as keyof typeof actions]();
-      return { action: args.action, report: result.report, ...(await writeScore(args, input, args.action!, result.text, ctx)) };
+      const written = { action: args.action, report: result.report, ...(await writeScore(args, input, args.action!, result.text, ctx)) };
+      return new ShortenedResult(written, { report: shownReport({ ...result.report }) });
     },
   },
   {

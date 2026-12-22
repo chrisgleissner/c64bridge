@@ -14,6 +14,8 @@ import {
 } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { unknownErrorResult } from "../errors.js";
+import { limitResultText, resultLimit } from "../../mcp/resultLimit.js";
+import { fairLimit } from "../../mcp/shortenText.js";
 import { allResultText } from "../../mcp/resultText.js";
 
 export const MAX_BATCH_COMMANDS = 64;
@@ -78,14 +80,23 @@ interface BatchResult {
 
 const BATCH_KEYS = ["total", "executed", "succeeded", "failed", "elapsedMs", "results"] as const;
 
+/** Characters of the texts of all commands together. */
+const BATCH_TEXT_LIMIT = 8000;
+/** A long text keeps at least this much, also in a batch of many commands. */
+const MIN_COMMAND_CHARS = 500;
+
 /** The batch as the client reads it: one summary line, then the text each command would have returned on its own. */
 function batchText(summary: { total: number; succeeded: number; failed: number; elapsedMs: number; results: readonly BatchResult[] }, commands: readonly BatchCommandText[]): string {
   const notRun = summary.total - summary.results.length;
   const head = `${summary.succeeded} of ${summary.total} commands succeeded${summary.failed ? `, ${summary.failed} failed` : ""}${notRun ? `, ${notRun} not run` : ""} (${summary.elapsedMs} ms).`;
+  const full = summary.results.map((result, index) => commands[index]?.text ?? result.error ?? "");
+  // The commands share the space of the batch; a short text leaves its part to the long ones.
+  const space = Math.max(BATCH_TEXT_LIMIT, resultLimit());
+  const share = Math.min(resultLimit(), Math.max(MIN_COMMAND_CHARS, fairLimit(full.map((text) => text.length), space)));
   return [head, ...summary.results.map((result, index) => {
-    const { op, text } = commands[index] ?? {};
+    const { op } = commands[index] ?? {};
     const notes = [result.description, `${result.elapsedMs} ms`, result.images ? `${result.images} image(s) follow` : undefined].filter(Boolean).join(", ");
-    return `\n[${result.index}] ${result.tool}${op ? ` ${op}` : ""} (${notes})${result.success ? "" : " FAILED"}:\n${text ?? result.error ?? ""}`;
+    return `\n[${result.index}] ${result.tool}${op ? ` ${op}` : ""} (${notes})${result.success ? "" : " FAILED"}:\n${limitResultText(full[index]!, [result.tool, op].filter(Boolean).join("."), share)}`;
   })].join("\n");
 }
 
@@ -253,7 +264,7 @@ export const batchModuleGroup = defineToolModule({
             elapsedMs: totalElapsedMs,
             results,
           };
-          const wire = (head = "") => ({ text: `${head}${batchText(summary, texts)}`, covers: [...BATCH_KEYS] });
+          const wire = (head = "") => ({ text: `${head}${batchText(summary, texts)}`, covers: [...BATCH_KEYS], limit: Infinity });
 
           if (cancelled) {
             const message = `c64_batch was cancelled by the client after ${results.length} of ${parsed.commands.length} commands`;

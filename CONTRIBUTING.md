@@ -121,7 +121,9 @@ tools; new work keeps it that way.
   field, name the field in `covers`; `test/wireResultCompleteness.test.mjs`
   checks that no other fact is lost. Leave out bulk data unless asked for (for example raw pixels only
   with `includePixels: true`), cap large results, and mark cut-short results
-  (`truncated: true`).
+  (`truncated: true`). A client sends every result again with each later request,
+  so a text has at most 4,000 characters (`src/mcp/resultLimit.ts` writes a longer
+  one to a file): state the answer first, and let the caller name the part it needs.
 - **Actionable errors.** Invalid arguments return a tool error (`isError`,
   through `ToolValidationError`) naming the argument and the fix. An
   operation unavailable on the active backend names the backends that

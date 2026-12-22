@@ -13,7 +13,8 @@ import {
   type ToolExecutionContext,
   type ToolRunResult,
 } from "./types.js";
-import { booleanSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
+import { booleanSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
+import { answerListing } from "./asmListing.js";
 import { textResult } from "./responses.js";
 import {
   ToolExecutionError,
@@ -422,6 +423,21 @@ const uploadBasicArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const listingItemsSchema = stringSchema({ minLength: 1, maxLength: 400 });
+
+/** `true`, or the parts to return as text; a client that sends every value as text sends "true". */
+const listingSchema: Schema<boolean | string> = {
+  jsonSchema: {
+    type: ["boolean", "string"],
+    description: "Write PRG, labels and listing (address, bytes, cycles per line) to files and return their paths; a text such as \"drawscore,120-140,$C020\" also returns the lines of these labels, source lines or addresses.",
+  },
+  parse: (value, at) => {
+    if (typeof value === "boolean") return value;
+    const items = listingItemsSchema.parse(value, at);
+    return items === "true" ? true : items === "false" ? false : items;
+  },
+};
+
 const uploadAsmArgsSchema = objectSchema({
   description: "Arguments for uploading and running a 6502/6510 assembly program.",
   properties: {
@@ -434,7 +450,7 @@ const uploadAsmArgsSchema = objectSchema({
       description: "Poll the screen for evidence of execution (up to C64BRIDGE_POLL_MAX_MS, default 2 s); a program that changes nothing on screen and does not return to BASIC is an error. Without verify nothing is polled and execution is reported as \"unconfirmed\". The bytes at the load address must match the assembled program either way.",
       default: false,
     }),
-    listing: optionalSchema(booleanSchema({ description: "Return the listing: address, bytes and cycles per source line." })),
+    listing: optionalSchema(listingSchema),
   },
   additionalProperties: false,
 });
@@ -906,7 +922,7 @@ export function assemblyFailure(result: Pick<DiagnosticsResult, "diagnostics" | 
   );
 }
 
-/** Compact listing rows: one per source line with a label or output. */
+/** Listing rows of the structured data: one per source line with a label or output. */
 function listingRows(listing: readonly ListingEntry[]) {
   return listing.slice(0, LISTING_MAX_ENTRIES).map((entry) => ({
     file: entry.file,
@@ -917,18 +933,6 @@ function listingRows(listing: readonly ListingEntry[]) {
     ...(entry.maxCycles !== undefined && entry.maxCycles !== entry.cycles ? { maxCycles: entry.maxCycles } : {}),
     text: entry.text.trim(),
   }));
-}
-
-/** The listing as text: line, address, bytes, cycles (best to worst case), source; a file name line when the file changes. */
-function listingText(rows: ReturnType<typeof listingRows>): string {
-  let file: string | undefined;
-  return rows.flatMap((row) => {
-    const cycles = row.cycles === undefined ? "" : ` ${row.cycles}${row.maxCycles !== undefined ? `-${row.maxCycles}` : ""}cy`;
-    const line = `${row.line} ${row.address} ${row.bytes}${cycles} | ${row.text}`;
-    if (row.file === file) return [line];
-    file = row.file;
-    return [`${row.file}:`, line];
-  }).join("\n");
 }
 
 /** Data of a program start that its message states, or that names no fact about the start. */
@@ -1065,6 +1069,9 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     const warningNote = (placement.length > 0 ? ` Warning: ${placement.join(" ")}` : "")
       + (asmWarnings.length > 0 ? ` Assembler warnings: ${asmWarnings.join(" | ")}` : "");
     const rows = parsed.listing ? listingRows(diagnosed.listing) : undefined;
+    const listing = parsed.listing
+      ? await answerListing({ entries: diagnosed.listing, symbols: asmResult.symbols, prg, listing: parsed.listing, ...(fileName ? { fileName } : {}) })
+      : undefined;
     const data = {
       kind: "upload_run_asm" as const,
       format: "prg" as const,
@@ -1080,7 +1087,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       ...symbolFields,
       ...warningFields,
       ...(diagnosed.diagnostics.length > 0 ? { diagnostics: diagnosticsDetails(diagnosed).diagnostics } : {}),
-      ...(rows ? { listing: rows, ...(diagnosed.listing.length > LISTING_MAX_ENTRIES ? { listingTruncated: true } : {}) } : {}),
+      ...(rows ? { listing: rows, listingFiles: listing?.files, ...(diagnosed.listing.length > LISTING_MAX_ENTRIES ? { listingTruncated: true } : {}) } : {}),
     };
     const message = stoppedInProgram
       ? `Assembly program assembled, uploaded and started; a checkpoint stopped the CPU at ${fmt(stoppedAt!)}${stopLabel ? ` (${stopLabel})` : ""} inside the program. Use c64_debug to inspect, step or continue.`
@@ -1106,9 +1113,9 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       ...symbolFields,
       ...warningFields,
     }, {
-      ...(rows ? { text: `${text}\nListing (line, address, bytes, cycles | source):\n${listingText(rows)}` } : {}),
+      ...(listing ? { text: `${text}\n${listing.text}` } : {}),
       covers: [
-        ...START_COVERS, "warnings", "execution", "stoppedAt", "stoppedAtLabel", "listing",
+        ...START_COVERS, "warnings", "execution", "stoppedAt", "stoppedAtLabel", "listing", "listingFiles",
         // A queued start is in the message; a drained keyboard buffer is the normal case.
         ...(keyboardFeed?.status === "drained" || startQueued ? ["keyboard"] : []),
         ...(diagnosed.diagnostics.every((d) => d.suggestion === undefined && d.context === undefined) ? ["diagnostics"] : []),

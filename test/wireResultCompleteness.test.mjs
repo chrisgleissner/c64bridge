@@ -27,7 +27,7 @@ const CALLS = {
   vice: [
     ["c64_program", { op: "upload_run_basic", program: '10 PRINT "HI"\n20 PRINT "HI"' }, { ignore: ["entryAddress"] }], // decimal form of the load address
     ["c64_program", { op: "upload_run_asm", program: ASM }, START],
-    ["c64_program", { op: "upload_run_asm", program: ASM, listing: true }, START],
+    ["c64_program", { op: "upload_run_asm", program: ASM, listing: true }, { ignore: [...START.ignore, "labels", "listing"] }], // the text gives the path once with the three extensions
     ["c64_program", { op: "lint", source: ASM, cycles: true }],
     ["c64_memory", { op: "read_screen" }, { ignore: ["length"] }], // length of the screen text that is shown
     ["c64_memory", { op: "read", address: "start", length: 16 }],

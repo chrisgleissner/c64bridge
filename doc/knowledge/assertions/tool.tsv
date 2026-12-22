@@ -623,3 +623,4 @@ TOOL-993	test	bridge	test:test/importGrid.test.mjs	2026-12-22	src/tools/sidwaveG
 TOOL-993b	test	bridge	test:test/importGrid.test.mjs	2026-12-22	`exactGrid` in src/tools/sidwaveGrid.ts: within 0.5 percent of 4/3, 2/3, 1/3, 1/6, 1/12, 1/24 or 1/48 beat; also for the quantise action of transform
 TOOL-993c	test	bridge	test:test/importGrid.test.mjs	2026-12-22	the importers of sidwave 0.13.0 count the limited tempos in their report only; the server makes a loss of them; the test compares the durations of the score at 220 and 250 BPM
 TOOL-994	test	bridge	test:test/gd2EditorFormats.test.mjs	2026-12-22	`readTmx` in src/assets/mapFormats.ts; `trans` and `opacity` as in the TMX map format reference of Tiled; not compared with a picture exported by Tiled
+TOOL-995	test	bridge	test:test/resultLimit.test.mjs ; src:BRIDGE:src/mcp/resultLimit.ts:12-24	2026-12-22	rules taken from the document as specification; implementation under test (not circular)

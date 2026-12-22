@@ -535,6 +535,7 @@ async function main() {
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const { name } = request.params;
     const args = request.params.arguments ?? {};
+    const callName = [name, args.op].filter((part) => typeof part === "string").join(".").slice(0, 80);
     const startedAt = Date.now();
     const loggedArguments = formatPayloadForDebug(redactToolArguments(name, args));
     writeDiagnosticEvent("mcp_call_tool_start", {
@@ -580,7 +581,7 @@ async function main() {
       }
       await progress?.flush();
 
-      const response = toCallToolResult(result);
+      const response = toCallToolResult(result, process.env, callName);
       const latency = Date.now() - startedAt;
       const bytes = contentByteLength(response.content);
       const status = result.isError ? "error" : "ok";
@@ -604,7 +605,7 @@ async function main() {
     } catch (error) {
       const latency = Date.now() - startedAt;
       const fallback = unknownErrorResult(error);
-      const response = toCallToolResult(fallback);
+      const response = toCallToolResult(fallback, process.env, callName);
       const bytes = contentByteLength(response.content);
 
       toolLogger.error(`call tool name=${name} status=failed bytes=${bytes} latencyMs=${latency} error=${formatErrorMessage(error)}`);

@@ -57,6 +57,12 @@ interface BackgroundTask extends TaskCore {
   _facade?: C64Facade; // transient: facade pinned at start, so a later backend switch cannot retarget the task
 }
 
+/** A task in the list: what decides about the next call. The result and the times come with task_result. */
+function shownTask(task: Record<string, unknown>): Record<string, unknown> {
+  const { name, kind, status, iterations, maxIterations, intervalMs, lastError } = task;
+  return { name, kind, status, iterations, maxIterations: maxIterations ?? undefined, intervalMs, lastError: lastError ?? undefined };
+}
+
 const TASKS: Map<string, BackgroundTask> = new Map();
 const pendingStarts = new Set<BackgroundTask>();
 const logger = loggerFor("background");
@@ -940,7 +946,7 @@ export const tools: ToolDefinition[] = [
           folder: t.folder,
         }));
         const all = [...tasks, ...listNamedCallTasks().map(callTaskListEntry)];
-        return jsonResult({ tasks: all }, { success: true, count: all.length });
+        return jsonResult({ tasks: all }, { success: true, count: all.length }, { shown: { tasks: all.map(shownTask) } });
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);
         return unknownErrorResult(error);

@@ -50,7 +50,10 @@
       "description": "With verify: close a missing quote or parenthesis and rerun; false if a rerun does harm."
     },
     "listing": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "string"
+      ],
       "description": "Return address, bytes and cycles per line."
     },
     "programs": {
