@@ -2071,8 +2071,6 @@ export class ViceBackend implements C64Facade {
   // when Drive<n>Type is 0, and images attached through this backend are
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
-  /** The host file of each attached image as it was after the mount or the last settling. */
-  private readonly attachedImageBytes = new Map<number, Buffer>();
   private readonly savedDriveTypes = new Map<number, number>();
   private trackedStateProcessStart = 0;
 
@@ -2080,7 +2078,6 @@ export class ViceBackend implements C64Facade {
   private syncTrackedState(): void {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
-      this.attachedImageBytes.clear();
       this.savedDriveTypes.clear();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
@@ -2096,8 +2093,7 @@ export class ViceBackend implements C64Facade {
     const image = this.attachedImages.get(8);
     if (image === undefined || !hasTrackBuffer(image) || !/^(127\.|localhost$|::1$)/.test(this.host)) return undefined;
     try {
-      const settled = await settleDriveImage(client, image, this.attachedImageBytes.get(8));
-      if (settled.state !== "changed_on_host") this.attachedImageBytes.set(8, settled.bytes);
+      const settled = await settleDriveImage(client, image);
       if (settled.discardedWrite) console.error(`[vice-backend] ${image} was replaced on the host while VICE had it attached; the drive's late write to it was undone`);
       return settled;
     } catch (error) {
@@ -2232,7 +2228,6 @@ export class ViceBackend implements C64Facade {
         await client.autostart(imagePath, { run: false });
         // The image is attached from here on, also when the LOAD that follows fails.
         this.attachedImages.set(n, imagePath);
-        this.attachedImageBytes.delete(n);
         try {
           outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
         } catch (error) {
@@ -2240,8 +2235,6 @@ export class ViceBackend implements C64Facade {
           console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
         }
       }
-      const mounted = hasTrackBuffer(imagePath) ? await fs.promises.readFile(imagePath).catch(() => undefined) : undefined;
-      if (mounted) this.attachedImageBytes.set(n, mounted);
       if (outcome.pointers) await this.forgetMachineCodeLoad(client, outcome.pointers).catch(() => undefined); // the image is attached either way
       return outcome;
     });
