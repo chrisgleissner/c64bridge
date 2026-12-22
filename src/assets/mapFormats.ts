@@ -14,6 +14,13 @@ const fail = (message: string, details?: Record<string, unknown>): never => {
 export const MAX_XML_BYTES = 2 * 1024 * 1024;
 export const MAX_TILESETS = 16;
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const decodeEntities = (value: string): string => value.replace(/&(?:(amp|lt|gt|quot|apos)|#(\d{1,7})|#x([0-9a-fA-F]{1,6}));/g, (match, name, decimal, hex) => {
+  if (name) return ENTITIES[name]!;
+  const code = decimal ? Number(decimal) : parseInt(hex, 16);
+  return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+});
+
 /** Attributes of one tag, scanned with indexOf so that an unterminated quote costs no more than one pass. */
 function attrs(source: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -26,7 +33,7 @@ function attrs(source: string): Record<string, string> {
     const close = source.indexOf('"', open + 1);
     if (close < 0) break;
     const key = source.slice(i, eq).trim().split(/\s+/).pop() ?? "";
-    if (key && source.slice(eq + 1, open).trim() === "") out[key] = source.slice(open + 1, close);
+    if (key && source.slice(eq + 1, open).trim() === "") out[key] = decodeEntities(source.slice(open + 1, close));
     i = close + 1;
   }
   return out;
@@ -98,6 +105,8 @@ const offset = (value: string | undefined, key: string): number => {
 interface TileLayer {
   readonly attributes: Record<string, string>;
   readonly body: string;
+  /** The layer or a group around it has an opacity below 1. */
+  readonly faded: boolean;
   readonly offsetX: number;
   readonly offsetY: number;
 }
@@ -106,7 +115,7 @@ interface TileLayer {
 function visibleTileLayers(text: string): TileLayer[] {
   const layers = elements(text, "layer");
   const found: TileLayer[] = [];
-  const groups: Array<{ visible: boolean; offsetX: number; offsetY: number }> = [{ visible: true, offsetX: 0, offsetY: 0 }];
+  const groups: Array<{ visible: boolean; faded: boolean; offsetX: number; offsetY: number }> = [{ visible: true, faded: false, offsetX: 0, offsetY: 0 }];
   let next = 0;
   const tag = /<(\/?)(layer|group)(?=[\s/>])/g;
   for (let match = tag.exec(text); match; match = tag.exec(text)) {
@@ -122,7 +131,8 @@ function visibleTileLayers(text: string): TileLayer[] {
     const attributes = attrs(attributeText);
     const parent = groups[groups.length - 1]!;
     const here = {
-      visible: parent.visible && attributes.visible !== "0",
+      visible: parent.visible && attributes.visible !== "0" && Number(attributes.opacity ?? 1) > 0,
+      faded: parent.faded || Number(attributes.opacity ?? 1) < 1,
       offsetX: parent.offsetX + offset(attributes.offsetx, "offsetx"),
       offsetY: parent.offsetY + offset(attributes.offsety, "offsety"),
     };
@@ -131,7 +141,7 @@ function visibleTileLayers(text: string): TileLayer[] {
       continue;
     }
     const layer = layers[next++];
-    if (layer && here.visible) found.push({ attributes, body: layer.body, offsetX: here.offsetX, offsetY: here.offsetY });
+    if (layer && here.visible) found.push({ attributes, body: layer.body, faded: here.faded, offsetX: here.offsetX, offsetY: here.offsetY });
   }
   return found;
 }
@@ -162,11 +172,16 @@ async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache, file
   const tileHeight = int(a.tileheight, "tileheight", 1, 1024);
   const spacing = a.spacing ? int(a.spacing, "spacing", 0, 1024) : 0;
   const margin = a.margin ? int(a.margin, "margin", 0, 1024) : 0;
-  const imagePath = path.resolve(baseDir, attrs(image!.attr).source!);
-  let picture = cache.get(imagePath);
+  const { source, trans } = attrs(image!.attr);
+  // The colour that Tiled draws as transparent, "ff00ff" or "#ff00ff".
+  const rgb = trans === undefined ? undefined : /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(trans)?.slice(1).map((value) => parseInt(value, 16));
+  if (trans !== undefined && !rgb) fail(`Tiled attribute trans must be a colour such as ff00ff; it is "${trans}".`);
+  const imagePath = path.resolve(baseDir, source!);
+  const key = `${imagePath}\0${rgb ?? ""}`;
+  let picture = cache.get(key);
   if (!picture) {
-    picture = await loadIndexedImage(imagePath);
-    cache.set(imagePath, picture);
+    picture = await loadIndexedImage(imagePath, rgb);
+    cache.set(key, picture);
     files.add(imagePath);
   }
   // `columns` as Tiled wrote it; without it Tiled's own formula, which counts the margin on the left only.
@@ -234,7 +249,7 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
     tilesets.push(await loadTileset(tag, dir, cache, files));
   }
   if (tilesets.length === 0) fail("The map has no tileset.");
-  const warnings: string[] = [...cache].flatMap(([file, picture]) => picture.colors.warnings.map((warning) => `Tileset image ${path.basename(file)}: ${warning}`));
+  const warnings: string[] = [...cache].flatMap(([file, picture]) => picture.colors.warnings.map((warning) => `Tileset image ${path.basename(file.split("\0")[0]!)}: ${warning}`));
   tilesets.sort((x, y) => y.firstgid - x.firstgid);
   const pixels = new Int8Array(width * tileWidth * height * tileHeight).fill(TRANSPARENT);
   const image: IndexedImage = { width: width * tileWidth, height: height * tileHeight, pixels };
@@ -250,7 +265,9 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
   }
   let layers = 0;
   let drawn = 0;
-  for (const layer of visibleTileLayers(text)) {
+  const visible = visibleTileLayers(text);
+  if (visible.some((layer) => layer.faded)) warnings.push("Layers with an opacity below 1 are drawn opaque: a C64 picture has no mixed colours.");
+  for (const layer of visible) {
     const data = elements(layer.body, "data")[0];
     if (!data) continue;
     layers += 1;

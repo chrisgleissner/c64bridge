@@ -130,9 +130,12 @@ export interface LoadedImage extends IndexedImage {
   readonly colors: SourceColors;
 }
 
-/** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. */
-export async function loadIndexedImage(inputPath: string): Promise<LoadedImage> {
+/** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. Pixels of the colour `transparent` (RGB) are transparent. */
+export async function loadIndexedImage(inputPath: string, transparent?: readonly number[]): Promise<LoadedImage> {
   const { width, height, data } = await loadRgbaImage(inputPath, "inputPath");
+  if (transparent) {
+    for (let i = 0; i < data.length; i += 4) if (transparent.every((value, channel) => data[i + channel] === value)) data[i + 3] = 0;
+  }
   const colors = translateSourceColors(data, VIC_PALETTE);
   return { ...rgbaToIndexed(width, height, data), colors };
 }
