@@ -33,7 +33,7 @@ test("the offline SIDWave operations run as background tasks without a lease", a
     assert.deepEqual([entry?.effect, entry?.lease, entry?.cancellation], [effect, "none", "honoured"], op);
   }
   const outcome = await runWithInlineWindow(
-    { tool: "c64_sound", op: "render", args: { inputPath: score, durationSeconds: 1, outputPath: at("task.wav") }, ctx: context() },
+    { tool: "c64_sidwave", op: "render", args: { inputPath: score, durationSeconds: 1, outputPath: at("task.wav") }, ctx: context() },
     { inlineMs: 0 },
   );
   assert.equal(outcome.kind, "task");
@@ -48,7 +48,7 @@ test("a render longer than 180 s of a score or SID file runs until its task is c
     __resetForTests();
     const outputPath = at(`${name}-cancelled.wav`);
     const outcome = await runWithInlineWindow(
-      { tool: "c64_sound", op: "render", args: { inputPath, durationSeconds: 600, outputPath }, ctx: context() },
+      { tool: "c64_sidwave", op: "render", args: { inputPath, durationSeconds: 600, outputPath }, ctx: context() },
       { inlineMs: 0 },
     );
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -87,7 +87,7 @@ test("host file operations run while another task holds the exclusive lease; ope
     await ok({ op: "validate", sidwave: SCORE });
     await ok({ op: "convert", sidwave: SCORE, to: "midi", outputPath: at("leased.mid") });
     await ok({ op: "render", sidwave: SCORE, durationSeconds: 1, outputPath: at("leased.wav") });
-    await assert.rejects(toolRegistry.invoke("c64_sound", { op: "compose", seed: 1 }, context()), /blocked by task other/);
+    await assert.rejects(toolRegistry.invoke("c64_sidwave", { op: "compose", seed: 1 }, context()), /blocked by task other/);
   } finally {
     __resetForTests();
   }

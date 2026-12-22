@@ -175,6 +175,7 @@ async function startServer(port, label) {
     stderr: "pipe",
     env: {
       ...process.env,
+      C64BRIDGE_STRUCTURED_CONTENT: "1",
       C64_MODE: "vice",
       VICE_HOST: "127.0.0.1",
       VICE_PORT: String(port),

@@ -303,7 +303,7 @@ The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on
 
 **Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 
-**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
+**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`), `c64_sidwave` (`convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
 
 - With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. <!-- A:TOOL-065 -->
   Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
@@ -416,6 +416,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 | `C64BRIDGE_POLL_STABILIZE_MS` | 100 | — | Extra settle time after a successful poll match before considering output stable |
 | `C64BRIDGE_SKILLS_PAGE_SIZE` | 100 | — | Skills returned per skills/list page (integer, 1 or more) |
 | `C64BRIDGE_STATE_DIR` | ~/.c64bridge | — | Root directory for task state, run artifacts and diagnostics |
+| `C64BRIDGE_STRUCTURED_CONTENT` |  | — | Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result is always complete |
 | `C64BRIDGE_TASK_INLINE_MS` | 1000 | — | Time in ms a task-capable call waits for its result before it moves to the background (0-600000) |
 | `C64BRIDGE_TASK_TTL_MS` | 600000 | — | Time in ms a finished task and its result are kept (0-86400000) |
 | `C64BRIDGE_VERBOSE_SCHEMA` |  | — | Set to 1 to include full per-operation schemas in tools/list |
@@ -486,7 +487,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **71 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **20 tools**, **73 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -526,14 +527,14 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 
 #### c64_debug
 
-Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.
+Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `continue_execution` | Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit). | — | — |  |  | ✅ |
-| `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled=true`, `temporary=false`, `label`, `operations`, `memspace` |  |  | ✅ |
-| `delete_checkpoint` | Remove a checkpoint by id. | `id` | — |  |  | ✅ |
-| `diagnose` | Crash verdict from PC, stack, vectors; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
+| `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled`, `temporary=false`, `label`, `condition`, `waitMs`, `operations`, `memspace` |  |  | ✅ |
+| `delete_checkpoint` | Remove by id; id 0: all. | `id` | — |  |  | ✅ |
+| `diagnose` | Name the fault of a failing program; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
 | `get_checkpoint` | Fetch a single checkpoint by id. | `id` | — |  |  | ✅ |
 | `get_monitor_state` | Read CPU registers and return the current monitor state. | — | `memspace` |  |  | ✅ |
 | `get_registers` | Read register values, optionally filtered by name or id. | — | `memspace`, `registers` |  |  | ✅ |
@@ -541,12 +542,14 @@ Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measur
 | `list_registers` | List available registers (metadata). | — | `memspace` |  |  | ✅ |
 | `nuclear_reset` | Kill and restart the VICE process (managed instances only). | — | — |  |  | ✅ |
 | `profile_border` | Raster lines per $D020 marker colour; cycles approximate. | `markers`, `idleColor` | `frames`, `column`, `standard` | ✅ |  | ✅ |
-| `profile_frame` | Cycles per routine per frame from VICE 3.10 CPU history. | `frameClock` | `frames`, `routines`, `mainLoop` |  |  | ✅ |
+| `profile_frame` | Raster timeline and cycles per routine; frameClock: statistics. | — | `frameClock`, `frames`, `routines`, `mainLoop` |  |  | ✅ |
 | `set_condition` | Attach a conditional expression to a checkpoint. | `id`, `expression` | — |  |  | ✅ |
 | `set_registers` | Write register values. | `writes` | `memspace` |  |  | ✅ |
 | `step` | Single-step CPU execution. | — | `count=1`, `mode` |  |  | ✅ |
 | `step_return` | Continue execution until the current routine returns. | — | — |  |  | ✅ |
 | `toggle_checkpoint` | Enable or disable a checkpoint by id. | `id`, `enabled` | — |  |  | ✅ |
+| `trace` | Who writes, reads or runs an address (or several: "a,b"), by instruction, value, caller and raster cycle; the program runs on. | `address` | `length`, `access`, `condition`, `entry`, `frames`, `maxHits` |  |  | ✅ |
+| `try_run` | Call a routine at address, or without it run the program on; report result, changed memory and faults; then restore. | — | `address`, `regs`, `set`, `frames`, `keep` |  |  | ✅ |
 | `wait_for_state` | Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. | — | `expectedPC`, `timeoutMs=5000`, `pollMs=100` |  |  | ✅ |
 
 #### c64_disk
@@ -555,12 +558,14 @@ Grouped entry point for disk mounts, listings, image creation, and program disco
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
+| `build_image` | Write a D64 on this host from PRG and data files, or a blank one. | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `create_image` | Create a blank disk image. Fails if the file already exists. | `format`, `path` | `diskname`, `tracks` | ✅ | ✅ |  |
 | `file_info` | Inspect a file on the Ultimate filesystem. | `path` | — | ✅ | ✅ |  |
 | `find_and_run` | Find a PRG/CRT by name substring and run the first match. | `nameContains` | `root="/"`, `extensions`, `caseInsensitive=true`, `sort="discovered"`, `waitMs=0`, `captureCandidates=10` | ✅ | ✅ |  |
 | `find_paths` | Find Ultimate storage paths containing a name substring; runs nothing. | `nameContains` | `root="/"`, `extensions`, `maxResults=100`, `caseInsensitive=true` | ✅ | ✅ |  |
 | `list_drives` | List drive slots and mounted images. | — | — | ✅ | ✅ | ✅ |
-| `mount` | Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Supports verification. | `drive`, `image` | `type`, `attachmentMode`, `location`, `driveMode`, `verify=false`, `powerOnIfNeeded=true`, `resetAfterMount=true`, `maxRetries=2`, `retryDelayMs=500` | ✅ | ✅ | ✅ |
+| `mount` | Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Supports verification. | `drive`, `image` | `type`, `attachmentMode`, `location`, `driveMode`, `waitForLoad`, `verify=false`, `powerOnIfNeeded=true`, `resetAfterMount=true`, `maxRetries=2`, `retryDelayMs=500` | ✅ | ✅ | ✅ |
+| `read_image` | Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE. | — | `path`, `name`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `unmount` | Unmount the image from a drive slot. | `drive` | — | ✅ | ✅ |  |
 | `upload` | Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file | `inputPath`, `path` | `overwrite=false` | ✅ | ✅ |  |
 
@@ -585,23 +590,23 @@ Grouped entry point for sprite/charset extraction, memory dumps, filesystem stat
 | `charset` | Locate and extract 2KB character sets from RAM. | — | `address`, `scanRange="common"`, `outputPath`, `pauseDuringRead=true`, `minNonEmptyChars=32`, `minEntropy=0.3` | ✅ | ✅ | ✅ |
 | `firmware_health` | Run firmware readiness checks and report status metrics. | — | — | ✅ | ✅ | ✅ |
 | `fs_stats` | Per-extension size statistics for one directory (no recursion; at most one file per extension). | — | `root="/"`, `extensions`, `includeContainers=true`, `maxSamplesPerExtension=3` | ✅ | ✅ |  |
-| `memory_dump` | Dump a RAM range to hex or binary files with a manifest. | `address`, `length`, `outputPath` | `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1` | ✅ | ✅ | ✅ |
+| `memory_dump` | Dump memory to a file with a manifest. | `address`, `length`, `outputPath` | `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1`, `bank` | ✅ | ✅ | ✅ |
 | `sprites` | Scan RAM for sprites, optionally exporting .spr files. | `address`, `length` | `stride=64`, `maxSprites=16`, `minNonZeroRows=4`, `minSetBits=12`, `includeBase64=false`, `includeRows=false`, `outputDir`, `pauseDuringRead=true` | ✅ | ✅ | ✅ |
 
 #### c64_graphics
 
-PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host sprite sheets to C64 asset files offline, or render PETSCII, sprites, and bitmaps.
+PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host images to C64 asset files offline, or render PETSCII, sprites, and bitmaps.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze_motion` | Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. | `sequenceDir` | `sprites`, `scroll`, `detail` | ✅ | ✅ | ✅ |
+| `analyze_motion` | Task-capable. Flicker, still rows, judder, tearing. | `sequenceDir` | `sprites`, `scroll`, `region`, `detail` | ✅ | ✅ | ✅ |
 | `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
-| `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
+| `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
 | `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
 | `convert_sprites` | Sprite sheet to files. | `inputPath`, `outputDir`, `name`, `mode` | `overwrite`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor` | ✅ | ✅ | ✅ |
-| `convert_tiles` | Image to charset, tiles, map. Offline. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight`, `editor` | ✅ | ✅ | ✅ |
+| `convert_tiles` | Image to charset, tiles, map. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight`, `mode`, `background`, `sharedColors`, `editor` | ✅ | ✅ | ✅ |
 | `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
 | `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
@@ -630,17 +635,18 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `compare_memory` | Compare two memory regions and report differences. | `address1`, `address2`, `length` | `maxDiffs=10`, `includeIo=false` | ✅ | ✅ | ✅ |
-| `copy_memory` | Copy a RAM region to another address. | `source`, `dest`, `length` | `includeIo=false` | ✅ | ✅ | ✅ |
-| `disassemble` | Disassemble memory into 6502/6510 instructions, with loaded labels. | `address` | `length=64`, `instructionCount` | ✅ | ✅ | ✅ |
+| `compare_memory` | Compare two regions and report differences. | `address1`, `address2`, `length` | `maxDiffs=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `copy_memory` | Copy memory to another address. | `source`, `dest`, `length` | `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `disassemble` | Disassemble memory as 6510 instructions, with loaded labels. | `address` | `length=64`, `instructionCount`, `bank` | ✅ | ✅ | ✅ |
 | `fill_memory` | Fill a memory range with a repeating byte pattern. | `address`, `length`, `pattern` | — | ✅ | ✅ | ✅ |
+| `find_variable` | Find where a program keeps a value: start, let it change, then narrow the candidates down round by round. | `test` | `startAddress`, `endAddress` | ✅ | ✅ | ✅ |
 | `list_basic` | List the BASIC program in memory as text. | — | — | ✅ | ✅ | ✅ |
 | `read` | Read a range of bytes with address metadata. | `address` | `length=256`, `format="hex"`, `bank` | ✅ | ✅ | ✅ |
 | `read_screen` | Return the 40x25 text screen as ASCII. | — | — | ✅ | ✅ | ✅ |
-| `save_memory` | Dump a memory range to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false` | ✅ | ✅ | ✅ |
-| `search_memory` | Search a memory range for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false` | ✅ | ✅ | ✅ |
+| `save_memory` | Save memory to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `search_memory` | Search memory for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `wait_for_text` | Poll the screen for a substring or regex. | `pattern` | `isRegex=false`, `caseInsensitive=true`, `timeoutMs=3000`, `intervalMs=100` | ✅ | ✅ | ✅ |
-| `wait_until` | Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
+| `wait_until` | Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout/maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
 | `write` | Write hex bytes into RAM. Supports verification. | `address`, `bytes` | `verify=false`, `expected`, `mask`, `abortOnMismatch=true` | ✅ | ✅ | ✅ |
 
 #### c64_printer
@@ -664,10 +670,10 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `cross_platform_greeting` | Greet on the configured backends with screenshots and verification. Supports verification. | — | `platforms`, `messageTemplate="HAVE A GREAT DAY, {PLATFORM}!"`, `verify=true`, `captureScreenshot=true`, `outputPath`, `restoreActiveBackend=true`, `timeoutMs=1500`, `pollIntervalMs=100` | ✅ | ✅ | ✅ |
 | `lint` | Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. | — | `source`, `path`, `rules`, `cycles` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
-| `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
+| `run_crt` | Run a CRT cartridge image (Ultimate path; host path on VICE or with location host). | `path` | `location` | ✅ | ✅ | ✅ |
 | `run_prg` | Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Supports verification. | `path` | `location`, `symbolsFile`, `verify=false`, `machine` | ✅ | ✅ | ✅ |
-| `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
-| `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
+| `upload_run_asm` | Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files). Supports verification. | — | `program`, `path`, `verify=false`, `listing` | ✅ | ✅ | ✅ |
+| `upload_run_basic` | Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line. Supports verification. | — | `program`, `path`, `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
 
 #### c64_project
 
@@ -697,49 +703,56 @@ Switch the active backend between C64U/U64 hardware, U2-family cartridges, and t
 | --- | --- | --- | --- | --- | --- | --- |
 | `select` | Switch the active runtime backend without restarting the MCP server. | `backend` | — | ✅ | ✅ | ✅ |
 
+#### c64_sidwave
+
+Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host, without playing them (playback: c64_sound).
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidwave`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
+| `compare` | Compare two scores or SIDs: register differences and verification level. | `comparePath` | `sidwave`, `inputPath`, `song`, `durationSeconds`, `level`, `ladder` | ✅ | ✅ | ✅ |
+| `compile` | Compile a score to PRG, SID or game files, without playing. | — | `sidwave`, `inputPath`, `output`, `outputPath`, `outputDir`, `overwrite`, `loop`, `song`, `origin`, `dataOrigin`, `zeroPage`, `symbols`, `assembler`, `relocation`, `maxCycles`, `forDevice` | ✅ | ✅ | ✅ |
+| `complete` | Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Supports verification. | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `bars`, `voice`, `target`, `bass`, `drums`, `section`, `after`, `at`, `seed`, `harmony`, `instrument`, `verify` | ✅ | ✅ | ✅ |
+| `compose` | Compose a new score with form and harmony, without playing. | — | `style="chiptune"`, `profile`, `seed`, `system`, `root`, `cycleBudget`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
+| `convert` | Convert music formats. Supports verification. | — | `sidwave`, `inputPath`, `to`, `from`, `outputPath`, `overwrite`, `strict`, `verify`, `song`, `voices`, `sids`, `grid`, `system`, `model`, `durationSeconds`, `includeScore`, `driverPath` | ✅ | ✅ | ✅ |
+| `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidwave`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
+| `format` | Write a score in canonical form. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
+| `formats` | List conversion formats. | — | `from` | ✅ | ✅ | ✅ |
+| `inspect` | Detect and describe a music file. | — | `sidwave`, `inputPath`, `from` | ✅ | ✅ | ✅ |
+| `lint` | List a score's musical and hardware problems. | — | `sidwave`, `inputPath`, `loop` | ✅ | ✅ | ✅ |
+| `preserve` | Preservation bundle by action: create (default; from a SID, into outputDir) or verify (read-only; inputPath: the bundle folder). | `inputPath` | `action`, `outputDir`, `overwrite`, `song`, `durationSeconds`, `level`, `ladder`, `stilPath`, `hvscPath`, `hvscDir`, `includeOriginal`, `rightsPermitted` | ✅ | ✅ | ✅ |
+| `reconstruct` | Experimental: approximate score from a SID file or register trace, with a verdict. | `inputPath` | `outputPath`, `overwrite`, `includeScore`, `song`, `durationSeconds`, `from`, `system` | ✅ | ✅ | ✅ |
+| `render` | Render WAV by action: mix (default), stems (not SID), solo or mute (voice). | — | `sidwave`, `inputPath`, `action`, `voice`, `from`, `song`, `durationSeconds`, `model`, `outputPath`, `outputDir`, `overwrite` | ✅ | ✅ | ✅ |
+| `retarget` | Adapt a score to a clock, SID model, SID count or budget. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `system`, `model`, `sids`, `budgetCycles`, `budgetBytes`, `allowChanges`, `forDevice` | ✅ | ✅ | ✅ |
+| `sample_render` | Render a SIDWAVE sample to WAV. | — | `definition`, `rate=4000`, `outputDir` | ✅ | ✅ | ✅ |
+| `sid_edit` | Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations "3:05 0:41" into a Songlengths database). | `inputPath`, `action` | `fields`, `durations`, `songlengthsPath`, `hvscDir`, `hvscPath`, `outputPath`, `overwrite` | ✅ | ✅ | ✅ |
+| `sid_info` | SID header, song lengths, STIL notes and player. | `inputPath` | `songlengthsPath`, `stilPath`, `hvscDir`, `hvscPath`, `sidIdPath` | ✅ | ✅ | ✅ |
+| `transform` | Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `semitones`, `bpm`, `factor`, `order`, `grid`, `seed`, `maxShift`, `from`, `to`, `scope` | ✅ | ✅ | ✅ |
+| `validate` | Check a score. | — | `sidwave`, `inputPath` | ✅ | ✅ | ✅ |
+
 #### c64_sound
 
-Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, WAV rendering, audio analysis.
+Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidwave.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
-| `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidwave`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
-| `audition_sfx` | Play one game sound effect once; reports if it started and its sfx call cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice` | ✅ | ✅ | ✅ |
+| `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
 | `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"` | ✅ |  |  |
-| `compare` | Compare two scores or SIDs: register differences and verification level. | `comparePath` | `sidwave`, `inputPath`, `song`, `durationSeconds`, `level`, `ladder` | ✅ | ✅ | ✅ |
-| `compile` | Compile a score to PRG, SID or game files, without playing. | — | `sidwave`, `inputPath`, `output`, `outputPath`, `outputDir`, `overwrite`, `loop`, `song`, `origin`, `dataOrigin`, `zeroPage`, `symbols`, `assembler`, `relocation`, `maxCycles`, `forDevice` | ✅ | ✅ | ✅ |
 | `compile_play` | Compile and optionally play SIDWAVE. | — | `configure`, `sidwave`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath` | ✅ | ✅ | ✅ |
-| `complete` | Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Supports verification. | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `bars`, `voice`, `target`, `bass`, `drums`, `section`, `after`, `at`, `seed`, `harmony`, `instrument`, `verify` | ✅ | ✅ | ✅ |
-| `compose` | Compose a new score with form and harmony, without playing. | — | `style="chiptune"`, `profile`, `seed`, `system`, `root`, `cycleBudget`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
-| `convert` | Convert between music formats. Supports verification. | — | `sidwave`, `inputPath`, `to`, `from`, `outputPath`, `overwrite`, `strict`, `verify`, `song`, `voices`, `sids`, `system`, `model`, `durationSeconds`, `includeScore`, `driverPath` | ✅ | ✅ | ✅ |
 | `convert_sample` | WAV to sampler PCM. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `sampleRate`, `bits`, `channels`, `reuOffset`, `platform` | ✅ | ✅ | ✅ |
-| `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidwave`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
-| `format` | Write a score in canonical form. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
-| `formats` | List conversion formats. | — | `from` | ✅ | ✅ | ✅ |
 | `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
-| `inspect` | Detect and describe a music file. | — | `sidwave`, `inputPath`, `from` | ✅ | ✅ | ✅ |
-| `lint` | List a score's musical and hardware problems. | — | `sidwave`, `inputPath`, `loop` | ✅ | ✅ | ✅ |
 | `note_off` | Release a SID voice. | `voice` | — | ✅ | ✅ | ✅ |
 | `note_on` | Start a SID voice. | — | `voice=1`, `note`, `frequencyHz`, `system`, `waveform="pulse"`, `pulseWidth=2048`, `attack=1`, `decay=1`, `sustain=15`, `release=3` | ✅ | ✅ | ✅ |
 | `pipeline` | Compile, play and analyze SIDWAVE. Supports verification. | — | `configure`, `sidwave`, `cpg`, `output="prg"`, `waitBeforeCaptureMs=500`, `analysisDurationSeconds=3`, `expectedSidwave`, `verifySilenceBefore=false`, `verifySilenceAfter=false`, `silenceDurationSeconds=1.5`, `silenceRmsThreshold=0.02`, `postSilenceWaitMs=200`, `silenceWaitMs=150` | ✅ | ✅ | ✅ |
-| `play` | Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): detects, converts, runs, reports losses. | — | `sidwave`, `inputPath`, `from`, `song`, `voices`, `sids`, `system`, `durationSeconds`, `configure`, `outputDir` | ✅ | ✅ | ✅ |
+| `play` | Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): converts, runs, reports losses. | — | `sidwave`, `inputPath`, `from`, `song`, `voices`, `sids`, `grid`, `system`, `durationSeconds`, `configure`, `outputDir` | ✅ | ✅ | ✅ |
 | `play_mod_file` | Play an Ultimate MOD file. | `path` | — | ✅ | ✅ |  |
 | `play_preset` | Compile and play a built-in SID preset. Supports verification. | — | `includeScore`, `configure`, `preset="chiptune_drive"`, `platforms`, `verify=false`, `analysisDurationSeconds=4`, `waitBeforeCaptureMs=400`, `restoreActiveBackend=true` | ✅ | ✅ | ✅ |
 | `play_sid_file` | Play an Ultimate SID file. | `path` | `songnr` | ✅ | ✅ |  |
-| `preserve` | Preservation bundle by action: create (default; from a SID, into outputDir) or verify (read-only; inputPath: the bundle folder). | `inputPath` | `action`, `outputDir`, `overwrite`, `song`, `durationSeconds`, `level`, `ladder`, `stilPath`, `hvscPath`, `hvscDir`, `includeOriginal`, `rightsPermitted` | ✅ | ✅ | ✅ |
-| `reconstruct` | Experimental: approximate score from a SID file or register trace, with a verdict. | `inputPath` | `outputPath`, `overwrite`, `includeScore`, `song`, `durationSeconds`, `from`, `system` | ✅ | ✅ | ✅ |
 | `record_analyze` | Analyze a recording from the Ultimate stream or host microphone on other backends. | `durationSeconds` | `expectedSidwave` | ✅ | ✅ | ✅ |
-| `render` | Render WAV by action: mix (default), stems (not SID), solo or mute (voice). | — | `sidwave`, `inputPath`, `action`, `voice`, `from`, `song`, `durationSeconds`, `model`, `outputPath`, `outputDir`, `overwrite` | ✅ | ✅ | ✅ |
 | `reset` | Reset SID registers. | — | `hard=false` | ✅ | ✅ | ✅ |
-| `retarget` | Adapt a score to a clock, SID model, SID count or budget. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `system`, `model`, `sids`, `budgetCycles`, `budgetBytes`, `allowChanges`, `forDevice` | ✅ | ✅ | ✅ |
-| `sample_render` | Render a SIDWAVE sample to WAV. | — | `definition`, `rate=4000`, `outputDir` | ✅ | ✅ | ✅ |
 | `set_volume` | Set SID volume ($D418). | `volume` | `filterMode` | ✅ | ✅ | ✅ |
-| `sid_edit` | Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations "3:05 0:41" into a Songlengths database). | `inputPath`, `action` | `fields`, `durations`, `songlengthsPath`, `hvscDir`, `hvscPath`, `outputPath`, `overwrite` | ✅ | ✅ | ✅ |
-| `sid_info` | SID header, song lengths, STIL notes and player. | `inputPath` | `songlengthsPath`, `stilPath`, `hvscDir`, `hvscPath`, `sidIdPath` | ✅ | ✅ | ✅ |
 | `silence_all` | Silence all SID voices. Supports verification. | — | `verify=false` | ✅ | ✅ | ✅ |
-| `transform` | Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `semitones`, `bpm`, `factor`, `order`, `grid`, `seed`, `maxShift`, `from`, `to`, `scope` | ✅ | ✅ | ✅ |
-| `validate` | Check a score. | — | `sidwave`, `inputPath` | ✅ | ✅ | ✅ |
 
 #### c64_stream
 
@@ -802,7 +815,7 @@ VICE resources, snapshots.
 
 | Name | Summary |
 | --- | --- |
-| `c64://platform/status` | Active backend, configured backends, access mode and which tools and operations each backend supports. |
+| `c64://platform/status` | Active backend, configured backends, access mode and what the active backend does not support. |
 | `c64://guide/index` | Explains how to approach each knowledge bundle and when to consult it. |
 | [`c64://guide/bootstrap`](data/context/bootstrap.md) | Step-by-step rules for safe automation, verification, and rollback on the C64. |
 | [`c64://guide/fast-paths`](data/context/fast-paths.md) | Condensed routing guide for one-call demos, backend switching, and when to prefer orchestration over manual tool composition. |
@@ -814,11 +827,13 @@ VICE resources, snapshots.
 | [`c64://gamedev/tools`](data/gamedev/tools.md) | One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions. |
 | [`c64://gamedev/crash-record`](data/gamedev/crash-record.md) | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
 | [`c64://gamedev/test-hook`](data/gamedev/test-hook.md) | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
+| [`c64://gamedev/workflow`](data/gamedev/workflow.md) | Calls and arguments to debug, measure, test, lint, add sound and set up a device for a game. |
 | [`c64://gamedev/exemplar`](examples/starfall/README.md) | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |
 | [`c64://gamedev/genres`](data/gamedev/genres.md) | Two tracks per genre (modern Ultimate default, stock C64), 1 MHz timing that turbo keeps, budget terms with formulas, and a router to the genre sections. |
 | [`c64://gamedev/genres-action`](data/gamedev/genres-action.md) | Per-genre design of real-time sprite and scroll games with sourced reference games and PAL cycle budgets. |
 | [`c64://gamedev/genres-world`](data/gamedev/genres-world.md) | Per-genre design of data-heavy, turn-based, 3D and multiplayer games with sourced reference games and PAL cycle budgets. |
 | [`c64://ultimate/hardware`](data/ultimate/hardware.md) | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
+| [`c64://ultimate/leds`](data/ultimate/leds.md) | LED registers $D300 and $D200, key-to-LED and case light maps, firmware modes. |
 | [`c64://ultimate/uci`](data/ultimate/uci.md) | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
 | [`c64://ultimate/reu`](data/ultimate/reu.md) | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |
 | [`c64://ultimate/upic`](data/ultimate/upic.md) | Cycle-exact border-colour technique for 384x256 16-colour graphics, framebuffer, palette use and limits. |

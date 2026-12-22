@@ -185,7 +185,7 @@ Cartridge lines (VICE 3.10 model; not verified on Ultimate hardware): <!-- A:MEM
 ## Vectors
 
 - Hardware vectors at the top of the KERNAL ROM (901227-02 and -03): NMI `$FFFA/B` = `$FE43`, RESET `$FFFC/D` = `$FCE2`, IRQ/BRK `$FFFE/F` = `$FF48`. <!-- A:MEM-022 -->
-- The KERNAL IRQ, BRK and NMI routines jump through the RAM vectors `$0314/$0315` (default `$EA31`), `$0316/$0317` (default `$FE66`) and `$0318/$0319` (default `$FE47`). The other RAM vectors are listed in `c64://kernal/rom-routines`. <!-- A:MEM-023 -->
+- The KERNAL IRQ, BRK and NMI routines jump through the RAM vectors `$0314/$0315` (default `$EA31`), `$0316/$0317` (default `$FE66`) and `$0318/$0319` (default `$FE47`). The other RAM vectors are listed in `c64://memory/zero-page-and-workspace`. <!-- A:MEM-023 -->
 
 ## VIC-II ($D000-$D02E) <!-- A:MEM-024 -->
 

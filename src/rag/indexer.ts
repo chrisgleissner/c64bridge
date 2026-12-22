@@ -12,6 +12,8 @@ import { EmbeddingIndexFile, EmbeddingRecord, RagLanguage } from "./types.js";
 import fsSync from "node:fs";
 import { EmbeddingModel } from "./embeddings.js";
 import { stripAssertionMarkers } from "../assertionMarkers.js";
+import { SKILL_URI_PREFIX } from "../mcp/skills.js";
+import { listKnowledgeResources } from "./knowledgeIndex.js";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ASSET_ROOT = process.env.C64BRIDGE_ASSET_ROOT ? path.resolve(process.env.C64BRIDGE_ASSET_ROOT) : PACKAGE_ROOT;
@@ -19,6 +21,7 @@ const BASIC_DIR = path.join(ASSET_ROOT, "data/basic/examples");
 const ASM_DIR = path.join(ASSET_ROOT, "data/assembly/examples");
 const EXTERNAL_DIR = path.join(ASSET_ROOT, "external");
 const DOC_ROOT = path.join(ASSET_ROOT, "doc");
+const SKILLS_ROOT = path.join(ASSET_ROOT, ".github/skills");
 // Curated reference specs (memory map, VIC-II, SID, game development, Ultimate devices ...).
 // Example sources and the context files are indexed through their own paths.
 const DATA_ROOT = path.join(ASSET_ROOT, "data");
@@ -28,8 +31,6 @@ const DATA_DOC_EXCLUDE_DIRS = new Set(["context", "basic/examples", "assembly/ex
 const DOC_EXCLUDE_DIRS = new Set(["plans", "reviews"]);
 const CONTEXT_DIR = path.join(ASSET_ROOT, "data/context");
 const BOOTSTRAP_PATH = path.join(CONTEXT_DIR, "bootstrap.md");
-const PROMPTS_DIR = path.join(ASSET_ROOT, ".github/prompts");
-const CHAT_PATH = path.join(CONTEXT_DIR, "chat.md");
 // RAG_DOC_FILES env var can add extra specific files, comma-separated
 function envDocFiles(): string[] {
   return (process.env.RAG_DOC_FILES ?? "").split(",").map((entry) => entry.trim()).filter(Boolean).map((entry) => path.resolve(entry));
@@ -85,23 +86,29 @@ function isCuratedDataDoc(file: string): boolean {
   return ![...DATA_DOC_EXCLUDE_DIRS].some((dir) => relative === dir || relative.startsWith(`${dir}/`));
 }
 
+/** `<name>` of `.github/skills/<name>/SKILL.md`, which is served as `c64://skills/<name>`. */
+function skillNameOf(file: string): string | undefined {
+  return /^([a-z0-9-]+)\/SKILL\.md$/.exec(toPosixRelative(SKILLS_ROOT, path.resolve(file)))?.[1];
+}
+
+/** Repository paths of the documents that clients can read as `c64://` resources. */
+const SERVED_FILES = new Set(listKnowledgeResources().map((resource) => resource.relativePath));
+
 /**
  * Whether the default index build (buildAllIndexes without docFiles and without RAG_DOC_FILES) includes the Markdown
- * file `file` (absolute, or relative to the asset root): doc/** except plans and reviews, curated data/** documents,
- * Markdown in data/assembly/examples, the bootstrap and chat context files and the .github/prompts/*.prompt.md files, minus developer-only and historical files.
+ * file `file` (absolute, or relative to the asset root): the curated data/** documents that are served as a `c64://`
+ * resource, the bootstrap context file, the skills and Markdown in data/assembly/examples. A hit from any other file (prompts, doc/**, raw bench tables)
+ * would point to a text that an MCP client cannot open.
  * knowledge:check compares this selection with the committed index, so a new document that the index lacks is found.
  */
 export function isIndexedMarkdownFile(file: string): boolean {
   const absolute = path.resolve(ASSET_ROOT, file);
   if (path.extname(absolute).toLowerCase() !== ".md" || isDeveloperOnlyFile(absolute)) return false;
-  const inDoc = toPosixRelative(DOC_ROOT, absolute);
-  if (!inDoc.startsWith("..") && !path.isAbsolute(inDoc)) return !shouldExcludeDocFile(absolute);
-  if (isCuratedDataDoc(absolute)) return true;
+  if (absolute === path.resolve(BOOTSTRAP_PATH) || skillNameOf(absolute)) return true;
   // Example directories are indexed with their source files (ASM_EXTS includes .md).
   const inAsm = toPosixRelative(ASM_DIR, absolute);
   if (!inAsm.startsWith("..") && !path.isAbsolute(inAsm)) return true;
-  if (absolute === path.resolve(BOOTSTRAP_PATH) || absolute === path.resolve(CHAT_PATH)) return true;
-  return path.dirname(absolute) === path.resolve(PROMPTS_DIR) && absolute.endsWith(".prompt.md");
+  return isCuratedDataDoc(absolute) && SERVED_FILES.has(toPosixRelative(ASSET_ROOT, absolute));
 }
 
 function resolveEmbeddingsDir(override?: string): string {
@@ -334,7 +341,7 @@ interface PreparedFile {
   licenseName?: string;
   licenseUrl?: string;
   attribution?: string;
-  origin?: string; // e.g. doc/foo.md#Bar or .github/prompts/compose-song.prompt.md
+  origin?: string; // e.g. data/drive/drive-spec.md#Errors or c64://skills/memory-debug#Execution
 }
 
 const CATEGORY_LIST: RagLanguage[] = ["basic", "asm", "mixed", "hardware", "other"];
@@ -342,19 +349,6 @@ const BASIC_SCORE_THRESHOLD = 4;
 const ASM_SCORE_THRESHOLD = 4;
 const HARDWARE_SCORE_THRESHOLD = 2;
 const repoMetadataCache = new Map<string, RepoMetadata | null>();
-
-function readPromptFiles(): string[] {
-  try {
-    return fsSync
-      .readdirSync(PROMPTS_DIR, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".prompt.md"))
-      .map((entry) => path.join(PROMPTS_DIR, entry.name))
-      .sort();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-}
 
 function analyzeText(text: string): TextAnalysis {
   const lines = text.split(/\r?\n/);
@@ -563,6 +557,11 @@ function chunkPlainTextSections(text: string, filePath: string): Array<{ text: s
   return results;
 }
 
+/** Four decimals keep the ranking and take half the space of a float32 written out in full. Adding 0 turns -0 into 0. */
+export function storedComponent(value: number): number {
+  return Math.round(value * 10_000) / 10_000 + 0;
+}
+
 async function buildIndexForCategory(
   category: RagLanguage,
   files: PreparedFile[],
@@ -571,7 +570,7 @@ async function buildIndexForCategory(
   const records: EmbeddingRecord[] = [];
   const sorted = [...files].sort((a, b) => nameRelativeTo(a.root, a.file).localeCompare(nameRelativeTo(b.root, b.file)));
   for (const entry of sorted) {
-    const vector = Array.from(await model.embed(entry.text));
+    const vector = Array.from(await model.embed(entry.text), storedComponent);
     records.push({
       name: nameRelativeTo(entry.root, entry.file),
       language: category,
@@ -633,8 +632,8 @@ async function writeIndexes(files: Array<[string, string]>, publishIf?: () => Pr
 
 async function collectSources({ basicDirs, asmDirs, externalDirs, docFiles, embeddingsDir }: Omit<BuildIndexOptions, "model">) {
   const docs = docFiles ?? [
-    ...await collectFiles(DOC_ROOT, [".md"]),
-    ...(await collectFiles(DATA_ROOT, [".md"])).filter(isCuratedDataDoc),
+    ...(await collectFiles(DATA_ROOT, [".md"])).filter(isIndexedMarkdownFile),
+    ...(await collectFiles(SKILLS_ROOT, [".md"])).filter(isIndexedMarkdownFile),
     ...await collectFiles(SIDWAVE_EXAMPLES_DIR, [".yaml", ".yml"]),
     ...envDocFiles(),
   ];
@@ -652,7 +651,7 @@ async function collectSources({ basicDirs, asmDirs, externalDirs, docFiles, embe
     for (const file of await collectFiles(root, exts)) candidates.push({ file, root });
   }
 
-  const contextSet = new Set([BOOTSTRAP_PATH, CHAT_PATH, ...readPromptFiles()]);
+  const contextSet = new Set([BOOTSTRAP_PATH]);
   for (const file of [...docs.filter((file) => !shouldExcludeDocFile(file)), ...contextSet]) {
     if ((await statOrMissing(file))?.isFile()) candidates.push({ file: path.resolve(file), root: process.cwd() });
   }
@@ -733,14 +732,14 @@ export async function buildAllIndexes(options: BuildIndexOptions & {
     // Resolve provenance/metadata (GitHub origin and license) once per file
     const provenance = await resolveProvenance(source.file);
 
-    // For markdown docs under doc/, chunk by sections; for context files inject as a single small chunk
+    // Documents and skills are chunked by sections; a context file is one chunk
     const absoluteFile = path.resolve(source.file);
     const ext = path.extname(absoluteFile).toLowerCase();
     const isMarkdown = ext === ".md";
     const isContext = contextSet.has(absoluteFile);
     const isDocFile =
       isMarkdown &&
-      (absoluteFile.startsWith(path.resolve(DOC_ROOT) + path.sep) ||
+      (absoluteFile.startsWith(path.resolve(DOC_ROOT) + path.sep) || skillNameOf(absoluteFile) !== undefined ||
         (absoluteFile.startsWith(path.resolve(DATA_ROOT) + path.sep) && isCuratedDataDoc(absoluteFile)));
     const isExternalFile = externalRoots.some((root) => absoluteFile === root || absoluteFile.startsWith(root + path.sep));
     const isPlainText = ext === ".txt" || ext === ".text";
@@ -991,8 +990,10 @@ export function chunkMarkdownSections(text: string, filePath: string): Array<{ t
   if (current) chunks.push(current);
 
   const results: Array<{ text: string; origin: string }> = [];
+  const skill = skillNameOf(filePath);
+  const source = skill ? `${SKILL_URI_PREFIX}${skill}` : toPosixRelative(process.cwd(), filePath);
   for (const c of chunks) {
-    const origin = `${toPosixRelative(process.cwd(), filePath)}#${c.title}`;
+    const origin = `${source}#${c.title}`;
     const content = c.lines.join("\n").trim();
     if (content.length === 0 || isHeadingOnly(content)) continue;
     const pieces = content.length > MARKDOWN_SECTION_LIMIT

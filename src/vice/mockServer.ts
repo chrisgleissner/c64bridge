@@ -70,6 +70,9 @@ const DISPLAY_H = 312;
 const DISPLAY_AREA = { x: 104, y: 15, w: 384, h: 272 };
 const DISPLAY_BG = { x: 136, y: 50, w: 320, h: 200 };
 
+/** What the CPU reads from BASIC and KERNAL ROM with the `banked` option. */
+export const MOCK_ROM_BYTE = 0xea;
+
 const JAM_OPCODES = new Set([0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xb2, 0xd2, 0xf2]);
 
 /**
@@ -172,11 +175,22 @@ export interface ViceMockServerOptions {
    */
   stepEventDelayMs?: number;
   /**
+   * Emulates a called routine that runs this long: step over (0x71) and step return (0x73) stay armed
+   * and stop the CPU only after this time, whatever is sent in between. As in VICE, a new step replaces
+   * the armed one.
+   */
+  routineMs?: number;
+  /**
    * Emulates the time VICE's autostart takes to power-cycle and LOAD: the old RAM (and the
    * caller's autoload marker) stays in place and the LOAD text appears only after this many
    * milliseconds. Default 0: the result is there when the command is acknowledged.
    */
   autoloadDelayMs?: number;
+  /**
+   * Gives the banks their own contents: registers at $D000-$DFFF separate from the RAM below them, and MOCK_ROM_BYTE
+   * where $01 maps BASIC or KERNAL ROM for the CPU. Default: every bank reads and writes one flat RAM.
+   */
+  banked?: boolean;
 }
 
 const UNSOLICITED = 0xffffffff;
@@ -201,6 +215,8 @@ export class ViceMockServer {
   private readonly requestedPort: number | undefined;
   private server: net.Server | null = null;
   private memory = new Uint8Array(0x10000);
+  /** The registers at $D000-$DFFF with the `banked` option; null when all banks are one flat RAM. */
+  private readonly io: Uint8Array | null;
   private helloReady = false;
   /** VICE's is_jammed latch: set by the first JAM, cleared by a reset or power cycle. */
   private jammed = false;
@@ -234,10 +250,16 @@ export class ViceMockServer {
   unsafeCloses = 0;
   /** Test hook: every command received, as `[cmd, connection number]`. */
   readonly commands: Array<[number, number]> = [];
+  /** Every memory read of the main CPU that VICE would answer, as [start, end, bank]. */
+  readonly memoryReads: Array<[number, number, number]> = [];
   /** Test hook: the type byte of every Reset (0xCC) received, in order. */
   readonly resetTypes: number[] = [];
   private readonly wedgeOnUnsafeClose: boolean;
   private readonly stepEventDelayMs: number | undefined;
+  private readonly routineMs: number | undefined;
+  private armedStep: NodeJS.Timeout | null = null;
+  /** True while a step is armed that has not stopped the CPU yet. */
+  get stepArmed(): boolean { return this.armedStep !== null; }
   private wedged = false;
   private readonly bootMs: number;
   private bootRemainingMs = 0;
@@ -290,6 +312,29 @@ export class ViceMockServer {
       for (const socket of this.sockets) this.emitStopped(socket);
     }
     return true;
+  }
+
+  /** Whether the CPU sees I/O at $D000-$DFFF: CHAREN set and BASIC or KERNAL ROM selected ($01 bits 0-2). */
+  private ioVisible(): boolean {
+    const port = this.memory[1]! & 7;
+    return port >= 5;
+  }
+
+  /** One byte of a bank of 0x82 (0 = the CPU's view, 1 = RAM, 3 = I/O). Also a test hook, like poke. */
+  peek(address: number, bank: number): number {
+    const area = address >> 12;
+    if (this.io) {
+      const port = this.memory[1]! & 7;
+      if (area === 0xd && (bank === 3 || (bank === 0 && this.ioVisible()))) return this.io[address - 0xd000]!;
+      const rom = ((area === 0xa || area === 0xb) && (port & 3) === 3) || (area >= 0xe && (port & 2) !== 0);
+      if (rom && bank === 0) return MOCK_ROM_BYTE;
+    }
+    return this.memory[address]!;
+  }
+
+  poke(address: number, value: number, bank: number): void {
+    if (this.io && address >> 12 === 0xd && (bank === 3 || (bank === 0 && this.ioVisible()))) this.io[address - 0xd000] = value;
+    else this.memory[address] = value;
   }
 
   private pc(): number {
@@ -345,10 +390,12 @@ export class ViceMockServer {
   constructor(options?: ViceMockServerOptions) {
     this.wedgeOnUnsafeClose = options?.wedgeOnUnsafeClose === true;
     this.stepEventDelayMs = options?.stepEventDelayMs;
+    this.routineMs = options?.routineMs;
     this.autoloadDelayMs = Math.max(0, options?.autoloadDelayMs ?? 0);
     this.host = options?.host ?? "127.0.0.1";
     this.requestedPort = options?.port;
     this.bootMs = Math.max(0, options?.bootMs ?? 0);
+    this.io = options?.banked ? new Uint8Array(0x1000) : null;
     this.resetState();
     this.resetResources();
   }
@@ -380,6 +427,8 @@ export class ViceMockServer {
     this.stopping = true;
     if (this.autoloadTimer) clearTimeout(this.autoloadTimer);
     this.autoloadTimer = null;
+    if (this.armedStep) clearTimeout(this.armedStep);
+    this.armedStep = null;
     for (const socket of this.sockets) {
       socket.destroy();
     }
@@ -651,13 +700,14 @@ export class ViceMockServer {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81); // VICE rejects start > end with INVALID_PARAMETER.
         }
         if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
-        // The main CPU's memspace knows the banks of 0x82; the drive memspaces ignore the bank ID. All banks read the one flat RAM of this mock.
+        // The main CPU's memspace knows the banks of 0x82; the drive memspaces ignore the bank ID. Without the `banked` option all banks read one flat RAM.
         if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+        if (body[5] === 0) this.memoryReads.push([start, end, body.readUInt16LE(6)]);
         const length = end - start + 1;
         const payload = Buffer.alloc(2 + length);
         payload.writeUInt16LE(length & 0xffff, 0); // Like VICE: a full 64 KB read reports ML = 0.
         for (let i = 0; i < length; i += 1) {
-          payload[2 + i] = this.memory[(start + i) & 0xffff];
+          payload[2 + i] = this.peek((start + i) & 0xffff, body[5] === 0 ? body.readUInt16LE(6) : 1);
         }
         this.applyHeartbeatOverlay(start, length, payload);
         this.applyJoyportOverlay(start, length, payload);
@@ -673,7 +723,7 @@ export class ViceMockServer {
         if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
         const payload = body.subarray(8, 8 + (end - start + 1));
         for (let i = 0; i < payload.length && start + i <= 0xffff; i += 1) {
-          this.memory[start + i] = payload[i];
+          this.poke(start + i, payload[i]!, body[5] === 0 ? body.readUInt16LE(6) : 1);
         }
         if (start <= SCREEN_BASE && end >= SCREEN_BASE) {
           this.helloReady = false;
@@ -715,16 +765,28 @@ export class ViceMockServer {
       case 0x71: // step instructions: each step advances the PC by 3 bytes
       case 0x73: { // step return: advances the PC by 0x10 (the mock has no CPU, so it does not look for the RTS)
         if (cmd === 0x71 && body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
-        const advance = cmd === 0x71 ? 3 * (body.readUInt16LE(1) || 1) : 0x10;
+        const advance = cmd === 0x71 ? 3 * body.readUInt16LE(1) : 0x10;
         const execute = () => {
+          this.armedStep = null;
           this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
           if (socket.destroyed) return;
-          this.emitResumed(socket);
+          if (runsRoutine) this.running = false;
+          else this.emitResumed(socket);
           this.emitStopped(socket);
         };
         // VICE acknowledges first, then sends Resumed, and Register Info and Stopped when the code has run.
-        if (this.stepEventDelayMs === undefined) this.afterResponse = execute;
-        else setTimeout(execute, this.stepEventDelayMs);
+        if (this.armedStep) clearTimeout(this.armedStep);
+        this.armedStep = null;
+        if (cmd === 0x71 && body.readUInt16LE(1) === 0) { // no instruction to count: the CPU runs on (monitor.c:2885)
+          this.afterResponse = () => this.resumeCpu(socket);
+          return buildResponse(cmd, reqId);
+        }
+        const callsRoutine = cmd === 0x73 || body[0] === 1;
+        const runsRoutine = callsRoutine && this.routineMs !== undefined;
+        const wait = runsRoutine ? this.routineMs : this.stepEventDelayMs;
+        if (wait === undefined) this.afterResponse = execute;
+        else this.armedStep = setTimeout(execute, wait);
+        if (runsRoutine) this.afterResponse = () => { this.running = true; this.emitResumed(socket); };
         return buildResponse(cmd, reqId);
       }
       case 0x83: { // registers metadata
@@ -778,6 +840,8 @@ export class ViceMockServer {
             const parsed = strtolBase0(text);
             if (parsed === null) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
             this.resources.set(name, parsed);
+          } else if (name === "CartridgeFile") {
+            if (!this.setCartridgeFile(text)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
           } else {
             this.resources.set(name, text);
           }
@@ -914,8 +978,8 @@ export class ViceMockServer {
    */
   private encodeDisplay(): Buffer {
     const pixels = Buffer.alloc(DISPLAY_W * DISPLAY_H);
-    const border = this.memory[0xd020]! & 0x0f;
-    const background = this.memory[0xd021]! & 0x0f;
+    const border = this.peek(0xd020, 3) & 0x0f;
+    const background = this.peek(0xd021, 3) & 0x0f;
     const fill = (rect: { x: number; y: number; w: number; h: number }, color: number) => {
       for (let y = rect.y; y < rect.y + rect.h; y += 1) pixels.fill(color, y * DISPLAY_W + rect.x, y * DISPLAY_W + rect.x + rect.w);
     };
@@ -999,7 +1063,7 @@ export class ViceMockServer {
     //   $002F-$0030  ARYTAB  = $0803  (start of arrays)
     //   $0031-$0032  STREND  = $0803  (end of BASIC storage)
     this.memory[0] = 0x2f; this.memory[1] = 0x37; // CPU port: data direction and default memory configuration
-    this.memory[0xd020] = 0xfe; this.memory[0xd021] = 0xf6; // border light blue, background blue, as after a KERNAL reset
+    this.poke(0xd020, 0xfe, 3); this.poke(0xd021, 0xf6, 3); // border light blue, background blue, as after a KERNAL reset
     this.memory[0x2B] = 0x01; this.memory[0x2C] = 0x08;
     this.memory[0x2D] = 0x03; this.memory[0x2E] = 0x08;
     this.memory[0x2F] = 0x03; this.memory[0x30] = 0x08;
@@ -1052,7 +1116,26 @@ export class ViceMockServer {
       ["Sid8AddressStart", 57280],
       ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
+      ["CartridgeFile", ""],
     ]);
+  }
+
+  /** For tests: the image of the attached cartridge, or null. */
+  attachedCartridge: Buffer | null = null;
+
+  /**
+   * set_cartridge_file (c64cart.c:543): the current name again does nothing, and the name of a missing file only clears the
+   * resource. Otherwise the old cartridge is detached with a power cycle, also when the new image holds no ROM and fails.
+   */
+  private setCartridgeFile(file: string): boolean {
+    if (this.resources.get("CartridgeFile") === file) return true;
+    const image = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    this.resources.set("CartridgeFile", image ? file : "");
+    if (!image) return true;
+    this.attachedCartridge = image.length > 0x40 ? image : null;
+    this.resetState(true, true);
+    if (this.attachedCartridge) this.memory.fill(0x20, SCREEN_BASE, SCREEN_BASE + SCREEN_SIZE); // the cartridge runs, not BASIC
+    return this.attachedCartridge !== null;
   }
 
   /** For tests: removes a resource, as a VICE build that lacks it. */

@@ -816,10 +816,6 @@ export const tools: ToolDefinition[] = [
       try {
         const parsed = batchRunWithAssertionsArgsSchema.parse(args ?? {});
         const programs = parsed.programs as Array<{ path: string; assertions?: Array<{ type: string; pattern?: string; address?: string; expected?: string }> }>;
-        const platform = ctx.platform?.id ?? getPlatformStatus().id;
-        if (platform === "vice" && programs.some((program) => program.path.toLowerCase().endsWith(".crt"))) {
-          throw new ToolUnsupportedPlatformError("run_crt", platform, ["c64u", "u2"]);
-        }
         programs.forEach((program, index) => {
           if (!isRunnableProgramPath(program.path)) {
             throw new ToolValidationError(`Unsupported program type for "${program.path}": batch_run_with_assertions runs .prg and .crt files only`, { path: `$.programs[${index}].path` });

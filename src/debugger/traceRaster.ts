@@ -1,0 +1,81 @@
+/** The raster position of the hits of a trace, one line for each hit in a frame, so that jitter is visible at once. */
+import { hex2, place } from "./flow.js";
+import type { Symbols } from "./findings.js";
+import type { TraceHit, TraceOptions, TraceRecord } from "./trace.js";
+
+const MAX_LINES = 24;
+
+interface Placed { readonly hit: TraceHit; readonly frame: number; readonly position: number }
+
+/**
+ * What happens in a frame, in order of the raster position: `1x line 50 cycle 3-9: ...` is one hit per frame that came
+ * between cycles 3 and 9 of line 50, over all frames. Cycles count from 0, as VICE counts them. An instruction with a
+ * different number of hits in every frame gets one line for all of them.
+ */
+export function describePerFrame(record: TraceRecord, options: TraceOptions, symbols: Symbols): string[] {
+  const perLine = record.cyclesPerLine;
+  const placed = perLine === undefined ? [] : inFrames(record, options, perLine);
+  if (perLine === undefined || placed.length === 0) return [];
+  const last = placed[placed.length - 1]!.frame;
+  // The first and the last frame are recorded in part only. Without a whole frame between them they are taken as one.
+  const whole = Array.from({ length: Math.max(0, last - 1) }, (_, index) => index + 1);
+  const frames = whole.length ? whole.map((frame) => placed.filter((entry) => entry.frame === frame)) : [placed];
+
+  const nameOf = ({ hit }: Placed) => options.access === "execute" ? place(hit.registers.pc, symbols) : hit.who;
+  const names = new Map<string, Placed[][]>();
+  for (const [index, frame] of frames.entries()) {
+    for (const entry of frame) {
+      const name = nameOf(entry);
+      if (!names.has(name)) names.set(name, frames.map(() => []));
+      names.get(name)![index]!.push(entry);
+    }
+  }
+  // A place that a loop passes often gets one line, so that it does not hide the others.
+  const single = options.access === "execute" ? 4 : MAX_LINES;
+  const lines: { position: number; text: string }[] = [];
+  const add = (count: string, entries: readonly Placed[], name: string) => {
+    const positions = entries.map((entry) => entry.position);
+    const [from, to] = [Math.min(...positions), Math.max(...positions)];
+    lines.push({ position: from, text: `${count}x ${rasterSpan(from, to, perLine)}: ${valueText(entries)}${name}` });
+  };
+  for (const [name, hits] of names) {
+    const counts = hits.map((frame) => frame.length);
+    const [fewest, most] = [Math.min(...counts), Math.max(...counts)];
+    if (fewest === most && most <= single) for (let index = 0; index < most; index += 1) add("1", hits.map((frame) => frame[index]!), name);
+    else add(fewest === most ? `${most}` : `${fewest}-${most}`, hits.flat(), name);
+  }
+  // Hits outside of the whole frames only, for example at the start of the program.
+  for (const name of new Set(placed.map(nameOf))) {
+    const entries = placed.filter((entry) => nameOf(entry) === name);
+    if (!names.has(name)) add(`in all ${entries.length}`, entries, name);
+  }
+  lines.sort((x, y) => x.position - y.position);
+  const cut = lines.length > MAX_LINES ? [`... ${lines.length - MAX_LINES} more`] : [];
+  return [...lines.slice(0, MAX_LINES).map((line) => line.text), ...cut];
+}
+
+/** The hits with their raster position and the number of their frame, counted from the first hit. */
+function inFrames(record: TraceRecord, options: TraceOptions, perLine: number): Placed[] {
+  // A checkpoint on an access stops after the instruction; the access was in its last cycle.
+  const late = options.access === "execute" ? 0 : 1;
+  let top: number | undefined;
+  return record.hits.filter((hit) => hit.registers.line !== undefined).map((hit) => {
+    const position = hit.registers.line! * perLine + (hit.registers.cycle ?? 0) - late;
+    const start = hit.cycle - position; // off by the length of one instruction at most
+    top ??= start;
+    return { hit, position: Math.max(0, position), frame: Math.round((start - top) / record.frameCycles) };
+  });
+}
+
+function rasterSpan(from: number, to: number, perLine: number): string {
+  const [line, cycle] = [Math.floor(from / perLine), from % perLine];
+  if (from === to) return `line ${line} cycle ${cycle}`;
+  if (Math.floor(to / perLine) === line) return `line ${line} cycle ${cycle}-${to % perLine}`;
+  return `line ${line} cycle ${cycle} to line ${Math.floor(to / perLine)} cycle ${to % perLine}`;
+}
+
+function valueText(entries: readonly Placed[]): string {
+  const values = [...new Set(entries.map((entry) => entry.hit.value).filter((value): value is number => value !== undefined))];
+  if (values.length === 0) return "";
+  return `${values.slice(0, 4).map((value) => `$${hex2(value)}`).join(" ")}${values.length > 4 ? ` ... (${values.length} different)` : ""} by `;
+}

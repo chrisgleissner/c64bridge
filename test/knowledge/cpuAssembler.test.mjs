@@ -4,7 +4,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.ts";
+import { assemblyToPrg, assemblyToPrgDetailed } from "../../src/tools/translation/assembler.ts";
 import { OPCODE_CYCLES } from "../../src/tools/translation/opcodeInventory.ts";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
@@ -81,6 +81,13 @@ knowledgeTest(["CPU-006", "CPU-007", "CPU-022"], "symbols are case-sensitive, la
   // the directive productions cover the forms of the next test: * = expr, name = expr, ds expr, .name operands
   const directive = spec.slice(spec.indexOf("directive   ="), spec.indexOf("operand     ="));
   for (const form of ['"*" , "=" , expr', 'identifier , "=" , expr', '"ds" , expr', '"." , identifier']) assert.ok(directive.includes(form), form);
+});
+
+knowledgeTest(["CPU-021b", "CPU-021c"], "* in a data list is the address of the item, and comparisons give 1 or 0", () => {
+  const bytes = (source) => [...assemblyToPrg(source).subarray(2)];
+  assert.deepEqual(bytes("* = $c000\n .word *, *"), [0x00, 0xc0, 0x02, 0xc0]);
+  assert.deepEqual(bytes("* = $c000\n .byte <*, <*"), [0, 1]);
+  assert.deepEqual(bytes(".byte 1 == 1, 1 != 1, 1 <> 2, 1 < 2, 2 <= 1, 1 > 2, 2 >= 2"), [1, 0, 1, 1, 0, 0, 1]);
 });
 
 knowledgeTest(["CPU-020", "CPU-021"], "expression operators and precedence: unary, * /, + -, << >>, &, ^, | (high to low); < and > select a byte", () => {

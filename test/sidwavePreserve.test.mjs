@@ -1,4 +1,4 @@
-// `c64_sound` op `preserve`: a preservation bundle of a SID file is created, verified and tamper evident.
+// `c64_sidwave` op `preserve`: a preservation bundle of a SID file is created, verified and tamper evident.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";

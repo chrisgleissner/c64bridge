@@ -28,6 +28,12 @@ if (typeof globalThis.Bun !== "undefined") {
     expectWithMessage(actual, message).toEqual(expected);
   }
 
+  const deepStrictEqual = deepEqual;
+
+  function notDeepEqual(actual, expected, message) {
+    expectWithMessage(actual, message).not.toEqual(expected);
+  }
+
   function ok(value, message) {
     expectWithMessage(!!value, message).toBe(true);
   }
@@ -35,6 +41,11 @@ if (typeof globalThis.Bun !== "undefined") {
   function match(actual, pattern, message) {
     const target = typeof actual === "string" ? actual : String(actual);
     expectWithMessage(target, message).toMatch(pattern);
+  }
+
+  function doesNotMatch(actual, pattern, message) {
+    const target = typeof actual === "string" ? actual : String(actual);
+    expectWithMessage(target, message).not.toMatch(pattern);
   }
 
   function fail(message) {
@@ -130,8 +141,11 @@ if (typeof globalThis.Bun !== "undefined") {
     notEqual,
     notStrictEqual,
     deepEqual,
+    deepStrictEqual,
+    notDeepEqual,
     ok,
     match,
+    doesNotMatch,
     fail,
     doesNotThrow,
     doesNotReject,
@@ -154,8 +168,11 @@ export const {
   notEqual,
   notStrictEqual,
   deepEqual,
+  deepStrictEqual,
+  notDeepEqual,
   ok,
   match,
+  doesNotMatch,
   fail,
   doesNotThrow,
   doesNotReject,

@@ -1,4 +1,4 @@
-/** `c64_sound` op `render`: WAV files of a mix, of stems, or of the music with one voice alone or muted. */
+/** `c64_sidwave` op `render`: WAV files of a mix, of stems, or of the music with one voice alone or muted. */
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";

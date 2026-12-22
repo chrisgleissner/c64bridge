@@ -46,6 +46,13 @@ function observe(vice) {
       await m.asm(`        jsr parse\n        lda verb\n        sta $c000\n        lda noun\n        sta $c001\n        rts\n${block("Two-word")}${text ? line(text) : "buffer: .byte 0\n"}`);
       o.parse[text] = await m.peek(0xc000, 2);
     }
+    // the GET program of c64://basic/pitfalls, with its counters set and printed around it
+    const getProgram = servedBlock("c64://basic/pitfalls", "Read a key without waiting", "basic");
+    await m.basic(`5 X=10:Y=10\n${getProgram}95 PRINT "X";X;"Y";Y\n96 POKE 631,65:POKE 198,1:GET A$:PRINT "KEY ";A$\n97 POKE 631,65:POKE 198,1:POKE 198,0:GET A$:PRINT "BUFFER";LEN(A$)`, { wait: false });
+    await m.type(" \x11\x11\x91\x1d\x1d\x1d\x9d\r");
+    o.get = await m.settle("the GET program");
+    await m.type("PRINT CHR$(147):GET A$\r");
+    o.getDirect = await m.settle("GET in direct mode");
     return o;
   });
   if (process.env.KNOWLEDGE_VICE_DEBUG) observations.then((o) => console.error(JSON.stringify({ ...o, source: 0, target: 0, fillEnd: 0, fillStart: 0 }, null, 1)), (error) => console.error(error));
@@ -67,6 +74,12 @@ viceKnowledgeTest(["KRN-034"], "the line input returns the edited text without t
   assert.equal(o.input.text, "GET LAMP, 1:2");
   assert.equal(o.empty.text, "");
   assert.equal(o.long.text, "ABCDEFGHIJ".repeat(5).slice(0, 38));
+});
+
+viceKnowledgeTest(["BAS-075", "BAS-076"], "the GET program acts on the cursor keys, ends with RETURN, and POKE 198,0 drops a key in the buffer; GET in direct mode is refused", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
+  assert.match(o.get.join("\n"), /X 12 Y 11\nKEY A\nBUFFER 0\nREADY\./);
+  assert.match(o.getDirect.join("\n"), /\?ILLEGAL DIRECT {2}ERROR/);
 });
 
 viceKnowledgeTest(["BAS-074"], "the string and the number are printed: 12345, 0 and 65535", { display: true }, async (t, vice) => {

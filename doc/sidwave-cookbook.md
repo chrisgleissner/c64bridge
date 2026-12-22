@@ -18,7 +18,7 @@ The client follows the [`sid-music` skill](../.github/skills/sid-music/SKILL.md)
 
 > In VICE: play my MIDI file harbour_lights.mid on the C64's SID and tell me what was lost in the conversion.
 
-You get the song playing in VICE, a list of what the conversion lost with counts, an editable SIDWave score and a PRG. The same prompt works with MusicXML, ProTracker modules, ABC and the other formats that `c64_sound` `formats` marks as readable. <!-- A:SWV-104 -->
+You get the song playing in VICE, a list of what the conversion lost with counts, an editable SIDWave score and a PRG. The same prompt works with MusicXML, ProTracker modules, ABC and the other formats that `c64_sidwave` `formats` marks as readable. <!-- A:SWV-104 -->
 
 ### 2. Stems and a transposed version
 

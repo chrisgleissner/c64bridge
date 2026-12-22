@@ -235,10 +235,11 @@ test("served documents name each other by URI, not by repository path", () => {
   for (const resource of listKnowledgeResources()) {
     if (!resource.relativePath?.endsWith(".md")) continue;
     const { text } = readKnowledgeResource(resource.uri, projectRoot);
-    const paths = [...text.matchAll(/(?<![\w./-])data\/[\w./-]+\.md/g)].map((m) => m[0]);
-    const links = [...text.matchAll(/\]\((?!https?:)([^)#\s]+\.md)/g)].map((m) => path.posix.join(path.posix.dirname(resource.relativePath), m[1]));
-    assert.deepEqual([...paths, ...links].filter((file) => served.has(file)), [], resource.uri);
+    // A path from the repository root, or relative to the document (`memory-map.md`, `../memory/memory-map.md`).
+    const named = [...text.matchAll(/(?<![\w./:-])[\w.][\w./-]*\.md\b/g)].flatMap((m) => [m[0], path.posix.join(path.posix.dirname(resource.relativePath), m[0])]);
+    assert.deepEqual(named.filter((file) => served.has(file)), [], resource.uri);
   }
   const text = linkServedDocuments("[a](../io/cia-spec.md#x) `data/drive/drive-spec.md` [b](missing.md) src/data/io/io-spec.md", "data/printer/printer-spec.md");
   assert.equal(text, "[a](c64://io/cia/spec#x) `c64://drive/spec` [b](missing.md) src/data/io/io-spec.md");
+  assert.equal(linkServedDocuments("`../memory/memory-map.md`, `printer-spec.md`", "data/printer/printer-spec.md"), "`c64://memory/map`, `c64://printer/spec`");
 });

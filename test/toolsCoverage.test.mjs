@@ -75,6 +75,9 @@ function createViceFacade(monitor) {
     async waitForStop() {
       return { session: true, stopped: true };
     },
+    isCpuStopped: () => false,
+    debugSessionOpen: () => true, // so a capture takes its pictures without steps
+    setResource: (client, name, value) => client.resourceSet(name, value),
   };
 }
 
@@ -314,6 +317,7 @@ test("C64Client MCP tool coverage", async (t) => {
     assert.equal((await viceClient.viceRegistersSet([{ id: 0, value: 0x0802 }], { memspace: 9, metadata: [{ id: 0, name: "PC", bits: 16, size: 2 }] }))[0].value, 0x0802);
     await viceClient.viceStepInstructions(2, { stepOver: true });
     await viceClient.viceStepReturn();
+    assert.equal(await viceClient.viceCpuStopped(), false);
     const capture = await viceClient.captureFrames({ count: 2 });
     assert.equal(capture.frames.length, 2);
     // HARD06 VICE-6: the frame is cropped to the inner area VICE reports (3 x 2 at 1,1), not by pixel content.

@@ -48,11 +48,15 @@ import {
   type DeviceType,
   type MachineInputBatch,
   type MachineInputState,
+  type MemoryView,
   ViceBackend,
   type ViceStopState,
+  type CpuControl,
+  type ExclusiveMonitorTools,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
 } from "./device.js";
+import { captureConsecutiveViceFrames, FramesNotSteppedError } from "./testing/viceFrameCapture.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
 import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
@@ -128,7 +132,8 @@ export class KeyboardQueueDrainTimeoutError extends Error {
       : delivered === 0
         ? ` The keyboard queue still holds ${pending} byte(s) from earlier input, so nothing was queued.`
         : ` ${pending} of them are still queued and are typed when the machine reads the keyboard; do not send them again.`;
-    super(`Keyboard queue did not drain after ${timeoutMs}ms; delivered ${delivered} of ${requested} byte(s).${queued} Resume the machine, then send only the remaining ${requested - delivered} byte(s).`);
+    const rest = requested - delivered;
+    super(`Keyboard queue did not drain after ${timeoutMs}ms; delivered ${delivered} of ${requested} byte(s).${queued} ${rest > 0 ? `Resume the machine, then send only the remaining ${rest} byte(s).` : "There is nothing left to send; resume the machine if it is paused."}`);
     this.name = "KeyboardQueueDrainTimeoutError";
     this.delivered = delivered;
     this.requested = requested;
@@ -458,6 +463,9 @@ const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
 const VICE_PAL_INNER_ROW_SHIFT = 1;
 
+/** SID filter mode (bits 4-7) and master volume (bits 0-3). */
+const SID_VOLUME_REGISTER = 0xd418;
+
 /** The backend one tool call works on; see C64Client.runOnSelectedBackend. */
 interface CallSelection {
   readonly client: C64Client;
@@ -703,7 +711,11 @@ export class C64Client {
   private async replaceSidwave<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
     return this.withSidwaveQueue(facade, async () => {
       await this.releaseManagedSidwave(facade);
-      return operation();
+      try {
+        return await operation();
+      } finally {
+        this.forgetSidState(facade);
+      }
     });
   }
 
@@ -737,6 +749,7 @@ export class C64Client {
         };
         const managed = ultimatePrg || setup || sidwaveNeedsMap(doc) || doc.cpu || doc.samples;
         if (managed) this.sidwaveSessions.set(facade, session);
+        this.forgetSidState(facade);
         try {
           await setup?.apply();
           session.stopped = false;
@@ -788,10 +801,26 @@ export class C64Client {
 
   /** One monitor connection for a whole scenario run, with nothing else interleaved (see ViceBackend.withExclusiveMonitor). */
   async viceExclusiveMonitor<T>(
-    fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
+    fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>,
   ): Promise<T> {
     const backend = await this.requireViceBackend();
     return backend.withExclusiveMonitor(fn);
+  }
+
+  /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
+  async viceInspect<T>(fn: (client: ViceClient, saveSnapshot: (file: string) => Promise<void>) => Promise<T>): Promise<T> {
+    const backend = await this.requireViceBackend();
+    return backend.withMonitor((client) => fn(client, (file) => backend.saveSnapshot(client, file)));
+  }
+
+  /** VICE runs on this machine, so a snapshot file that it writes can be read here. */
+  async viceRunsHere(): Promise<boolean> {
+    return (await this.requireViceBackend()).runsHere;
+  }
+
+  /** Runs `fn` with control of the CPU (a trace or a trial run); see ViceBackend.controlCpu. */
+  async viceControlCpu<T>(fn: (client: ViceClient, cpu: CpuControl) => Promise<T>): Promise<T> {
+    return (await this.requireViceBackend()).controlCpu(fn);
   }
 
   private async withViceMonitor<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
@@ -986,8 +1015,8 @@ export class C64Client {
       let vic: Uint8Array | undefined;
       let dd00: number | undefined;
       try {
-        dd00 = (await facade.readMemory(0xDD00, 1))[0];
-        vic = await facade.readMemory(0xD010, 13);
+        dd00 = (await this.readMemoryRaw(0xDD00, 1, facade, "io"))[0];
+        vic = await this.readMemoryRaw(0xD010, 13, facade, "io");
       } catch (error) {
         warnings.push(`The VIC registers could not be read (${error instanceof Error ? error.message : String(error)}); the default screen at $0400 in bank 0 was assumed.`);
       }
@@ -1071,7 +1100,7 @@ export class C64Client {
       const facade = await this.facadePromise;
       let currentDd00 = 0;
       try {
-        const dd00 = await facade.readMemory(0xDD00, 1);
+        const dd00 = await this.readMemoryRaw(0xDD00, 1, facade, "io");
         currentDd00 = dd00[0] ?? 0;
       } catch {
         currentDd00 = 0;
@@ -1292,7 +1321,7 @@ export class C64Client {
     }
   }
 
-  /** Uploads a cartridge image and runs it (Ultimate only). */
+  /** Uploads a cartridge image and runs it. */
   async runCrt(crt: Uint8Array | Buffer): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
@@ -1427,14 +1456,14 @@ export class C64Client {
     }
   }
 
-  async readMemory(addressInput: string, lengthInput: string, pinnedFacade?: C64Facade): Promise<MemoryReadResult> {
+  async readMemory(addressInput: string, lengthInput: string, pinnedFacade?: C64Facade, view?: MemoryView): Promise<MemoryReadResult> {
     try {
       const resolved = resolveAddressSymbol(addressInput);
       const address = resolved ?? this.parseNumeric(addressInput);
       const length = this.parseNumeric(lengthInput);
       validateMemoryRange(address, length);
 
-      const rawBytes = await this.readMemoryRaw(address, length, pinnedFacade);
+      const rawBytes = await this.readMemoryRaw(address, length, pinnedFacade, view);
       const bytes = rawBytes.slice(0, length);
 
       return {
@@ -1465,6 +1494,8 @@ export class C64Client {
       try {
         const facade = pinnedFacade ?? await this.facadePromise;
         await facade.writeMemory(address, dataBuffer);
+        const volumeByte = dataBuffer[SID_VOLUME_REGISTER - address];
+        if (volumeByte !== undefined) this.sidVolume.set(facade, volumeByte);
         return {
           success: true,
           details: {
@@ -1525,7 +1556,7 @@ export class C64Client {
     const value = ((filterMode ?? 0) << 4) | clamped;
     const result = await this.writeMemory("$D418", this.bytesToHex(Uint8Array.of(value)), pinnedFacade);
     if (!result.success) return result;
-    this.sidVolume.set(pinnedFacade ?? await this.facadePromise, clamped);
+    this.sidVolume.set(pinnedFacade ?? await this.facadePromise, value);
     const details = (result.details && typeof result.details === "object" ? result.details : {}) as Record<string, unknown>;
     return {
       ...result,
@@ -1623,7 +1654,7 @@ export class C64Client {
     }
     await session.setup?.restore();
     this.sidwaveSessions.delete(facade);
-    this.sidControl.delete(facade);
+    this.forgetSidState(facade);
     return true;
   }
 
@@ -1698,15 +1729,15 @@ export class C64Client {
     const bytes = Buffer.from([freqLo, freqHi, pwLo, pwHi, ctrl, ad, sr]);
     try {
       const facade = pinnedFacade ?? await this.facadePromise;
-      let volumeSet: number | undefined;
-      if ((this.sidVolume.get(facade) ?? 0) === 0) {
-        const volumeResult = await this.sidSetVolume(15, facade);
+      const mode = await this.sidModeAndVolume(facade);
+      const muted = ((mode ?? 0) & 0x0f) === 0;
+      if (muted) {
+        const volumeResult = await this.sidSetVolume(15, facade, { filterMode: (mode ?? 0) >> 4 });
         if (!volumeResult.success) return volumeResult;
-        volumeSet = 15;
       }
       await facade.writeMemory(base, bytes);
       this.sidControlFor(facade)[voice - 1] = ctrl;
-      return { success: true, ...(volumeSet === undefined ? {} : { details: { volumeSet } }) };
+      return { success: true, ...(muted ? { details: { volumeSet: 15, volumeBefore: mode === undefined ? "unknown" : 0 } } : {}) };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
     }
@@ -1738,6 +1769,21 @@ export class C64Client {
   private readonly sidControl = new WeakMap<C64Facade, Array<number | undefined>>();
   /** $D418 is write-only; track values written through this client instead of trusting open-bus reads. */
   private readonly sidVolume = new WeakMap<C64Facade, number>();
+
+  /** A reset, a power cycle or a program start changes the SID registers behind this client's back. */
+  private forgetSidState(facade: C64Facade): void {
+    this.sidControl.delete(facade);
+    this.sidVolume.delete(facade);
+  }
+
+  /** The value in $D418: from the emulated chip on VICE, elsewhere the last value written here, or undefined when unknown. */
+  private async sidModeAndVolume(facade: C64Facade): Promise<number | undefined> {
+    if (facade.type === "vice") {
+      const value = await facade.readMemory(SID_VOLUME_REGISTER, 1).then((bytes) => bytes[0], () => undefined);
+      if (value !== undefined) return value;
+    }
+    return this.sidVolume.get(facade);
+  }
 
   private sidControlFor(facade: C64Facade): Array<number | undefined> {
     let control = this.sidControl.get(facade);
@@ -1897,6 +1943,7 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       const result = await facade.poweroff();
+      this.forgetSidState(facade);
       if (result.success) this.clearExplicitPause(facade);
       return result;
     } catch (error) { return { success: false, details: this.normaliseError(error) }; }
@@ -1920,6 +1967,7 @@ export class C64Client {
     let facade: C64Facade | undefined;
     try { facade = await this.facadePromise; } catch { facade = undefined; }
     const result = await this.powerCycleActiveBackend();
+    if (facade) this.forgetSidState(facade);
     if (result.success && facade) this.clearExplicitPause(facade);
     return result;
   }
@@ -2054,10 +2102,16 @@ export class C64Client {
     const facade = await this.facadePromise; return facade.drivesList();
   }
 
+  /** The image that this server mounted in drive 8 of a VICE on this host; undefined without one. Starts no emulator. */
+  async viceAttachedImage(): Promise<string | undefined> {
+    const backend = await this.requireViceBackend();
+    return backend.runsHere ? backend.attachedImage : undefined;
+  }
+
   async driveMount(
     drive: string,
     imagePath: string,
-    options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" },
+    options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean },
   ): Promise<RunBasicResult> {
     try { const facade = await this.facadePromise; return await facade.driveMount(drive, imagePath, options); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
@@ -2952,9 +3006,27 @@ export class C64Client {
     }
   }
 
+  /**
+   * Several pictures are taken one video frame apart, by stopping the CPU once per frame. When that is not possible
+   * they are taken while the CPU runs, which skips frames; they then carry no frame number, and a warning says so.
+   */
   private async captureViceFrames(viceFacade: ViceBackend, count: number, area: ViceFrameArea, signal?: AbortSignal): Promise<FrameCaptureResult> {
     const frames: CapturedFrame[] = [];
     const warnings = new Set<string>();
+    if (count > 1 && !viceFacade.isCpuStopped()) {
+      try {
+        const snapshots = await captureConsecutiveViceFrames(viceFacade, count, signal);
+        for (const [index, snapshot] of snapshots.entries()) {
+          const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, area);
+          frames.push({ ...frame, frameNumber: index });
+          if (warning) warnings.add(warning);
+        }
+        return { backend: "vice", frames, source: "emulator", ...(warnings.size > 0 ? { warnings: [...warnings] } : {}) };
+      } catch (error) {
+        if (!(error instanceof FramesNotSteppedError)) throw error;
+        warnings.add(`The pictures are not consecutive video frames: ${error.message} VICE ran on between them, so they do not show the speed or the smoothness of a movement.`);
+      }
+    }
     for (let index = 0; index < count; index += 1) {
       signal?.throwIfAborted();
       const snapshot = await this.captureViceDisplaySnapshot(viceFacade);
@@ -3409,13 +3481,17 @@ export class C64Client {
   /**
    * Low-level memory read that transparently handles devices returning either
    * raw binary bytes or JSON with a base64 payload.
-   * Public to allow advanced polling and monitoring use cases.
+   * Public to allow advanced polling and monitoring use cases. Without `view` it returns what the CPU reads. A caller
+   * that means the chip registers passes "io" and one that means what the VIC-II displays passes "ram"; only VICE can
+   * tell them apart, and the Ultimate answers with the CPU's view.
    */
-  async readMemoryRaw(address: number, length: number, pinnedFacade?: C64Facade): Promise<Uint8Array> {
+  async readMemoryRaw(address: number, length: number, pinnedFacade?: C64Facade, view?: MemoryView): Promise<Uint8Array> {
     validateMemoryRange(address, length);
     try {
       const facade = pinnedFacade ?? await this.facadePromise;
-      const bytes = await facade.readMemory(address, length);
+      const bytes = view && facade.readMemoryView
+        ? await facade.readMemoryView(view, address, length)
+        : await facade.readMemory(address, length);
       if (bytes.length !== length) {
         throw new Error(`Memory read at ${this.formatAddress(address)} returned ${bytes.length} bytes instead of ${length}`);
       }
@@ -3600,6 +3676,11 @@ export class C64Client {
       await this.withViceMonitor((client) => client.memSet(address, buf));
     }
 
+    /** Whether a pause or a debugger stop holds the CPU of the active VICE. */
+    async viceCpuStopped(): Promise<boolean> {
+      return (await this.requireViceBackend()).isCpuStopped();
+    }
+
     async viceJoyportSet(port: 1 | 2, activeLowMask: number): Promise<void> {
       await this.withViceMonitor((client) => client.joyportSet(port, activeLowMask));
     }
@@ -3661,12 +3742,23 @@ export class C64Client {
       return this.withViceMonitor((client) => client.checkpointGet(id));
     }
 
-    async viceCheckpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint> {
+    /** With `condition` the checkpoint exists only when VICE accepts the condition; the CPU does not run in between. */
+    async viceCheckpointCreate(options: ViceCheckpointCreateOptions, condition?: string): Promise<ViceCheckpoint> {
       const payload: ViceCheckpointCreateOptions =
         options.memspace === undefined
           ? options
           : { ...options, memspace: this.normaliseMemspace(options.memspace) };
-      return (await this.requireViceBackend()).checkpointOperation((client) => client.checkpointCreate(payload), { temporary: payload.temporary });
+      return (await this.requireViceBackend()).checkpointOperation(async (client) => {
+        const created = await client.checkpointCreate(payload);
+        if (condition === undefined) return created;
+        try {
+          await client.checkpointSetCondition(created.id, condition);
+        } catch (error) {
+          await client.checkpointDelete(created.id);
+          throw error;
+        }
+        return { ...created, hasCondition: true };
+      }, { temporary: payload.temporary });
     }
 
     async viceCheckpointDelete(id: number): Promise<void> {
@@ -3752,18 +3844,21 @@ export class C64Client {
       return this.withViceMonitor((client) => client.resourceGet(name));
     }
 
-    async viceResourceSet(name: string, value: string | number): Promise<void> {
-      await this.withViceMonitor((client) => client.resourceSet(name, value));
+    async viceResourceSet(name: string, value: string | number): Promise<{ machineReset?: true }> {
+      const backend = await this.requireViceBackend();
+      return await backend.withMonitor((client) => backend.setResource(client, name, value));
     }
 
     /** Saves the emulator state to a snapshot file (Binary Monitor 0x41). The path is a path on the VICE host. */
     async viceSnapshotSave(path: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
-      await this.withViceMonitor((client) => client.dumpSnapshot(path, options));
+      const backend = await this.requireViceBackend();
+      await backend.withMonitor((client) => backend.saveSnapshot(client, path, options));
     }
 
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */
     async viceSnapshotRestore(path: string): Promise<number> {
-      return this.withViceMonitor((client) => client.undumpSnapshot(path));
+      const backend = await this.requireViceBackend();
+      return backend.withMonitor((client) => backend.loadSnapshot(client, path));
     }
 
     async viceVersionInfo(): Promise<{ readonly version: string; readonly svnRevision: number }> {
@@ -3827,9 +3922,9 @@ export class C64Client {
     return error;
   }
 
-  private async readByteOrDefault(facade: C64Facade, address: number, fallback: number): Promise<number> {
+  private async readRegisterOrDefault(facade: C64Facade, address: number, fallback: number): Promise<number> {
     try {
-      const bytes = await facade.readMemory(address, 1);
+      const bytes = await this.readMemoryRaw(address, 1, facade, "io");
       return bytes[0] ?? fallback;
     } catch {
       return fallback;
@@ -3844,7 +3939,7 @@ export class C64Client {
 
     let warmup = this.greetingDd00Warmups.get(type);
     if (!warmup) {
-      warmup = this.readByteOrDefault(facade, 0xDD00, 0).then((value) => {
+      warmup = this.readRegisterOrDefault(facade, 0xDD00, 0).then((value) => {
         this.greetingDd00Cache.set(type, value);
         return value;
       }).finally(() => {

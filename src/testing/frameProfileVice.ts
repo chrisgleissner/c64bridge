@@ -2,6 +2,7 @@
  * VICE driver of profile_frame: stops the running program at the frame clock N + 2 times and feeds
  * the CPU history of each stop to the pure attribution in frameProfile.ts.
  */
+import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import type { ViceCpuHistoryEntry, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { FrameProfileError, FrameProfiler, type FrameProfileReport, type RoutineRange } from "./frameProfile.js";
 import type { ResolvedFrameClock } from "./frameClock.js";
@@ -13,8 +14,6 @@ export interface ViceProfileMonitor extends ViceScenarioMonitor {
   registersAvailable(memspace?: 0): Promise<ViceRegisterMetadata[]>;
 }
 
-/** VICE resource for the number of instructions the CPU history keeps (default 8192). */
-export const HISTORY_RESOURCE = "MonitorChisLines";
 /** One PAL frame holds at most 9,828 instructions of 2 cycles; the default 8192 can be too small. */
 export const HISTORY_LINES = 16384;
 
@@ -42,12 +41,7 @@ export async function profileFrames(monitor: ViceProfileMonitor, options: Profil
   let profiler: FrameProfiler | undefined;
   try {
     try {
-      const current = await monitor.resourceGet(HISTORY_RESOURCE);
-      const value = current.type === "int" ? current.value : Number(current.value);
-      if (value < HISTORY_LINES) {
-        await monitor.resourceSet(HISTORY_RESOURCE, HISTORY_LINES);
-        savedLines = value;
-      }
+      savedLines = await startFreshHistory(monitor);
     } catch {
       // Without the resource the history keeps its built-in depth; a short history is reported as truncated frames.
     }

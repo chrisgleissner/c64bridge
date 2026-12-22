@@ -17,6 +17,25 @@ export interface ProgramSegment {
 }
 let programSegments: readonly ProgramSegment[] = [];
 
+/** The bytes of the program that last loaded its symbols, as they were before it ran. */
+export interface ProgramImage {
+  readonly address: number;
+  readonly bytes: Uint8Array;
+  readonly entry: number;
+  /** The program may give the memory of its start-up code to something else, so changes there are no damage. */
+  readonly reusesStart?: boolean;
+}
+let programImage: ProgramImage | undefined;
+
+/** Call it after `setViceSymbols`, which clears it. */
+export function setProgramImage(image: ProgramImage): void {
+  programImage = { ...image, bytes: Uint8Array.from(image.bytes) };
+}
+
+export function getProgramImage(): ProgramImage | undefined {
+  return programImage;
+}
+
 /** Replaces the segments; call it after `setViceSymbols`, which clears them. */
 export function setProgramSegments(segments: readonly ProgramSegment[]): void {
   programSegments = segments.map((s) => ({ ...s }));
@@ -30,9 +49,11 @@ export function setViceSymbols(nameToAddress: Iterable<readonly [string, number]
   viceAddressToLabel.clear();
   viceNameToAddress.clear();
   programSegments = [];
+  programImage = undefined;
   for (const [name, address] of nameToAddress) {
     if (address >= 0 && address <= 0xffff) {
-      viceAddressToLabel.set(address, name);
+      // The names of a linker (__MAIN_SIZE__, __STACKSIZE__) are sizes and limits, not places in the program.
+      if (!/^__\w+__$/.test(name)) viceAddressToLabel.set(address, name);
       viceNameToAddress.set(name, address);
     }
   }
@@ -50,6 +71,7 @@ export function clearViceSymbols(): void {
   viceAddressToLabel.clear();
   viceNameToAddress.clear();
   programSegments = [];
+  programImage = undefined;
 }
 
 /** Every registered label name with its address. */

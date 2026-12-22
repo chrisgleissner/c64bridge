@@ -205,10 +205,12 @@ export function assertSafeScreenPattern(pattern: string): void {
 export function createScreenMatcher(regex: RegExp, timeoutMs: number = PATTERN_EVAL_TIMEOUT_MS) {
   const sandbox = vm.createContext({ source: regex.source, flags: regex.flags, screen: "", result: null as unknown });
   vm.runInContext("var re = new RegExp(source, flags);", sandbox);
+  // Bun 1.3.1 ignores the limit, and after a call with one it fires the next timers only about once per second.
+  const limit = runtimeEnforcesPatternTimeout() ? { timeout: timeoutMs } : {};
   return (screen: string): { index: number; text: string } | null => {
     sandbox.screen = screen;
     try {
-      vm.runInContext("var m = re.exec(screen); result = m ? [m.index, m[0]] : null;", sandbox, { timeout: timeoutMs });
+      vm.runInContext("var m = re.exec(screen); result = m ? [m.index, m[0]] : null;", sandbox, limit);
     } catch (error) {
       if ((error as { code?: string }).code === "ERR_SCRIPT_EXECUTION_TIMEOUT") {
         throw new ToolValidationError(`Pattern /${regex.source}/ took longer than ${timeoutMs} ms to evaluate and was stopped; use a simpler pattern`, { path: "$.pattern" });
@@ -358,6 +360,7 @@ export const tools: ToolDefinition[] = [
         const wanted = parsed.isRegex ? `No match for /${parsed.pattern}/ appeared` : `Text ${JSON.stringify(parsed.pattern)} did not appear`;
         throw new ToolExecutionError(`${wanted} within ${parsed.timeoutMs} ms. ${describeLastScreen(result.screen)}`, {
           details: { pattern: parsed.pattern, timeoutMs: parsed.timeoutMs, elapsedMs: result.elapsedMs, screen: result.screen ?? null, ...(result.warnings ? { warnings: result.warnings } : {}) },
+          stated: ["pattern", "timeoutMs", "elapsedMs", "screen"],
         });
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);

@@ -32,7 +32,8 @@ export async function waitFor(predicate, { timeoutMs = 30_000, intervalMs = 20, 
   }
 }
 
-async function reservePort() {
+/** A port that is free now. Another process can take it before the caller listens on it; see startServer. */
+export async function reservePort() {
   return await new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once("error", reject);
@@ -57,7 +58,7 @@ async function stopChild(child) {
  * With `vice` a VICE monitor mock is configured as well and is the active backend at the start.
  * `env` entries are added to the server environment (access mode, inline window, ttl, page size, token ...).
  */
-export async function startServer(t, { transport = "stdio", env = {}, mockOptions, vice = false, execPath = process.execPath } = {}) {
+export async function startServer(t, { transport = "stdio", env = {}, mockOptions, vice = false, execPath = process.execPath, nextPort = reservePort } = {}) {
   const mock = await startMockC64Server(mockOptions);
   t.after(async () => { await mock.close(); });
   const viceMock = vice ? await startViceMockServer({ host: "127.0.0.1" }) : undefined;
@@ -71,33 +72,43 @@ export async function startServer(t, { transport = "stdio", env = {}, mockOption
   }), "utf8");
   const homeDir = path.join(tempRoot, "home");
   fs.mkdirSync(homeDir, { recursive: true });
-  const port = transport === "http" ? await reservePort() : undefined;
-  const child = spawn(
-    execPath,
-    ["--import", "tsx/esm", path.join(repoRoot, "src", "mcp-server.ts"), ...(port ? ["--http", String(port)] : [])],
-    {
-      cwd: repoRoot,
-      env: {
-        ...process.env,
-        C64BRIDGE_SKIP_AUTO_START: "0",
-        C64BRIDGE_CONFIG: configPath,
-        C64_TASK_STATE_FILE: path.join(homeDir, "tasks.json"),
-        HOME: homeDir,
-        C64_TEST_TARGET: "mock",
-        ...(viceMock ? { C64_MODE: "vice", VICE_TEST_TARGET: "mock", VICE_HOST: "127.0.0.1", VICE_PORT: String(viceMock.port) } : {}),
-        ...env,
+  const start = async () => {
+    const port = transport === "http" ? await nextPort() : undefined;
+    const child = spawn(
+      execPath,
+      ["--import", "tsx/esm", path.join(repoRoot, "src", "mcp-server.ts"), ...(port ? ["--http", String(port)] : [])],
+      {
+        cwd: repoRoot,
+        env: {
+          ...process.env,
+          C64BRIDGE_STRUCTURED_CONTENT: "1",
+          C64BRIDGE_SKIP_AUTO_START: "0",
+          C64BRIDGE_CONFIG: configPath,
+          C64_TASK_STATE_FILE: path.join(homeDir, "tasks.json"),
+          HOME: homeDir,
+          C64_TEST_TARGET: "mock",
+          ...(viceMock ? { C64_MODE: "vice", VICE_TEST_TARGET: "mock", VICE_HOST: "127.0.0.1", VICE_PORT: String(viceMock.port) } : {}),
+          ...env,
+        },
+        stdio: ["pipe", "pipe", "pipe"],
       },
-      stdio: ["pipe", "pipe", "pipe"],
-    },
-  );
-  let stderr = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk) => { stderr += chunk; });
-  t.after(() => stopChild(child));
-  const marker = port ? "running on HTTP" : "running on stdio";
-  await waitFor(() => stderr.includes(marker), { timeoutMs: 60_000, label: `server start (${marker})` });
+    );
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    let ended = false;
+    child.once("close", () => { ended = true; });
+    t.after(() => stopChild(child));
+    const marker = port ? "running on HTTP" : "running on stdio";
+    await waitFor(() => ended || stderr.includes(marker), { timeoutMs: 60_000, label: `server start (${marker})` });
+    return { port, child, started: stderr.includes(marker), getStderr: () => stderr };
+  };
+  let run = await start();
+  for (let attempt = 1; !run.started && attempt < 5 && run.getStderr().includes("EADDRINUSE"); attempt += 1) run = await start();
+  if (!run.started) throw new Error(`The server ended during its start:\n${run.getStderr()}`);
+  const { port, child, getStderr } = run;
   if (port) child.stdout.resume();
-  return { transport, mock, viceMock, child, port, token: env.C64BRIDGE_HTTP_TOKEN, getStderr: () => stderr };
+  return { transport, mock, viceMock, child, port, token: env.C64BRIDGE_HTTP_TOKEN, getStderr };
 }
 
 /** One JSON-RPC exchange over the child's stdio. Notifications from the server are collected, never matched. */

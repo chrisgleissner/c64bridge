@@ -26,6 +26,8 @@ const EXAMPLES_HEADING = "## Playable examples";
 const SIDWAVE_REPOSITORY_DOCS = ["ultimate-sampler.md", "authoring.md"];
 /** Files in the sidwave package (not in c64bridge) that the specification links as [<path>](<relative link>). */
 const SIDWAVE_PACKAGE_FILES = [{ path: "data/compose/profiles.md", link: "../compose/profiles.md" }];
+/** The sample file of two examples is in the sidwave package only, and the server resolves the paths of a score's samples itself. */
+const SAMPLE_FILES = "The two examples that name\n`samples/click.u8` need a sample file of yours there (unsigned 8-bit, 8,000 Hz); the server resolves sample paths from its working directory.";
 const SPEC_URI = "c64://sound/sidwave/spec";
 const QUICK_URI = "c64://sound/sidwave/quick";
 
@@ -57,6 +59,7 @@ export function composeSpec(spec, addendum, examples = []) {
   let linked = spec.replaceAll(PACKAGE_SCHEMA_URL, SCHEMA_URL);
   for (const name of SIDWAVE_REPOSITORY_DOCS) linked = linked.replaceAll(`[doc/${name}](../../doc/${name})`, `\`doc/${name}\` of the sidwave repository`);
   for (const { path: file, link } of SIDWAVE_PACKAGE_FILES) linked = linked.replaceAll(`[${file}](${link})`, `\`${file}\` of the sidwave package`);
+  linked = linked.replace(/Sample files are\s+resolved relative to this document \(`samples\/click\.u8` is shipped next to it\)\./, SAMPLE_FILES);
   linked = linked.replaceAll("[sidwave-quick.md](sidwave-quick.md)", `[the quick card](${QUICK_URI})`);
   const lines = linked.split("\n");
   // The example names are linked before the additions are inserted, so that the additions stay as written.

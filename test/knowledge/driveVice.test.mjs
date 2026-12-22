@@ -84,6 +84,29 @@ function observe(vice) {
         o.seqBasicAppend = await m.basic(`10 OPEN 15,8,15\n20 OPEN 2,8,2,"SCORES,S,A":PRINT#2,"A,B:C":CLOSE 2\n${readBack.replace("INPUT#2,A:", "INPUT#2,A$:").replace("PRINT A:", "PRINT A$;S:")}`);
         o.seqAsm = await m.asm(program.sequential());
         o.seqAsmRegs = await regs();
+        // the block as a routine that is called again after a refused open: the first read name does not exist
+        const twice = `        jsr log
+        jsr keep
+        lda #'L'
+        sta rname
+        jsr log
+        jsr keep
+        rts
+keep:   ldy #0              ; per call: A, status, number of open files ($98)
+        sta $c100,y
+        php
+        pla
+        sta $c101,y
+        lda $98
+        sta $c102,y
+        lda keep+1
+        clc
+        adc #3
+        sta keep+1
+        rts
+`;
+        await m.asm(twice + change(program.sequential(), '.text "LOG,S,R"', '.text "XOG,S,R"'));
+        o.seqAsmRetry = await m.peek(0xc100, 6);
         const longItem = (extra) => `10 A$="1234567890A":FOR I=1 TO 3:A$=A$+A$:NEXT:A$=A$+"${extra}"\n20 OPEN 15,8,15,"S0:L":OPEN 2,8,2,"L,S,W":PRINT#2,A$:CLOSE 2\n30 OPEN 2,8,2,"L,S,R":INPUT#2,B$:PRINT LEN(B$):CLOSE 2:CLOSE 15`;
         o.item88 = await m.basic(longItem(""));
         o.item89 = await m.basic(longItem("X"));
@@ -149,6 +172,12 @@ viceKnowledgeTest(["DRV-100", "DRV-101"], "the sequential file blocks write and 
   assert.match(text(o.item89), /\?STRING TOO LONG {2}ERROR IN 30/);
   assert.match(text(o.seqAsm), /^LINE ONE\nLINE TWO\nREADY\./);
   assert.equal(o.seqAsmRegs.carry, 0);
+});
+
+viceKnowledgeTest(["DRV-104"], "the assembly block closes file 2 after a refused open, so that the next call works", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const [a1, p1, open1, a2, p2, open2] = (await observe(vice)).seqAsmRetry;
+  assert.deepEqual([a1, p1 & 1, open1], [62, 1, 0], "first call: 62 FILE NOT FOUND, no file left open");
+  assert.deepEqual([p2 & 1, open2], [0, 0], `second call with the right name: status ${a2}`);
 });
 
 viceKnowledgeTest(["DRV-095"], "closing channel 15 closes the data file of the drive; without that the write succeeds", { display: true, tools: ["c1541"] }, async (t, vice) => {

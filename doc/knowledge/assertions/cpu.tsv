@@ -21,6 +21,8 @@ CPU-018	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembl
 CPU-019	reference	c64	ref:6510-DS:data sheet	2026-12-03	mode names; operand syntax accepted by the assembler is covered by CPU-016 test
 CPU-020	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	expression precedence, mnemonic list, identifier, label, directive productions of the grammar
 CPU-021	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	operators, byte selectors, precedence
+CPU-021b	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-22	the address of the item, in .byte and .word
+CPU-021c	test	bridge	test:test/knowledge/cpuAssembler.test.mjs ; see:test/assemblerSourceSyntax.test.mjs	2026-12-22	comparison operators of the built-in assembler
 CPU-022	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-023	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	directive set of this assembler
 CPU-024	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags of loads/stores from VICE grid

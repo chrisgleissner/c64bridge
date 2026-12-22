@@ -37,7 +37,6 @@ async function withDirectory(fn) {
 // This matrix states device constraints independently of implementation metadata.
 // Exercise every rejected operation through the public registry with no client I/O.
 const restrictions = {
-  c64_program: { run_crt: ["c64u", "u2"] },
   c64_sound: { capture_samples: ["c64u"], play_sid_file: ["c64u", "u2"], play_mod_file: ["c64u", "u2"] },
   c64_system: { menu: ["c64u", "u2"], read_menu_screen: ["c64u", "u2"], poweroff: ["c64u", "vice"] },
   c64_graphics: { capture_frame: ["c64u", "vice"] },
@@ -222,7 +221,7 @@ test("VICE flash restore rejects before filesystem access or configuration mutat
 }));
 
 test("unmanaged VICE power cycle never quits an emulator that it cannot restart", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.manageProcess = false;
   let effects = 0;
   backend.poweroff = async () => { effects++; return { success: true }; };
@@ -234,7 +233,7 @@ test("unmanaged VICE power cycle never quits an emulator that it cannot restart"
 });
 
 test("managed VICE power cycle shuts down then starts and propagates shutdown errors", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.manageProcess = true;
   const events = [];
   backend.poweroff = async () => { events.push("stop"); return { success: true }; };
@@ -248,7 +247,7 @@ test("managed VICE power cycle shuts down then starts and propagates shutdown er
 
 for (const options of [{ type: "d64" }, { mode: "unlinked" }]) {
   test(`VICE disk mount refuses unsupported ${JSON.stringify(options)} before modifying resources`, async () => {
-    const backend = Object.create(ViceBackend.prototype);
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
     let effects = 0;
     backend.withClient = async () => { effects++; };
     await assert.rejects(() => backend.driveMount("drive8", "demo.d64", options), /omit these options on VICE/);
@@ -258,7 +257,7 @@ for (const options of [{ type: "d64" }, { mode: "unlinked" }]) {
 
 test("VICE configuration snapshot/diff/restore round-trips integers and numeric-looking strings over Binary Monitor", async () => withDirectory(async (dir) => {
   const server = await startViceMockServer();
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.withClient = async (fn) => {
     const client = new ViceClient();
     try { await client.connect(server.port, "127.0.0.1"); return await fn(client); } finally { client.close(); }
@@ -321,17 +320,6 @@ for (const platform of platforms) {
   });
 }
 
-test("VICE batch CRT request is rejected before any preceding PRG launch or output creation", async () => withDirectory(async (dir) => {
-  const outputPath = path.join(dir, "must-not-exist");
-  let effects = 0;
-  const result = await toolRegistry.invoke("c64_program", { op: "batch_run", programs: [{ path: "first.prg" }, { path: "second.CRT" }], outputPath }, context("vice", {
-    async runPrgFile() { effects++; }, async runCrtFile() { effects++; }, async reset() { effects++; },
-  }));
-  assert.equal(result.metadata.error.code, "unsupported_platform");
-  assert.equal(effects, 0);
-  await assert.rejects(() => fs.access(outputPath));
-}));
-
 test("c64_batch uses its client's active backend even when another context last changed the global platform", async () => {
   let effects = 0;
   const result = await toolRegistry.invoke("c64_batch", { commands: [{ tool: "c64_system", args: { op: "poweroff" } }] }, context("c64u", {
@@ -342,7 +330,7 @@ test("c64_batch uses its client's active backend even when another context last 
 });
 
 test("VICE resource writes honor booleans, preserve numeric strings, and reject fractional/out-of-range integers", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   const writes = [];
   backend.withClient = async (fn) => fn({
     async resourceGet(item) { return { type: item === "SoundLabel" ? "string" : "int", value: item === "SoundLabel" ? "1541" : 1 }; },
@@ -391,10 +379,10 @@ for (const action of ["restore", "diff"]) {
   }));
 }
 
-test("verified disk mount rejects type and attachmentMode instead of dropping them", async () => {
+test("verified disk mount rejects type, attachmentMode and waitForLoad instead of dropping them", async () => {
   let effects = 0;
   const client = new Proxy({}, { get() { effects++; throw new Error("unexpected client access"); } });
-  for (const extra of [{ type: "d64" }, { attachmentMode: "readonly" }]) {
+  for (const extra of [{ type: "d64" }, { attachmentMode: "readonly" }, { waitForLoad: false }]) {
     await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "mount", drive: "drive8", image: "/tmp/a.d64", verify: true, ...extra }, context("c64u", client)), /verified mount workflow/);
   }
   assert.equal(effects, 0);

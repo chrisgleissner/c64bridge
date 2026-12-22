@@ -96,6 +96,26 @@ test("VICE mount keeps its record when the mount itself starts VICE, and forgets
   assert.equal((await backend.drivesList())[0].image, null);
 });
 
+test("VICE mount leaves BASIC ready for a LOAD after machine code above BASIC, and keeps the pointers of a BASIC program", async (t) => {
+  const image = diskImage(t);
+  const mountWith = async (vartab, basicLink) => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+    const { client } = createAutoloadClient([(memory) => {
+      loadedOverScreen(memory);
+      memory.set([0x00, 0xa0], 0x37); // MEMSIZ
+      memory.set(basicLink, 0x0801);
+      memory.set([vartab & 0xff, vartab >> 8, vartab & 0xff, vartab >> 8, vartab & 0xff, vartab >> 8], 0x2d);
+    }]);
+    backend.withClient = async (fn) => fn(client);
+    await backend.driveMount("drive8", image);
+    return Buffer.from(client.__memory.subarray(0x2d, 0x33)).toString("hex");
+  };
+  assert.equal(await mountWith(0xc014, [0, 0]), "030803080308", "code at $C000 would give ?OUT OF MEMORY");
+  assert.equal(await mountWith(0x07e8, [0, 0]), "030803080308");
+  assert.equal(await mountWith(0x0900, [0x20, 0x08]), "000900090009");
+  assert.equal(await mountWith(0xc014, [0x0b, 0x08]), "14c014c014c0", "a BASIC stub with code behind it is kept");
+});
+
 test("VICE mount of an empty disk succeeds and says there was nothing to load", async (t) => {
   const image = diskImage(t);
   const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
@@ -335,4 +355,85 @@ test("VICE mount reports an autoload that stalls on every attempt", async (t) =>
   backend.withClient = async (fn) => fn(client);
   await assert.rejects(backend.driveMount("drive8", image), /stalled/);
   assert.equal(autostarts(), 3);
+  assert.equal(backend.attachedImages.get(8), image, "the image is attached although its LOAD failed");
+});
+
+/** A LOAD that is running: the KERNAL counts the address at $AE/$AF up. */
+function loadingScreen(memory, address) {
+  searchingForScreen(memory);
+  memory.set([0x0c, 0x0f, 0x01, 0x04, 0x09, 0x0e, 0x07], 0x0400 + 120); // LOADING
+  memory.set([address & 0xff, address >> 8], 0xae);
+}
+
+function mountBackend(phases, { timeoutMs, limitMs }) {
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  Object.assign(backend, { autoloadTimeoutMs: timeoutMs, autoloadLimitMs: limitMs });
+  const { client, polls } = createAutoloadClient(phases);
+  backend.withClient = async (fn) => fn(client);
+  return { backend, polls };
+}
+
+test("VICE mount waits as long as the LOAD of the first program makes progress", async (t) => {
+  const image = diskImage(t);
+  const steps = Array.from({ length: 6 }, (_, i) => (memory) => loadingScreen(memory, 0x0900 + i * 256));
+  const { backend } = mountBackend([...steps, loadedOverScreen], { timeoutMs: 700, limitMs: 60_000 });
+  const result = await backend.driveMount("drive8", image); // the LOAD takes more than twice the limit without progress
+  assert.equal(result.details.loadedFirstProgram, true);
+});
+
+test("VICE mount says that the image is attached when the LOAD stops, never starts or takes too long", async (t) => {
+  const image = diskImage(t);
+  const attempt = async (phases, limits, message) => {
+    const { backend } = mountBackend(phases, limits);
+    await assert.rejects(backend.driveMount("drive8", image), message);
+    assert.equal(backend.attachedImages.get(8), image);
+  };
+  await attempt([(memory) => loadingScreen(memory, 0x0a00)], { timeoutMs: 600, limitMs: 60_000 }, /The image is attached, but the LOAD of its first program stopped at \$0A00 and made no progress for 0\.6 s/);
+  let address = 0x0801;
+  await attempt([(memory) => loadingScreen(memory, address += 100)], { timeoutMs: 600, limitMs: 1_200 }, /did not finish within 1\.2 s\. It is still running and has reached \$0[0-9A-F]{3}: wait for READY\./);
+  await attempt([powerCycled], { timeoutMs: 600, limitMs: 60_000 }, /The image is attached, but the LOAD of its first program did not start/);
+});
+
+test("[A:TOOL-898h] VICE mount with waitForLoad false returns while the first program is still loading", async (t) => {
+  const image = diskImage(t);
+  const { backend, polls } = mountBackend([notResetYet, powerCycled, searchingForScreen, (memory) => loadingScreen(memory, 0x0900)], { timeoutMs: 5_000, limitMs: 60_000 });
+  const result = await backend.driveMount("drive8", image, { waitForLoad: false });
+  assert.equal(polls(), 4);
+  assert.deepEqual([result.details.loadedFirstProgram, result.details.loading], [false, true]);
+  assert.match(result.details.note, /still loading the first program\. Starting another program or a reset ends that LOAD/);
+  // A disk without a program has nothing to wait for.
+  const short = mountBackend([loadedOverScreen], { timeoutMs: 5_000, limitMs: 60_000 });
+  assert.equal((await short.backend.driveMount("drive8", image, { waitForLoad: false })).details.loadedFirstProgram, true);
+});
+
+test("VICE mount refuses a file that is not a disk image, without an autostart", async (t) => {
+  const directory = path.dirname(diskImage(t));
+  const mount = async (name, bytes) => {
+    const file = path.join(directory, name);
+    fs.writeFileSync(file, bytes);
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+    const { client, calls } = createAutoloadClient([loadedOverScreen]);
+    backend.withClient = async (fn) => fn(client);
+    const outcome = await backend.driveMount("drive8", file).then((result) => result, (error) => error);
+    return { outcome, autostarts: calls.length };
+  };
+  const refused = [
+    ["text.d64", Buffer.from("this is a text and not a disk image....")],
+    ["half.d64", Buffer.alloc(100_000)],
+    ["empty.d81", Buffer.alloc(0)],
+    ["zeros.g64", Buffer.alloc(300_000)],
+  ];
+  for (const [name, bytes] of refused) {
+    const { outcome, autostarts } = await mount(name, bytes);
+    assert.ok(outcome instanceof Error, name);
+    assert.ok(outcome.message.includes(`${name} has ${bytes.length} bytes`), outcome.message);
+    assert.match(outcome.message, name.endsWith("g64") ? /does not start with GCR-1541/ : /a D64 has 174848 bytes, a D71 349696 and a D81 819200/);
+    assert.equal(autostarts, 0, name);
+  }
+  const accepted = [
+    ["errors.d64", Buffer.alloc(175_531)], ["tracks40.d64", Buffer.alloc(196_608)], ["tracks41.d64", Buffer.alloc(200_960)],
+    ["disk.d71", Buffer.alloc(349_696)], ["named-d71.d64", Buffer.alloc(351_062)], ["tracks83.d81", Buffer.alloc(849_920)],
+    ["disk.g64", Buffer.from("GCR-1541\0\x54")], ["disk.d80", Buffer.alloc(10)],
+  ];
+  for (const [name, bytes] of accepted) assert.equal((await mount(name, bytes)).outcome.success, true, name);
 });

@@ -52,17 +52,21 @@ function validTokenNames(): string[] {
 // ASCII a-z are shifted graphics characters in PETSCII, so typed "print" would
 // reach BASIC as graphics and give ?SYNTAX ERROR. Literal letters are therefore
 // sent as the unshifted PETSCII letters $41-$5A; {tokens} keep their codes.
-// Newline is RETURN. Any other character without a PETSCII equivalent, and any
+// Newline is RETURN, also when it arrives as the two characters \n: a caller that escapes its JSON twice sends that, and
+// the C64 has no backslash ({$5C} types the pound sign). Any other character without a PETSCII equivalent, and any
 // unknown {TOKEN}, is rejected instead of being typed as something else.
 function describeChar(char: string): string {
   const codePoint = char.codePointAt(0) ?? 0;
   return `'${codePoint < 0x20 ? "" : char}' (U+${codePoint.toString(16).toUpperCase().padStart(4, "0")})`;
 }
 
+/** Names of keys whose character has another name, or none, in the token table. */
+const KEY_ALIASES = new Map([["SPACE", 0x20], ["ENTER", 0x0d]]);
+
 function expandPetsciiTokens(text: string): string {
-  return text.replace(/\{([^}]+)\}|\r\n|[\s\S]/gu, (match: string, token: string | undefined, offset: number) => {
+  return text.replace(/\{([^}]+)\}|\r\n|\\r\\n|\\[nr]|[\s\S]/gu, (match: string, token: string | undefined, offset: number) => {
     if (token === undefined) {
-      if (match === "\n" || match === "\r" || match === "\r\n") {
+      if (/^(?:[\r\n]+|(?:\\[nr])+)$/.test(match)) {
         return String.fromCharCode(13);
       }
       const code = match.codePointAt(0) ?? 0;
@@ -347,13 +351,14 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       const count = parsed.count ?? 1;
       const durationMs = parsed.durationMs ?? 0;
       // Resolve key to a character: try token first, then single char
-      const tokenCode = lookupNamedPetscii(parsed.key);
+      const name = parsed.key.replace(/^\{(.+)\}$/, "$1").trim().toUpperCase();
+      const tokenCode = lookupNamedPetscii(name) ?? KEY_ALIASES.get(name);
       const keyByte = tokenCode !== undefined
         ? tokenCode
         : parsed.key.length === 1
           ? expandPetsciiTokens(parsed.key).charCodeAt(0)
           : (() => {
-              throw new ToolValidationError(`Unrecognised key: ${parsed.key}. Use a single character or a PETSCII token name.`, { path: "$.key" });
+              throw new ToolValidationError(`Unrecognised key: ${parsed.key}. Use a single character (" " or SPACE for the space bar) or a token name: ${validTokenNames().join(", ")}.`, { path: "$.key" });
             })();
       let fed = feedFields({ delivered: 0 });
       let presses = 0;
@@ -454,6 +459,12 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       }
 
       // tap: press → wait → release
+      if (await ctx.client.viceCpuStopped()) {
+        throw new ToolExecutionError(
+          "The CPU is stopped by a pause or a debugger stop, so the program would never see a tap. Use action press, resume the CPU, then action release.",
+          { details: { port, cpu: "stopped" } },
+        );
+      }
       await ctx.client.viceJoystickPress(port, pressedByte);
       await new Promise<void>((res) => setTimeout(res, durationMs));
       await ctx.client.viceJoystickRelease(port);
@@ -463,7 +474,7 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
         { success: true, port, action: "tap", controls: parsed.controls, durationMs },
       );
     } catch (error) {
-      if (error instanceof ToolValidationError) return toolErrorResult(error);
+      if (error instanceof ToolValidationError || error instanceof ToolExecutionError) return toolErrorResult(error);
       if (isMissingNativeInputEndpoint(error)) return nativeInputUnavailableResult("the joystick event");
       return unknownErrorResult(error);
     }

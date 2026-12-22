@@ -13,7 +13,7 @@ import {
   publishedResourceMeta,
   readKnowledgeResource,
 } from "./rag/knowledgeIndex.js";
-import { PLATFORM_RESOURCE_URI } from "./rag/resourceUris.js";
+import { PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./rag/resourceUris.js";
 import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
@@ -27,7 +27,9 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { publishedInputSchema, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
+import { readDocumentSections } from "./rag/documentSections.js";
+import { listedDescription } from "./rag/resourceListing.js";
+import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "./platform.js";
 import { RequestQueue } from "./loggingHttpClient.js";
@@ -114,23 +116,42 @@ const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
 /** Part of the cleanup time a managed VICE gets to exit by itself after quit (x64sc 3.10 takes about 0.1 s). */
 const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 
+/** A VICE that does not answer a command for this long at shutdown hangs. Clients kill a server about 4 s after closing. */
+const SHUTDOWN_VICE_ANSWER_MS = 1_000;
+
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
-  "c64bridge controls a Commodore 64: C64 Ultimate / Ultimate 64 and U2-family hardware over REST, or the VICE emulator.",
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
-  "Read c64://platform/status first: active backend, configured backends, access mode (C64BRIDGE_ACCESS) and which tools and ops each backend supports.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "Step-by-step workflows are skill resources c64://skills/<name> (hello-world, basic-program, assembly-program, game-development, ...); prompts name the one to use.",
-  "For any game request read c64://gamedev/index first; it chooses the target and lists what to read.",
+  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it lists what to read. A #name or #number reads a section of any document.",
   "For any other program (tool, disk utility, text adventure, demo, network client, cartridge, C) start with c64://skills/assembly-program: it names the recipe and the build tool.",
-  "Knowledge resources: resources/list; targeted snippets: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q}.",
+  "Other workflows are c64://skills/<name> (hello-world, basic-program, sid-music, graphics-demo, drive-manager, ...).",
+  "Search the knowledge base with c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} before you read a whole document.",
   "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
   "Labels from upload_run_asm or a symbolsFile can be used as addresses until the next program start, reset or backend switch.",
-  "Long calls report progress when the request carries a progress token; a cancelled call stops at the next step.",
-  "Long allowlisted operations run as tasks for clients that declare the Tasks extension, and through c64_system start_task + task_result otherwise; c64_memory wait_until waits for a condition.",
+  "Long operations also run in the background: c64_system start_task and task_result. To wait for a condition use c64_memory wait_until.",
 ].join("\n");
+
+const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
+  full: "all operations are allowed",
+  "no-destructive": "operations marked [destructive] are blocked",
+  "read-only": "only read operations are allowed",
+};
+
+/** The instructions of one session, with the state that the client would otherwise have to read first. */
+export function serverInstructions(client: Pick<C64Client, "getAvailableBackends">): string {
+  const active = getPlatformStatus().id;
+  const access = getAccessMode();
+  return [
+    `c64bridge controls a Commodore 64. Active backend: ${active}; configured: ${client.getAvailableBackends().join(", ")}`
+      + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge, vice: emulator)."
+      + ` Access mode: ${access} (${ACCESS_MODE_EFFECT[access]}).`
+      + " Operations with a [backend] mark run only there.",
+    SERVER_INSTRUCTIONS,
+  ].join("\n");
+}
 
 /**
  * Installs the single shutdown path. The first trigger stops background
@@ -150,7 +171,7 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         // Tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
         const cleanup = Promise.allSettled([stopAllBackgroundTasks(), client.releaseVideoCapture()]).then(() =>
           Promise.allSettled([
-            endViceSessions(), // deletes stopping checkpoints and exits the monitor before the sockets close
+            endViceSessions(SHUTDOWN_VICE_ANSWER_MS), // deletes stopping checkpoints and exits the monitor before the sockets close
           ]));
         await Promise.race([
           cleanup,
@@ -159,7 +180,7 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         // A killed VICE loses buffered disk writes; after quit it writes them back and exits by itself (issue #298).
         // Its own deadline: the grace plus the SIGTERM/SIGKILL steps of stop() and a margin for the monitor connect.
         await Promise.race([
-          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS),
+          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS, SHUTDOWN_VICE_ANSWER_MS),
           new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_VICE_EXIT_GRACE_MS + 2_000).unref()),
         ]);
       } catch {
@@ -281,7 +302,7 @@ async function main() {
           extensions: { [SKILLS_EXTENSION_ID]: {}, [TASKS_EXTENSION_ID]: {} },
         }),
       },
-      instructions: SERVER_INSTRUCTIONS,
+      instructions: serverInstructions(client),
     }
   );
   if (factoryContext?.era === "legacy") attachHttpSession(server);
@@ -293,10 +314,11 @@ async function main() {
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_resources_start");
     try {
-      const knowledgeResources = listKnowledgeResources().map((resource) => ({
+      // The example scores are named in c64://sound/examples; they stay readable.
+      const knowledgeResources = listKnowledgeResources().filter(({ uri }) => !uri.startsWith(`${RESOURCE_URIS.sound.examples}/`)).map((resource) => ({
         uri: resource.uri,
         name: resource.name,
-        description: resource.description,
+        description: listedDescription(resource.uri, resource.description, documentSize(resource.uri)),
         mimeType: resource.mimeType,
         _meta: publishedResourceMeta(resource.metadata),
       }));
@@ -305,12 +327,12 @@ async function main() {
       const skillResources = listSkillResources().map((skill) => ({
         uri: skill.uri,
         name: skill.name,
-        description: skill.description,
+        description: listedDescription(skill.uri, skill.description),
         mimeType: skill.mimeType,
       }));
 
       const response = {
-        resources: [...knowledgeResources, ...skillResources, platformResource],
+        resources: [...knowledgeResources, ...skillResources, { ...platformResource, description: listedDescription(platformResource.uri, platformResource.description) }],
       };
 
       const latency = Date.now() - startedAt;
@@ -344,8 +366,9 @@ async function main() {
   server.setRequestHandler("resources/templates/list", async () => ({ resourceTemplates: [] }));
 
   server.setRequestHandler("resources/read", async (request, ctx) => {
-    // c64_rag returns links with a #fragment (a section); the resource is the document.
-    const uri = request.params.uri.split("#")[0]!;
+    // A #fragment names a section, as in the links of c64_rag.
+    const [uri = "", ...fragmentParts] = request.params.uri.split("#");
+    const fragment = fragmentParts.join("#");
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_read_resource_start", { uri: request.params.uri });
     try {
@@ -373,9 +396,10 @@ async function main() {
           throw new ResourceNotFoundError(request.params.uri, legacyErrorMessage(ctx, -32002, `Unknown resource: ${request.params.uri}`));
         }
         // Knowledge text names skills by repository path; clients read them as c64://skills/<name>.
-        const text = (result as { text?: unknown }).text;
+        const text = rewriteSkillPaths(result.text);
+        const section = fragment && result.mimeType === "text/markdown" ? readDocumentSections(text, fragment) : undefined;
         response = {
-          contents: [typeof text === "string" ? { ...result, text: rewriteSkillPaths(text) } : result],
+          contents: [{ ...result, ...(section?.found ? { uri: request.params.uri } : {}), text: section?.text ?? text }],
         };
       }
 
@@ -418,10 +442,10 @@ async function main() {
         tools: toolRegistry.list().map((tool) => ({
           name: tool.name,
           title: tool.metadata.summary,
-          description: tool.description,
-          inputSchema: publishedInputSchema(tool.inputSchema) as Tool["inputSchema"],
+          description: publishedToolDescription(tool),
+          inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name }) as Tool["inputSchema"],
           ...(tool.annotations ? { annotations: tool.annotations } : {}),
-          _meta: publishedToolMeta(tool.metadata),
+          _meta: publishedToolMeta(tool.metadata, { tool: tool.name }),
         })),
       };
       const latency = Date.now() - startedAt;
@@ -770,6 +794,16 @@ function contentByteLength(content: ReturnType<typeof toCallToolResult>["content
   return content.reduce((sum, block) => sum + Buffer.byteLength(block.type === "text" ? block.text : block.data), 0);
 }
 
+/** Length of a served document; the packaged files do not change while the server runs. */
+const documentSizes = new Map<string, number>();
+function documentSize(uri: string): number {
+  const known = documentSizes.get(uri);
+  if (known !== undefined) return known;
+  const size = readKnowledgeResource(uri, PROJECT_ROOT)?.text.length ?? 0;
+  documentSizes.set(uri, size);
+  return size;
+}
+
 function createPlatformResourceDescriptor() {
   return {
     uri: PLATFORM_RESOURCE_URI,
@@ -801,64 +835,27 @@ export async function renderPlatformStatusMarkdown(client: C64Client): Promise<s
     }),
   ]);
 
-  const lines: string[] = [
-    "# MCP Platform Status",
-    "",
-    `Current platform: \`${status.id}\``,
-    "",
-    `Access mode: \`${getAccessMode()}\` (\`${ACCESS_ENV_VAR}\`; full allows everything, no-destructive blocks power, flash, drive ROM, image creation and debug register operations, read-only allows only read operations)`,
-    "",
-    "## Available Backends",
-    "",
-    ...availableBackends.map((backend) => `- \`${backend}\`${backend === status.id ? " (active)" : ""}`),
-    "",
-    status.features.length > 0
-      ? ["## Active Features", "", ...status.features.map((feature) => `- ${feature}`)].join("\n")
-      : "",
-    status.limitedFeatures.length > 0
-      ? ["## Limited or Unavailable Features", "", ...status.limitedFeatures.map((feature) => `- ${feature}`)].join("\n")
-      : "",
-    "## Native REST Endpoint Availability",
-    "",
-    `- \`machine:input\`: **${nativeEndpoints.machineInput}**`,
-    `- \`machine:menu_screen\`: **${nativeEndpoints.machineMenuScreen}** (it can only be confirmed while an Ultimate menu is visible)`,
-    "",
-    "Use physical-input, menu-screen, and C64U/U64 Tool Menu power-cycle operations only when the required endpoint is available. Prefer `key` or `write_text` for ordinary C64 input when `machine:input` is unavailable.",
-    "",
-    "## Tool Compatibility",
-    "",
-  ].filter(Boolean);
-
-  for (const [platformId, info] of Object.entries(capabilities.platforms)) {
-    lines.push(`### ${platformId.toUpperCase()}`);
-    lines.push("");
-    lines.push(
-      info.tools.length > 0
-        ? `- Supported tools (${info.tools.length}): ${info.tools.map((tool) => `\`${tool}\``).join(", ")}`
-        : "- Supported tools: _none_",
-    );
-    lines.push(
-      info.unsupported_tools.length > 0
-        ? `- Unsupported tools (${info.unsupported_tools.length}): ${info.unsupported_tools
-            .map((tool) => `\`${tool}\``)
-            .join(", ")}`
-        : "- Unsupported tools: _none_",
-    );
-    lines.push(
-      info.unsupported_operations.length > 0
-        ? `- Unsupported operations of supported tools (${info.unsupported_operations.length}): ${info.unsupported_operations
-            .map((operation) => `\`${operation}\``)
-            .join(", ")}`
-        : "- Unsupported operations of supported tools: _none_",
-    );
-    lines.push("");
+  const { unsupported_tools: tools, unsupported_operations: operations } = capabilities.platforms[status.id];
+  const byTool = new Map<string, string[]>();
+  for (const operation of operations) {
+    const [tool = "", op = ""] = operation.split(".");
+    byTool.set(tool, [...(byTool.get(tool) ?? []), op]);
   }
-
-  lines.push(
-    "> Use `c64_select_backend` to switch to another available backend without restarting the MCP server.",
-  );
-
-  return lines.join("\n");
+  const access = getAccessMode();
+  return [
+    "# Platform status",
+    "",
+    `Current platform: \`${status.id}\`. Configured backends: ${availableBackends.map((backend) => `\`${backend}\``).join(", ")}; switch with \`c64_select_backend\`.`,
+    `Access mode: \`${access}\` (\`${ACCESS_ENV_VAR}\`): ${ACCESS_MODE_EFFECT[access]}.`,
+    ...(status.id === "vice" ? [] : [
+      `Native endpoints: \`machine:input\` **${nativeEndpoints.machineInput}** (without it, type with \`c64_input\` \`key\` or \`write_text\`), \`machine:menu_screen\` **${nativeEndpoints.machineMenuScreen}** (confirmed only while an Ultimate menu is visible).`,
+    ]),
+    "",
+    `Not available on \`${status.id}\`:`,
+    "",
+    ...tools.map((tool) => `- \`${tool}\``),
+    ...[...byTool].map(([tool, ops]) => `- \`${tool}\`: ${ops.join(", ")}`),
+  ].join("\n");
 }
 
 /** URL of the Ultimate's /v1/info route, keeping any path prefix of the base URL (reverse proxy). */

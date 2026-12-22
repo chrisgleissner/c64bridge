@@ -33,6 +33,27 @@ export interface ViceProcessHandle {
 
 const DEFAULT_DISPLAY = ":99";
 
+/**
+ * Every emulator and Xvfb this server spawned and that has not exited yet. A child is listed from the moment it is
+ * spawned, so a server that exits while VICE is still starting (before a ViceProcessHandle exists) can stop it.
+ */
+const liveChildren = new Set<ChildProcess>();
+
+function trackChild(child: ChildProcess): ChildProcess {
+  liveChildren.add(child);
+  const forget = () => liveChildren.delete(child);
+  child.once("exit", forget);
+  child.once("error", () => { if (child.pid === undefined) forget(); }); // it was never started
+  return child;
+}
+
+/** Kills the spawned children that still run. For process exit: no later tick could observe SIGTERM, so it is SIGKILL. */
+export function killSpawnedViceChildrenSync(): void {
+  for (const child of liveChildren) {
+    try { child.kill("SIGKILL"); } catch {}
+  }
+}
+
 function hasDisplayArtifacts(display: string): boolean {
   const match = /^:([0-9]+)$/.exec(display.trim());
   if (!match) {
@@ -303,7 +324,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     if (debugEnabled) {
       console.error("[vice-process] launching Xvfb", { display });
     }
-    xvfb = spawn("Xvfb", [display, "-screen", "0", "640x480x24"], { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) });
+    xvfb = trackChild(spawn("Xvfb", [display, "-screen", "0", "640x480x24"], { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) }));
     if (debugEnabled) {
       console.error("[vice-process] Xvfb pid", { pid: xvfb.pid });
     }
@@ -364,7 +385,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
 
   const spawnOptions: SpawnOptions = { stdio: ["ignore", "pipe", "pipe"], env: viceEnv };
   let spawnError: Error | null = null;
-  const child = spawn(options.binary, args, spawnOptions);
+  const child = trackChild(spawn(options.binary, args, spawnOptions));
   if (debugEnabled) {
     console.error("[vice-process] VICE pid", { pid: child.pid });
   }

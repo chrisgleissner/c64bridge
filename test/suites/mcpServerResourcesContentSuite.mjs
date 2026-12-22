@@ -34,7 +34,8 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
       const knowledge = listKnowledgeResources();
       // D7: skills are served as c64://skills/<name> next to the knowledge resources.
       const expectedUris = new Set([
-        ...CANONICAL_KNOWLEDGE_RESOURCE_URIS,
+        // The example scores are readable, but only c64://sound/examples is listed; it names them.
+        ...CANONICAL_KNOWLEDGE_RESOURCE_URIS.filter((uri) => !uri.startsWith("c64://sound/examples/")),
         ...listSkillResources().map((skill) => skill.uri),
         PLATFORM_RESOURCE_URI,
       ]);
@@ -62,7 +63,7 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
       );
 
       // 3) For each resource, read it and compare exact text for file-backed entries
-      for (const { uri } of listResult.resources) {
+      for (const uri of new Set([...serverUris, ...CANONICAL_KNOWLEDGE_RESOURCE_URIS])) {
         const readResult = await client.request(
           { method: "resources/read", params: { uri } },
           ReadResourceResultSchema,

@@ -31,14 +31,14 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
 
 1. For a quick demo, execute `c64_sound` with `op: "play_preset"`; use `chiptune_drive` by default and keep `fuer_elise` available when explicitly requested. <!-- A:SWV-010 -->
 2. If a legacy preset identifier reaches this workflow, normalize it to `fuer_elise` before playback. The tool does this itself. <!-- A:SWV-011 -->
-3. For custom music, read `c64://sound/sidwave/quick` and compose in the latest SIDWAVE version; read `c64://sound/sidwave/spec` only for details the quick card lacks. <!-- A:SWV-012 -->
+3. For custom music, read `c64://sound/sidwave/quick` and compose in the latest SIDWAVE version; read a chapter of the specification, for example `c64://sound/sidwave/spec#instruments`, only for details the quick card lacks. <!-- A:SWV-012 -->
    Pick a style from `c64://sound/examples` and read its score.
    Use `acid_line` for a resonant bass, `arp_ballad` for a lyrical PWM lead, `drum_and_bass` for a wavetable break kit at speed 2, `digi_groove` for samples, `metal_sync` for sync and ring, `chamber_waltz` for 3/4, and `title_fanfare` for brass. <!-- A:SWV-013 -->
    Use `stereo_echo` and `ultisid_orchestra` for multiple SIDs. <!-- A:SWV-014 -->
    `wall_of_sid` has nine SIDs: it needs an Ultimate, `configure: true` and a fitted socket SID, and does not play on VICE. <!-- A:SWV-015 -->
    Use the `drums` pattern with `lib:kick`, `lib:snare` and `lib:hat` for breaks. Share that voice with `lib:filter_bass` in grooves. Use `lib:chip_arp_major` or `lib:chip_arp_minor` for harmony on one voice. <!-- A:SWV-016 -->
 4. Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
-   Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in the chapter "Instruments" of `c64://sound/sidwave/spec`: a pitched ring note needs a harmonic source pitch and a free source channel.
+   Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in `c64://sound/sidwave/spec#instruments`: a pitched ring note needs a harmonic source pitch and a free source channel.
    Check the resolved arrangement and table state, and inspect a full render's spectrum and harmony.
    Keep filter ownership and all three voices in mind.
    `lib:bell_ring` and `lib:sync_lead` remain useful for deliberately inharmonic sound design; choose their source notes intentionally. Use octave jumps for variation and a delayed copy when a spare voice is available.
@@ -47,7 +47,7 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
 
 ## Offline operations
 
-These `c64_sound` operations work on host files and do not play anything (only `play` starts the machine). <!-- A:SWV-020 -->
+These `c64_sidwave` operations work on host files and do not play anything; `c64_sound` plays. <!-- A:SWV-020 -->
 Give the score as `inputPath` or inline as `sidwave`.
 Without `outputPath` an operation writes a new file below `artifacts/sidwave/` (a score with `imports`: next to its input file) and returns its path; an existing file is replaced only with `overwrite: true`. <!-- A:SWV-021 -->
 `includeScore: true` also returns the written score.
@@ -67,25 +67,27 @@ Without `outputPath` an operation writes a new file below `artifacts/sidwave/` (
 | Study music | `op: "analyze_music"`, `op: "compare"`; `op: "sid_info"` with `hvscDir` for song lengths and STIL notes | <!-- A:SWV-047 -->
 | Recover a score (experimental) | `op: "reconstruct"` from a SID file, a VICE dump or a siddump table: an approximate score with a verdict | <!-- A:SWV-048 -->
 
-`op: "analyze"` is different from `analyze_music`: it judges recorded audio. <!-- A:SWV-025 -->
+`c64_sound` `op: "analyze"` is different from `analyze_music`: it judges recorded audio. <!-- A:SWV-025 -->
+It gives a pitch verdict for music with one voice at a time. For several voices at once it says that it cannot decide: render the score with `action: "stems"` and analyze each file. <!-- A:SWV-297 -->
+It measures the tempo only with `expectedSidwave`; without the score it reports the rate of note starts. <!-- A:SWV-298 -->
 Reading a SID file, rendering WAV and verification trace the tune on an emulated SID, so give long tunes a `durationSeconds` horizon.
-`convert`, `reconstruct`, `render`, `analyze_music` and `compare` can run as background tasks (`c64_system` `start_task` with `name`, `operation: "c64_sound.render"` and its `arguments`, then `op: "task_result"` with `name` and `waitMs`). <!-- A:SWV-026 -->
+`convert`, `reconstruct`, `render`, `analyze_music` and `compare` can run as background tasks (`c64_system` `start_task` with `name`, `operation: "c64_sidwave.render"` and its `arguments`, then `op: "task_result"` with `name` and `waitMs`). <!-- A:SWV-026 -->
 Rendering can take close to the length of the audio for each output file, so use a task for stems or songs over 30 s when the client limits the duration of a call.
 Results with `approximate: true` (SID and register trace recovery, ABC, JCH, SID Factory II and CheeseCutter import) must be reported as approximate.
 Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it to `op: "convert"` as `driverPath` (an existing song of that format or its player binary). <!-- A:SWV-027 -->
 
 ## Workflow: compose, compile, deploy, capture, verify
 
-1. Select the backend with `c64_select_backend`. Execute `c64_sound` with `op: "compose"` (`style`, `seed`; the clock defaults to the machine) and `includeScore: true`, or write the score yourself. <!-- A:SWV-030 -->
-2. Execute `c64_sound` with `op: "validate"`, then `op: "lint"`, and fix the findings.
-3. Execute `c64_sound` with `op: "compile"` and `forDevice: true`. Resolve every warning about the clock, SID model or SID map. <!-- A:SWV-031 -->
+1. Select the backend with `c64_select_backend`. Execute `c64_sidwave` with `op: "compose"` (`style`, `seed`; the clock defaults to the machine) and `includeScore: true`, or write the score yourself. <!-- A:SWV-030 -->
+2. Execute `c64_sidwave` with `op: "validate"`, then `op: "lint"`, and fix the findings.
+3. Execute `c64_sidwave` with `op: "compile"` and `forDevice: true`. Resolve every warning about the clock, SID model or SID map. <!-- A:SWV-031 -->
    For a clock or model mismatch use `op: "retarget"` with `forDevice: true`; it does not read the SID count, so pass `sids` for that. <!-- A:SWV-032 -->
 4. Deploy with `c64_sound` `op: "compile_play"` (or `op: "pipeline"`), passing the score as `sidwave`. Use `configure: true` for scores with several SIDs on an Ultimate. <!-- A:SWV-033 -->
 5. Capture and verify:
    - Ultimate (`c64u`): `c64_sound` `op: "record_analyze"` with `durationSeconds` and `expectedSidwave` records the audio stream. <!-- A:SWV-034 -->
    - VICE: `record_analyze` records the host microphone, not the emulator; it needs a host microphone and naudiodon, otherwise the result is `measured: false` and you report that nothing was measured. <!-- A:SWV-035 -->
    - To capture the emulator, the operator starts the server with `VICE_ARGS="-sounddev dump -soundarg <file>.dump -soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` and `VICE_WARP=false` (`.dump` lists SID writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). The server adds `-sounddev dummy`, so `-soundrecdev wav` alone writes an empty WAV header. Warp mode (also `-autostart` loading) records no audio. The file is complete when VICE ends. <!-- A:SWV-036 -->
-   - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
+   - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `c64_sidwave` `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 
 A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args` of the `vice` profile name a sound device (Linux: `-sounddev pulse`). Say so when the user expects to hear it, and offer `op: "render"`. <!-- A:SWV-038 -->
@@ -94,14 +96,16 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 
 1. Select the backend with `c64_select_backend`. The user's files must be in the folder the server runs in (or another allowed directory).
 2. Execute `c64_sound` with `op: "play"` and `inputPath`. Report `summary`, every entry of `losses` and `warnings`, and the saved score and PRG paths. <!-- A:SWV-050 -->
-3. To get WAV audio of the song, execute `c64_sound` with `op: "render"` and the same `inputPath` (`outputPath` ending in `.wav`), then `action: "stems"` with `outputDir` for one WAV per voice. Report the conversion losses of the result. <!-- A:SWV-051 -->
-4. To change the music, execute `c64_sound` with `op: "convert"` and `to: "sidwave"` (or use the score `play` saved), then `op: "transform"` (`transpose` with `semitones`, `set_tempo` with `bpm`) or `op: "complete"` (`continue` with `bars`; `accompany` with `bass` or `drums` writes only to a voice that does not play yet). Each call writes a new score: pass its `outputPath` on, then `op: "play"` and `op: "render"` it. <!-- A:SWV-052 -->
+3. To get WAV audio of the song, execute `c64_sidwave` with `op: "render"` and the same `inputPath` (`outputPath` ending in `.wav`), then `action: "stems"` with `outputDir` for one WAV per voice. Report the conversion losses of the result. <!-- A:SWV-051 -->
+4. To change the music, execute `c64_sidwave` with `op: "convert"` and `to: "sidwave"` (or use the score `play` saved), then `op: "transform"` (`transpose` with `semitones`, `set_tempo` with `bpm`) or `op: "complete"` (`continue` with `bars`; `accompany` with `bass` or `drums` writes only to a voice that does not play yet). Each call writes a new score: pass its `outputPath` on, then `op: "render"` it, and play it with `c64_sound` `op: "play"`. <!-- A:SWV-052 -->
 5. The importer keeps three voices per SID. For a module with more channels, `sids` in `op: "play"` and `op: "convert"` imports onto that many SIDs (a loss message that names `--sids` means this argument); playing more than one SID needs a machine or VICE set up for them (`configure: true` on an Ultimate). `voices` only lowers the number of voices kept. <!-- A:SWV-053 -->
+6. A MIDI, MusicXML or ABC import uses the coarsest grid that holds every note start: 1/4 beat, or 1/3, 1/6, 1/8, 1/12, 1/16 or 1/24 beat for triplets and short notes. <!-- A:TOOL-992 -->
+   For a recorded performance no such grid exists: the notes move to 1/4 beat, and a loss gives their number and the largest move. Set `grid` (in beats, for example `0.083333` for 1/12) in `op: "play"` or `op: "convert"` when a finer one sounds better. <!-- A:TOOL-993 -->
 
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 
-1. Execute `c64_sound` with `op: "compose"` (`style`, `seed`, `cycleBudget`, `outputPath`), or write a score with `songs`. <!-- A:SWV-060 -->
-2. For sound effects, edit the score file: set `sidwave: "1.7"` and add top-level `effects`. Read the chapter "Effects" of `c64://sound/sidwave/spec`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-295 -->
+1. Execute `c64_sidwave` with `op: "compose"` (`style`, `seed`, `cycleBudget`, `outputPath`), or write a score with `songs`. <!-- A:SWV-060 -->
+2. For sound effects, edit the score file: set `sidwave: "1.7"` and add top-level `effects`. Read `c64://sound/sidwave/spec#effects`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-295 -->
 
 ```yaml
 effects:
@@ -114,26 +118,40 @@ effects:
       - { gate: false, wait: 6 }
 ```
 
-3. Execute `c64_sound` with `op: "validate"`, `op: "lint"`, then `op: "compile"` with `output: "game"`, `origin` (page-aligned free memory, for example `32768`), `outputDir`, `assembler` (`64tass`, `acme`, `kickass` or `ca65`) for one self-contained source include, `symbols` for symbol files, `relocation: true` for the bytes that change when the build moves by pages, and `maxCycles` to refuse a build whose play call is too slow. The `kickass` include has not been verified with KickAssembler. <!-- A:SWV-062 -->
+3. Execute `c64_sidwave` with `op: "validate"`, `op: "lint"`, then `op: "compile"` with `output: "game"`, `origin` (page-aligned free memory, for example `32768`), `outputDir`, `assembler` (`64tass`, `acme`, `kickass` or `ca65`) for one self-contained source include, `symbols` for symbol files, `relocation: true` for the bytes that change when the build moves by pages, and `maxCycles` to refuse a build whose play call is too slow. The `kickass` include has not been verified with KickAssembler. <!-- A:SWV-062 -->
 4. Check the budget: `cycles.worst` (and `cycles.withEffects`) against the raster time the game leaves (multiply play-call cycles by `contract.playCallsPerFrame`, per song `contract.songs[].playCallsPerFrame`), and `contract.memory` and `contract.zeroPage` against its memory map. To meet a budget execute `op: "retarget"` with `budgetCycles` or `budgetBytes`; `allowChanges: true` permits lossy steps, which must be reported. A `verdict` of `infeasible` means the written score does not fit: compose again with `cycleBudget`, or simplify it. <!-- A:SWV-063 -->
-   To hear one effect first, execute `c64_sound` with `op: "audition_sfx"` and `sfxPreset` (`shot`, `explosion`, `pickup`, `jump`, `hit`, `power_up`, `menu_blip` or `game_over`), or with a score that has `effects` (`sidwave` or `inputPath`; `effect` is the index, `voice` 1 to 3). It builds one PRG with the player and a small wrapper that calls the `sfx` entry once after a few frames, starts it on the active backend and reads the outcome back: `triggered` is true only when the player accepted the call. `gameBuildCyclesPerSfxCall` is the game build's measured worst `sfx` call. The player keeps running until reset or the next program; a score's own music plays with its effect. The preset fragments are in `data/sound/sfx/<name>.yaml`: copy the `effects` entry into your score. <!-- A:SWV-064 -->
-5. Run it in a test program with `c64_program` `op: "upload_run_asm"`. The built-in assembler reads the `acme` or `64tass` include; give its absolute path. The include defines `sidwave_init`, `sidwave_play`, `sidwave_sfx` and `sidwave_fx_<name>` and sets its own origin, so put it last and the program below the build. This program plays the music and starts the `coin` effect when fire is pressed on joystick 2 (omit those lines for a score without effects): <!-- A:SWV-065 -->
+   Follow `callRules` of the result. One call per frame gives the tempo only on the score's own standard: on NTSC a PAL score then runs 19 % fast, on PAL an NTSC score 16 % slow. <!-- A:SWV-299 -->
+   Wrap `init` in `SEI`/`CLI` always, also for a song change: a `play` call from an interrupt inside `init` can corrupt the new song. <!-- A:SWV-300 -->
+   Start a raster handler that calls the player with `cld`: `play` adds in the caller's decimal mode, and an interrupt between `SED` and `CLD` keeps it set. <!-- A:SWV-301 -->
+   With `playCallsPerFrame` above 1 space the calls evenly over the frame; for 2 calls use two raster lines 156 apart on PAL. Back to back, the steps between frames are lost. <!-- A:SWV-302 -->
+   After `stop` do not call `play` until the next `init`, for example in a pause or on a game-over screen: `play` continues the song and turns the volume on again, in some songs only seconds later. Let the raster handler skip the call while a flag is set. <!-- A:SWV-303 -->
+   To hear one effect first, execute `c64_sound` with `op: "audition_sfx"` and `sfxPreset` (`shot`, `explosion`, `pickup`, `jump`, `hit`, `power_up`, `menu_blip` or `game_over`), or with a score that has `effects` (`sidwave` or `inputPath`; `effect` is the index, `voice` 1 to 3). It builds one PRG with the player and a small wrapper that calls the `sfx` entry once after a few frames, starts it on the active backend and reads the outcome back: `triggered` is true only when the player accepted the call. `gameBuildCyclesPerSfxCall` is the game build's measured worst `sfx` call. The player keeps running until reset or the next program; a score's own music plays with its effect. With `includeScore: true` the result has the score as `sidwave`: copy its `effects` entry into your score to use a preset. <!-- A:SWV-064 -->
+5. Run it in a test program with `c64_program` `op: "upload_run_asm"`. The built-in assembler reads the `acme` or `64tass` include; give its absolute path. The include defines `sidwave_init`, `sidwave_play`, `sidwave_sfx` and `sidwave_fx_<name>` and sets its own origin, so put it last and the program below the build. This program plays a PAL score at the right tempo on PAL and NTSC and starts the `coin` effect when fire is pressed on joystick 2 (omit those lines for a score without effects): <!-- A:SWV-065 -->
 
 ```asm
 * = $7F80
 start:   sei
          lda #$00          ; song index
-         ldx #$FF          ; read the PAL/NTSC flag
+         ldx #$FF          ; pitch table of this machine's clock (not the tempo)
          jsr sidwave_init
          lda #$10
          sta held
+         lda #$00
+         sta phase
 frame:   lda #$F8
 wait:    cmp $D012
          bne wait
 leave:   cmp $D012
          beq leave
-         jsr sidwave_play  ; contract.playCallsPerFrame times a frame
-         lda $DC00         ; joystick 2, bit 4 low: fire
+         lda $02A6         ; 1 = PAL: one call a frame
+         bne tick
+         lda phase         ; NTSC: 214 calls in 256 frames keep the tempo of a PAL score
+         clc
+         adc #214
+         sta phase
+         bcc input
+tick:    jsr sidwave_play  ; once a frame for contract.playCallsPerFrame = 1
+input:   lda $DC00         ; joystick 2, bit 4 low: fire
          and #$10
          cmp held
          beq frame
@@ -145,27 +163,28 @@ leave:   cmp $D012
          jsr sidwave_sfx
          jmp frame
 held:    .byte 0
+phase:   .byte 0
          .include "/absolute/path/to/title.inc"
 ```
 
 6. Press fire with `c64_input` `op: "joystick"`, `action: "tap"`, `port: 2`, `controls: ["fire"]`. <!-- A:SWV-066 -->
-7. To hear the music without an emulator, `c64_sound` `op: "render"` writes it (not the effects) to WAV. <!-- A:SWV-067 -->
+7. To hear the music without an emulator, `c64_sidwave` `op: "render"` writes it (not the effects) to WAV. <!-- A:SWV-067 -->
 
 ## Walkthrough: archivist (identify, preserve, listen to a SID file)
 
-1. Execute `c64_sound` with `op: "sid_info"` for author, subtunes, clock and SID model; add `hvscDir` for song lengths and STIL notes from the user's HVSC copy. <!-- A:SWV-070 -->
-2. Execute `c64_sound` with `op: "preserve"` (`inputPath`, `outputDir`; this traces the tune and can take a minute), then `op: "preserve"` with `action: "verify"` and the bundle folder. Report the verdict unchanged. `ok: true` means the bundle is intact and reproduces its stored result, not that the score matches the original. The default level reports `A1` as not evaluated because no ROMs are passed. <!-- A:SWV-071 -->
-3. To listen, execute `c64_sound` with `op: "render"` for the original (`action` mix), and `action: "solo"` with `voice` 1, 2 and 3. Voice audio comes from a reconstructed score and is diagnostic. <!-- A:SWV-072 -->
+1. Execute `c64_sidwave` with `op: "sid_info"` for author, subtunes, clock and SID model; add `hvscDir` for song lengths and STIL notes from the user's HVSC copy. <!-- A:SWV-070 -->
+2. Execute `c64_sidwave` with `op: "preserve"` (`inputPath`, `outputDir`; this traces the tune and can take a minute), then `op: "preserve"` with `action: "verify"` and the bundle folder. Report the verdict unchanged. `ok: true` means the bundle is intact and reproduces its stored result, not that the score matches the original. The default level reports `A1` as not evaluated because no ROMs are passed. <!-- A:SWV-071 -->
+3. To listen, execute `c64_sidwave` with `op: "render"` for the original (`action` mix), and `action: "solo"` with `voice` 1, 2 and 3. Voice audio comes from a reconstructed score and is diagnostic. <!-- A:SWV-072 -->
 4. `op: "play"` starts the original SID on `c64u` and `u2`. On `vice` it plays an approximate reconstruction of the first 30 s (`durationSeconds` sets more). <!-- A:SWV-073 -->
-5. For an editable score execute `c64_sound` with `op: "reconstruct"`, the `song` and a `durationSeconds` horizon. Report the `verdict` and horizon unchanged: `strict_exact` (same register writes at the same calls), `register_state_exact` (same register state, timing of writes differs), `differs` (see `fdiff.differingClasses`) or `recompile_failed` (see `compile.error` and try a shorter horizon). Never call a result exact without that verdict. For a second opinion use `op: "compare"` with `inputPath` the SID, `comparePath` the score and a `level`. <!-- A:SWV-074 -->
+5. For an editable score execute `c64_sidwave` with `op: "reconstruct"`, the `song` and a `durationSeconds` horizon. Report the `verdict` and horizon unchanged: `strict_exact` (same register writes at the same calls), `register_state_exact` (same register state, timing of writes differs), `differs` (see `fdiff.differingClasses`) or `recompile_failed` (see `compile.error` and try a shorter horizon). Never call a result exact without that verdict. For a second opinion use `op: "compare"` with `inputPath` the SID, `comparePath` the score and a `level`. <!-- A:SWV-074 -->
 
 ## Validation
 
-For a 2-4 minute piece, read the section "Form and dynamics" of `c64://sound/sidwave/quick` (the chapters "Form" and "Dynamics" of `c64://sound/sidwave/spec` hold the details): write patterns once, build the form with `sections`, a `timeline` and `loop_to` or `end`, shape dynamics with `level` and `volume`, and fix every `lint` entry and check the `arrangement` lines in the compile result before playing. <!-- A:SWV-296 -->
+For a 2-4 minute piece, read `c64://sound/sidwave/quick#form-and-dynamics` (details: `c64://sound/sidwave/spec#form,dynamics`): write patterns once, build the form with `sections`, a `timeline` and `loop_to` or `end`, shape dynamics with `level` and `volume`, and fix every `lint` entry and check the `arrangement` lines in the compile result before playing. <!-- A:SWV-296 -->
 
 SIDWave digis play through `$D418`. For high-quality sampled audio on an Ultimate use the Ultimate Audio sampler instead: data format, rate choice and a ring buffer for long audio are in `c64://ultimate/streaming`; verify playback with `c64_sound` `op: "capture_samples"`. For 8-SID songs mixed with PCM see `c64://ultimate/multisid` (mixer items `Vol Sampler L` and `Vol Sampler R`). <!-- A:SWV-081 A:MSID-028 -->
 
-For SIDWAVE PCM digis, never send more than a few hundred raw samples in tool arguments. Use a procedural `synth:` definition or generate PCM on the host and reference it with `file:`. Reserve inline `b64:` for tiny sounds, with two 4-bit levels per byte, high nibble first. Use `c64_sound` with `op: "sample_render"` to preview a definition, then `op: "analyze"` with the returned WAV path as `wavPath`. Check the compiler's sample size and CPU report before playback. A digi changes the master volume for all voices on its SID. <!-- A:SWV-082 -->
+For SIDWAVE PCM digis, never send more than a few hundred raw samples in tool arguments. Use a procedural `synth:` definition or generate PCM on the host and reference it with `file:`. Reserve inline `b64:` for tiny sounds, with two 4-bit levels per byte, high nibble first. Use `c64_sidwave` with `op: "sample_render"` to preview a definition, then `c64_sound` with `op: "analyze"` and the returned WAV path as `wavPath`. Check the compiler's sample size and CPU report before playback. A digi changes the master volume for all voices on its SID. <!-- A:SWV-082 -->
 
 1. On `c64u`, prefer `c64_sound` analysis results when verification is enabled.
 2. On `vice`, summarize successful playback launch and state clearly when live audio analysis is unavailable.

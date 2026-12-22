@@ -110,18 +110,19 @@ test("diagnose on VICE adds the last executed instructions and leaves them out w
     vice.cpuHistory = HISTORY;
     const withHistory = await debugModuleGroup.invoke("c64_debug", { op: "diagnose", sampleIntervalMs: 10, history: 2 }, context(client, "vice"));
     assert.equal(withHistory.isError, undefined, JSON.stringify(withHistory.content));
-    const { history } = withHistory.structuredContent.data;
-    assert.equal(history.length, 2, "the last two instructions");
-    assert.deepEqual(history[0], { pc: "$C002", symbol: "main+2", asm: "STA $D020", regs: "A=05 X=00 Y=00 SP=FB P=30", cycle: 502 });
-    assert.equal(history[1].asm, "JMP main");
+    const { last } = withHistory.structuredContent.data;
+    assert.deepEqual(last, [
+      "main+2 ($C002)  STA $D020; to $D020 border=$05  [A=05 X=00 Y=00 SP=FB nvBdizc]",
+      "main+5 ($C005)  JMP main  [A=05 X=00 Y=00 SP=FB nvBdizc]",
+    ]);
 
     const off = await debugModuleGroup.invoke("c64_debug", { op: "diagnose", sampleIntervalMs: 10, history: 0 }, context(client, "vice"));
-    assert.equal("history" in off.structuredContent.data, false);
+    assert.equal("last" in off.structuredContent.data, false);
 
     vice.cpuHistory = undefined;
     const old = await debugModuleGroup.invoke("c64_debug", { op: "diagnose", sampleIntervalMs: 10 }, context(client, "vice"));
     assert.equal(old.isError, undefined, "a missing history does not fail the diagnosis");
-    assert.equal("history" in old.structuredContent.data, false);
+    assert.equal("last" in old.structuredContent.data, false);
     assert.ok(old.structuredContent.data.notes.some((note) => note.includes("CPU history is not available")), old.structuredContent.data.notes.join(" "));
     assert.ok(old.structuredContent.data.verdict);
   });
@@ -262,9 +263,9 @@ test("real VICE: the fixture records a BRK and a stalled main loop, and diagnose
     assert.ok(stalled.pc >= symbols.get("main") && stalled.pc <= symbols.get("main") + 6, `watchdog PC $${stalled.pc.toString(16)} is in the wait loop`);
     assert.ok(stalled.frame >= 100, "the watchdog fires after 100 frames");
     const report = await call("c64_debug", { op: "diagnose", history: 8 });
-    console.log(JSON.stringify(report.history));
-    assert.equal(report.history.length, 8);
-    assert.ok(report.history.every((entry) => entry.asm && entry.cycle > 0));
+    console.log(JSON.stringify(report.last));
+    assert.ok(report.last.length > 0 && report.last.length <= 9);
+    assert.ok(report.notes.some((note) => note.includes("jumps to itself at halt")), JSON.stringify(report));
   });
 });
 

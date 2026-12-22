@@ -24,13 +24,11 @@ test("HARD03-007 a short password does not corrupt JSON text, hex or image data 
   await withSecret("1234", () => {
     const data = { address: 1234, hex: "A9123400", bytesHex: "1234", label: "pw 1234 end", nested: ["x1234", "1234"] };
     const out = toCallToolResult(jsonResult(data));
-    const text = JSON.parse(out.content[0].text);
-    assert.deepEqual(text, out.structuredContent.data, "text content equals structured content");
-    assert.equal(out.structuredContent.data.address, 1234);
-    assert.equal(out.structuredContent.data.hex, "A9123400");
-    assert.equal(out.structuredContent.data.bytesHex, "1234");
-    assert.equal(out.structuredContent.data.label, "pw *** end");
-    assert.deepEqual(out.structuredContent.data.nested, ["x1234", "***"]);
+    assert.equal(out.content[0].text, "address: 1234\nhex: A9123400\nbytesHex: 1234\nlabel: pw *** end\nnested: x1234, ***");
+    process.env.C64BRIDGE_STRUCTURED_CONTENT = "1";
+    try {
+      assert.deepEqual(toCallToolResult(jsonResult(data)).structuredContent.data, { ...data, label: "pw *** end", nested: ["x1234", "***"] });
+    } finally { delete process.env.C64BRIDGE_STRUCTURED_CONTENT; }
 
     const png = "iVBOR1234w0KGgo1234AAAA";
     const image = toCallToolResult({ content: [{ type: "image", data: png, mimeType: "image/png" }] });
@@ -38,14 +36,12 @@ test("HARD03-007 a short password does not corrupt JSON text, hex or image data 
   });
 });
 
-test("HARD03-007 an unchanged result keeps its text byte for byte and a message result stays consistent", async () => {
+test("HARD03-007 the text of a JSON block and of a message result is redacted", async () => {
   await withSecret("1234", () => {
     const pretty = { content: [{ type: "text", text: "{\n  \"a\": 1\n}" }], structuredContent: { type: "json", data: { a: 1 } } };
-    assert.equal(toCallToolResult(pretty).content[0].text, "{\n  \"a\": 1\n}");
+    assert.equal(toCallToolResult(pretty).content[0].text, "a: 1");
     const message = toCallToolResult(textResult("password is 1234.", { ok: true }));
-    // D2: the data beyond the message follows it as compact JSON.
-    assert.equal(message.content[0].text, "password is ***.\n{\"ok\":true}");
-    assert.equal(message.structuredContent.data.message, "password is ***.");
+    assert.equal(message.content[0].text, "password is ***.\nok: true");
   });
 });
 

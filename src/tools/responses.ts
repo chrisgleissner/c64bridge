@@ -1,10 +1,12 @@
-import type { ToolRunResult } from "./types.js";
+import type { ResultWireText, ToolRunResult } from "./types.js";
 
 export function textResult(
   text: string,
   metadata?: Record<string, unknown>,
+  wire?: ResultWireText,
 ): ToolRunResult {
   const result: ToolRunResult = {
+    ...(wire ? { wire } : {}),
     content: [
       {
         type: "text",
@@ -31,6 +33,7 @@ export function textResult(
 export function jsonResult(
   data: unknown,
   metadata?: Record<string, unknown>,
+  wire?: ResultWireText,
 ): ToolRunResult {
   const text =
     typeof data === "string"
@@ -55,5 +58,6 @@ export function jsonResult(
       data,
     },
     metadata,
+    ...(wire ? { wire } : {}),
   };
 }

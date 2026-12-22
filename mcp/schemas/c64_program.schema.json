@@ -13,231 +13,97 @@
         "bundle_run",
         "cross_platform_greeting",
         "lint"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "path": {
       "type": "string",
-      "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE. Limits depend on op."
+      "description": "Ultimate path (//USB0/demo.prg); host path on VICE, with location host, and for a source file (instead of program)."
     },
     "location": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "auto (default): Ultimate device path on c64u/u2, host path on VICE. host: read the file from the host and upload it (Ultimate). device: Ultimate path only. Limits depend on op.",
+      "type": "string",
       "enum": [
         "auto",
         "host",
         "device"
-      ]
+      ],
+      "description": "host: upload a host file to the Ultimate."
     },
     "symbolsFile": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Label file (VICE .vs, 64tass, ACME or KickAssembler); labels annotate disassembly and are accepted where c64_memory and c64_debug take an address.",
-      "minLength": 1
+      "type": "string",
+      "description": "Label file (VICE, 64tass, ACME, KickAssembler); its labels then work as addresses."
     },
     "verify": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Poll the screen until the program ends, shows a BASIC error (with its line) or output, or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. An error with undecided:true means that the evidence does not show whether it ran. Without verify nothing is observed. Limits depend on op."
+      "type": "boolean",
+      "description": "Watch the screen up to 2 s for output, end or error (with line); else nothing is observed."
     },
     "machine": {
       "type": "object",
-      "description": "turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC"
+      "description": "{turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC}"
     },
     "program": {
       "type": "string",
-      "description": "Commodore BASIC v2 program source to upload and run.",
-      "minLength": 1
+      "description": "Source text."
     },
     "autoFix": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "With verify:true, a BASIC error caused by a missing closing quote or parenthesis is fixed in the failing line and the program rerun (rewritten lines reported). Set false for programs with side effects.",
-      "default": true
+      "type": "boolean",
+      "default": true,
+      "description": "With verify: close a missing quote or parenthesis and rerun; false if a rerun does harm."
     },
     "listing": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Return the listing: address, bytes and cycles per source line."
+      "type": "boolean",
+      "description": "Return address, bytes and cycles per line."
     },
     "programs": {
       "type": "array",
-      "description": "Programs to run in order (at most 64).",
       "items": {
         "type": "object",
-        "description": "Program to run with assertions",
         "properties": {
           "path": {
-            "type": "string",
-            "description": "Program path (PRG or CRT)",
-            "minLength": 1
+            "type": "string"
           },
           "assertions": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
-              "type": "object",
-              "description": "Assertion to check after run",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "description": "Assertion type; sid_silent needs the C64 Ultimate audio stream (c64u backend).",
-                  "enum": [
-                    "screen_contains",
-                    "memory_equals",
-                    "sid_silent"
-                  ]
-                },
-                "pattern": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Pattern for screen_contains",
-                  "minLength": 1
-                },
-                "address": {
-                  "type": [
-                    "string",
-                    "integer",
-                    "null"
-                  ],
-                  "description": "Address for memory_equals"
-                },
-                "expected": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Expected value (hex)",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "type"
-              ],
-              "additionalProperties": false
-            }
+              "type": "object"
+            },
+            "description": "{type: screen_contains, pattern} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)"
           }
-        },
-        "required": [
-          "path"
-        ],
-        "additionalProperties": false
-      },
-      "minItems": 1,
-      "maxItems": 64
+        }
+      }
     },
     "continueOnError": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Continue running programs after assertion failure",
-      "default": false
+      "type": "boolean"
     },
     "durationMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Duration to run each program before assertions",
-      "minimum": 1,
-      "maximum": 600000,
-      "default": 2000
+      "type": "integer",
+      "description": "Run time before the checks."
     },
     "outputPath": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Output directory for test results Limits depend on op.",
-      "minLength": 1
-    },
-    "resetDelayMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay after reset operations.",
-      "minimum": 0,
-      "maximum": 1000,
-      "default": 100
+      "type": "string",
+      "description": "Host folder."
     },
     "runId": {
-      "type": "string",
-      "description": "Unique identifier for this run",
-      "minLength": 1
+      "type": "string"
     },
     "captureScreen": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Capture screen content",
+      "type": "boolean",
       "default": true
     },
     "memoryRanges": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "description": "Memory snapshots (at most 256 ranges, 2 MiB in total).",
+      "type": "array",
       "items": {
-        "type": "object",
-        "description": "Memory range to snapshot",
-        "properties": {
-          "address": {
-            "type": [
-              "string",
-              "integer"
-            ],
-            "description": "Start address"
-          },
-          "length": {
-            "type": "integer",
-            "description": "Length in bytes",
-            "minimum": 1,
-            "maximum": 65536
-          }
-        },
-        "required": [
-          "address",
-          "length"
-        ],
-        "additionalProperties": false
+        "type": "object"
       },
-      "maxItems": 256
+      "description": "{address, length} each."
     },
     "captureDebugReg": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Capture Ultimate debug registers (C64U/U64 only; default true there, false on U2/VICE)."
+      "type": "boolean",
+      "description": "c64u only."
     },
     "platforms": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
         "type": "string",
-        "description": "Backends to target in sequence.",
-        "minLength": 1,
         "enum": [
           "vice",
           "c64u",
@@ -246,49 +112,20 @@
       }
     },
     "messageTemplate": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Greeting template. Use {PLATFORM}/{BACKEND} for uppercase or {platform}/{backend} for lowercase substitution.",
-      "minLength": 1,
-      "default": "HAVE A GREAT DAY, {PLATFORM}!"
+      "type": "string",
+      "description": "{PLATFORM} is replaced."
     },
     "captureScreenshot": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Capture a framebuffer screenshot on C64U/U64 or VICE. U2 skips it; requesting it there fails before execution.",
-      "default": true
+      "type": "boolean",
+      "default": true,
+      "description": "Not on u2."
     },
     "restoreActiveBackend": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Restore the backend that was active before the workflow started.",
+      "type": "boolean",
       "default": true
     },
     "timeoutMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum wait for each greeting.",
-      "minimum": 100,
-      "maximum": 5000,
-      "default": 1500
-    },
-    "pollIntervalMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay between screen polls.",
-      "minimum": 50,
-      "maximum": 1000,
-      "default": 100
+      "type": "integer"
     },
     "source": {
       "type": "string"
@@ -302,7 +139,5 @@
   },
   "required": [
     "op"
-  ],
-  "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, verify, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
-  "additionalProperties": false
+  ]
 }

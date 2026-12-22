@@ -7,6 +7,7 @@ import { programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
+import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
 import {
@@ -54,7 +55,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "run_crt",
       ensureDescriptor(programDescriptorIndex, "run_crt").inputSchema,
-      { description: "Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2)." },
+      { description: "Run a CRT cartridge image (Ultimate path; host path on VICE or with location host)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "run_crt", rawArgs, ctx),
   },
@@ -63,7 +64,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "upload_run_basic",
       ensureDescriptor(programDescriptorIndex, "upload_run_basic").inputSchema,
-      { description: "Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line." },
+      { description: "Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", rawArgs, ctx),
   },
@@ -72,7 +73,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "upload_run_asm",
       ensureDescriptor(programDescriptorIndex, "upload_run_asm").inputSchema,
-      { description: "Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it." },
+      { description: "Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", rawArgs, ctx),
   },
@@ -108,6 +109,8 @@ const programOperations: GroupedOperationConfig[] = [
 
 const programOperationHandlers = createOperationHandlers(programOperations);
 
+const dispatchProgramOperation = createOperationDispatcher<GenericOperationMap>("c64_program", programOperationHandlers);
+
 export const programModule = defineToolModule({
   domain: "programs",
   summary: "Grouped program upload, run, and orchestration workflows.",
@@ -134,7 +137,6 @@ export const programModule = defineToolModule({
         upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read",
       },
       tags: ["programs", "execution", "grouped"],
-      operationPlatforms: { run_crt: ["c64u", "u2"] },
       operationToolNames: {
         load_prg: "load_prg",
         run_crt: "run_crt",
@@ -158,10 +160,11 @@ export const programModule = defineToolModule({
           arguments: { op: "cross_platform_greeting" },
         },
       ],
-      execute: createOperationDispatcher<GenericOperationMap>(
-        "c64_program",
-        programOperationHandlers,
-      ),
+      execute: async (args, ctx) => {
+        const result = await dispatchProgramOperation(args, ctx);
+        const op = (args as { op?: unknown } | undefined)?.op;
+        return result.isError || op === "lint" || ctx.platform.id !== "vice" ? result : withActiveCheckpoints(result, await activeCheckpoints(ctx));
+      },
     },
   ],
 });

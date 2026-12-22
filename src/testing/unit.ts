@@ -56,6 +56,8 @@ export interface UnitFailure {
   message: string;
   differences?: UnitDifference[];
   cycles?: number;
+  /** Where the CPU was when the case was stopped. */
+  pc?: string;
 }
 
 export interface UnitResult {
@@ -113,6 +115,9 @@ function checkMemory(label: string, entries: readonly UnitMemory[] | undefined):
     }
   }
 }
+
+/** Addresses where a C64 has BASIC and KERNAL; here they hold only what the program or the case put there. */
+const isRomAddress = (address: number) => (address >= 0xa000 && address < 0xc000) || address >= 0xe000;
 
 /** Address the toolkit's CPU uses as the return trap of a call; it cannot be an entry. */
 export const RETURN_TRAP = 0xfff0;
@@ -178,17 +183,23 @@ export function runUnitCases(run: UnitRun): UnitResult {
     cpu.pc = run.entry;
     const startCycles = cpu.cycles;
     let steps = 0;
+    let romCall: { from: number; to: number } | undefined;
     let outcome: "returned" | "limit" | "jam" = "returned";
     while (!(cpu.pc === RETURN_TRAP && cpu.sp === baseSp)) {
+      const from = cpu.pc;
       cpu.step();
+      // A BRK in unused memory is what a call of a ROM routine meets here.
+      if (romCall === undefined && isRomAddress(cpu.pc) && !isRomAddress(from) && cpu.pc !== RETURN_TRAP && ram[cpu.pc] === 0) romCall = { from, to: cpu.pc };
       if (cpu.jammed) { outcome = "jam"; break; }
       if (cpu.cycles - startCycles > limit) { outcome = "limit"; break; }
       if ((++steps & 0xfff) === 0 && run.signal?.aborted) aborted();
     }
     const cycles = cpu.cycles - startCycles;
     spent += cycles;
+    const romNote = romCall ? ` The routine went to ${hex4(romCall.to)} from ${hex4(romCall.from)}, and there is no ROM in unit: put a stand-in there with in.memory, or use run_scenario.` : "";
     if (outcome === "jam") {
-      fail({ reason: "error", reasons: ["error"], message: `The CPU jammed on opcode ${hex2(cpu.jamOpcode)} at ${hex4(cpu.pc)}.`, cycles });
+      fail({ reason: "error", reasons: ["error"], message: `The CPU jammed on opcode ${hex2(cpu.jamOpcode)} at ${hex4(cpu.pc)}.${romNote}`, cycles });
+      ran += 1;
       continue;
     }
     if (outcome === "limit") {
@@ -196,7 +207,7 @@ export function runUnitCases(run: UnitRun): UnitResult {
         budgetExhausted = true;
         break;
       }
-      fail({ reason: "cycles", reasons: ["cycles"], message: `The routine used more than ${caseLimit} cycles without returning.`, cycles });
+      fail({ reason: "cycles", reasons: ["cycles"], message: `The routine used more than ${caseLimit} cycles without returning; the CPU was at ${hex4(cpu.pc)}.${romNote}`, cycles, pc: hex4(cpu.pc) });
       ran += 1;
       continue;
     }

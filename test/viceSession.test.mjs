@@ -588,6 +588,64 @@ test("HARD03-018 step and step_return do not report success when the CPU did not
   }, { stepEventDelayMs: 2_600 });
 });
 
+test("a step over or step_return that does not finish leaves no step armed in VICE", async () => {
+  await withClient(async (client, server) => {
+    for (const execute of [() => client.viceStepInstructions(1, { stepOver: true }), () => client.viceStepReturn()]) {
+      const outcome = await execute();
+      assert.equal(outcome.stopped, false);
+      // An armed step stops the CPU when the routine returns; without a monitor client VICE 3.10 then hangs.
+      assert.equal(server.stepArmed, false, "the unfinished step was cancelled");
+      assert.equal(server.running, false, "the CPU stays stopped");
+      await client.viceExitMonitor();
+      assert.equal(server.running, true);
+    }
+  }, { routineMs: 30_000 });
+});
+
+test("a step that a checkpoint interrupts is over when the CPU goes on", async () => {
+  await withClient(async (client, server) => {
+    const { id } = await client.viceCheckpointCreate({ start: 0xc010, end: 0xc010, stopOnHit: true, enabled: true, temporary: false, operations: { execute: true, load: false, store: false } });
+    for (const execute of [() => client.viceStepInstructions(1, { stepOver: true }), () => client.viceStepReturn()]) {
+      const stepping = execute();
+      await waitUntil(() => server.stepArmed && server.running, "the routine runs");
+      server.hitCheckpoint(id);
+      assert.deepEqual((await stepping).checkpointIds, [id]);
+      // VICE keeps the step armed at the checkpoint; it would stop the CPU when the routine returns.
+      assert.equal(server.stepArmed, true);
+      const commands = server.commands.length;
+      await client.viceExitMonitor();
+      assert.equal(server.stepArmed, false, "the step is cancelled");
+      assert.equal(server.running, true, "without another stop");
+      assert.equal(server.commands.slice(commands).filter(([command]) => command === 0xaa).length, 0);
+      assert.equal((await client.viceWaitForStop(100)).stopped, false);
+    }
+    // A reset and a program start leave no armed step either.
+    const stepping = client.viceStepReturn();
+    await waitUntil(() => server.stepArmed && server.running, "the routine runs");
+    server.hitCheckpoint(id);
+    await stepping;
+    await client.reset();
+    assert.equal(server.stepArmed, false);
+  }, { routineMs: 30_000 });
+});
+
+test("create_checkpoint rejects an end address below the start address", async () => {
+  await withClient(async (client) => {
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const previous = getPlatformStatus().id;
+    setPlatform("vice");
+    try {
+      const ctx = { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform };
+      const result = await toolRegistry.invoke("c64_debug", { op: "create_checkpoint", address: "$C010", endAddress: "$C000" }, ctx);
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /\$C000 is below address \$C010/);
+      assert.deepEqual(await client.viceCheckpointList(), []);
+    } finally {
+      setPlatform(previous);
+    }
+  });
+});
+
 test("HARD03-020 mounting a disk stops waiting at a checkpoint hit during the autoload and leaves the CPU stopped", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-mount-stop-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

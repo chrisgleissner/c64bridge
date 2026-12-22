@@ -439,6 +439,20 @@ test("wait_for_screen_text gives up on a stalled screen read at the deadline", a
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
 });
 
+test("matching a screen does not delay the timers that follow", async () => {
+  // Bun 1.3.1 fires the next timers only about once per second after a vm call with a timeout.
+  const { createScreenMatcher } = await import("../../src/tools/meta/screen.js");
+  const match = createScreenMatcher(/b+/);
+  let slowest = 0;
+  for (let i = 0; i < 4; i += 1) {
+    match("aabbb");
+    const started = performance.now();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    slowest = Math.max(slowest, performance.now() - started);
+  }
+  assert.ok(slowest < 700, `a 300 ms timer took ${Math.round(slowest)} ms`);
+});
+
 test("wait_for_screen_text matches on a read made just before the deadline", async () => {
   let calls = 0;
   const ctx = { client: { async readScreen() { calls += 1; return calls >= 2 ? "READY." : "x"; } }, logger: createLogger() };

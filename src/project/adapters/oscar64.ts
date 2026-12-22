@@ -6,7 +6,7 @@ import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
 import { physicalRealpath } from "./inputScan.js";
 import {
-  resolveLauncher, runProgram,
+  resolveLauncher, removeWorkDirectory, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
 } from "../toolchain.js";
 
@@ -443,7 +443,7 @@ export const oscar64Adapter: ToolchainAdapter = {
         ...((unexplained || (unparsed.length > 0 && !prg)) ? { rawOutput: (run.timedOut ? "oscar64 timed out.\n" : "") + text.trim() } : {}),
       };
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      removeWorkDirectory(work);
     }
   },
   parseLabels: (text) => parseSymbolFile(text),

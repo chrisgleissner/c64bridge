@@ -43,7 +43,8 @@ test("data/sound/sidwave.md is the package specification plus the additions, the
   const changed = a.map((line, i) => [line, b[i]]).filter(([x, y]) => x !== y);
   for (const [x, y] of changed) {
     assert.ok(x.includes("raw.githubusercontent.com/chrisgleissner/c64bridge") || /\[`[a-z0-9_]+`\]\(c64:\/\/sound\/examples\//.test(x)
-      || x.includes("of the sidwave repository") || x.includes("of the sidwave package") || x.includes("(c64://sound/sidwave/quick)"), `unexpected change: ${y}`);
+      || x.includes("of the sidwave repository") || x.includes("of the sidwave package") || x.includes("(c64://sound/sidwave/quick)")
+      || x.includes("The two examples that name") || x.includes("the server resolves sample paths from its working directory"), `unexpected change: ${y}`);
   }
 });
 

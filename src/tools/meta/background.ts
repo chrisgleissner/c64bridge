@@ -3,6 +3,7 @@ import { assertAccess, taskOperationEffect } from "../access.js";
 import type { ToolDefinition } from "../types.js";
 import { objectSchema, stringSchema, numberSchema, optionalSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
+import { allResultText } from "../../mcp/resultText.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { promises as fs } from "node:fs";
 import { dirname, resolve as resolvePath, join as joinPath, sep } from "node:path";
@@ -984,7 +985,9 @@ export const tools: ToolDefinition[] = [
           ...(images.length > 0 ? { images: images.length } : {}),
           ...(done && call.error ? { error: call.error } : {}),
         }, { success: true });
-        return images.length > 0 ? { ...summary, content: [...summary.content, ...images] } : summary;
+        // The result of the call is stated as the text the call itself would have returned.
+        const text = `Task ${call.name ?? parsed.name}: ${toLegacyStatus(call.state)}.${done && result ? `\n${allResultText(result)}` : ""}`;
+        return { ...summary, wire: { text, covers: ["name", "status", "done", "result"] }, content: [...summary.content, ...images] };
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);
         return unknownErrorResult(error);

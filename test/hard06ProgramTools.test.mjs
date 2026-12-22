@@ -33,14 +33,15 @@ function asmClient(source, extra = {}) {
 
 test("HARD06 PROGMEM-5 upload_run_asm with verify:false checks the load with one read and does not poll", async () => {
   const restore = process.env.C64BRIDGE_POLL_MAX_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "400";
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   try {
     const source = "*=$C000\nloop: inc $d020\n jmp loop\n";
     const { client, calls } = asmClient(source);
     const started = Date.now();
     const result = await programRunnersModule.invoke("upload_run_asm", { program: source }, { client, logger, platform: platform("c64u") });
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
-    assert.ok(Date.now() - started < 200, `took ${Date.now() - started} ms`);
+    // A poll would last 10 s; the limit leaves room for a busy computer.
+    assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
     assert.equal(calls.screen, 0);
     assert.equal(calls.memory, 1);
     assert.equal(result.structuredContent.data.execution, "unconfirmed");
@@ -190,13 +191,13 @@ test("HARD06 PROGMEM-7/13 step and monitor state report PC, CPU state, hit check
   assert.equal(data.cpu, "stopped");
   assert.equal(data.pc, "$C003");
   assert.deepEqual(data.checkpointIds, [4]);
-  const fl = data.registers.find((r) => r.name === "FL");
-  assert.equal(fl.hex, "$A3");
-  assert.equal(fl.flags, "N=1 V=0 B=0 D=0 I=0 Z=1 C=1");
-  assert.equal(data.registers.find((r) => r.name === "PC").hex, "$C003");
+  assert.match(data.regs, /^A=2A X=00 Y=00 SP=00 NvbdiZC/);
   const regs = JSON.parse((await debugModuleGroup.invoke("c64_debug", { op: "get_registers" }, ctx)).content[0].text);
   assert.equal(regs.cpu, "stopped");
   assert.equal(regs.pc, "$C003");
+  const fl = regs.registers.find((r) => r.name === "FL");
+  assert.equal(fl.hex, "$A3");
+  assert.equal(fl.flags, "N=1 V=0 B=0 D=0 I=0 Z=1 C=1");
   const back = await debugModuleGroup.invoke("c64_debug", { op: "step_return" }, ctx);
   assert.equal(back.structuredContent.data.pc, "$C010");
   assert.equal(calls.available, 1, "register metadata is read once per client");
@@ -452,5 +453,5 @@ test("HARD06 WORKFLOW-11 address and file parameter descriptions state the accep
   assert.match(loadPrg.inputSchema.properties.symbolsFile.description, /c64_memory and c64_debug take an address/);
   assert.match(loadPrg.inputSchema.properties.path.description, /location host/);
   const [runCrt] = programRunnersModule.describeTools().filter((descriptor) => descriptor.name === "run_crt");
-  assert.match(runCrt.inputSchema.properties.path.description, /c64u and u2/);
+  assert.match(runCrt.inputSchema.properties.path.description, /host path on VICE/);
 });

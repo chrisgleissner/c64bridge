@@ -3,8 +3,8 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseSidwave } from "sidwave";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { soundModuleGroup } from "../src/tools/registry/sound.js";
 import { sidwaveOperationEffects, sidwaveOperations } from "../src/tools/sidwaveOperations.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -73,17 +73,17 @@ test("SIDWave operations are published with schemas and effects", () => {
   assert.deepEqual(Object.keys(sidwaveOperationEffects).sort(), [...READ, ...WRITE].sort());
   for (const op of READ) assert.equal(sidwaveOperationEffects[op], "read", op);
   for (const op of WRITE) assert.equal(sidwaveOperationEffects[op], "write", op);
-  const descriptor = soundModuleGroup.describeTools().find((tool) => tool.name === "c64_sound");
-  const published = descriptor.inputSchema.properties.op.enum;
+  const tool = (name) => toolRegistry.list().find((entry) => entry.name === name);
   for (const { op, schema } of sidwaveOperations) {
-    assert.ok(published.includes(op), `${op} is published`);
+    const descriptor = tool(["play", "audition_sfx"].includes(op) ? "c64_sound" : "c64_sidwave");
+    assert.ok(descriptor.inputSchema.properties.op.enum.includes(op), `${op} is published`);
     assert.equal(schema.additionalProperties, false, `${op} rejects unknown arguments`);
     assert.equal(schema.properties.op.const, op);
     assert.ok(schema.description.length > 5, op);
     assert.equal(descriptor.metadata.operationEffects[op], sidwaveOperationEffects[op], op);
   }
   // Existing operations keep their names.
-  for (const op of ["generate", "compile_play", "play_preset", "pipeline", "analyze", "record_analyze"]) assert.ok(published.includes(op), op);
+  for (const op of ["generate", "compile_play", "play_preset", "pipeline", "analyze", "record_analyze"]) assert.ok(tool("c64_sound").inputSchema.properties.op.enum.includes(op), op);
 });
 
 test("read-only access allows the read operations and blocks the writing ones", async () => {
@@ -199,6 +199,28 @@ test("compile writes PRG and SID files and reports the active backend", async ()
   assert.equal(fs.readFileSync(own, "utf8"), SCORE);
 });
 
+test("compile says whether the song repeats, and returns the arrangement and the lint entries", async () => {
+  const jingle = SCORE.replace("- { bars: 1, layers: { v1: main } }", "- { bars: 2, layers: { v1: main } }\nend: { hold_beats: 2, release: true }");
+  assert.notEqual(jingle, SCORE);
+  assert.equal((await ok({ op: "compile", sidwave: SCORE })).loop, true);
+  assert.equal((await ok({ op: "compile", sidwave: SCORE, loop: false })).loop, false);
+  const once = await ok({ op: "compile", sidwave: jingle });
+  assert.equal(once.loop, false);
+  assert.match(once.arrangement[0], /bars 1-2/);
+  assert.ok(Array.isArray(once.lint) && once.lintFindings === undefined);
+  const { lint, warnings } = await ok({ op: "compile", inputPath: path.join(EXAMPLES, "acid_line.yaml") });
+  assert.deepEqual([lint[0].code, lint[0].first], ["HR-GAP", "bar 20"]);
+  assert.match(warnings[0], /^HR-GAP: /);
+  // A song of several that plays once.
+  const songs = fs.readFileSync(path.join(EXAMPLES, "game_songs.yaml"), "utf8");
+  const loops = parseSidwave(songs).songs.map((song) => song.loop);
+  assert.ok(loops.includes(false) && loops.includes(true));
+  for (const [song, loop] of loops.entries()) assert.equal((await ok({ op: "compile", sidwave: songs, song })).loop, loop, `song ${song}`);
+  for (const [sidwave, text] of [[SCORE, /2 s per loop/], [jingle, /s and plays once \(/]]) {
+    assert.match((await sound({ op: "compile_play", sidwave, dryRun: true })).text, text);
+  }
+});
+
 test("compile forDevice warns when the machine's clock or SID model differs", async () => {
   const config = {
     "SID Addressing": { "UltiSID 1 Address": "Unmapped", "UltiSID 2 Address": "Unmapped", "SID Socket 1 Address": "$D400", "SID Socket 2 Address": "Unmapped" },
@@ -224,6 +246,10 @@ test("compile builds the game target with symbols and the register contract", as
   assert.deepEqual(data.files.map((file) => path.basename(file.outputPath)).sort(), ["game_songs.acme", "game_songs.bin", "game_songs.symbols.json"]);
   assert.equal(typeof data.cycles.worst, "number");
   assert.ok(data.contract.songs.length > 1);
+  assert.ok(Math.abs(data.contract.playCallsPerSecond - 50.12) < 0.05, "the rate the score was compiled for");
+  assert.match(data.callRules[0], /right on PAL only\. On NTSC they are 19% too fast/);
+  assert.match(data.contract.flags, /decimal flags are never changed/);
+  assert.match(data.contract.port01, /\$36/);
   await rejected({ op: "compile", sidwave: SCORE, output: "game", outputDir: at("game2") }, /origin/);
   await rejected({ op: "compile", sidwave: SCORE, output: "game", origin: 0x8000, outputPath: at("x.bin") }, /outputDir/);
   await rejected({ op: "compile", inputPath: path.join(EXAMPLES, "game_songs.yaml"), output: "game", origin: 0x8000, symbols: ["acme", "json"], outputDir: at("game") }, /exists/);

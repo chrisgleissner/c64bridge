@@ -36,6 +36,7 @@ function createInputContext({ platformId = "c64u", recorder } = {}) {
     async viceJoystickPress(port, activeLowMask) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask });
     },
+    async viceCpuStopped() { return false; },
     async viceJoystickRelease(port) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask: 0xff });
     },
@@ -119,6 +120,14 @@ test("c64_input.write_text works the same way under VICE", async () => {
   const inject = writes.find((w) => w.kind === "kbd_queue");
   assert.ok(inject);
   assert.equal(inject.bytes.length, 4);
+});
+
+test("c64_input.write_text takes a doubly escaped newline as RETURN", async () => {
+  const { ctx, writes } = createInputContext({ platformId: "vice" });
+  const result = await toolRegistry.invoke("c64_input", { op: "write_text", text: "RUN\\nA\\r\\nB\nC{$5C}" }, ctx);
+  assert.equal(result.isError, undefined);
+  const inject = writes.find((w) => w.kind === "kbd_queue");
+  assert.deepEqual(Array.from(inject.bytes), [0x52, 0x55, 0x4e, 13, 0x41, 13, 0x42, 13, 0x43, 0x5c]);
 });
 
 test("c64_input.write_text expands numeric PETSCII tokens", async () => {
@@ -477,4 +486,17 @@ test("HARD03-029 c64_input.key reports success when every feed drained", async (
   assert.equal(result.isError, undefined);
   assert.equal(result.structuredContent?.data?.success, true);
   assert.equal(result.structuredContent?.data?.status, "drained");
+});
+
+test("c64_input.key takes SPACE and a name in braces, and lists the valid names for an unknown one", async () => {
+  const { ctx } = createInputContext({ platformId: "vice" });
+  const sent = [];
+  ctx.client.injectKeyboardQueue = async (bytes) => { sent.push(...bytes); return { delivered: bytes.length, status: "drained", pending: 0 }; };
+  for (const key of ["SPACE", " ", "{right}", "right", "enter", "{F1}", "{"]) {
+    const result = await toolRegistry.invoke("c64_input", { op: "key", key }, ctx);
+    assert.notEqual(result.isError, true, JSON.stringify(result.content));
+  }
+  assert.deepEqual(sent, [0x20, 0x20, 0x1d, 0x1d, 0x0d, 0x85, 0x7b]);
+  const unknown = await toolRegistry.invoke("c64_input", { op: "key", key: "ESC" }, ctx);
+  assert.match(unknown.content[0].text, /Unrecognised key: ESC\. Use a single character \(" " or SPACE for the space bar\) or a token name: .*\{RETURN\}/);
 });

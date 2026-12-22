@@ -26,6 +26,14 @@ function rejects(value, pathText, maxFrames = 100) {
   assert.throws(() => parseTimeline(value, maxFrames), (error) => error instanceof ScenarioValidationError && error.path === pathText, `expected an error at ${pathText}`);
 }
 
+test("parseTimeline reads one byte when a memory assertion names no type", () => {
+  assert.equal(parseTimeline([{ frame: 0, assert: [{ memory: { at: "$0400", equals: 1 } }] }], 10)[0].assert[0].memory.type, "u8");
+});
+
+test("parseTimeline takes a doubly escaped newline in key as RETURN", () => {
+  assert.equal(parseTimeline([{ frame: 0, input: { key: "RUN\\n" } }], 10)[0].input.key, "RUN\r");
+});
+
 test("parseTimeline accepts every step kind and keeps the given order", () => {
   const steps = parseTimeline([
     { frame: 5, input: { joy2: ["fire", "up", "fire"], key: "Y" } },
@@ -153,6 +161,32 @@ function fakeDriver({ timeoutAt, finishError, failAt } = {}) {
 
 const counterAt = (frame, equals, extra = {}) => ({ frame, assert: [{ memory: { at: "$1000", type: "u8", equals }, ...extra }] });
 
+test("A:GDEV-626b a memory assertion compares only the bits of mask", async () => {
+  // Bits 4-7 of $D020 read as 1.
+  const obs = { readMemory: async (_address, length) => Uint8Array.of(0xf5, 0x12).subarray(0, length) };
+  const run = (memory) => evaluateAssert(parseTimeline([{ frame: 0, assert: [{ memory: { at: "$D020", ...memory } }] }], 1)[0].assert[0], obs, new Map());
+  assert.equal((await run({ type: "u8", equals: 5 })).passed, false);
+  assert.equal((await run({ type: "u8", equals: 5, mask: 0x0f })).passed, true);
+  const failed = await run({ type: "u16", equals: 0x0100, mask: 0x0f00 });
+  assert.deepEqual([failed.passed, failed.expected, failed.observed], [false, { equals: 0x0100, mask: 0x0f00 }, 0x0200]);
+  for (const [memory, message] of [
+    [{ type: "u8", equals: 0x15, mask: 0x0f }, /has a bit that mask clears/], [{ type: "bcd", equals: 1, mask: 1 }, /mask is only allowed with type u8 or u16|mask.*only allowed/], [{ type: "u8", equals: 0, mask: 256 }, /mask/],
+  ]) await assert.rejects(async () => run(memory), message);
+});
+
+test("A:GDEV-626b screenText ignores the case and names the closest row on a failure", async () => {
+  const obs = { readScreenText: async () => ["", "      GAME OVER", "SCORE 0100", ""].join("\n") };
+  const run = (text, present) => evaluateAssert({ screenText: { text, present } }, obs, new Map());
+  // A screen holds screen codes: whether "Game Over" shows as GAME OVER depends on the character set only.
+  const absent = await run("Game Over", false);
+  assert.equal(absent.passed, false);
+  assert.deepEqual(absent.observed, { present: true, row: 1, text: "GAME OVER" });
+  assert.equal((await run("Score", true)).passed, true);
+  assert.deepEqual((await run("Score 0200", true)).observed, { present: false, closestRow: 2, text: "SCORE 0100" });
+  assert.deepEqual((await run("zz", true)).observed, { present: false });
+  assert.equal((await run("zz", false)).passed, true);
+});
+
 test("input of a frame is applied before its assertions, which see the frames before it", async () => {
   const driver = fakeDriver();
   const steps = parseTimeline([{ frame: 2, input: { joy2: ["fire"] } }, counterAt(2, 0), counterAt(5, 3), { frame: 6, capture: { name: "x" } }], 10);
@@ -213,8 +247,9 @@ test("frame clocks resolve a label or a raster line", () => {
   assert.deepEqual(resolveFrameClock({ label: "frame_tick" }, new Map([["frame_tick", 0x0883]])), { kind: "address", address: 0x0883, label: "frame_tick" });
   assert.throws(() => resolveFrameClock({ label: "nope" }, new Map()), (error) => error.path === "$.frameClock.label");
   assert.deepEqual(resolveFrameClock({ rasterLine: 251 }, new Map()), { kind: "raster", line: 251 });
-  assert.equal(rasterCondition(251, "on-line"), "RL == $00FB");
-  assert.equal(rasterCondition(251, "off-line"), "RL != $00FB");
+  assert.equal(rasterCondition(251, "on-line"), "RL >= $00FB");
+  assert.equal(rasterCondition(251, "off-line"), "RL < $00FB");
+  assert.deepEqual([rasterCondition(0, "on-line"), rasterCondition(0, "off-line")], ["RL < $0001", "RL >= $0001"], "no line is above line 0");
 });
 
 test("prgEntry reads the SYS target of a BASIC stub and the load address otherwise", () => {
@@ -231,7 +266,16 @@ test("prgEntry reads the SYS target of a BASIC stub and the load address otherwi
  * A Binary Monitor fake: exit lets the CPU run to the next enabled stop-on-hit checkpoint (the
  * clock), which reports the hit and a stopped event like VICE does.
  */
-function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x0900, opcode = 0x00, history } = {}) {
+function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x0900, opcode = 0x00, history, sp = 0xf0, stopPc, brkAtExit } = {}) {
+  /** The stopped event of VICE: 12 header bytes and the PC; `stopPc` gives the PC of the n-th stop. */
+  let stops = 0;
+  let exits = 0;
+  const stopped = () => {
+    if (!stopPc) return Buffer.alloc(2);
+    const frame = Buffer.alloc(14);
+    frame.writeUInt16LE(pc = stopPc(stops++), 12);
+    return frame;
+  };
   const log = [];
   const checkpoints = new Map();
   const resources = new Map([["JoyPort2Device", 1], ["JoyPort1Device", 1]]);
@@ -257,9 +301,10 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x09
     async reset(type = 0) { log.push(`reset ${type}`); if (type === 1) ram.clear(); },
     async cpuHistoryGet(count) { return (history ?? [0x0810, 0x0812]).slice(-count).map((address) => ({ pc: address })); },
     async registersAvailable() { return [{ id: 3, name: "PC" }, { id: 4, name: "SP" }]; },
-    async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: 0xf0 }]; },
+    async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: sp }]; },
     async memGetBank(start, end) { return Buffer.alloc(end - start + 1); },
-    async memSet(start, payload) { log.push(`memSet ${start.toString(16)} ${payload.length}`); },
+    async memSet(start, payload, bank = 0) { log.push(`memSet ${start.toString(16)} ${payload.length}`); monitor.writeBanks.push(bank); },
+    writeBanks: [],
     async banksAvailable() { return [{ id: 1, name: "ram" }, { id: 3, name: "io" }]; },
     async checkpointCreate(options) { const id = nextId++; checkpoints.set(id, options); log.push(`create ${id} ${options.start.toString(16)}-${options.end.toString(16)}`); return { id }; },
     async checkpointDelete(id) {
@@ -275,9 +320,12 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x09
       monitor.cpuRunning = true;
       if (started) { started = false; ram.set(0xc000, ((ram.get(0xc000) ?? 0) + 1) & 0xff); }
       log.push("exit");
-      const [id] = checkpoints.keys();
-      if (id !== undefined && !silent) {
-        setImmediate(() => { monitor.cpuRunning = false; handler(0x11, Buffer.from([id])); handler(0x62, Buffer.alloc(2)); });
+      exits += 1;
+      // The checkpoint at the KERNAL's BRK handler is hit only by the exit that `brkAtExit` names; $FE66 is then the PC.
+      const atBrk = exits === brkAtExit;
+      const id = [...checkpoints].find(([, options]) => (options.start === 0xfe66) === atBrk)?.[0];
+      if (id !== undefined && (!silent || atBrk)) {
+        setImmediate(() => { monitor.cpuRunning = false; handler(0x11, Buffer.from([id])); handler(0x62, stopped()); if (atBrk) pc = 0xfe66; });
       }
     },
     async joyportSet(port, value) { log.push(`joy ${port} ${value.toString(16)}`); },
@@ -305,10 +353,11 @@ test("VICE driver: label clock stops once per frame, attaches the joyport on fir
   assert.equal(result.passed, true, JSON.stringify(result.failed));
   const beforeCleanup = monitor.log.slice(0, monitor.log.indexOf("delete 1"));
   assert.equal(beforeCleanup.filter((entry) => entry === "exit").length, 4, "frames 0 to 3 each need one stop");
-  assert.deepEqual(monitor.log.slice(0, 5), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", 'keys "RUN\\r"']);
+  assert.deepEqual(monitor.log.slice(0, 6), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", "create 2 fe66-fe66", 'keys "RUN\\r"']);
+  assert.equal(monitor.writeBanks[0], 1, "the program goes to the ram bank, so bytes under I/O do not reach the chips");
   const joy = monitor.log.indexOf(`set JoyPort2Device=${VICE_JOYPORT_IO_SIMULATION}`);
   assert.ok(joy > 0 && monitor.log[joy + 1] === "joy 2 ef");
-  assert.deepEqual(monitor.log.slice(-4), ["delete 1", "joy 2 ff", "set JoyPort2Device=1", "exit"]);
+  assert.deepEqual(monitor.log.slice(-5), ["delete 1", "delete 2", "joy 2 ff", "set JoyPort2Device=1", "exit"]);
   assert.equal(monitor.checkpoints.size, 0);
 });
 
@@ -323,12 +372,34 @@ test("VICE driver: a raster clock arms after the entry point and leaves the line
   await runScenario(parseTimeline([{ frame: 2, assert: [{ frameHash: "00000000" }] }], 10), driver, { maxFrames: 10 });
   const flow = monitor.log.filter((entry) => !entry.startsWith("memSet"));
   assert.deepEqual(flow, [
-    "create 1 80d-80d", 'keys "RUN\\r"', "exit", "delete 1", "create 2 0-ffff", "cond 2 RL == $00FB",
-    "exit", // frame 0
-    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 1
-    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 2
-    "delete 2", "exit",
+    "create 1 80d-80d", "create 2 fe66-fe66", 'keys "RUN\\r"', "exit", "delete 1", "create 3 0-ffff",
+    ...[0, 1, 2].flatMap(() => ["cond 3 RL < $00FB", "exit", "cond 3 RL >= $00FB", "exit"]), // frames 0, 1 and 2
+    "delete 2", "delete 3", "exit",
   ]);
+});
+
+test("VICE driver: a run starts with released joystick ports, also from a snapshot; a running program keeps its input", async () => {
+  const run = async (source) => {
+    const monitor = fakeMonitor();
+    monitor.resources.set("JoyPort2Device", VICE_JOYPORT_IO_SIMULATION); // c64_input press left it, with its lines low
+    const driver = new ViceScenarioDriver(monitor, {
+      source, hardReset: true,
+      clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+      bootToBasic: async () => { monitor.log.push("boot"); return { promptOk: true }; },
+      captureDirectory: async () => os.tmpdir(),
+    });
+    await runScenario(parseTimeline([{ frame: 1, assert: [{ frameHash: "00000000" }] }], 5), driver, { maxFrames: 5 });
+    return monitor;
+  };
+  const released = ["joy 2 ff", "set JoyPort2Device=1"];
+  const prg = await run({ kind: "prg", bytes: stubPrg });
+  assert.deepEqual(prg.log.slice(0, 4), [...released, "reset 1", "boot"]);
+  assert.equal(prg.resources.get("JoyPort2Device"), 1);
+  const snapshot = await run({ kind: "snapshot", path: "/tmp/game.vsf" });
+  assert.deepEqual(snapshot.log.slice(0, 3), ["undump /tmp/game.vsf", ...released]);
+  const running = await run({ kind: "running" });
+  assert.equal(running.resources.get("JoyPort2Device"), VICE_JOYPORT_IO_SIMULATION);
+  assert.ok(!running.log.some((entry) => entry.startsWith("joy")));
 });
 
 test("VICE driver: a snapshot replaces boot and load, and a silent clock times out cleanly", async () => {
@@ -376,21 +447,68 @@ test("VICE driver: a raster line above 262 names NTSC in the timeout message", a
   assert.match(result.failed[0].observed, /line 300 exists only on PAL \(NTSC frames end at line 262\)/);
 });
 
-test("VICE driver: a raster clock on a BASIC program without SYS is rejected before the reset", async () => {
-  const monitor = fakeMonitor();
-  let booted = false;
+test("VICE driver: a BASIC program without SYS counts from its first statement, with a raster line or a KERNAL address", async () => {
   const basic = Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, 0x22, 0x41, 0x22, 0x00, 0x00, 0x00]);
-  const driver = new ViceScenarioDriver(monitor, {
-    source: { kind: "prg", bytes: basic },
-    clock: { kind: "raster", line: 251 },
-    bootToBasic: async () => { booted = true; return { promptOk: true }; },
-    captureDirectory: async () => os.tmpdir(),
-  });
-  await assert.rejects(
-    () => runScenario(parseTimeline([{ frame: 1, capture: { name: "a" } }], 5), driver, { maxFrames: 5 }),
-    (error) => error instanceof ScenarioValidationError && error.path === "$.frameClock.rasterLine" && /without SYS/.test(error.message),
-  );
-  assert.equal(booted, false);
+  const flow = async (bytes, clock) => {
+    const monitor = fakeMonitor();
+    const driver = new ViceScenarioDriver(monitor, { source: { kind: "prg", bytes }, clock, bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => os.tmpdir() });
+    const result = await runScenario(parseTimeline([{ frame: 1, assert: [{ frameHash: "00000000" }] }], 5), driver, { maxFrames: 5 });
+    assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameHash"]);
+    return monitor.log.filter((entry) => entry.startsWith("create"));
+  };
+  const irq = { kind: "address", address: 0xea31, label: "$EA31" };
+  assert.deepEqual(await flow(basic, { kind: "raster", line: 251 }), ["create 1 a7ae-a7ae", "create 2 fe66-fe66", "create 3 0-ffff"]);
+  assert.deepEqual(await flow(basic, irq), ["create 1 a7ae-a7ae", "create 2 fe66-fe66", "create 3 ea31-ea31"]);
+  // The KERNAL interrupt also runs before a program with SYS or another load address starts; a label of the program does not.
+  assert.deepEqual(await flow(stubPrg, irq), ["create 1 a7ae-a7ae", "create 2 fe66-fe66", "create 3 ea31-ea31"]);
+  assert.deepEqual(await flow(Uint8Array.from([0, 0xc0, 0x60, 0x60]), irq), ["create 1 c000-c000", "create 2 fe66-fe66", "create 3 ea31-ea31"]);
+  assert.deepEqual(await flow(Uint8Array.from([0, 0xc0, 0x60, 0x60]), { kind: "address", address: 0xc001, label: "tick" }), ["create 1 c001-c001", "create 2 fe66-fe66"]);
+});
+
+test("VICE driver: with a frame counter the machine stops only at the frames of the timeline", async () => {
+  const counter = { address: 0x02fe, label: "th_frame" };
+  const run = async ({ start = 0x01ff, setup, frames = [3, 40] } = {}) => {
+    const monitor = fakeMonitor();
+    const count = () => monitor.ram.get(0x02fe) + 256 * monitor.ram.get(0x02ff);
+    const store = (value) => { monitor.ram.set(0x02fe, value & 255); monitor.ram.set(0x02ff, (value >> 8) & 255); };
+    store(start);
+    // The condition is met when the program has counted to its value.
+    const setCondition = monitor.checkpointSetCondition;
+    monitor.checkpointSetCondition = async (id, expression) => {
+      await setCondition(id, expression);
+      const [, low, high] = /== \$(..) \) && .* == \$(..) \)$/.exec(expression);
+      store(parseInt(high + low, 16));
+    };
+    setup?.(monitor, store, count);
+    const driver = new ViceScenarioDriver(monitor, {
+      source: { kind: "prg", bytes: stubPrg }, clock: { kind: "address", address: 0x080d, label: "frame_tick", counter },
+      bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => os.tmpdir(), firstFrameTimeoutMs: 60, frameTimeoutMs: 1,
+    });
+    const steps = parseTimeline(frames.map((frame) => ({ frame, assert: [{ memory: { at: "$02fe", type: "u16", equals: (start + frame) & 0xffff } }] })), 50);
+    return { monitor, result: await runScenario(steps, driver, { maxFrames: 50 }) };
+  };
+  const { monitor, result } = await run();
+  assert.equal(result.passed, true, JSON.stringify(result.failed));
+  assert.equal(result.framesRun, 41);
+  const flow = monitor.log.slice(monitor.log.indexOf('keys "RUN\\r"') + 1);
+  assert.deepEqual(flow, [
+    "exit", "cond 1 ( @cpu:$02FE == $02 ) && ( @cpu:$02FF == $02 )", "exit", "cond 1 ( @cpu:$02FE == $27 ) && ( @cpu:$02FF == $02 )", "exit",
+    "delete 1", "delete 2", "exit",
+  ]);
+  assert.equal((await run({ start: 0xfffe })).result.passed, true, "the counter may wrap");
+
+  // The clock does not come: the counter tells how many frames passed.
+  const stall = (reached) => (m, store) => {
+    const exit = m.exitMonitor;
+    let exits = 0;
+    m.exitMonitor = async () => { if (++exits < 3) return exit(); store(0x01ff + reached); m.cpuRunning = true; };
+  };
+  const stopped = (await run({ setup: stall(20) })).result;
+  assert.deepEqual([stopped.failed[0].kind, stopped.failed[0].frame, stopped.framesRun], ["frameClock", 20, 20]);
+  assert.match(stopped.failed[0].observed, /did not reach frame 20 .*th_frame did not reach 551; it must increase by one/);
+  // A counter that stands still or was set back says nothing about later frames.
+  assert.equal((await run({ setup: stall(3) })).result.failed[0].frame, 4);
+  assert.equal((await run({ setup: stall(-100) })).result.failed[0].frame, 40);
 });
 
 test("VICE driver: a failed exit leaves no timer, abort listener or waiter behind", async () => {
@@ -427,9 +545,71 @@ test("VICE driver: a checkpoint hit that lands while finish deletes it leaves no
   });
   const result = await runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
   assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameClock"]);
-  assert.deepEqual(monitor.log.slice(-3), ["hit 1", "delete 1", "exit"]);
+  assert.deepEqual(monitor.log.slice(-4), ["hit 1", "delete 1", "delete 2", "exit"]);
   assert.equal(monitor.checkpoints.size, 0);
   assert.equal(monitor.cpuRunning, true, "the CPU stopped by the late hit runs again");
+});
+
+/** Runs a timeline of `frames` frames on the fake monitor with a raster or label clock and labels. */
+async function runOnFake(options, { clock = { kind: "raster", line: 251 }, frames = 5, ram = [], symbols } = {}) {
+  const monitor = fakeMonitor(options);
+  for (const [address, value] of ram) monitor.ram.set(address, value);
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg }, clock, bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 60, frameTimeoutMs: 60, ...(symbols ? { addressSymbols: symbols } : {}),
+  });
+  const result = await runScenario(parseTimeline([{ frame: frames - 1, assert: [{ memory: { at: "$0002", type: "u8", equals: 0 } }] }], frames), driver, { maxFrames: frames });
+  assert.equal(monitor.checkpoints.size, 0);
+  return result;
+}
+const LABELS = new Map([[0x0840, "main"]]);
+/** A machine that executed BRK at $0850: KERNAL code at $FE66 and the frame that $FF48 pushed (Y, X, A, status, address + 2). */
+const BRK_RAM = [[0xfe66, 0x20], [0xfe67, 0x15], [0xfe68, 0xfd], [0x01f1, 3], [0x01f2, 2], [0x01f3, 1], [0x01f4, 0x30], [0x01f5, 0x52], [0x01f6, 0x08]];
+
+test("VICE driver: with a raster clock a program that stays at a JAM opcode fails with kind crash and the PC", async () => {
+  // Stops: the entry point, then two per frame. The program jams after frame 1.
+  const jammed = await runOnFake({ opcode: 0x02, stopPc: (stop) => (stop < 5 ? 0x0a00 + stop : 0x0843) }, { symbols: LABELS });
+  assert.equal(jammed.passed, false);
+  assert.equal(jammed.framesRun, 2);
+  const [crash] = jammed.failed;
+  assert.deepEqual([crash.kind, crash.frame], ["crash", 2]);
+  assert.deepEqual(crash.observed, { verdict: "jam", pc: "$0843", symbol: "main+3", note: "JAM opcode $02 at main+3 ($0843): the CPU is halted until a reset." });
+  // A JAM between the two stops of the last frame is read there, because no later stop shows it.
+  const last = await runOnFake({ opcode: 0x02, stopPc: (stop) => (stop < 10 ? 0x0a00 + stop : 0x0843) });
+  assert.deepEqual(last.failed.map((entry) => [entry.kind, entry.frame]), [["crash", 4], ["memory", 4]]);
+});
+
+test("VICE driver: a program that waits at one address, or returned to BASIC, passes with a raster clock", async () => {
+  for (const [name, pc, opcode] of [["jmp *", 0x0843, 0x4c], ["the BASIC prompt", 0xe5cd, 0xa5], ["the BASIC prompt", 0xe5d4, 0xf0]]) {
+    const result = await runOnFake({ opcode, stopPc: () => pc });
+    assert.equal(result.passed, true, `${name}: ${JSON.stringify(result.failed)}`);
+  }
+});
+
+test("VICE driver: a BRK that the KERNAL handles fails with kind crash and its address, with both clocks", async () => {
+  for (const clock of [{ kind: "raster", line: 251 }, { kind: "address", address: 0x0840, label: "main" }]) {
+    const result = await runOnFake({ brkAtExit: 4 }, { clock, ram: BRK_RAM, symbols: LABELS });
+    const [crash] = result.failed;
+    assert.equal(crash.kind, "crash", clock.kind);
+    assert.deepEqual(crash.observed, { verdict: "brk", pc: "$0850", symbol: "main+16", note: "BRK at main+16 ($0850): the KERNAL cleared the screen and returned to BASIC." });
+  }
+  // A jump to $FE66 leaves no BRK frame on the stack, and RAM of the program's own below the ROM holds other code.
+  for (const ram of [BRK_RAM.filter(([address]) => address !== 0x01f4), BRK_RAM.filter(([address]) => address < 0xfe00)]) {
+    const result = await runOnFake({ brkAtExit: 4 }, { ram });
+    assert.equal(result.passed, true, JSON.stringify(result.failed));
+  }
+});
+
+test("VICE driver: a label clock that stops names the JAM or where the CPU was", async () => {
+  const clock = { kind: "address", address: 0x080d, label: "main" };
+  const jam = await runOnFake({ silent: true, pc: 0x0843, opcode: 0x02 }, { clock, symbols: LABELS });
+  assert.deepEqual(jam.failed.map((entry) => entry.kind), ["crash", "memory"]);
+  assert.equal(jam.failed[0].observed.pc, "$0843");
+  const returned = await runOnFake({ silent: true, pc: 0xe5cd, opcode: 0xa5 }, { clock });
+  assert.equal(returned.failed[0].kind, "frameClock");
+  assert.match(returned.failed[0].observed, /main must execute once per frame; the CPU was at \$E5CD, where the KERNAL waits for a key/);
+  const elsewhere = await runOnFake({ silent: true, pc: 0x0850, opcode: 0x4c }, { clock, symbols: LABELS });
+  assert.match(elsewhere.failed[0].observed, /the CPU was at main\+16 \(\$0850\)\)\.$/);
 });
 
 // ------------------------------------------------------------------------------- tool
@@ -456,6 +636,17 @@ function withFiles(fn) {
   fs.writeFileSync(lbl, "al C:080d .frame_tick\nal C:1000 .lives\n");
   return Promise.resolve(fn({ dir, prg, lbl })).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
 }
+
+test("c64_test run_scenario takes a frame counter with a label clock only, and reports an unknown one", async () => {
+  await withFiles(async ({ prg, lbl }) => {
+    const run = (frameClock) => toolRegistry.invoke("c64_test", {
+      op: "run_scenario", program: { prgPath: prg, symbolsFile: lbl }, frameClock, maxFrames: 9, timeline: [{ frame: 4, assert: [{ memory: { at: "$02", type: "u8", equals: 0 } }] }],
+    }, toolContext("vice", fakeMonitor()));
+    assert.equal((await run({ label: "$080d", counter: "lives" })).structuredContent.data.passed, true);
+    assert.match((await run({ rasterLine: 1, counter: "lives" })).content[0].text, /counter needs a label clock/);
+    assert.match((await run({ label: "frame_tick", counter: "nope" })).content[0].text, /frameClock\.counter: "nope" is not in the program's label file/);
+  });
+});
 
 test("c64_test run_scenario returns passed, mode, framesRun, failed and captures; steps only with verbose", async () => {
   await withFiles(async ({ prg, lbl }) => {
@@ -489,7 +680,7 @@ test("c64_test run_scenario reads a scenario file and reports its defects with t
     const both = await toolRegistry.invoke("c64_test", { ...base, timelinePath: file, timeline: [] }, toolContext("vice", fakeMonitor()));
     assert.match(both.content[0].text, /exactly one of timeline and timelinePath/);
     const noLabel = await toolRegistry.invoke("c64_test", { ...base, frameClock: { label: "nmi" }, timeline: [{ frame: 1, capture: { name: "a" } }] }, toolContext("vice", fakeMonitor()));
-    assert.match(noLabel.content[0].text, /"nmi" is not in the program's label file/);
+    assert.match(noLabel.content[0].text, /"nmi" is not in the program's label file and not an address/);
   });
 });
 
@@ -594,6 +785,20 @@ test("recordScenario samples th_joy when the program has the hook, adds th_frame
     () => recordScenario(driver, { frames: 3, stimulus: parseTimeline([{ frame: 1, assert: [{ frameHash: "abcdabcd" }] }], 10) }),
     (error) => error instanceof ScenarioValidationError && error.path === "$.timeline[0]",
   );
+});
+
+test("recordScenario keeps the keys that the stimulus types", async () => {
+  const typed = [];
+  const driver = { ...samplingDriver([[0xff, 0xff], [0xff, 0xff], [0xff, 0xff], [0xef, 0xff]]), typeKeys: async (text) => { typed.push(text); } };
+  const stimulus = parseTimeline([{ frame: 0, input: { key: "Y" } }, { frame: 2, input: { key: "A" } }, { frame: 2, input: { key: "B" } }], 10);
+  const { timeline } = await recordScenario(driver, { frames: 5, stimulus });
+  assert.deepEqual(typed, ["Y", "A", "B"]);
+  assert.deepEqual(timeline.slice(0, -1), [
+    { frame: 0, input: { key: "Y" } },
+    { frame: 2, input: { key: "A", joy2: ["fire"] } },
+    { frame: 2, input: { key: "B" } },
+  ]);
+  parseTimeline(timeline, 5);
 });
 
 test("c64_test record writes a timeline file that replay accepts", async () => {
@@ -732,6 +937,19 @@ test("c64_test fuzz through the tool: a clean run, a cancelled call and a reject
     assert.equal(data.survived, 2);
     assert.equal(data.coverage.sampled, true);
     assert.equal(data.inputDigest.length, 16);
+
+    // program.project runs the PRG and the labels of the last build.
+    const project = path.join(dir, "project");
+    fs.mkdirSync(path.join(project, "build"), { recursive: true });
+    fs.writeFileSync(path.join(project, "c64project.json"), JSON.stringify({ name: "g", toolchain: { kind: "builtin" }, sources: ["g.asm"], entry: "g.asm", segments: [] }));
+    fs.copyFileSync(prg, path.join(project, "build", "g.prg"));
+    fs.copyFileSync(lbl, path.join(project, "build", "g.labels"));
+    const projectMonitor = fakeMonitor();
+    const built = await toolRegistry.invoke("c64_test", { ...args, program: { project } }, toolContext("vice", projectMonitor));
+    assert.equal(built.isError, undefined, JSON.stringify(built.content));
+    assert.deepEqual(projectMonitor.log, fuzzMonitor.log, "the same PRG and clock as with prgPath");
+    const nothing = await toolRegistry.invoke("c64_test", { ...args, program: {} }, toolContext("vice", fakeMonitor()));
+    assert.match(nothing.content[0].text, /program needs prgPath/);
 
     const controller = new AbortController();
     controller.abort();

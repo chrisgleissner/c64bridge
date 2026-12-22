@@ -1,6 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { LocalMiniHashEmbedding } from "../src/rag/embeddings.ts";
+import fs from "node:fs";
+import { cosineSimilarity, LocalMiniHashEmbedding } from "../src/rag/embeddings.ts";
 import { LocalRagRetriever, BASIC_SIGNAL_RE, ASM_SIGNAL_RE } from "../src/rag/retriever.ts";
 
 const model = new LocalMiniHashEmbedding(64);
@@ -44,4 +45,17 @@ test("KNOWLEDGE-2 a focused chunk outranks a long table that repeats the query w
   const retriever = new LocalRagRetriever(model, { other: index([longTable, focused, ...filler]) });
   const hits = await retriever.retrieve("sprite multiplexer", 2);
   assert.equal(hits[0].sourcePath, "data/gamedev/techniques.md");
+});
+
+test("the shortened numbers of the stored index rank the shipped documents as the full numbers do", async () => {
+  const shipped = JSON.parse(fs.readFileSync(new URL("../data/embeddings_mixed.json", import.meta.url), "utf8"));
+  const full = new LocalMiniHashEmbedding(shipped.dim);
+  assert.ok(shipped.records.every(({ vector }) => vector.every((value) => String(value).length <= 7 && !Object.is(value, -0))));
+  for (const query of ["raster interrupt", "sprite pointer", "load a file from disk", "SID envelope"]) {
+    const wanted = await full.embed(query);
+    for (const { text, vector } of shipped.records) {
+      const exact = cosineSimilarity(wanted, await full.embed(text));
+      assert.ok(Math.abs(cosineSimilarity(wanted, vector) - exact) < 0.001, `${query}: ${text.slice(0, 40)}`);
+    }
+  }
 });

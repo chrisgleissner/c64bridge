@@ -9,6 +9,15 @@ export interface PlacedRange {
   bytes: number;
 }
 
+/** Output of one source statement, in the order in which the tool wrote it (both addresses inclusive). */
+export interface WrittenStatement {
+  start: number;
+  end: number;
+  /** A CPU instruction, not data. */
+  instruction: boolean;
+  text: string;
+}
+
 export interface SegmentUsage {
   name: string;
   start: number;
@@ -24,7 +33,7 @@ export interface SegmentUsage {
 
 export interface Finding {
   severity: "error" | "warning";
-  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow" | "system_area" | "io_load" | "no_start_line";
+  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow" | "system_area" | "overwritten" | "spill" | "io_load" | "no_start_line";
   message: string;
   segment?: string;
   /** First offending address. */
@@ -94,9 +103,72 @@ function firstUncovered(p: PlacedRange, segments: readonly ManifestSegment[]): n
   return p.start;
 }
 
+/** `text` of a statement for a message: one line, shortened. */
+const quoted = (statement: WrittenStatement): string => `"${statement.text.replace(/\s+/g, " ").trim().slice(0, 40)}"`;
+
+/**
+ * Output that a later statement replaced. A lost instruction is an error. Lost data is a warning, because a source may
+ * patch a file that it included on purpose.
+ */
+function overwrittenOutput(written: readonly WrittenStatement[]): Finding[] {
+  const owner = new Map<number, WrittenStatement>();
+  const losses: Array<{ start: number; end: number; lost: WrittenStatement; by: WrittenStatement; instruction: boolean }> = [];
+  for (const statement of written) {
+    for (let address = statement.start; address <= statement.end; address++) {
+      const lost = owner.get(address);
+      owner.set(address, statement);
+      if (!lost) continue;
+      const last = losses[losses.length - 1];
+      if (last && address === last.end + 1) {
+        last.end = address;
+        last.instruction ||= lost.instruction;
+      } else losses.push({ start: address, end: address, lost, by: statement, instruction: lost.instruction });
+    }
+  }
+  return losses.slice(0, MAX_WRITE_FINDINGS).map(({ start, end, lost, by, instruction }): Finding => ({
+    severity: instruction ? "error" : "warning", code: "overwritten", address: hex(start),
+    message: `Output at ${range(start, end)} was written twice: ${quoted(by)} replaced ${quoted(lost)}. ${instruction ? "The program loses these instructions; move one of the two blocks." : "If this is no intended patch, move one of the two blocks."}`,
+  }));
+}
+
+/**
+ * Blocks that begin in a code segment and run on into a segment of another kind. An instruction in VIC data is an error.
+ * Other cases are warnings; a data statement that begins exactly at the next segment is taken as placed there.
+ */
+function spilledCode(written: readonly WrittenStatement[], segments: readonly ManifestSegment[]): Finding[] {
+  const findings: Finding[] = [];
+  const holding = (address: number) => segments.find((seg) => address >= seg.start && address <= seg.end);
+  const blocks: WrittenStatement[][] = [];
+  for (const statement of written) {
+    const block = blocks[blocks.length - 1];
+    if (block && statement.start === block[block.length - 1]!.end + 1) block.push(statement);
+    else blocks.push([statement]);
+  }
+  for (const block of blocks) {
+    const start = block[0]!.start;
+    const end = block[block.length - 1]!.end;
+    const home = holding(start);
+    if (home?.kind !== "code") continue;
+    for (const next of segments.filter((seg) => seg.kind !== "code" && seg.start > home.end && seg.start <= end)) {
+      const inside = block.filter((s) => s.end >= next.start && s.start <= next.end);
+      const instruction = inside.some((s) => s.instruction);
+      if (!instruction && !inside.some((s) => s.start < next.start)) continue;
+      findings.push({
+        severity: instruction && VIC_KINDS.has(next.kind) ? "error" : "warning", code: "spill", segment: home.name, address: hex(next.start),
+        message: `The block ${range(start, end)} runs from ${home.name} into ${next.name} (${next.kind}) at ${hex(next.start)}. Shorten the code, or move ${next.name} and its data.`,
+      });
+    }
+  }
+  return findings.slice(0, MAX_WRITE_FINDINGS);
+}
+
+const MAX_WRITE_FINDINGS = 8;
+
 export interface MemoryMapInput {
   segments: readonly ManifestSegment[];
   placed: readonly PlacedRange[];
+  /** Every statement with output, for tools that report it; finds output that was written twice or crosses segments. */
+  written?: readonly WrittenStatement[];
   vicBank: number;
   port01Plan: readonly Port01Phase[];
   /** Bytes used per segment name in the previous build. */
@@ -131,6 +203,12 @@ export function buildMemoryMap(input: MemoryMapInput): MemoryMap {
         }
       }
     }
+  }
+  if (input.written) {
+    findings.push(...overwrittenOutput(input.written));
+    // Output in named segments is checked against their ranges above.
+    const unnamed = input.placed.filter((p) => p.name === undefined);
+    findings.push(...spilledCode(input.written.filter((s) => unnamed.some((p) => s.start >= p.start && s.end <= p.end)), input.segments));
   }
   const bankStart = vicBankStart(input.vicBank);
   const bankEnd = bankStart + 0x3fff;

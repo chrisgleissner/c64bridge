@@ -47,6 +47,7 @@ Recommended C64 Bridge entry points:
 - While the CPU is stopped it does not advance, and further commands are answered without new events. <!-- A:MON-016 -->
 - `0xaa Exit`: the direct response comes first, then a `0x63 Resumed` event; the CPU runs until the next stop. <!-- A:MON-017 -->
 - `0x71 Advance Instructions`: response, then `0x63 Resumed`; after the requested instructions the server sends `0x31` and `0x62` on its own, without a client command. <!-- A:MON-018 -->
+- A checkpoint that stops the CPU before the last of these instructions leaves the step armed: after `0xaa Exit` it stops the CPU once more, without a checkpoint event. `0x71` with a count of 0 continues the CPU, replaces the armed step and causes no further stop. <!-- A:MON-018b -->
 - `0x73 Execute Until Return`: response, then `0x63 Resumed`; `0x31` and `0x62` follow when the `RTS` or `RTI` is reached. <!-- A:MON-019 -->
 - `0xcc Reset` with a type other than `0x08..0x0b` resumes the CPU: response, then `0x63 Resumed`. A drive reset (`0x08..0x0b`) leaves the CPU stopped. <!-- A:MON-020 -->
 - `0xdd Autostart` resumes the CPU: response, then `0x63 Resumed`. The monitor is not entered again by itself after a PRG or disk autostart. <!-- A:MON-021 -->
@@ -54,6 +55,7 @@ Recommended C64 Bridge entry points:
 - A checkpoint without the stop flag sends `0x11` with `hit = 1` on every hit and does not stop the CPU, so a frequently executed address floods the connection with events. <!-- A:MON-023 -->
 - CPU JAM: `0x61 Jam` is sent with an empty body (no PC), followed by `0x31` and `0x62`. It is sent only when the resource `JAMAction` is `0` (ask). The default is `1` (continue), which sends no event. Per the source, `2` enters the monitor without a `0x61` event (`0x31` and `0x62` only), `3` resets the CPU, `4` power-cycles and `5` quits VICE; values 2 to 5 are not tested and the mock does not model them. <!-- A:MON-024 -->
 - Only the first JAM since the last reset or power cycle is reported, whatever `JAMAction` was at that time. After a JAM with `JAMAction` `1`, setting `JAMAction` to `0` gives no event until the machine is reset; the CPU keeps executing the JAM opcode. <!-- A:MON-133 -->
+- After a JAM the CPU history (`0x86`) records nothing more until a reset, also when the program goes on. <!-- A:MON-133b -->
 - `0x62 Stopped` and `0x63 Resumed` carry the PC as `u16`. <!-- A:MON-025 -->
 - Closing the connection leaves the monitor and lets the CPU run. <!-- A:MON-026 -->
 - Only one client is served at a time. A second TCP connection is accepted by the operating system but receives nothing until the first client has disconnected. <!-- A:MON-027 -->
@@ -782,7 +784,7 @@ In VICE 3.10 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN
 
 VICE stores `HC` in 16 bits, so only values up to 65535 mean what they say: 65536 becomes 0 and is rejected with `0x81`, and 70000 is handled as 4464. <!-- A:MON-138 -->
 
-C64 Bridge mapping: `c64_debug` uses it for CPU history in `diagnose` and `profile_frame`. <!-- A:MON-046 -->
+C64 Bridge mapping: `c64_debug` uses it for CPU history in `diagnose`, `profile_frame`, `trace` and `try_run`. <!-- A:MON-046 -->
 
 ---
 
@@ -920,7 +922,7 @@ A file that cannot be autostarted is rejected with `0x8f`. <!-- A:MON-119 -->
 
 The VICE manual says autostart "returns to the monitor"; in VICE 3.10 that applies only to a snapshot, not to a PRG or disk image. <!-- A:MON-120 -->
 
-C64 Bridge mapping: `c64_drive` `mount` on VICE uses it with `RL = 0` for disk images on drive 8. <!-- A:MON-046 -->
+C64 Bridge mapping: `c64_disk` `mount` on VICE uses it with `RL = 0` for disk images on drive 8. <!-- A:MON-046 -->
 
 `run_prg` and `upload_run_*` do not use it; they write memory (`0x02`) and type `RUN` or `SYS` (`0x72`). <!-- A:MON-121 -->
 
@@ -1029,14 +1031,14 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | Registers Available  | `0x83` |                   `0x83` | `c64_debug.list_registers`                                                          |
 | Display Get          | `0x84` |                   `0x84` | `c64_graphics.capture_frame`                                                        |
 | VICE Info            | `0x85` |                   `0x85` | `c64_vice.version`                                                                  |
-| CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose` and `profile_frame`                               |
+| CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose`, `profile_frame`, `trace`, `try_run`               |
 | Palette Get          | `0x91` |                   `0x91` | not used                                                                            |
 | Joyport Set          | `0xa2` |                   `0xa2` | `c64_input.joystick`                                                                |
 | Userport Set         | `0xb2` |                   `0xb2` | not used                                                                            |
 | Exit                 | `0xaa` |                   `0xaa` | `c64_debug.continue_execution`                                                      |
 | Quit                 | `0xbb` |                   `0xbb` | managed VICE lifecycle                                                              |
 | Reset                | `0xcc` |                   `0xcc` | `c64_system.reset`, `c64_system.reboot`, `c64_drive.reset`                          |
-| Autostart / Autoload | `0xdd` |                   `0xdd` | `c64_drive.mount` (disk images, drive 8)                                            |
+| Autostart / Autoload | `0xdd` |                   `0xdd` | `c64_disk.mount` (disk images, drive 8)                                             |
 
 The last column names the C64 Bridge operations that send the command. <!-- A:MON-046 -->
 

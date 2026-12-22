@@ -1,13 +1,13 @@
 /**
  * Arguments, confined host input and output, engines and error mapping shared by the SIDWave operations of
- * `c64_sound`.
+ * `c64_sound` and `c64_sidwave`.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import YAML from "yaml";
-import { classifyError, convert, parseSidwave, SIDWAVE_ASSEMBLERS, SIDWAVE_SYMBOL_FORMATS, MUSIC_STYLES, type ConvertResult, type SidwaveReadOptions } from "sidwave";
+import { classifyError, parseSidwave, SIDWAVE_ASSEMBLERS, SIDWAVE_SYMBOL_FORMATS, MUSIC_STYLES, type ConvertResult, type SidwaveReadOptions } from "sidwave";
 import { createLibsidplayfpEngine, type SidEmulation, type SidEngine, type TraceRequest, type RenderRequest } from "sidwave/engine";
 import { detectFormat, findFormat, formatDefinitions, type FormatDefinition } from "sidwave/export";
 import { formatSidwave } from "sidwave/format";
@@ -15,6 +15,7 @@ import { SidwaveTransformError } from "sidwave/transform";
 import { defaultHostOutputDir, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
 import { getPlatformStatus } from "../platform.js";
+import { convertOnGrid } from "./sidwaveGrid.js";
 import { NOTE_PATTERN, resolveSidSystem } from "./audio.js";
 import { cancelledResult, type ToolExecutionContext, type ToolRunResult } from "./types.js";
 import {
@@ -98,7 +99,7 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
   bpm: num(),
   factor: num(),
   order: optionalSchema(arraySchema(stringSchema({ minLength: 1 }), { minItems: 1 })),
-  grid: num("Beats."),
+  grid: num("Note grid in beats; imports find it."),
   seed: int(0, 0xffffffff, "Random seed (compose: 65)."),
   maxShift: num(),
   scope: optionalSchema(objectSchema({
@@ -397,7 +398,7 @@ export async function scoreOf(input: Input, args: Args, ctx: ToolExecutionContex
   const { format } = detectInput(input, args.from);
   if (format.id === "sidwave") return { text: scoreText(input), document: parseScore(input), converted: undefined };
   if (format.read === undefined) throw new ToolValidationError(`${format.name} holds no score to read`, { path: "$.inputPath" });
-  const converted = await convert(input.bytes, {
+  const converted = await convertOnGrid(input.bytes, format.id, {
     inputName: input.name, to: "sidwave", from: format.id, song: args.song || undefined, seconds: args.durationSeconds,
     readOptions: input.read, createEngine: engineFactory(ctx), signal: ctx.signal,
   });

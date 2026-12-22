@@ -15,10 +15,57 @@ Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_
 | ca65/cc65 | asm + C | linker configurations per target (`cfg/c64.cfg`) | https://cc65.github.io |
 | Oscar64 (GPL-3.0) | C/C++ | C64 libraries in `include/c64`: `rasterirq.h` (IRQ chain), `sprites.h` (`vspr_*` virtual sprites), `memmap.h`, `reu.h`, `joystick.h`; overlays. Declare hardware registers and variables shared with interrupts `volatile`, a `$01` bank switch `volatile __memmap`; `__asm volatile {}` stops the optimiser changing that block (`oscar64.md` "volatile", "inline assembler") | https://github.com/drmortalwombat/oscar64 | <!-- A:TCH-025 A:TCH-026 -->
 | llvm-mos | C/C++ (LLVM) | not verified in this audit; `mos-c64-clang`; writes an ELF file beside the PRG (README example `hello.elf`) | https://github.com/llvm-mos/llvm-mos-sdk | <!-- A:TCH-027 -->
-| c64bridge `upload_run_asm` | asm | no installation; data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives in ca65, 64tass, ACME and Kick Assembler spellings; `.segment` is accepted (each segment has its own program counter; ranges are checked only by `c64_project` with the built-in toolchain); anonymous `+` and `-` labels are refused (`src/tools/translation/assembler.ts` re-exports `6502-toolkit` 0.10.0; see its `doc/syntax.md` in `node_modules/6502-toolkit`) | built in | <!-- A:TCH-019 A:TCH-020 -->
+| c64bridge `upload_run_asm` | asm | no installation; data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives in ca65, 64tass, ACME and Kick Assembler spellings; `.segment` is accepted (each segment has its own program counter; ranges are checked only by `c64_project` with the built-in toolchain); anonymous `+` and `-` labels work outside macro and repeat bodies, within one file (`src/tools/translation/assembler.ts` adds them, `<>` and `.null` to `6502-toolkit` 0.10.0; see its `doc/syntax.md` in `node_modules/6502-toolkit`) | built in | <!-- A:TCH-019 A:TCH-020b -->
 | c64bridge `c64_project` | asm | Assembly projects: default `c64_project` toolchain `64tass`; use `toolchain: "ca65"` (ca65 and ld65; `C64BRIDGE_TOOL_CA65` and `C64BRIDGE_TOOL_LD65` for non-PATH installs) only if the project already uses ca65/cc65 sources or ld65 configs; cc65 C is not supported yet. Options: `units` (manifest sources, default the entry), `config` (project ld65 config; it must emit the load address itself and may write output only through `file = %O`), `defines`, `cpu` (`6502` or `6502X`); without `config` the manifest segments become the ld65 memory areas | built in | <!-- A:TOOL-905 -->
 | c64bridge `c64_project` | C | C: default `oscar64`; cc65 C is not built by `c64_project`: build it on the command line. `toolchain: "oscar64"` compiles the manifest entry (`.c`, or `.cpp` with `-pp`) with `oscar64 -n -g` (`C64BRIDGE_TOOL_OSCAR64` for a non-PATH install). Options: `optimize` (`O0`, `O1`, `O2`, `O3`, `Os`; default: the compiler default) and `defines`. Quoted `#include`, `#pragma compile("file.c")` and `#embed` must name files inside the project with string literals. The heap and stack of the program count as used RAM, so the manifest segments must cover them (the default `code` segment, `$0801-$9FFF`, does) | built in | <!-- A:TOOL-906 -->
 Write IRQ chains, the multiplexer, the scroll copy and the music call in assembly; game logic may be assembly or C. Pin tool versions in the build. KickAssembler is a separate download: read its licence before bundling the jar.
+
+### Complete C program (Oscar64): joystick, sprite, raster interrupts
+A sprite that the joystick in port 2 (`$DC00`) moves, and two raster interrupts that split the border colour. <!-- A:TCH-111 -->
+```c
+#include <c64/joystick.h>
+#include <c64/rasterirq.h>
+#include <c64/sprites.h>
+#include <c64/vic.h>
+
+char * const Screen = (char *)0x0400;
+char * const Shape = (char *)0x0340;   // sprite block 13; $033C-$03FB is the tape buffer
+
+RIRQCode top, bottom;
+
+int main(void)
+{
+    int x = 172;                       // visible: 24 to 320
+    char y = 140;                      // visible: 50 to 229
+
+    for (char i = 0; i < 63; i++) Shape[i] = 0xff;
+    spr_init(Screen);
+    spr_set(0, true, x, y, 13, VCOL_YELLOW, false, false, false);
+
+    rirq_init_kernal();                // the KERNAL keyboard scan and clock go on
+    rirq_build(&top, 1);
+    rirq_write(&top, 0, &vic.color_border, VCOL_LT_BLUE);
+    rirq_set(0, 40, &top);             // slot 0 fires one line below line 40
+    rirq_build(&bottom, 1);
+    rirq_write(&bottom, 0, &vic.color_border, VCOL_RED);
+    rirq_set(1, 200, &bottom);
+    rirq_sort();
+    rirq_start();
+
+    for (;;)
+    {
+        rirq_wait();                   // once per frame, after the last raster interrupt
+        joy_poll(0);                   // 0 = control port 2, 1 = control port 1
+        x += joyx[0];
+        y += joyy[0];
+        if (x < 24) x = 24; else if (x > 320) x = 320;
+        if (y < 50) y = 50; else if (y > 229) y = 229;
+        spr_move(0, x, y);
+        spr_color(0, joyb[0] ? VCOL_WHITE : VCOL_YELLOW);
+    }
+}
+```
+Build it with `c64_project` `toolchain: "oscar64"`, or on the command line with `oscar64 -n -g -o=main.prg main.c`, and start `main.prg` with `c64_program` `run_prg`. The program returns to the loop for each frame, so keep the work of one pass below one frame. <!-- A:TCH-111 -->
 
 ### C compiler runtime facts (cc65, Oscar64, llvm-mos)
 Read from each project's own files: cc65 `cc3c40c` (`doc/cc65-intern.sgml`, `doc/c64.sgml`, `cfg/c64.cfg`, `libsrc/c64/crt0.s`) and Oscar64 `f38a1f2` (`oscar64.md`, `include/crt.c`, `oscar64/MachineTypes.cpp`) were re-read on 2026-12-03. The llvm-mos column (llvm-mos-sdk `555253f`: `mos-platform/c64/link.ld`, `c64/clang.cfg`, `commodore/commodore.ld`, `commodore/save-basic.S`; llvm-mos `ae72e49`: `MOSCallingConv.td`) was not re-read (sources unavailable) and is not verified. Re-check after a version change.
@@ -66,13 +113,20 @@ run: build/game.prg
 | Output | How | Notes |
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
-| `.d64` | `c1541` (VICE) by default; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
+| `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
 - Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
 
 ### Disk image (D64) with several files or program parts
+
+Call `c64_disk` with:
+
+```json
+{"op": "build_image", "path": "build/game.d64", "diskname": "GAME", "files": [{"path": "build/part1.prg"}, {"path": "build/part2.prg"}]}
+```
+In a build script, this line writes the same files:
 
 ```sh
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
@@ -109,10 +163,46 @@ text:   .text "CARTRIDGE RUNS"
 cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
 x64sc -cartcrt build/cart.crt
 ```
-On an Ultimate start it with `c64_program` `run_crt`. Larger programs need a bank-switching type (`cartconv --types`) and code that switches banks. <!-- A:TCH-110 -->
+`c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+
+### Cartridge image larger than 16 KB: Magic Desk bank switching
+Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->
+```asm
+main:   lda #1
+        jsr getbank         ; bank 1 is now at $4000-$5FFF
+idle:   jmp idle            ; your program
+
+getbank: pha                ; A = bank: copies its 8 KB to $4000-$5FFF
+        ldx #ramend-ram-1
+copy:   lda ram,x
+        sta $0340,x         ; tape buffer
+        dex
+        bpl copy
+        pla
+        ldx #32             ; pages
+        ldy #0
+        jmp $0340
+ram:    sta $de00
+from:   lda $8000,y
+to:     sta $4000,y
+        iny
+        bne from
+        inc $0340+from-ram+2
+        inc $0340+to-ram+2
+        dex
+        bne from
+        stx $de00           ; X = 0: back to bank 0
+        rts
+ramend:
+```
+```sh
+{ tail -c +3 build/cart.prg; cat build/bank1.bin build/bank2.bin build/bank3.bin; } > build/all.bin
+cartconv -t md -i build/all.bin -o build/game.crt -n "MY GAME"
+```
+Each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
 
 ## 5. Asset tools
-Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sound` `compile` (skill game-development, step 8); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
+Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sidwave` `compile` (`c64://gamedev/workflow#4`); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
 
 ## 6. Test loop with c64bridge
 1. Build on the host, then VICE: `c64_select_backend` `vice`, `run_prg` the PRG with `symbolsFile` (the same call works on Ultimate with `location: "host"`, see step 4). Use `x64sc` (the cycle-based C64 emulator), `-warp` for long loads, and test both video standards with `-pal` and `-ntsc` (VICE 3.10 `doc/vice.texi`). <!-- A:TCH-032 -->

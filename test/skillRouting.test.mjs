@@ -50,3 +50,15 @@ test("the assembly prompt lists the recipe documents and the project tool", () =
   for (const uri of ["c64://assembly/recipes", "c64://drive/spec", "c64://gamedev/techniques", "c64://gamedev/toolchain", "c64://gamedev/tools", "c64://ultimate/networking", "c64://ultimate/uci"]) assert.ok(uris.includes(uri), uri);
   assert.ok(prompt.tools.some((tool) => tool.name === "c64_project"));
 });
+
+test("the program skills send a crash or hang to the debugger and the memory-debug skill, not to the monitor protocol", () => {
+  for (const name of ["assembly-program", "basic-program"]) {
+    const text = readSkillResource(`c64://skills/${name}`).text;
+    assert.match(text, /crashes, hangs.*`c64_debug` with `op: "diagnose"`.*c64:\/\/skills\/memory-debug/, name);
+  }
+  for (const skill of listSkillResources()) {
+    const text = readSkillResource(skill.uri).text;
+    assert.doesNotMatch(text, /binary-monitor-spec/, `${skill.uri} names the wire protocol of the VICE monitor`);
+    assert.doesNotMatch(text, /(?<![\w./:-])(?:data|\.\.)\/[\w./-]+\.md/, `${skill.uri} names a repository file`);
+  }
+});

@@ -22,7 +22,8 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { RESOURCE_NAME_PATTERN, resourceNameProblem } from "../vice/resourcePolicy.js";
+import { clearViceSymbols } from "./translation/symbolRegistry.js";
+import { machineResetInfo, RESOURCE_NAME_PATTERN, resourceNameProblem } from "../vice/resourcePolicy.js";
 
 interface ViceOperationMap extends OperationMap {
   readonly resource_get: {
@@ -187,6 +188,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
       let pc: number;
       try {
         pc = await ctx.client.viceSnapshotRestore(path);
+        clearViceSymbols(); // labels belong to the program that the snapshot replaced
       } catch (error) {
         if (error instanceof Error && /BM error 0x8f\b.*undump/.test(error.message)) {
           const drives = await drivesIn1581Mode(ctx);
@@ -225,9 +227,10 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
       // type: read it first and convert the value, as c64_config does on VICE.
       const current = await ctx.client.viceResourceGet(parsed.name);
       const value = coerceResourceValue(parsed.value, current.type, parsed.name);
-      await ctx.client.viceResourceSet(parsed.name, value);
-      return textResult(`Updated VICE resource ${parsed.name} (${current.type}) to ${JSON.stringify(value)}.`, {
+      const reset = machineResetInfo(await ctx.client.viceResourceSet(parsed.name, value));
+      return textResult([`Updated VICE resource ${parsed.name} (${current.type}) to ${JSON.stringify(value)}.`, reset.note].filter(Boolean).join(" "), {
         success: true,
+        ...reset,
         name: parsed.name,
         type: current.type,
         value,

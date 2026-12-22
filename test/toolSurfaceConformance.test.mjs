@@ -11,6 +11,7 @@ function tool(name) {
 test("c64_test published program schema lists project and tapeAddress, and a call using them validates", async () => {
   const program = publishedInputSchema(tool("c64_test").inputSchema).properties.program;
   assert.deepEqual(Object.keys(program.properties).sort(), ["prgPath", "project", "symbolsFile", "tapeAddress"]);
+  assert.match(publishedInputSchema(tool("c64_test").inputSchema, { tool: "c64_test" }).properties.program.description, /prgPath, symbolsFile, tapeAddress/);
   const verbose = publishedInputSchema(tool("c64_test").inputSchema, { verbose: true });
   assert.ok(JSON.stringify(verbose).includes("tapeAddress"));
   const base = { op: "run_scenario", frameClock: { label: "t" }, maxFrames: 1 };

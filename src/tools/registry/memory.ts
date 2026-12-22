@@ -14,6 +14,7 @@ import {
   compareMemoryArgsSchema,
   saveMemoryArgsSchema,
 } from "../memory.js";
+import { executeFindVariable, findVariableArgsSchema } from "../findVariable.js";
 import { metaModule } from "../meta/index.js";
 import { executeWaitUntil, waitUntilArgsJsonSchema, WAIT_UNTIL_DESCRIPTION } from "../../monitor/waitUntil.js";
 import {
@@ -85,7 +86,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "disassemble",
       disassembleArgsSchema.jsonSchema,
-      { description: "Disassemble memory into 6502/6510 instructions, with loaded labels." },
+      { description: "Disassemble memory as 6510 instructions, with loaded labels." },
     ),
     handler: groupedMemoryHandlers.disassemble,
   },
@@ -94,7 +95,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "copy_memory",
       copyMemoryArgsSchema.jsonSchema,
-      { description: "Copy a RAM region to another address." },
+      { description: "Copy memory to another address." },
     ),
     handler: groupedMemoryHandlers.copy_memory,
   },
@@ -112,7 +113,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "search_memory",
       searchMemoryArgsSchema.jsonSchema,
-      { description: "Search a memory range for a byte pattern." },
+      { description: "Search memory for a byte pattern." },
     ),
     handler: groupedMemoryHandlers.search_memory,
   },
@@ -121,7 +122,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "compare_memory",
       compareMemoryArgsSchema.jsonSchema,
-      { description: "Compare two memory regions and report differences." },
+      { description: "Compare two regions and report differences." },
     ),
     handler: groupedMemoryHandlers.compare_memory,
   },
@@ -130,9 +131,14 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "save_memory",
       saveMemoryArgsSchema.jsonSchema,
-      { description: "Dump a memory range to a local file (optional PRG header)." },
+      { description: "Save memory to a local file (optional PRG header)." },
     ),
     handler: groupedMemoryHandlers.save_memory,
+  },
+  {
+    op: "find_variable",
+    schema: extendSchemaWithOp("find_variable", findVariableArgsSchema.jsonSchema, { description: findVariableArgsSchema.jsonSchema.description! }),
+    handler: executeFindVariable,
   },
 ];
 
@@ -161,7 +167,7 @@ export const memoryModuleGroup = defineToolModule({
       operationEffects: {
         read: "read", write: "write", read_screen: "read", wait_for_text: "read", wait_until: "read", list_basic: "read", disassemble: "read",
         copy_memory: "write", fill_memory: "write", search_memory: "read", compare_memory: "read",
-        save_memory: "write",
+        save_memory: "write", find_variable: "read",
       },
       tags: ["memory", "screen", "grouped"],
       examples: [
@@ -204,6 +210,11 @@ export const memoryModuleGroup = defineToolModule({
           name: "Compare two buffers",
           description: "Check whether two 256-byte regions differ",
           arguments: { op: "compare_memory", address1: "$C000", address2: "$C100", length: 256 },
+        },
+        {
+          name: "Find the lives counter",
+          description: "Begin a search, lose a life in the game, then call again with test lower",
+          arguments: { op: "find_variable", test: "start" },
         },
         {
           name: "Save PRG dump",

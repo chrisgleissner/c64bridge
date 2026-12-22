@@ -21,191 +21,81 @@
         "continue_execution",
         "profile_border",
         "profile_frame",
-        "diagnose"
-      ],
-      "description": "Selects the operation."
+        "diagnose",
+        "trace",
+        "try_run"
+      ]
     },
     "id": {
-      "type": "integer",
-      "description": "Debugger checkpoint identifier.",
-      "minimum": 1
+      "type": "integer"
     },
     "address": {
       "type": [
         "string",
         "integer"
       ],
-      "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
+      "description": "$C000, 49152, a loaded label or a system name (screen, CHROUT); label+2, label-1."
     },
     "endAddress": {
       "type": [
         "string",
-        "integer",
-        "null"
+        "integer"
       ],
-      "description": "End address (inclusive) of an address range, in the same forms as address."
+      "description": "Inclusive."
     },
     "stopOnHit": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Pause execution when hit (default true).",
+      "type": "boolean",
       "default": true
     },
     "enabled": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Whether the checkpoint is enabled. Limits depend on op."
+      "type": "boolean"
     },
     "temporary": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "One-shot. Requires a running CPU.",
-      "default": false
+      "type": "boolean",
+      "description": "One-shot."
     },
     "label": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Optional human-readable label stored in-process.",
-      "maxLength": 64
+      "type": "string"
+    },
+    "condition": {
+      "type": "string",
+      "description": "Hit only if true: A == 0 && @lives > 3; @ reads a byte."
+    },
+    "waitMs": {
+      "type": "integer",
+      "description": "Run on to the hit, up to this long."
     },
     "operations": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "Checkpoint operation filters.",
-      "properties": {
-        "execute": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "Trigger on execute (default true).",
-          "default": true
-        },
-        "load": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "Trigger on memory load.",
-          "default": false
-        },
-        "store": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "Trigger on memory store.",
-          "default": false
-        }
-      },
-      "additionalProperties": false
+      "type": "object",
+      "description": "{execute, load, store}; default execute."
     },
     "memspace": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "VICE memory space (0=CPU, 1=Drive8, etc.).",
-      "minimum": 0,
-      "maximum": 4
+      "type": "integer",
+      "description": "0: C64, 1-4: drive 8-11."
     },
     "expression": {
       "type": "string",
-      "description": "VICE monitor conditional expression.",
-      "minLength": 1
+      "description": "As condition."
     },
     "registers": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "description": "Registers to include.",
+      "type": "array",
       "items": {
-        "type": "object",
-        "description": "Selects a register by id or name.",
-        "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Register name (case-insensitive)."
-          },
-          "id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Register id.",
-            "minimum": 0
-          }
-        },
-        "additionalProperties": false
-      }
+        "type": "object"
+      },
+      "description": "{name} each."
     },
     "writes": {
       "type": "array",
-      "description": "Register writes to apply.",
       "items": {
-        "type": "object",
-        "description": "Register write descriptor.",
-        "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Register name (case-insensitive)."
-          },
-          "id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Register id.",
-            "minimum": 0
-          },
-          "value": {
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "Value: integer, or string such as \"$C000\" or a label[+n]."
-          }
-        },
-        "required": [
-          "value"
-        ],
-        "additionalProperties": false
+        "type": "object"
       },
-      "minItems": 1
+      "description": "{name, value} each; value: 5, \"$C000\" or a label."
     },
     "count": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Instructions.",
-      "minimum": 1,
-      "maximum": 65535,
-      "default": 1
+      "type": "integer"
     },
     "mode": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Step mode (into or over).",
+      "type": "string",
       "enum": [
         "into",
         "over"
@@ -214,30 +104,11 @@
     "expectedPC": {
       "type": [
         "string",
-        "integer",
-        "null"
-      ],
-      "description": "PC address to wait for, in the same forms as address."
+        "integer"
+      ]
     },
     "timeoutMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum wait time in milliseconds.",
-      "minimum": 1,
-      "maximum": 60000,
-      "default": 5000
-    },
-    "pollMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Poll interval in milliseconds.",
-      "minimum": 10,
-      "maximum": 1000,
-      "default": 100
+      "type": "integer"
     },
     "markers": {
       "type": "array",
@@ -309,11 +180,40 @@
     },
     "crashRecord": {
       "type": "string"
+    },
+    "length": {
+      "type": "integer",
+      "description": "Bytes watched."
+    },
+    "access": {
+      "enum": [
+        "store",
+        "load",
+        "execute",
+        "access"
+      ]
+    },
+    "entry": {
+      "type": "string",
+      "description": "Call this routine first."
+    },
+    "maxHits": {
+      "type": "integer"
+    },
+    "regs": {
+      "type": "string",
+      "description": "A=5 X=$10"
+    },
+    "set": {
+      "type": "object",
+      "description": "Patches: {lives:\"03\",\"loop+2\":\"LDX #8\"}"
+    },
+    "keep": {
+      "type": "boolean",
+      "description": "Do not restore."
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Available debugger operations.\n\nOperations:\n- list_checkpoints: List all active VICE checkpoints (breakpoints).\n- get_checkpoint: Fetch a single checkpoint by id. Required: id.\n- create_checkpoint [write]: Create a new checkpoint (breakpoint) in VICE. Required: address. Optional: endAddress, stopOnHit, enabled, temporary, label, operations, memspace.\n- delete_checkpoint [write]: Remove a checkpoint by id. Required: id.\n- toggle_checkpoint [write]: Enable or disable a checkpoint by id. Required: id, enabled.\n- set_condition [write]: Attach a conditional expression to a checkpoint. Required: id, expression.\n- list_registers: List available registers (metadata). Optional: memspace.\n- get_registers: Read register values, optionally filtered by name or id. Optional: memspace, registers.\n- set_registers [write]: Write register values. Required: writes. Optional: memspace.\n- step [write]: Single-step CPU execution. Optional: count, mode.\n- step_return [write]: Continue execution until the current routine returns.\n- get_monitor_state: Read CPU registers and return the current monitor state. Optional: memspace.\n- wait_for_state: Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. Optional: expectedPC, timeoutMs, pollMs.\n- nuclear_reset [destructive]: Kill and restart the VICE process (managed instances only).\n- continue_execution [write]: Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit).\n- profile_border [c64u, vice]: Raster lines per $D020 marker colour; cycles approximate. Required: markers, idleColor. Optional: frames, column, standard.\n- profile_frame [vice] [write]: Cycles per routine per frame from VICE 3.10 CPU history. Required: frameClock. Optional: frames, routines, mainLoop.\n- diagnose: Crash verdict from PC, stack, vectors; on hardware from crash_record. Optional: samples, sampleIntervalMs, codeRange, stackDepth, frameCounter, history, crashRecord.",
-  "additionalProperties": false
+  ]
 }

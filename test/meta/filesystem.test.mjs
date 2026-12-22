@@ -522,6 +522,24 @@ test("drive_mount_and_verify fails after max retries", async () => {
   assert.equal(res.metadata?.error?.kind, "execution");
 });
 
+test("drive_mount_and_verify names the cause and does not repeat a request that the device refused", async () => {
+  for (const [details, attempts] of [
+    [{ message: "Request failed with status code 404: Cannot open file", status: 404 }, 1],
+    [{ message: "Request failed with status code 500: Drive busy", status: 500 }, 3],
+  ]) {
+    let mounts = 0;
+    const res = await metaModule.invoke("drive_mount_and_verify", { drive: "drive8", imagePath: "/USB0/x.d64", retryDelayMs: 1 }, {
+      client: {
+        async drivesList() { return [{ id: "drive8", power: "on", image: null }]; },
+        async driveMount() { mounts += 1; return { success: false, details }; },
+      },
+      logger: createLogger(),
+    });
+    assert.equal(mounts, attempts);
+    assert.equal(res.content[0].text, `Failed to mount /USB0/x.d64 after ${attempts} attempt${attempts === 1 ? "" : "s"}: ${details.message}`);
+  }
+});
+
 test("drive_mount_and_verify fails when drive not found", async () => {
   const ctx = {
     client: {
@@ -958,4 +976,20 @@ test("inner file-discovery descriptions state the one-directory behaviour they h
   assert.ok(!/walk/i.test(stats.description));
   assert.match(stats.description, /one directory/i);
   assert.ok(!/\(host\)/.test(JSON.stringify(find.inputSchema)));
+});
+
+test("drive_mount_and_verify accepts the path that the backend resolved", async () => {
+  // VICE attaches the real path of ./, ~/ and symlinked names and lists that one.
+  const attached = "/home/user/disks/work.d64";
+  const mount = (listed) => metaModule.invoke("drive_mount_and_verify", { drive: "drive8", imagePath: "~/disks/work.d64" }, {
+    client: {
+      drivesList: async () => [{ id: "drive8", power: "on", image: listed }],
+      driveMount: async (drive) => ({ success: true, details: { drive, image: attached } }),
+      driveReset: async () => ({ success: true }),
+    },
+    logger: createLogger(),
+  });
+  const mounted = await mount(attached);
+  assert.equal(mounted.structuredContent?.data?.verification.imageMatches, true, JSON.stringify(mounted.content));
+  assert.equal((await mount("/home/user/disks/other.d64")).isError, true, "another image is still a failed verification");
 });

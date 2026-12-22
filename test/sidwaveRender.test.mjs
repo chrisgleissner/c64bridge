@@ -1,4 +1,4 @@
-// `c64_sound` op `render`: WAV files of a mix, stems and single voices of scores, converted files and SID files.
+// `c64_sidwave` op `render`: WAV files of a mix, stems and single voices of scores, converted files and SID files.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";

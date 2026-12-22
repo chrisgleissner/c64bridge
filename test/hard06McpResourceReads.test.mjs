@@ -3,8 +3,9 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { registerHarnessSuite, withSharedMcpClient } from "./helpers/mcpTestHarness.mjs";
-import { ListResourceTemplatesResultSchema, ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ListResourcesResultSchema, ListResourceTemplatesResultSchema, ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 registerHarnessSuite("hard06-mcp-resource-reads");
@@ -16,11 +17,33 @@ test("MCP-14 resources/templates/list answers with an empty list", async () => {
   });
 });
 
-test("WORKFLOW-10 a resource link with a #fragment (as c64_rag returns) reads the document", async () => {
+knowledgeTest(["TOOL-669b"], "a resource link with a #fragment (as c64_rag returns) reads that section", async () => {
   await withSharedMcpClient(async ({ client }) => {
-    const plain = await client.request({ method: "resources/read", params: { uri: "c64://memory/map" } }, ReadResourceResultSchema);
-    const linked = await client.request({ method: "resources/read", params: { uri: "c64://memory/map#zero-page" } }, ReadResourceResultSchema);
-    assert.equal(linked.contents[0].text, plain.contents[0].text);
+    const read = async (uri) => (await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema)).contents[0];
+    const plain = await read("c64://gamedev/genres-action");
+    const section = await read("c64://gamedev/genres-action#2");
+    assert.equal(section.uri, "c64://gamedev/genres-action#2");
+    assert.ok(section.text.startsWith(plain.text.split("\n")[0]));
+    assert.match(section.text, /^> Sections left out .*1\. Single-screen arcade and maze; 3\. Shoot/m);
+    assert.match(section.text, /^## 2\. Platformer/m);
+    assert.equal(/^## 3\./m.test(section.text), false);
+    assert.ok(section.text.length < plain.text.length / 3);
+    const unknown = await read("c64://memory/map#no-such-section");
+    assert.match(unknown.text, /^> This document has no section "no-such-section"/);
+    assert.ok(unknown.text.endsWith((await read("c64://memory/map")).text));
+    assert.match((await read("c64://skills/memory-debug#Validation")).text, /^> Sections left out/m);
+  });
+});
+
+test("the resource list as a client passes it to the model stays below 12,000 bytes", async () => {
+  await withSharedMcpClient(async ({ client }) => {
+    const { resources } = await client.request({ method: "resources/list", params: {} }, ListResourcesResultSchema);
+    const seen = resources.map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType }));
+    assert.ok(Buffer.byteLength(JSON.stringify(seen)) < 12_000, `${Buffer.byteLength(JSON.stringify(seen))} bytes`);
+    assert.ok(resources.some(({ uri }) => uri === "c64://sound/examples"));
+    assert.ok(!resources.some(({ uri }) => uri.startsWith("c64://sound/examples/")));
+    const example = await client.request({ method: "resources/read", params: { uri: "c64://sound/examples/funk_bass" } }, ReadResourceResultSchema);
+    assert.match(example.contents[0].text, /^sidwave:/m);
   });
 });
 

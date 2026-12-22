@@ -2,11 +2,11 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
+import { startServer } from "./helpers/modernClient.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MODERN = "2026-07-28";
@@ -30,17 +30,6 @@ async function waitFor(predicate, timeoutMs = 60_000) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error("condition not met before timeout");
-}
-
-async function reservePort() {
-  return await new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
 }
 
 async function stopChild(child) {
@@ -157,11 +146,7 @@ test("pre-2026 initialize still works over stdio", async (t) => {
 });
 
 async function startHttp(t) {
-  const port = await reservePort();
-  const server = await spawnServer(t, ["--http", String(port)]);
-  server.child.stdout.resume();
-  await waitFor(() => server.getStderr().includes("running on HTTP"));
-  return port;
+  return (await startServer(t, { transport: "http" })).port;
 }
 
 async function httpRpc(port, body, headers = {}) {

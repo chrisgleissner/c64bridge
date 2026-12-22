@@ -49,6 +49,7 @@ export async function createConnectedClient(options = {}) {
     env: {
       ...process.env,
       NODE_ENV: "test",
+      C64BRIDGE_STRUCTURED_CONTENT: "1", // tests read fields; the text a client gets by default has its own tests
       ...options.env,
     },
     stderr: "pipe",

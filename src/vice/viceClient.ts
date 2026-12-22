@@ -2,6 +2,7 @@
  * VICE Binary Monitor client with debugger, resource, and display helpers.
  */
 import net from "node:net";
+import { type CiaRegisterCache, ioVisible, readsCiaMirrors, readWithoutCiaMirrors } from "./ciaRead.js";
 
 type ViceDataChunk = string | Uint8Array<ArrayBufferLike>;
 
@@ -158,6 +159,9 @@ interface SendOptions {
 /** How long a TCP connect to the monitor may take before it is abandoned. */
 export const VICE_CONNECT_TIMEOUT_MS = 5_000;
 
+/** How long the one-instruction step that replaces an unfinished step may take. */
+const STEP_CANCEL_MS = 1_000;
+
 /** Error codes of the binary monitor (data/vice/vice-binary-monitor-spec.md, "Generic Errors"). */
 const BM_ERROR_TEXT: Readonly<Record<number, string>> = {
   0x01: "object does not exist",
@@ -203,6 +207,12 @@ export interface ViceConnectOptions {
 /** Largest monitor response body accepted from VICE (the largest real response is a 64 KiB memory read or a display buffer). */
 export const VICE_MAX_FRAME_BODY_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Commands that leave the machine as it is: memory get, checkpoint get and list, registers get, resource get, display get,
+ * VICE info, bank and register lists, palette and CPU history.
+ */
+const READ_ONLY_COMMANDS: ReadonlySet<number> = new Set([0x01, 0x11, 0x14, 0x31, 0x51, 0x82, 0x83, 0x84, 0x85, 0x86, 0x91]);
+
 export class ViceClient {
   private socket!: net.Socket;
   /** Received bytes not yet part of a complete frame, as the chunks that arrived (no re-concatenation per chunk). */
@@ -218,8 +228,16 @@ export class ViceClient {
   private onCloseHandler?: (error?: Error) => void;
   private cpuRunningState = false;
   private checkpointCreatesBlocked = false;
+  /** The bank that shows the chips at $D000-$DFFF, once banksAvailable has reported it. */
+  private ioBankId: number | undefined;
+  /** The registers of each CIA as read since the CPU stopped, by page. They cannot change before a command that writes or runs. */
+  private readonly ciaRegisters: CiaRegisterCache = new Map();
   /** Set while a command that executes code is outstanding: what happened after it was sent. */
   private executionWatch: { resumed: boolean; stopped: boolean; wake?: () => void } | null = null;
+  /** A step was sent and VICE may not have finished it, because a checkpoint or a JAM stopped the CPU first. */
+  private stepArmed = false;
+  /** A checkpoint was hit since the last step was sent. */
+  private interrupted = false;
 
   /**
    * Makes every later checkpoint create fail locally without reaching VICE. Shutdown uses this
@@ -400,8 +418,9 @@ export class ViceClient {
       const reqId = frame.readUInt32LE(8);
       if (reqId === 0xffffffff) {
         if (responseType === 0x62) this.cpuRunningState = false;
-        else if (responseType === 0x63) this.cpuRunningState = true;
+        else if (responseType === 0x63) { this.cpuRunningState = true; this.ciaRegisters.clear(); }
         const watch = this.executionWatch;
+        if ((responseType === 0x11 && frame[16] !== 0) || responseType === 0x61) this.interrupted = true;
         if (watch) {
           // The stop that ends the execution comes after the resume that starts it. A stop before the
           // resume is only the monitor being entered for this command.
@@ -487,6 +506,7 @@ export class ViceClient {
     });
 
     this.cpuRunningState = cmd === 0xaa;
+    if (!READ_ONLY_COMMANDS.has(cmd)) this.ciaRegisters.clear();
     this.socket.write(packet);
     return promise;
   }
@@ -519,11 +539,22 @@ export class ViceClient {
       banks.push({ id, name: body.toString("utf8", offset + 4, Math.min(offset + 4 + nameLength, offset + itemLength)) });
       offset += itemLength;
     }
+    this.ioBankId = banks.find((bank) => bank.name === "io")?.id;
     return banks;
   }
 
-  /** Reads memory of a given bank id (from banksAvailable), for example the RAM under ROM or I/O. */
+  /**
+   * Reads memory of a given bank id (from banksAvailable), for example the RAM under ROM or I/O. The mirrors of the CIA
+   * registers are not read (see ciaRead.ts): their content is that of the registers.
+   */
   async memGetBank(start: number, end: number, bankId: number, memspace: ViceMemspace = 0): Promise<Buffer> {
+    const read = (from: number, to: number) => this.peekBank(from, to, bankId, memspace);
+    if (memspace !== 0 || !readsCiaMirrors(start, end)) return read(start, end);
+    const showsChips = bankId === 0 ? ioVisible((await read(0x0001, 0x0001))[0] ?? 0) : bankId === this.ioBankId;
+    return showsChips ? readWithoutCiaMirrors(read, start, end, this.ciaRegisters) : read(start, end);
+  }
+
+  private async peekBank(start: number, end: number, bankId: number, memspace: ViceMemspace): Promise<Buffer> {
     const body = Buffer.alloc(8);
     body[0] = 0; // no side effects
     body.writeUInt16LE(start & 0xffff, 1);
@@ -531,6 +562,7 @@ export class ViceClient {
     body[5] = memspace;
     body.writeUInt16LE(bankId & 0xffff, 6);
     const frame = await this.send(0x01, body);
+    // ML is 16 bits wide, so VICE reports a full $0000-$FFFF read as 0; the body length is authoritative.
     const declared = frame.readUInt16LE(12);
     const len = Math.min(frame.length - 14, declared === 0 ? 0x10000 : declared);
     return frame.subarray(14, 14 + len);
@@ -551,9 +583,12 @@ export class ViceClient {
     return frame.length >= 14 ? frame.readUInt16LE(12) : 0;
   }
 
-  async resetSoft(): Promise<void> { await this.send(0xCC, Buffer.from([0x00])); }
-  async resetHard(): Promise<void> { await this.send(0xCC, Buffer.from([0x01])); }
-  async reset(type: 0 | 1 = 0): Promise<void> { await this.send(0xCC, Buffer.from([type])); }
+  async resetSoft(): Promise<void> { await this.reset(0); }
+  async resetHard(): Promise<void> { await this.reset(1); }
+  async reset(type: 0 | 1 = 0): Promise<void> {
+    if (this.stepArmed) await this.exitMonitor(); // an armed step would stop the CPU during the start
+    await this.send(0xCC, Buffer.from([type]));
+  }
   /** Reset only the drive CPU of unit 8-11 (BM 0xCC reset types 8-11). */
   async resetDrive(unit: 8 | 9 | 10 | 11): Promise<void> { await this.send(0xCC, Buffer.from([unit])); }
   /**
@@ -570,6 +605,7 @@ export class ViceClient {
     body.writeUInt16LE(options.fileIndex ?? 0, 1);
     body[3] = name.length;
     name.copy(body, 4);
+    if (this.stepArmed) await this.exitMonitor(); // as in reset
     await this.send(0xDD, body);
   }
   /**
@@ -581,29 +617,30 @@ export class ViceClient {
    * Exit the monitor and resume emulation (BM 0xAA Exit). Not strictly needed for BM requests
    * but useful when the caller wants to ensure the CPU is running afterwards.
    */
-  async exitMonitor(): Promise<void> { await this.send(0xAA); }
+  /**
+   * Lets the CPU run. A step that a checkpoint interrupted stays armed in VICE: it would stop the CPU as soon as its
+   * routine returns, and VICE hangs when no client is connected by then. A step of 0 instructions replaces it and
+   * lets the CPU run on without a stop (mon_instructions_step and monitor_check_icount in monitor/monitor.c).
+   */
+  async exitMonitor(): Promise<void> {
+    if (!this.stepArmed) { await this.send(0xAA); return; }
+    await this.send(0x71, Buffer.from([0, 0, 0]));
+    this.stepArmed = false;
+  }
+  /** Reads what the CPU sees with the current $01. */
   async memGet(start: number, end: number): Promise<Buffer> {
-    const body = Buffer.alloc(1 + 2 + 2 + 1 + 2);
-    body[0] = 0; // sidefx=0 (peek)
-    body.writeUInt16LE(start & 0xffff, 1);
-    body.writeUInt16LE(end & 0xffff, 3);
-    body[5] = 0; // comp space
-    body.writeUInt16LE(0, 6); // bank
-    const frame = await this.send(0x01, body);
-    // ML is 16 bits wide, so VICE reports a full $0000-$FFFF read as 0; the body length is authoritative.
-    const declared = frame.readUInt16LE(12);
-    const len = Math.min(frame.length - 14, declared === 0 ? 0x10000 : declared);
-    return frame.subarray(14, 14 + len);
+    return this.memGetBank(start, end, 0);
   }
 
-  async memSet(start: number, payload: Buffer): Promise<void> {
+  /** Writes through the CPU's view (bank 0), or into the given bank id (from banksAvailable). */
+  async memSet(start: number, payload: Buffer, bankId = 0): Promise<void> {
     const end = start + payload.length - 1;
     const header = Buffer.alloc(1 + 2 + 2 + 1 + 2);
     header[0] = 1; // sidefx=1 (write)
     header.writeUInt16LE(start & 0xffff, 1);
     header.writeUInt16LE(end & 0xffff, 3);
     header[5] = 0; // comp space
-    header.writeUInt16LE(0, 6); // bank
+    header.writeUInt16LE(bankId & 0xffff, 6);
     await this.send(0x02, Buffer.concat([header, payload]));
   }
 
@@ -777,7 +814,9 @@ export class ViceClient {
    * that ends the execution. VICE acknowledges these commands before the execution happens, so the
    * acknowledgement alone says nothing about where the CPU is. Only a stopped event that follows a
    * resumed event received after the command was sent counts; the state before the command does not.
-   * Returns false when no such stop arrived in time (the caller decides what that means).
+   * Returns false when no such stop arrived in time. The unfinished step is then replaced by a step
+   * of one instruction, which leaves the CPU stopped: VICE would otherwise keep the step armed and
+   * enter the monitor whenever the routine returns, and it hangs when no client is connected by then.
    */
   private async executeAndWait(cmd: number, body: Buffer | undefined, waitForStopMs: number | undefined): Promise<boolean> {
     if (waitForStopMs === undefined) {
@@ -786,17 +825,32 @@ export class ViceClient {
     }
     const watch: { resumed: boolean; stopped: boolean; wake?: () => void } = { resumed: false, stopped: false };
     this.executionWatch = watch;
+    this.interrupted = false;
     try {
+      this.stepArmed = true;
       await this.send(cmd, body);
-      if (watch.stopped) return true;
-      return await new Promise<boolean>((resolve) => {
-        const finish = (value: boolean) => { clearTimeout(timer); watch.wake = undefined; resolve(value); };
-        const timer = setTimeout(() => finish(false), waitForStopMs);
-        watch.wake = () => { if (watch.stopped) finish(true); else if (!this.isOpen) finish(false); };
-      });
+      if (await this.stopWithin(watch, waitForStopMs)) {
+        this.stepArmed = this.interrupted;
+        return true;
+      }
+      if (this.isOpen) {
+        watch.resumed = false;
+        await this.send(0x71, Buffer.from([0, 1, 0]));
+        this.stepArmed = !await this.stopWithin(watch, STEP_CANCEL_MS);
+      }
+      return false;
     } finally {
       if (this.executionWatch === watch) this.executionWatch = null;
     }
+  }
+
+  private stopWithin(watch: { stopped: boolean; wake?: () => void }, timeoutMs: number): Promise<boolean> {
+    if (watch.stopped) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const finish = (value: boolean) => { clearTimeout(timer); watch.wake = undefined; resolve(value); };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      watch.wake = () => { if (watch.stopped) finish(true); else if (!this.isOpen) finish(false); };
+    });
   }
 
   async stepInstructions(count = 1, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean> {

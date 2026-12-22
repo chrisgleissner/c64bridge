@@ -9,208 +9,81 @@
         "memory_dump",
         "fs_stats",
         "firmware_health"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "address": {
       "type": [
         "string",
-        "integer",
-        "null"
-      ],
-      "description": "Start address ($HHHH or decimal) Limits depend on op."
+        "integer"
+      ]
     },
     "length": {
-      "type": "integer",
-      "description": "Number of bytes to scan Limits depend on op.",
-      "minimum": 1,
-      "maximum": 65536
+      "type": "integer"
     },
     "stride": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Bytes between sprite candidates (min 63)",
-      "minimum": 63,
-      "default": 64
+      "type": "integer"
     },
     "maxSprites": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum sprites to return",
-      "minimum": 1,
-      "maximum": 256,
-      "default": 16
+      "type": "integer"
     },
     "minNonZeroRows": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Minimum non-empty rows required",
-      "minimum": 1,
-      "maximum": 21,
-      "default": 4
-    },
-    "minSetBits": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Minimum number of set bits required",
-      "minimum": 1,
-      "maximum": 504,
-      "default": 12
+      "type": "integer"
     },
     "includeBase64": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Include each sprite as base64 too",
-      "default": false
+      "type": "boolean"
     },
     "includeRows": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Include per-row bit activation",
-      "default": false
+      "type": "boolean"
     },
     "outputDir": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Directory to write .spr files",
-      "minLength": 1
+      "type": "string",
+      "description": "For .spr files."
     },
     "pauseDuringRead": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Pause the machine during memory read",
+      "type": "boolean",
       "default": true
     },
     "scanRange": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Range to scan if address not provided: 'common' or 'full'",
+      "type": "string",
       "enum": [
         "common",
         "full"
       ],
-      "default": "common"
+      "description": "Without address."
     },
     "outputPath": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "File path to write charset binary Limits depend on op.",
-      "minLength": 1
+      "type": "string"
     },
     "minNonEmptyChars": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Minimum non-empty characters required",
-      "minimum": 1,
-      "maximum": 256,
-      "default": 32
-    },
-    "minEntropy": {
-      "type": [
-        "number",
-        "null"
-      ],
-      "description": "Minimum average entropy threshold",
-      "minimum": 0,
-      "maximum": 1,
-      "default": 0.3
+      "type": "integer"
     },
     "format": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Output format: hex|binary",
+      "type": "string",
       "enum": [
         "hex",
         "binary"
-      ],
-      "default": "hex"
+      ]
     },
-    "chunkSize": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Bytes per read (default: whole range)",
-      "minimum": 1,
-      "maximum": 65536
-    },
-    "retries": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Retries per chunk on failure",
-      "minimum": 0,
-      "maximum": 10,
-      "default": 1
+    "bank": {
+      "type": "string",
+      "description": "VICE bank."
     },
     "root": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Root path to scan",
-      "minLength": 1,
-      "default": "/"
+      "type": "string"
     },
     "extensions": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
-        "type": "string",
-        "description": "Limit to these extensions (without dot)",
-        "minLength": 1
-      },
-      "maxItems": 16
+        "type": "string"
+      }
     },
     "includeContainers": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Include container images in extension stats",
-      "default": true
-    },
-    "maxSamplesPerExtension": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Number of sample paths to keep per extension",
-      "minimum": 1,
-      "maximum": 10,
-      "default": 3
+      "type": "boolean",
+      "default": true,
+      "description": "Count disk images."
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Extraction operations.\n\nOperations:\n- sprites [write]: Scan RAM for sprites, optionally exporting .spr files. Required: address, length. Optional: stride, maxSprites, minNonZeroRows, minSetBits, includeBase64, includeRows, outputDir, pauseDuringRead.\n- charset [write]: Locate and extract 2KB character sets from RAM. Optional: address, scanRange, outputPath, pauseDuringRead, minNonEmptyChars, minEntropy.\n- memory_dump [write]: Dump a RAM range to hex or binary files with a manifest. Required: address, length, outputPath. Optional: format, chunkSize, pauseDuringRead, retries.\n- fs_stats [c64u, u2]: Per-extension size statistics for one directory (no recursion; at most one file per extension). Optional: root, extensions, includeContainers, maxSamplesPerExtension.\n- firmware_health: Run firmware readiness checks and report status metrics.",
-  "additionalProperties": false
+  ]
 }

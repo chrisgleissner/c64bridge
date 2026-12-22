@@ -56,7 +56,7 @@ test("real VICE: a planted crash is found within the seed budget, diagnosed, rep
       const replay = await call("c64_test", {
         op: "run_scenario", program, frameClock: { label: "frame_tick" }, maxFrames: crash.replay.maxFrames, timelinePath: crash.replay.timelinePath, hardReset: crash.replay.hardReset,
       });
-      assert.deepEqual(replay.failed.map((entry) => [entry.kind, entry.frame]), [["frameClock", crash.frame]], JSON.stringify(replay));
+      assert.deepEqual(replay.failed.map((entry) => [entry.kind, entry.frame]), [["crash", crash.frame]], JSON.stringify(replay));
 
       // The same seed gives the same input sequence and the same outcome.
       const second = await call("c64_test", request(path.join(dir, "out-b")));

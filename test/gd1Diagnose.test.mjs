@@ -273,16 +273,17 @@ test("real VICE: a jump into data and a JAM opcode are diagnosed", { skip: !real
     await call("c64_program", { op: "upload_run_asm", program: jumpIntoData });
     await delay(3_000);
     const outside = await call("c64_debug", { op: "diagnose", codeRange: { start: "main", end: "codeend-1" } });
-    console.log(JSON.stringify({ verdict: outside.verdict, pc: outside.pc, stack: outside.stack, notes: outside.notes }));
+    console.log(JSON.stringify(outside));
     assert.equal(outside.verdict, "pc_outside_code");
-    assert.equal(outside.pc.symbol, "table+2");
-    assert.ok(outside.notes.some((note) => note.includes("table+2") && note.includes("called from main+1")), outside.notes.join(" "));
+    assert.match(outside.at, /^table\+2 /);
+    assert.ok(outside.faults.some((fault) => fault.includes("table+2") && fault.includes("called from main+1")), outside.faults.join(" "));
 
-    await call("c64_program", { op: "upload_run_asm", program: jam });
+    await assert.rejects(call("c64_program", { op: "upload_run_asm", program: jam }), /it crashed: JAM opcode \$02 at halt \(\$C003\)/);
     await delay(3_000);
     const halted = await call("c64_debug", { op: "diagnose" });
-    console.log(JSON.stringify({ verdict: halted.verdict, pc: halted.pc, opcodeAtPc: halted.opcodeAtPc, notes: halted.notes }));
+    console.log(JSON.stringify(halted));
     assert.equal(halted.verdict, "jam");
-    assert.deepEqual(halted.pc, { address: "$C003", symbol: "halt" });
+    assert.equal(halted.pc, "$C003");
+    assert.equal(halted.at, "halt ($C003)");
   });
 });

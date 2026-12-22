@@ -3,7 +3,7 @@
 **Summary:** Three offline operations (no backend, no device) write data files for Ultimate-only features: `c64_sound` `convert_sample` (WAV to Ultimate Audio sampler PCM), `c64_graphics` `convert_upic` (image to Upic picture data), `c64_graphics` `convert_led` (effect tables for the C64 Ultimate case light and keyboard). Each writes into `outputDir`, refuses existing files unless `overwrite: true`, and gives the same bytes for the same input. Fixture programs `sampler.asm`, `upic.asm`, `led.asm` in `test/fixtures/gd2/ultimate/` read the files; each holds the converter output verbatim. <!-- A:ULT-131 -->
 **Read when:** a request converts audio or pictures for an Ultimate, or a program has to read these files.
 
-Register facts: c64://ultimate/hardware (sampler, LEDs), c64://ultimate/upic (picture buffer), data/ultimate/streaming.md (sampler data format). Multi-SID layout is not converted: use `c64_config` `write_cfg` with `sids`.
+Register facts: c64://ultimate/hardware (sampler), c64://ultimate/leds, c64://ultimate/upic (picture buffer), data/ultimate/streaming.md (sampler data format). Multi-SID layout is not converted: use `c64_config` `write_cfg` with `sids`.
 
 ## convert_sample
 
@@ -64,7 +64,7 @@ The compact `<name>_bitmap` in the include differs from the `.bin`: only the use
 
 Arguments: `outputDir`, `name`, `target` (`case` or `keyboard`), `effect` (`fixed`, `gradient`, `rainbow`, `chase`, `pulse`), `colors` (list of `#rrggbb`), `frames` (1 to 256, default 1; `pulse` needs 2 or more), `overwrite`. The include's intensity byte is always `$30` (12); a program may write another value. <!-- A:ULT-138 -->
 
-**Not verified on hardware.** The register path (c64://ultimate/hardware, "Case light and keyboard LEDs") was checked manually on a C64 Ultimate with camera stills; this converter and `led.asm` were not run on a device. The result carries `verifiedOnHardware: false`. <!-- A:ULT-139 -->
+**Not verified on hardware.** The register path (c64://ultimate/leds) was checked manually on a C64 Ultimate with camera stills; this converter and `led.asm` were not run on a device. The result carries `verifiedOnHardware: false`. <!-- A:ULT-139 -->
 
 | Target | LEDs | Window | Byte order of one LED |
 |---|---|---|---|
@@ -86,8 +86,8 @@ Files:
 | `<name>.bin` | `frames` records of `leds x 3` bytes (252 `case`, 213 `keyboard`); LED n at offset 3n, byte order above | <!-- A:ULT-141 -->
 | `<name>.inc` | `<name>_window`, `<name>_leds`, `<name>_frames`, `<name>_frame_bytes`, `<name>_intensity`, `<name>_data` | <!-- A:ULT-142 -->
 
-Showing a frame (c64://ultimate/hardware): category `LedStrip Mode` must be `Programmatic`; write `$11` to `$D037`; copy the frame bytes to the window; intensity to window + `$FE`; 0 to the start-offset register window + `$FD`; any value to window + `$FF`, which latches the colours. <!-- A:ULT-143 -->
-The `$FD` write follows the public U64 LED-strip code (start offset rotates the strip); the C64U steps worked without it (c64://ultimate/hardware). <!-- A:ULT-109 -->
+Showing a frame (c64://ultimate/leds): category `LedStrip Mode` must be `Programmatic`; write `$11` to `$D037`; copy the frame bytes to the window; intensity to window + `$FE`; 0 to the start-offset register window + `$FD`; any value to window + `$FF`, which latches the colours. <!-- A:ULT-143 -->
+The `$FD` write follows the public U64 LED-strip code (start offset rotates the strip); the C64U steps worked without it (c64://ultimate/leds). <!-- A:ULT-109 -->
 Public firmware writes the 0-31 `Strip Intensity` value shifted left by 2, at most `$7C` (`$30` = 12); on the C64U a program may write up to `$FF`. <!-- A:ULT-108 -->
 Hazard, keyboard in `Programmatic` mode: on one C64U, firmware 1.2.1, the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-122 -->
 

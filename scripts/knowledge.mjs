@@ -808,20 +808,13 @@ export function physicalBaseline(rev = PHYSICAL_BASELINE_COMMIT, cwd = REPO) {
   const run = (args, input) => execFileSync("git", args, { cwd, input, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"] });
   try {
     const files = run(["ls-tree", "-r", "--name-only", rev]).toString("utf8").split("\n").filter(Boolean);
-    // One git cat-file --batch reads every file: header "<sha> blob <size>", the content and a newline.
     const read = (paths) => {
-      const out = run(["cat-file", "--batch"], paths.map((f) => `${rev}:${f}\n`).join(""));
-      const texts = {};
-      let at = 0;
-      for (const f of paths) {
-        const nl = out.indexOf(10, at);
-        const head = out.subarray(at, nl).toString("utf8");
-        const m = / blob (\d+)$/.exec(head);
-        if (!m) throw new Error(`git cat-file: ${head}`);
-        texts[f] = out.subarray(nl + 1, nl + 1 + Number(m[1])).toString("utf8");
-        at = nl + 1 + Number(m[1]) + 1;
-      }
-      return texts;
+      const blobs = gitBlobs(paths.map((f) => `${rev}:${f}`), cwd);
+      return Object.fromEntries(paths.map((f) => {
+        const text = blobs.get(`${rev}:${f}`);
+        if (text === undefined) throw new Error(`git cat-file: ${rev}:${f} missing`);
+        return [f, text];
+      }));
     };
     const tsv = files.filter((x) => x.startsWith("doc/knowledge/assertions/") && x.endsWith(".tsv"));
     const inventory = "doc/knowledge/inventory.tsv";
@@ -1806,6 +1799,25 @@ export function gitMissingObjects(ids, cwd = REPO) {
   } catch { return undefined; }
 }
 
+/** The texts of git blobs by object name (an id or <revision>:<path>), read in one process. A missing one has no entry. */
+export function gitBlobs(names, cwd = REPO) {
+  const unique = [...new Set(names)];
+  const texts = new Map();
+  if (!unique.length) return texts;
+  const out = execFileSync("git", ["cat-file", "--batch"], { cwd, input: `${unique.join("\n")}\n`, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"] });
+  let at = 0;
+  for (const name of unique) {
+    // "<id> <type> <size>", the content and a newline; or "<name> missing" alone.
+    const end = out.indexOf(10, at);
+    const head = / (\w+) (\d+)$/.exec(out.subarray(at, end).toString("utf8"));
+    at = end + 1;
+    if (!head) continue;
+    if (head[1] === "blob") texts.set(name, out.subarray(at, at + Number(head[2])).toString("utf8"));
+    at += Number(head[2]) + 1;
+  }
+  return texts;
+}
+
 /**
  * Per ledger row with code provenance (review cycle 5, M4): { mismatch, caseIds } for codeProvenanceProblem, from one
  * `git cat-file --batch-check` of <revision>:<file> and one `git cat-file --batch` of the case blobs. Undefined without git.
@@ -1815,12 +1827,14 @@ export function ledgerCodeFacts(rows) {
   if (!withCode.length) return new Map();
   try {
     const checks = withCode.filter((r) => r.dirty === false && /^[0-9a-f]{7,40}$/.test(String(r.revision ?? ""))).flatMap((r) => Object.keys(r.code).map((f) => ({ r, f, spec: `${r.revision}:${f}` })));
-    const out = checks.length ? execFileSync("git", ["cat-file", "--batch-check=%(objectname)"], { cwd: REPO, input: checks.map((x) => x.spec).join("\n") + "\n", encoding: "utf8", maxBuffer: 64 << 20 }).split("\n") : [];
+    // Many rows name the same file of the same revision; git resolves each only once.
+    const specs = [...new Set(checks.map((x) => x.spec))];
+    const out = specs.length ? execFileSync("git", ["cat-file", "--batch-check=%(objectname)"], { cwd: REPO, input: specs.join("\n") + "\n", encoding: "utf8", maxBuffer: 64 << 20 }).split("\n") : [];
+    const objects = new Map(specs.map((spec, i) => [spec, out[i]]));
     const facts = new Map(withCode.map((r) => [r.ts, { mismatch: [], caseIds: null }]));
-    checks.forEach((x, i) => { if (out[i] !== x.r.code[x.f]) facts.get(x.r.ts).mismatch.push(x.f); });
+    checks.forEach((x) => { if (objects.get(x.spec) !== x.r.code[x.f]) facts.get(x.r.ts).mismatch.push(x.f); });
     const caseBlobs = [...new Set(withCode.map((r) => r.code[caseFile(r)]).filter((b) => /^[0-9a-f]{40}$/.test(String(b))))];
-    const texts = new Map();
-    for (const b of caseBlobs) { try { texts.set(b, execFileSync("git", ["cat-file", "blob", b], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 16 << 20 })); } catch { /* missing: reported by missingBlobs */ } }
+    const texts = gitBlobs(caseBlobs); // a missing one is reported by missingBlobs
     for (const r of withCode) { const t = texts.get(r.code[caseFile(r)]); if (t !== undefined) facts.get(r.ts).caseIds = caseAssertionIds(t); }
     return facts;
   } catch { return undefined; }

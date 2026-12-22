@@ -1,7 +1,7 @@
 /**
  * `c64_sound` op `audition_sfx`: builds the SIDWave game player with a sound effect (a preset from `data/sound/sfx`
  * or the effects of a score) into one PRG with a small wrapper program. The wrapper initialises the player, calls
- * `play` once per frame, calls the `sfx` entry once after a few frames and stores the outcome in fixed RAM, with a per-run nonce, which the
+ * `play` at the rate of the score, calls the `sfx` entry once after a few calls and stores the outcome in fixed RAM, with a per-run nonce, which the
  * operation reads back.
  */
 import { randomInt } from "node:crypto";
@@ -37,21 +37,23 @@ ${fragment}`;
 
 /** Player address in the audition PRG: directly above the wrapper, so the PRG is one contiguous block. */
 export const AUDITION_ORIGIN = 0x0900;
-/** Fixed RAM of the wrapper (free page-2 bytes): outcome, heartbeat, frame counter, "called" flag. */
+/** Fixed RAM of the wrapper (free page-2 bytes): outcome, heartbeat, call counter, "called" flag. */
 export const AUDITION_RESULT = 0x02f0;
 /** Outcome byte values: the `sfx` call has not happened, accepted (carry clear), rejected (carry set). */
 export const OUTCOME = { pending: 0, accepted: 1, rejected: 2 } as const;
 /** Play calls before the `sfx` call. */
-const DELAY_FRAMES = 5;
+const DELAY_CALLS = 5;
 
 /**
- * The wrapper program: a BASIC `SYS 2061` line, then init, a loop of one play call per video frame (raster line $F8)
- * and one `sfx` call after DELAY_FRAMES frames. $02F0 gets 1 (started) or 2 (rejected), $02F1 counts frames and $02F4 holds the run's nonce.
+ * The wrapper program: a BASIC `SYS 2061` line, then init, a loop that calls play at each underflow of
+ * CIA 1 timer A (evenly spaced, at the rate of the score on either video standard) and one `sfx` call after DELAY_CALLS calls.
+ * $02F0 gets 1 (started) or 2 (rejected), $02F1 counts play calls and $02F4 holds the run's nonce.
  */
 export function auditionWrapperSource(o: {
-  init: number; play: number; sfx: number; clock: 0 | 1; effect: number; voice: number | undefined; playCalls: number; nonce: number;
+  init: number; play: number; sfx: number; clock: 0 | 1; effect: number; voice: number | undefined; playCallsPerSecond: number; nonce: number;
 }): string {
   const hex = (n: number) => `$${n.toString(16).toUpperCase().padStart(4, "0")}`;
+  const latch = Math.round((o.clock === 1 ? 1_022_727 : 985_248) / o.playCallsPerSecond) - 1;
   return `* = $0801
         .byte $0B,$08,$0A,$00,$9E,$32,$30,$36,$31,$00,$00,$00
         sei
@@ -65,17 +67,24 @@ export function auditionWrapperSource(o: {
         lda #$00
         ldx #$0${o.clock}
         jsr ${hex(o.init)}
-frame:  lda #$F8
-wait:   cmp $D012
-        bne wait
-${Array.from({ length: o.playCalls }, () => `        jsr ${hex(o.play)}`).join("\n")}
+        lda #<${hex(latch)}
+        sta $DC04
+        lda #>${hex(latch)}
+        sta $DC05
+        lda $DC0D
+        lda #$11
+        sta $DC0E
+wait:   lda $DC0D
+        and #$01
+        beq wait
+        jsr ${hex(o.play)}
         inc $02F1
         lda $02F3
-        bne done
+        bne wait
         inc $02F2
         lda $02F2
-        cmp #$${DELAY_FRAMES.toString(16).padStart(2, "0")}
-        bcc done
+        cmp #$${DELAY_CALLS.toString(16).padStart(2, "0")}
+        bcc wait
         lda #$${o.effect.toString(16).padStart(2, "0")}
         ldy #$${(o.voice ?? 0xff).toString(16).padStart(2, "0")}
         jsr ${hex(o.sfx)}
@@ -85,10 +94,7 @@ ${Array.from({ length: o.playCalls }, () => `        jsr ${hex(o.play)}`).join("
 store:  sta $02F0
         lda #$01
         sta $02F3
-done:   lda #$F8
-leave:  cmp $D012
-        beq leave
-        jmp frame
+        jmp wait
 `;
 }
 
@@ -105,7 +111,7 @@ export const AUDITION_TIMING = { timeoutMs: 10_000, pollMs: 200 };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Reads the outcome byte and the frame counter of the run with this nonce until the outcome is known and frames advance, or the time is up. */
+/** Reads the outcome byte and the call counter of the run with this nonce until the outcome is known and calls advance, or the time is up. */
 async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknown, timeoutMs: number, nonce: number) {
   const deadline = Date.now() + timeoutMs;
   let last: { outcome: number; frames: number } = { outcome: 0, frames: 0 };
@@ -129,8 +135,8 @@ async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknow
 
 export const auditionSfxDefinition: Definition = {
   op: "audition_sfx", effect: "write",
-  description: "Play one game sound effect once; reports if it started and its sfx call cycles.",
-  optional: ["sfxPreset", ...SCORE, "effect", "voice"],
+  description: "Play one game sound effect once; reports start and sfx cycles.",
+  optional: ["sfxPreset", ...SCORE, "effect", "voice", "includeScore"],
   run: async (args, ctx) => {
     const named = args.sfxPreset !== undefined;
     if (named && (args.sidwave !== undefined || args.inputPath !== undefined)) {
@@ -146,14 +152,18 @@ export const auditionSfxDefinition: Definition = {
     const backend = facade?.type ?? backendOf(ctx);
     const machine = await resolveSidSystem(ctx, undefined, facade);
 
+    let score: string;
     let document: ParsedSidwave;
     if (named) {
       if (!SFX_PRESETS.includes(args.sfxPreset as (typeof SFX_PRESETS)[number])) {
         throw new ToolValidationError(`Unknown sfxPreset "${args.sfxPreset}"`, { path: "$.sfxPreset", details: { allowed: SFX_PRESETS } });
       }
-      document = parseSidwave(sfxHostScore(readFileSync(join(PRESET_DIR, `${args.sfxPreset}.yaml`), "utf8"), machine.system), hostSidwaveReadOptions);
+      score = sfxHostScore(readFileSync(join(PRESET_DIR, `${args.sfxPreset}.yaml`), "utf8"), machine.system);
+      document = parseSidwave(score, hostSidwaveReadOptions);
     } else {
-      document = parseScore(await readInput(args));
+      const input = await readInput(args);
+      score = scoreText(input);
+      document = parseScore(input);
     }
     const effects = document.effects ?? [];
     if (effects.length === 0) throw new ToolValidationError("The score defines no effects", { path: "$.sidwave" });
@@ -177,7 +187,7 @@ export const auditionSfxDefinition: Definition = {
     const nonce = randomInt(1, 256);
     const source = auditionWrapperSource({
       init: entries.init, play: entries.play, sfx: entries.sfx, clock: machine.system === "NTSC" ? 1 : 0,
-      effect: index, voice: args.voice, playCalls: Math.max(1, build.contract.playCallsPerFrame), nonce,
+      effect: index, voice: args.voice, playCallsPerSecond: build.contract.playCallsPerSecond, nonce,
     });
     const prg = auditionPrg(source, build.combined);
 
@@ -202,7 +212,7 @@ export const auditionSfxDefinition: Definition = {
     const notes = ["The audition program runs with interrupts masked and never returns to BASIC: keyboard and BASIC input are unavailable until the machine is reset or another program starts. The player keeps running until then."];
     const warnings: string[] = [];
     if (!named && document.song.mode !== machine.system) {
-      warnings.push(`The score is ${document.song.mode} but the machine is ${machine.system}; the player was started for the machine clock, so pitch and timing differ from the score.`);
+      warnings.push(`The score is ${document.song.mode} but the machine is ${machine.system}; the audition keeps the pitch and tempo of the score. A game has to adapt its play calls: see callRules of op compile.`);
     }
     if (!named) notes.push("The music of the score plays together with the effect.");
     if (status === "no_response") notes.push("The program did not report a result in time: the machine may not have run it. Nothing is confirmed.");
@@ -221,9 +231,10 @@ export const auditionSfxDefinition: Definition = {
       },
       gameBuildCyclesPerPlayCallWithEffects: { worst: measured.worst, average: measured.average, kind: "measured" },
       program: { loadAddress: 0x0801, bytes: prg.length, player: AUDITION_ORIGIN, sfxEntry: entries.sfx, outcomeAddress: AUDITION_RESULT },
-      framesObserved: outcome.frames,
+      framesObserved: Math.floor(outcome.frames / Math.max(1, build.contract.playCallsPerFrame)),
       notes,
       ...(warnings.length ? { warnings } : {}),
+      ...(args.includeScore ? { sidwave: score } : {}),
     };
   },
 };

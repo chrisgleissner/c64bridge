@@ -44,6 +44,14 @@ const GOLDEN = [
   ["docs", "detect PAL or NTSC at start", [T]],
   ["docs", "UCI command interface", ["c64://ultimate/uci"]],
   ["docs", "PSID header load address init play", ["c64://sound/sid/file-format"]],
+  ["docs", "badline", [VIC]],
+  ["docs", "how long does a badline steal the CPU", [VIC]],
+  ["docs", "find which instruction overwrites a variable", ["c64://skills/memory-debug"]],
+  ["docs", "my program crashes, how do I find out why", ["c64://skills/memory-debug"]],
+  ["docs", "disable run/stop restore", ["c64://memory/zero-page-and-workspace"]],
+  ["docs", "make all keys repeat", ["c64://memory/zero-page-and-workspace"]],
+  ["docs", "detect SHIFT or CONTROL key pressed", ["c64://memory/zero-page-and-workspace"]],
+  ["docs", "turn the cursor on in assembly", ["c64://memory/zero-page-and-workspace"]],
   ["docs", "Pressure Glass SIDWAVE acid line resonance accents", ["c64://sound/examples/acid_line"]],
   ["docs", "An Atlas of Wind 24 voice SIDWAVE orchestra unison strings", ["c64://sound/examples/ultisid_orchestra"]],
   ["docs", "Gilt Footsteps waltz three independent voices 3/4", ["c64://sound/examples/chamber_waltz"]],
@@ -56,6 +64,8 @@ const GOLDEN = [
   // basic scope
   ["basic", "read joystick PEEK(56320)", ["c64://basic/spec"]],
   ["basic", "BASIC variable names only first two characters significant", ["c64://basic/pitfalls"]],
+  ["basic", "GET", ["c64://basic/pitfalls", "c64://basic/spec"]],
+  ["basic", "read a key without waiting GET", ["c64://basic/pitfalls"]],
   ["basic", "PRINT to printer device 4", ["c64://basic/spec", "c64://printer/spec", "c64://printer/commodore/text"]],
 ];
 
@@ -69,11 +79,20 @@ const retriever = new LocalRagRetriever(model, await loadIndexes({
 // The answer itself must be in the text that c64_rag returns, not only the document: a hit is cut at snippetBudget().
 test("RAGGOLD-002 a hit carries the code that answers the question", async () => {
   const cases = [["asm", "save memory to disk from assembly", /jsr \$ffd8/i], ["asm", "load a file from disk in assembly", /jsr \$ffd5/i]];
+  const input = [
+    ["asm", "stable raster interrupt", /cmp \$d012/], ["docs", "set up a stable raster interrupt", /cmp \$d012/], ["docs", "write a C program for the joystick and a sprite", /joystick\.h/],
+    ["docs", "cartridge bank switching", /sta \$de00/i],
+    ["asm", "read the joystick and act only on a new button press", /joy_edge/], ["asm", "debounce the fire button and detect a new press only", /joy_edge/],
+  ];
   for (const [scope, query, answer] of cases) {
     const hits = await retriever.retrieve(query, 3, scope);
     const texts = hits.map((hit) => serializeReference(hit, snippetBudget(hits.length), query).snippet);
     assert.ok(texts.some((text) => answer.test(text)), `${query}: ${hits.map((hit) => hit.uri).join(", ")}`);
     assert.ok(hits.some((hit) => hit.uri?.startsWith("c64://drive/spec")), "the hit links the document");
+  }
+  for (const [scope, query, answer] of input) {
+    const hits = await retriever.retrieve(query, 3, scope);
+    assert.ok(hits.some((hit) => answer.test(serializeReference(hit, snippetBudget(hits.length), query).snippet)), `${query}: ${hits.map((hit) => hit.uri).join(", ")}`);
   }
 });
 
@@ -88,6 +107,23 @@ test("RAGGOLD-001 golden queries return the expected document in the top 3", asy
   }
   assert.ok(GOLDEN.length >= 25);
   assert.deepEqual(failures, [], `${failures.length} of ${GOLDEN.length} golden queries failed:\n${failures.join("\n")}`);
+});
+
+test("RAGGOLD-004 badline is one word: line numbers and line lengths of BASIC do not match it", async () => {
+  for (const query of ["badline", "bad-line", "how long does a badline steal the CPU"]) {
+    const uris = (await retriever.retrieve(query, 3)).map((hit) => hit.uri ?? "");
+    assert.deepEqual(uris.filter((uri) => uri.startsWith("c64://basic/")), [], query);
+  }
+});
+
+test("RAGGOLD-005 every hit in a document or skill links a resource, and its text names no repository file that is served", async () => {
+  for (const [scope, query] of [["docs", "drive error channel"], ["docs", "my program crashes, how do I find out why"], ["docs", "VIC registers $d011 bit"], ["basic", "BASIC memory map"], ["docs", "CIA registers memory map"]]) {
+    for (const hit of await retriever.retrieve(query, 5, scope === "docs" ? undefined : scope)) {
+      if (!/\.md$/.test(hit.sourcePath ?? "")) continue;
+      assert.match(hit.uri ?? "", /^c64:\/\//, `${query}: ${hit.sourcePath}`);
+      assert.ok(!/(?<![\w./:-])(?:\.\.\/|data\/)[\w./-]*(?:-map|-spec|rom-routines)\.md/.test(hit.snippet), `${query}: ${hit.uri}`);
+    }
+  }
 });
 
 // Questions of people who write programs, written down before the documents and the ranking were changed (the first six came from

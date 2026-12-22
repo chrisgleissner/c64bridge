@@ -1,5 +1,5 @@
 /**
- * Offline SIDWave operations of `c64_sound`. Each operation reads confined host input, calls one library function of
+ * Offline SIDWave operations of `c64_sidwave`. Each operation reads confined host input, calls one library function of
  * the `sidwave` package, writes its artifacts and returns a compact summary. Playback stays with the existing
  * `compile_play`, `pipeline` and program operations.
  */
@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import YAML from "yaml";
 import {
-  compileSidwaveBytes, compileSidwave, completeScore, convert, describeSidwave,
+  compileSidwaveBytes, compileSidwave, completeScore, describeSidwave,
   renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
   parseSonglengths, parseStil, PROFILES, queryStil, sidInfo, validationFailure,
   DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle, type SidwaveAssembler, type SidwaveGameOptions, type SidwaveSymbolFormat,
@@ -23,7 +23,7 @@ import { reconstructSid } from "sidwave/reconstruct";
 import { retargetSidwave } from "sidwave/retarget";
 import { humanise, quantise, restructure, scaleTempo, setTempo, substituteInstrument, transpose } from "sidwave/transform";
 import { DEFAULT_MAX_READ_BYTES, defaultHostOutputDir, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
-import { playbackSetupWarnings, resolveSidSystem } from "./audio.js";
+import { playbackSetupWarnings, resolveSidSystem, sidwaveLoops } from "./audio.js";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./errors.js";
 import type { ToolEffect } from "./access.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
@@ -33,10 +33,12 @@ import { auditionSfxDefinition } from "./sidwaveSfx.js";
 import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
-  approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
+  detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
   planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
+import { convertOnGrid } from "./sidwaveGrid.js";
+import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
 
@@ -110,8 +112,8 @@ const definitions: Definition[] = [
     },
   },
   {
-    op: "convert", effect: "write", description: "Convert between music formats.",
-    optional: [...SCORE, "to", "from", "outputPath", "overwrite", "strict", "verify", "song", "voices", "sids", "system", "model", "durationSeconds", "includeScore", "driverPath"],
+    op: "convert", effect: "write", description: "Convert music formats.",
+    optional: [...SCORE, "to", "from", "outputPath", "overwrite", "strict", "verify", "song", "voices", "sids", "grid", "system", "model", "durationSeconds", "includeScore", "driverPath"],
     run: async (args, ctx) => {
       const input = await readInput(args);
       const target = resolveTarget(args.to, args.outputPath === undefined ? undefined : basename(args.outputPath));
@@ -127,8 +129,8 @@ const definitions: Definition[] = [
       const driver = args.driverPath === undefined ? undefined : await readFileInput(args.driverPath);
       const output = planOutput(args, input.stem, target.extensions[0]!, [input.file, driver?.file]);
       const notices: string[] = [];
-      const result = await convert(input.bytes, {
-        inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
+      const result = await convertOnGrid(input.bytes, detectInput(input, args.from).format.id, {
+        grid: args.grid, inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
         model: args.model, seconds: args.durationSeconds, verify: args.verify === true, readOptions: input.read,
         createEngine: engineFactory(ctx), signal: ctx.signal, notice: (message) => notices.push(message),
         ...(driver ? { driver: driver.bytes } : {}),
@@ -201,8 +203,12 @@ const definitions: Definition[] = [
         if (gameOnly) throw new ToolValidationError(`${gameOnly} needs output: "game"`, { path: "$.output" });
         const compiled = compileSidwaveBytes(document, { format: kind, loop: args.loop, song: args.song });
         const artifact = await planOutput(args, input.stem, `.${kind}`, [input.file]).write(compiled.bytes, ctx);
-        const { warnings: compileWarnings, ...summary } = compiled.summary;
-        return { ...artifact, ...summary, ...target, warnings: [...compileWarnings, ...warnings] };
+        const { warnings: compileWarnings, lintFindings: _count, ...summary } = compiled.summary;
+        const { arrangement, lint = [] } = compiled.result;
+        return {
+          ...artifact, ...summary, loop: sidwaveLoops(document, args.song, args.loop), ...(arrangement ? { arrangement } : {}), lint, ...target,
+          warnings: [...compileWarnings, ...warnings],
+        };
       }
 
       const origin = required(args, "origin") as number;
@@ -236,10 +242,13 @@ const definitions: Definition[] = [
       const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path));
       if (existing) throw existsError(existing.path, "$.outputDir");
       const files = await writeArtifacts(planned, args.overwrite === true, ctx);
-      const { entryPoints, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, songs, effects, system } = build.contract;
+      const { entryPoints, flags, port01, patchedCode, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
       return {
         outputDir: directory, files, ...target,
-        contract: { system, entryPoints, registers, memory, zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, songs, effects },
+        contract: {
+          system, entryPoints, registers, flags, port01, memory, ...(patchedCode.length ? { patchedCode } : {}), zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects,
+        },
+        callRules: gameCallRules(build.contract),
         cycles: build.cycles, durationSeconds: build.durationSeconds, warnings: [...build.warnings, ...warnings],
         ...(relocation ? {
           relocation: { playerOffsets: relocation.player.length, dataOffsets: relocation.data.length, granularity: relocation.granularity },

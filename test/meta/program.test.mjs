@@ -886,26 +886,6 @@ test("cross_platform_greeting captures and analyses a 24-bit RGB frame", async (
   assert.ok(result?.screenshotPath);
 });
 
-test("batch_run_with_assertions rejects CRT programs on VICE before running any program", async () => {
-  let effects = 0;
-  const ctx = {
-    platform: { id: "vice" },
-    client: {
-      async runPrgFile() { effects += 1; return { success: true }; },
-      async runCrtFile() { effects += 1; return { success: true }; },
-      async reset() { effects += 1; },
-    },
-    logger: createLogger(),
-  };
-  const res = await metaModule.invoke("batch_run_with_assertions", {
-    programs: [{ path: "/first.prg" }, { path: "/demo.CRT" }],
-    durationMs: 1,
-    outputPath: "test/tmp/meta/program-batch-vice-crt",
-  }, ctx);
-  assert.equal(res.metadata?.error?.code, "unsupported_platform");
-  assert.equal(effects, 0);
-});
-
 test("batch_run_with_assertions reports an unsuccessful PRG launch as a failed run", async () => {
   const ctx = {
     platform: { id: "vice" },

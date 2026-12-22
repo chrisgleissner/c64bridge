@@ -436,11 +436,11 @@ const graphicsOperations: GroupedOperationConfig[] = [
     handler: async (_rawArgs, ctx) => {
       try {
         // Use cross-platform memory reads so the same handler works on both
-        // C64U and VICE. The VIC-II and CIA2 registers live in machine memory
-        // either way; the underlying facade hides the transport difference.
-        const vicRegs = await ctx.client.readMemoryRaw(0xD011, 8);
-        const colorRegs = await ctx.client.readMemoryRaw(0xD020, 2);
-        const cia2 = await ctx.client.readMemoryRaw(0xDD00, 1);
+        // C64U and VICE. "io" asks for the registers themselves: on VICE they
+        // are readable even while the program has banked I/O out.
+        const vicRegs = await ctx.client.readMemoryRaw(0xD011, 8, undefined, "io");
+        const colorRegs = await ctx.client.readMemoryRaw(0xD020, 2, undefined, "io");
+        const cia2 = await ctx.client.readMemoryRaw(0xDD00, 1, undefined, "io");
         const d011 = vicRegs[0] ?? 0;
         const d016 = vicRegs[5] ?? 0; // $D016 = $D011 + 5
         const d018 = vicRegs[7] ?? 0; // $D018 = $D011 + 7
@@ -479,8 +479,8 @@ export const graphicsModuleGroup = defineToolModule({
     {
       name: "c64_graphics",
       operationPlatforms: { capture_frame: ["c64u", "vice"], record: ["c64u"], capture_sequence: ["c64u", "vice"] },
-      description: "PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host sprite sheets to C64 asset files offline, or render PETSCII, sprites, and bitmaps.",
-      summary: "Captures frames, renders PETSCII text or art, previews sprites, and displays bitmap images from one tool.",
+      description: "PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host images to C64 asset files offline, or render PETSCII, sprites, and bitmaps.",
+      summary: "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
       inputSchema: discriminatedUnionSchema({
         description: "Graphics operations.",
         variants: graphicsOperations.map((operation) => operation.schema),

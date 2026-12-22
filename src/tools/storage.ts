@@ -1,12 +1,14 @@
 import { defineToolModule } from "./types.js";
 import {
+  booleanSchema,
   numberSchema,
   objectSchema,
   optionalSchema,
   stringSchema,
 } from "./schema.js";
 import { textResult } from "./responses.js";
-import { assertSafeDevicePath } from "../devicePathSafety.js";
+import { clearViceSymbols } from "./translation/symbolRegistry.js";
+import { assertNotFlash, assertSafeDevicePath } from "../devicePathSafety.js";
 import { readHostFile, DISK_IMAGE_MAX_READ_BYTES } from "../hostPaths.js";
 import {
   ToolError,
@@ -104,6 +106,9 @@ const driveMountArgsSchema = objectSchema({
     location: optionalSchema(stringSchema({
       description: "device (default): Ultimate path. host: upload the image file from the host (type from its extension unless type is set).",
       enum: ["device", "host"],
+    })),
+    waitForLoad: optionalSchema(booleanSchema({
+      description: "VICE only: false returns while the first program of the disk is still loading.",
     })),
   },
   required: ["drive", "image"],
@@ -299,6 +304,7 @@ export const storageModule = defineToolModule({
             result = await ctx.client.driveMount(parsed.drive, parsed.image, {
               type: parsed.type as any,
               mode: parsed.mode as any,
+              ...(parsed.waitForLoad === undefined ? {} : { waitForLoad: parsed.waitForLoad as boolean }),
             });
           }
           if (!result.success) {
@@ -306,6 +312,8 @@ export const storageModule = defineToolModule({
               details: normaliseFailure(result.details),
             });
           }
+
+          if (ctx.platform.id === "vice") clearViceSymbols(); // the mount resets the machine, so the labelled program is gone
 
           const details = toRecord(result.details) ?? {};
           const finalMode = typeof details.mode === "string" ? details.mode : parsed.mode ?? null;
@@ -652,6 +660,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD64ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D64 image", {
             path: parsed.path,
             tracks: parsed.tracks ?? null,
@@ -705,6 +714,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD71ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D71 image", {
             path: parsed.path,
             diskname: parsed.diskname ?? null,
@@ -753,6 +763,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD81ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D81 image", {
             path: parsed.path,
             diskname: parsed.diskname ?? null,
@@ -803,6 +814,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createDnpArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating DNP image", {
             path: parsed.path,
             tracks: parsed.tracks,

@@ -16,11 +16,12 @@ test("HARD03-041 index inputs exclude repository maintenance instructions", asyn
   try {
     await buildAllIndexes({ model: new LocalMiniHashEmbedding(16), embeddingsDir,
       basicDirs: [], asmDirs: [], externalDirs: [],
-      docFiles: [path.join(root, ".github/prompts/steer.prompt.md"), path.join(root, ".github/prompts/pr-converge.prompt.md"), path.join(root, ".github/skills/pr-converge/SKILL.md")],
+      docFiles: [path.join(root, ".github/prompts/steer.prompt.md"), path.join(root, ".github/prompts/pr-converge.prompt.md"), path.join(root, ".github/skills/pr-converge/SKILL.md"), path.join(root, ".github/skills/memory-debug/SKILL.md")],
     });
     const indexes = await loadIndexes({ embeddingsDir });
     const records = Object.values(indexes).flatMap((index) => index?.records ?? []);
-    assert.ok(records.some((record) => /\.github\/prompts\//.test(record.sourcePath ?? record.origin ?? "")), "ordinary user prompts remain indexed");
+    assert.deepEqual(records.filter((record) => /\.github\/prompts\//.test(record.sourcePath ?? record.origin ?? "")), [], "prompts only route to skills");
+    assert.ok(records.some((record) => /^\.github\/skills\/memory-debug\//.test(record.sourcePath ?? "") && record.origin.startsWith("c64://skills/memory-debug#")), "the served skills are indexed under their URI");
     assert.deepEqual(records.filter((record) => developerOnly(record.sourcePath ?? "") || developerOnly(record.origin ?? "")), []);
   } finally {
     await fs.rm(embeddingsDir, { recursive: true, force: true });

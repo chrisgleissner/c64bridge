@@ -6,6 +6,7 @@ import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
 import { memoryModuleGroup as memoryModule } from "./memory.js";
 import { soundModuleGroup as soundModule } from "./sound.js";
+import { currentToolName, sidwaveModuleGroup as sidwaveModule } from "./sidwave.js";
 import { systemModuleGroup as systemModule } from "./system.js";
 import { platformModuleGroup } from "./platform.js";
 import { graphicsModuleGroup as graphicsModule } from "./graphics.js";
@@ -40,6 +41,7 @@ const modules: readonly ToolModule[] = [
   programModule,
   memoryModule,
   soundModule,
+  sidwaveModule,
   systemModule,
   platformModuleGroup,
   graphicsModule,
@@ -86,7 +88,9 @@ export const toolRegistry = {
   },
 };
 
-async function dispatch(name: string, args: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+async function dispatch(requestedName: string, args: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const op = getOperation(args);
+  const name = currentToolName(requestedName, op);
   const enrichedCtx: ToolExecutionContext = {
     ...ctx,
     platform: ctx.platform ?? getPlatformStatus(),
@@ -104,7 +108,6 @@ async function dispatch(name: string, args: unknown, ctx: ToolExecutionContext):
 
   // Single enforcement point for C64BRIDGE_ACCESS. Batch commands and background task starts
   // also arrive here (the batch tool and c64_system start_task declare their effect per call).
-  const op = getOperation(args);
   const effect = entry.module.effectOf ? entry.module.effectOf(name, args) : "destructive";
   if (effect) {
     assertAccess(name, op, effect);

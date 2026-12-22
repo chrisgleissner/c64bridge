@@ -1,0 +1,186 @@
+import test from "#test/runner";
+import assert from "#test/assert";
+import { analyzeFlow, effectText, instructionText, place } from "../src/debugger/flow.js";
+import { findFaults, hotLoop } from "../src/debugger/findings.js";
+import { record } from "./helpers/cpuHistory.mjs";
+
+const faults = (run) => findFaults(analyzeFlow(run.entries, run.memory), run.symbols, run.memory);
+const kinds = (run) => faults(run).map((finding) => finding.kind);
+const one = (run, kind) => {
+  const found = faults(run).filter((finding) => finding.kind === kind);
+  assert.equal(found.length, 1, `${kind}: ${JSON.stringify(faults(run), null, 1)}`);
+  return found[0].text;
+};
+
+test("the effective address, the value and the cycles match the bus of an independent 6502", () => {
+  const run = record(`*=$c000
+start: lda #<table
+ sta $fb
+ lda #>table
+ sta $fc
+ ldy #3
+ lda ($fb),y
+ sta buf,y
+ ldx #$f0
+ lda table,x
+ inc buf+3
+ dec $fb
+ ldy #1
+ lda ($fb),y
+ sty $10
+ lsr buf+3
+ stx $20,y
+ ldx #2
+ lda ($f9,x)
+ jmp start
+table: .byte 9,8,7,6
+buf: .fill 8,0`, { instructions: 200 });
+  const flow = analyzeFlow(run.entries, run.memory);
+  let checked = 0;
+  flow.steps.forEach((step, index) => {
+    if (index === flow.steps.length - 1) return;
+    assert.equal(step.cycles, Number(run.entries[index + 1].cycle - run.entries[index].cycle));
+    assert.equal(step.stolen, 0, `${instructionText(step, run.symbols)} own cycles`);
+    if (!step.access) return;
+    const bus = run.accesses[index];
+    const last = bus[bus.length - 1];
+    assert.equal(step.ea, last.address, `${index} ${instructionText(step, run.symbols)}`);
+    if (step.value !== undefined) assert.equal(step.value, last.data, `${index} ${instructionText(step, run.symbols)}`);
+    checked += 1;
+  });
+  assert.ok(checked > 100, `${checked} accesses checked`);
+});
+
+test("an indexed operand keeps its label and its index", () => {
+  const run = record("*=$c000\nstart: ldx #8\ncb: sta buf,x\n lda (ptr),y\n jmp (vec)\nbuf: .fill 8,0\nlives: .byte 3\nptr=$fb\nvec: .word start", { instructions: 4 });
+  const { steps } = analyzeFlow(run.entries, run.memory);
+  assert.deepEqual(steps.map((step) => instructionText(step, run.symbols)), ["LDX #$08", "STA buf,X", "LDA (ptr),Y", "JMP (vec)"]);
+  assert.equal(effectText(steps[1], run.symbols), "to lives ($C012)=$00");
+  assert.equal(place(0xd012, run.symbols), "$D012 raster");
+});
+
+const IRQ = (body, main = "main: jmp main") => `*=$c000
+start: lda #<irq
+ sta $fffe
+ lda #>irq
+ sta $ffff
+ cli
+${main}
+irq: ${body}
+ rti
+count: .byte 0`;
+
+test("a handler that changes a register is named with the instruction and the interrupted code", () => {
+  const text = one(record(IRQ("pha\n ldy #5\n sty $d020\n sta $d019\n pla", "main: ldy #0\nfill: iny\n cpy #200\n bne fill\n jmp main"), { irqEvery: 50 }), "irq_changes_register");
+  assert.match(text, /IRQ handler irq .* returns with Y changed .*LDY #\$05 at irq\+1/);
+  assert.match(text, /\(\d+ of \d+ interrupts\)/);
+  assert.deepEqual(kinds(record(IRQ("pha\n tya\n pha\n ldy #5\n sta $d019\n pla\n tay\n pla"), { irqEvery: 50 })), []);
+});
+
+test("an interrupt that is not acknowledged is reported, one that is acknowledged is not", () => {
+  const text = one(record(IRQ("inc $d020"), { irqEvery: 50, irqHeld: true }), "irq_not_acknowledged");
+  assert.match(text, /neither writes \$D019 \(VIC\) nor reads \$DC0D/);
+  assert.deepEqual(kinds(record(IRQ("inc $d020\n asl $d019"), { irqEvery: 50, irqHeld: true })), []);
+});
+
+test("an interrupt right after the wrong return does not hide it, at any moment it can arrive", () => {
+  const handler = { 0xfffe: [0x00, 0x20], 0x2000: [0x48, 0xee, 0x20, 0xd0, 0x68, 0x40] }; // PHA, INC $D020, PLA, RTI
+  const source = (last) => `*=$c000
+start: ldx #0
+ cli
+again: jsr sub
+ jmp again
+sub: inx
+ txa
+ pha
+ cpx #5
+ beq early
+ pla
+ rts
+early: ${last}`;
+  let directly = 0;
+  for (let irqEvery = 7; irqEvery < 60; irqEvery += 1) {
+    const run = record(source("rts"), { instructions: 400, irqEvery, memory: handler });
+    const early = run.names.get("early");
+    const wrong = run.entries.findIndex((entry) => entry.pc === early);
+    if (run.entries[wrong + 1].pc === 0x2000) directly += 1;
+    // The program is lost after the return, so the history ends when it goes on there.
+    const { entries } = run;
+    entries.length = wrong + 6;
+    assert.match(one(run, "return_to_wrong_address"), /RTS at early .*returns to \$0506.*PHA at sub\+2/, `interrupt every ${irqEvery}`);
+    const correct = record(source("pla\n rts"), { instructions: 200, irqEvery, memory: handler });
+    assert.deepEqual(faults(correct).filter(({ kind }) => kind === "return_to_wrong_address"), [], `correct program, interrupt every ${irqEvery}`);
+  }
+  assert.ok(directly > 0, "at least one interrupt arrived directly after the RTS");
+});
+
+test("a push without a pull is named as the cause of the wrong return address", () => {
+  const run = record(`*=$c000
+start: ldx #0
+again: jsr sub
+ jmp again
+sub: inx
+ txa
+ pha
+ cpx #40
+ bne skip
+ jmp out
+skip: pla
+ rts
+out: lda #1
+ sta $d020
+ rts`, { instructions: 365 });
+  assert.match(one(run, "return_to_wrong_address"), /RTS at out\+5 .*PHA at sub\+2/);
+});
+
+test("a jump through a table of pushed addresses is not a fault", () => {
+  assert.deepEqual(kinds(record("*=$c000\nstart: jsr go\n jmp start\ngo: lda #>(there-1)\n pha\n lda #<(there-1)\n pha\n rts\nthere: rts", { instructions: 100 })), []);
+});
+
+test("a loop that leaves bytes on the stack is reported with the bytes per pass and the push", () => {
+  const text = one(record("*=$c000\nstart: lda #1\nloop: pha\n inc $d020\n jmp loop", { instructions: 90 }), "stack_drift");
+  assert.match(text, /grows by 1 byte\(s\) each time the program passes loop/);
+  assert.match(text, /PHA at loop/);
+});
+
+test("an index that runs into the next variable is reported for stores", () => {
+  const text = one(record("*=$c000\nstart: ldx #0\n txa\ncb: sta buf,x\n inx\n cpx #9\n bne cb\n jmp start\nbuf: .fill 8,0\nlives: .byte 3", { instructions: 100 }), "writes_past_label");
+  assert.match(text, /STA buf,X at cb .* writes up to buf\+8, but lives \(\$C016\) starts at buf\+8: the index goes 1 byte/);
+});
+
+test("decimal mode left on by a subroutine or inherited by a handler is reported; SED ... CLD is not", () => {
+  const add = " clc\n lda #9\n adc #1\n";
+  assert.match(one(record(`*=$c000\nstart: jsr score\n${add} jmp start\nscore: sed\n rts`, { instructions: 60 }), "decimal_mode"), /ADC #\$01 at start\+6 .*SED at score .*returned without CLD/);
+  assert.deepEqual(kinds(record(`*=$c000\nstart: sed\n${add} cld\n jmp start`, { instructions: 60 })), []);
+  const inherited = one(record(IRQ("pha\n lda count\n clc\n adc #1\n sta count\n sta $d019\n pla", "main: sed\n nop\n nop\n cld\n jmp main"), { irqEvery: 7 }), "decimal_mode");
+  assert.match(inherited, /interrupt does not clear it/);
+});
+
+test("I/O and KERNAL accesses with the wrong $01 are reported with the instruction that set it", () => {
+  const io = one(record("*=$c000\nstart: lda #$34\n sta $01\nloop: inc $d020\n jmp loop", { instructions: 20 }), "io_not_visible");
+  assert.match(io, /INC \$D020 at loop .*\(border\): \$01 is \$34, set by STA \$01 at start\+2/);
+  assert.match(one(record("*=$c000\nstart: lda #$35\n sta $01\n jsr $ffd2", { instructions: 3 }), "kernal_not_visible"), /JSR \$FFD2 .*\$35/);
+});
+
+test("a run into a zero byte names the jump and the instruction that modified it", () => {
+  const run = record(`*=$c000
+start: lda #$40
+ sta jump+2
+jump: jmp there
+there: rts`, { instructions: 4 });
+  const text = one(run, "ran_into_non_code");
+  assert.match(text, /\$00 byte \(BRK\) at .*from JMP .* at jump .*modified by STA jump\+2|modified by STA .* at start\+2/);
+});
+
+test("an update that an interrupt overwrites is found, and a protected one is not", () => {
+  const handler = "pha\n inc count\n sta $d019\n pla";
+  const main = "main: lda count\n clc\n adc #1\n sta count\n jmp main";
+  assert.match(one(record(IRQ(handler, main), { irqEvery: 11 }), "lost_update"), /count .*INC count at irq\+1/);
+  assert.deepEqual(kinds(record(IRQ(handler, `main: sei\n lda count\n clc\n adc #1\n sta count\n cli\n jmp main`), { irqEvery: 11 })), []);
+});
+
+test("the hot loop says what the program waits for", () => {
+  const run = record("*=$c000\nstart: sei\nwait: lda flag\n beq wait\n rts\nflag: .byte 0", { instructions: 300 });
+  const loop = hotLoop(analyzeFlow(run.entries, run.memory), run.symbols);
+  assert.match(loop.text, /wait .*LDA flag \/ BEQ wait .*reads flag .*=\$00; nothing in the recorded history writes it and interrupts are disabled/);
+});

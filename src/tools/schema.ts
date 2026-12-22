@@ -187,14 +187,14 @@ export function numberSchema(options: NumberSchemaOptions = {}): Schema<number> 
     if (options.minimum !== undefined && numberValue < options.minimum) {
       throw new ToolValidationError("Value is below minimum", {
         path,
-        details: { minimum: options.minimum, received: numberValue },
+        details: { minimum: options.minimum, ...(options.maximum !== undefined ? { maximum: options.maximum } : {}), received: numberValue },
       });
     }
 
     if (options.maximum !== undefined && numberValue > options.maximum) {
       throw new ToolValidationError("Value is above maximum", {
         path,
-        details: { maximum: options.maximum, received: numberValue },
+        details: { ...(options.minimum !== undefined ? { minimum: options.minimum } : {}), maximum: options.maximum, received: numberValue },
       });
     }
 
@@ -395,7 +395,9 @@ export function objectSchema<T extends Record<string, unknown>>(
 
     for (const key of required) {
       if (!hasOwn.call(input, key as string)) {
-        throw new ToolValidationError("Missing required property", {
+        const missing = required.filter((name) => !hasOwn.call(input, name as string)).map(String);
+        const form = options.properties[key].jsonSchema.description;
+        throw new ToolValidationError(`Missing required property ${missing.join(", ")}${form ? `; expected ${String(key)}: ${form}` : ""}`, {
           path: `${path}.${String(key)}`,
         });
       }

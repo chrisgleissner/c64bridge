@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkGitCodes, codeProvenanceProblem, gitMissingObjects, ledgerCodeFacts, localGitContains, markedStatements, squashUnsafeRows } from "../scripts/knowledge.mjs";
+import { checkGitCodes, codeProvenanceProblem, gitBlobs, gitMissingObjects, ledgerCodeFacts, localGitContains, markedStatements, squashUnsafeRows } from "../scripts/knowledge.mjs";
 import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, checkSourceRanges, ciViceTestsFromWorkflow, ledgerAppendOnly, localSourceReader, packageMatches, pinnedSidwaveVersion, sourceRevisions, REPO } from "../scripts/knowledge.mjs";
 import { tableRows } from "./helpers/knowledgeDocs.mjs";
 import { computeVerdicts, idsOf, idsWithoutCheck, settleVerdicts } from "../scripts/hil/knowledge/verdicts.mjs";
@@ -54,6 +54,13 @@ test("the real repository passes knowledge:check", async () => {
   const ctx = await loadContext();
   assert.ok(ctx.servedUris.size > 40, "served URI registry loaded");
   assert.deepEqual(messages(ctx), []);
+});
+
+test("gitBlobs reads several objects at once and leaves out what is missing or no file", () => {
+  const blobs = gitBlobs(["HEAD:package.json", "HEAD:no-such-file", "HEAD:src", "HEAD:LICENSE", "HEAD:package.json"]);
+  assert.deepEqual([...blobs.keys()], ["HEAD:package.json", "HEAD:LICENSE"]);
+  assert.equal(JSON.parse(blobs.get("HEAD:package.json")).name, "c64bridge");
+  assert.match(blobs.get("HEAD:LICENSE"), /^\s*GNU GENERAL PUBLIC LICENSE/);
 });
 
 test("check: duplicate ID across registry files", () => {
@@ -1321,9 +1328,15 @@ test("check: git:<commit>..<ref> codes are checked for existence and containment
 });
 
 test("the CI VICE step list ignores a skipped job or step and a job that may fail (review cycle 6, m7)", () => {
-  const yaml = fs.readFileSync(path.join(REPO, ".github/workflows/build-and-test.yaml"), "utf8");
+  const workflow = fs.readFileSync(path.join(REPO, ".github/workflows/build-and-test.yaml"), "utf8");
   const n = (y) => ciViceTestsFromWorkflow(y).size;
+  // The list joins the VICE steps of all jobs. The conditions are tested on the knowledge-vice job alone.
+  const tools = "  tools-vice:\n";
+  assert.ok(workflow.includes(tools));
+  const yaml = workflow.slice(0, workflow.indexOf(tools));
   assert.ok(n(yaml) >= 13);
+  assert.ok(n(workflow) > n(yaml));
+  assert.equal(n(workflow.replace(tools, `${tools}    if: false\n`)), n(yaml));
   const job = "  knowledge-vice:\n", step = "      - name: Run knowledge VICE experiments\n";
   assert.ok(yaml.includes(job) && yaml.includes(step));
   assert.equal(n(yaml.replace(job, `${job}    if: false\n`)), 0);

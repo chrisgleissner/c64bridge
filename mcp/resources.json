@@ -3,7 +3,7 @@
     {
       "name": "Workflow Rules & Best Practices",
       "uri": "c64://guide/bootstrap",
-      "description": "CRITICAL: Mandatory workflow rules for all C64 programming",
+      "description": "C64 basics by topic, one section each: memory, VIC-II, IRQ, SID, BASIC, assembly.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "guide",
@@ -14,7 +14,7 @@
     {
       "name": "Fast Path Workflows",
       "uri": "c64://guide/fast-paths",
-      "description": "Shortest reliable workflows for common C64U and VICE tasks, including dual-backend demos.",
+      "description": "Shortest way to common results.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "guide",
@@ -25,7 +25,7 @@
     {
       "name": "Game Development Index (read first)",
       "uri": "c64://gamedev/index",
-      "description": "CRITICAL: Read first when asked to write, port or extend a C64 game; chooses modern C64U/Ultimate (default) or stock C64 and lists which resources to read by game type.",
+      "description": "Read first for every game: chooses the target and names what to read.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -36,7 +36,7 @@
     {
       "name": "Game Architecture",
       "uri": "c64://gamedev/architecture",
-      "description": "Read before choosing addresses, VIC bank, loader or IRQ layout for a C64 game (stock C64 and modern Ultimate): frame loop, state machine, cycle budgets and memory-map templates.",
+      "description": "Addresses, VIC bank, IRQ layout, frame loop, cycle budgets, memory maps.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -47,7 +47,7 @@
     {
       "name": "Game Techniques",
       "uri": "c64://gamedev/techniques",
-      "description": "Read when implementing raster IRQs, sprite multiplexing, scrolling, collision, joystick input, music/SFX (also several SIDs), random numbers, PAL/NTSC handling or Ultimate start-up checks (turbo probe) in a C64 game (stock C64 and modern Ultimate).",
+      "description": "Raster IRQs, multiplexer, scrolling, collision, joystick, sound, PAL/NTSC, turbo check. 37 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -58,7 +58,7 @@
     {
       "name": "Game Toolchain",
       "uri": "c64://gamedev/toolchain",
-      "description": "Read when setting up a C64 game project, choosing an assembler or compiler, building PRG/D64/CRT files, or testing on VICE and hardware through c64bridge (stock C64 and modern Ultimate).",
+      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 28 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -69,7 +69,7 @@
     {
       "name": "Game References",
       "uri": "c64://gamedev/references",
-      "description": "Read to find real games and projects to learn from, with the technique each is known for and where to read it: modern Ultimate (UCI, REU, Upic, turbo) projects and classic stock C64 games.",
+      "description": "Published games and projects to learn from.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -80,7 +80,7 @@
     {
       "name": "Game Tools and Libraries",
       "uri": "c64://gamedev/tools",
-      "description": "Read to choose a compiler, UCI library, host-side Ultimate CLI, loader, cruncher, asset converter, music tool or test tool for a C64 game: one default per job, what c64bridge already provides, and licence consequences.",
+      "description": "One default tool per job: compiler, cruncher, loader, converter, music.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -91,7 +91,7 @@
     {
       "name": "Crash Record",
       "uri": "c64://gamedev/crash-record",
-      "description": "Read when a game must be diagnosed on C64U/U64 or U2 hardware after a crash (BRK, NMI, stalled main loop): the 16-byte crash_record block, handler contract, and a fixture that fills it.",
+      "description": "Diagnose crashes on hardware.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -102,7 +102,7 @@
     {
       "name": "Test Hook",
       "uri": "c64://gamedev/test-hook",
-      "description": "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape, halt frame) and its assembler include.",
+      "description": "What a game needs for c64_test.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -111,9 +111,9 @@
       }
     },
     {
-      "name": "Game Exemplar",
-      "uri": "c64://gamedev/exemplar",
-      "description": "Read for a complete working game project to copy from: c64project.json, two-zone raster split for 16 sprites, frame loop, SIDWave music, test hook, crash record and scenarios that pass on VICE PAL and NTSC.",
+      "name": "Game Workflow",
+      "uri": "c64://gamedev/workflow",
+      "description": "Exact calls to debug, measure, test, lint, add sound, set up a device: one section per step.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -122,9 +122,9 @@
       }
     },
     {
-      "name": "Game Genres",
-      "uri": "c64://gamedev/genres",
-      "description": "Read when the game type is known (arcade, platformer, shooter, racing, RPG, adventure, strategy, 3D, multiplayer and more): what the stock C64 and modern Ultimate tracks change, cycle-budget terms, and which genre section to read.",
+      "name": "Game Exemplar",
+      "uri": "c64://gamedev/exemplar",
+      "description": "A complete game project to copy.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -133,9 +133,9 @@
       }
     },
     {
-      "name": "Game Genres: Action",
-      "uri": "c64://gamedev/genres-action",
-      "description": "Read the section of your genre for a single-screen arcade or maze game, platformer, shoot-'em-up, run-and-gun, beat-'em-up or fighting game, sports, racing or rhythm game: reference games, screen, sprites, collision, data, budget, stock and modern tracks, pitfalls.",
+      "name": "Game Genres",
+      "uri": "c64://gamedev/genres",
+      "description": "What the game type changes; which section to read.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -144,9 +144,9 @@
       }
     },
     {
-      "name": "Game Genres: Worlds and Systems",
-      "uri": "c64://gamedev/genres-world",
-      "description": "Read the section of your genre for a puzzle, action-adventure or metroidvania, RPG, text or graphic adventure, strategy or simulation, 3D or multiplayer game: reference games, data layout, budget, stock and modern tracks, pitfalls.",
+      "name": "Game Genres: Action",
+      "uri": "c64://gamedev/genres-action",
+      "description": "Arcade, maze, platform, shooter, fighting, sports, racing, rhythm: one section each.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -155,9 +155,20 @@
       }
     },
     {
+      "name": "Game Genres: Worlds and Systems",
+      "uri": "c64://gamedev/genres-world",
+      "description": "Puzzle, adventure, RPG, strategy, 3D, multiplayer: one section each.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 12
+      }
+    },
+    {
       "name": "Ultimate Hardware Features",
       "uri": "c64://ultimate/hardware",
-      "description": "Read for modern C64U/Ultimate 64 features (CPU turbo via D031, multiple SIDs, video, config, detection); not applicable to a stock C64.",
+      "description": "Turbo, SIDs, video, configuration, detection on a C64U, U64 or U2; not on a stock C64. 40 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -166,9 +177,9 @@
       }
     },
     {
-      "name": "Ultimate Command Interface (UCI)",
-      "uri": "c64://ultimate/uci",
-      "description": "Read when a modern C64U/Ultimate game must load files from the Ultimate, save data, use the network, change the palette or detect the device via the UCI registers at DF1B; not on a stock C64.",
+      "name": "C64U LEDs",
+      "uri": "c64://ultimate/leds",
+      "description": "Keyboard and case lights of a C64U: registers, LED maps, modes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -177,9 +188,9 @@
       }
     },
     {
-      "name": "Ultimate REU",
-      "uri": "c64://ultimate/reu",
-      "description": "Read when a modern C64U/Ultimate game streams or stores data in the REU (registers DF00, DMA, preload, sizes); not on a stock C64 unless a real REU is fitted.",
+      "name": "Ultimate Command Interface (UCI)",
+      "uri": "c64://ultimate/uci",
+      "description": "Files, network and palette from a C64 program. 40 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -188,31 +199,31 @@
       }
     },
     {
+      "name": "Ultimate REU",
+      "uri": "c64://ultimate/reu",
+      "description": "REU registers, DMA, preload, streaming. 21 KB.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "reference",
+        "order": 3
+      }
+    },
+    {
       "name": "Ultimate Upic Graphics",
       "uri": "c64://ultimate/upic",
-      "description": "Read when a request mentions Upic or a 384x256 16-colour attribute-free full-screen game on a modern C64U/Ultimate at turbo speed; not for a stock C64.",
+      "description": "384x256 pictures and games in 16 colours at turbo speed.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
         "priority": "supplemental",
-        "order": 3
+        "order": 4
       }
     },
     {
       "name": "Ultimate Multi-SID Control",
       "uri": "c64://ultimate/multisid",
-      "description": "Read when a modern C64U/Ultimate game uses more than one SID, sets SID addresses, range splits, pan or the mixer at run time, or must work with empty sockets, one or two real SIDs or SID replacements; not on a stock C64.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 4
-      }
-    },
-    {
-      "name": "Ultimate Networking",
-      "uri": "c64://ultimate/networking",
-      "description": "Read when a modern C64U/Ultimate program talks to a host or to another Ultimate (multiplayer, high scores, a host feeding a running program, modem or BBS use): UCI sockets, the port 64 DMA service, ACIA modem emulation, measured latencies; not on a stock C64.",
+      "description": "More than one SID: addresses, ranges, mixer.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -221,9 +232,9 @@
       }
     },
     {
-      "name": "Ultimate Sampled Audio and Picture Streaming",
-      "uri": "c64://ultimate/streaming",
-      "description": "Read when a modern C64U/Ultimate program plays sampled audio, or loads pictures or animation from USB/SD during a demo or game: sampler data format, rate choice, REU ring buffer, Upic picture files; not on a stock C64.",
+      "name": "Ultimate Networking",
+      "uri": "c64://ultimate/networking",
+      "description": "Multiplayer, high scores, host connection, modem. 22 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -232,20 +243,20 @@
       }
     },
     {
-      "name": "Converter Output Layouts",
-      "uri": "c64://ultimate/converters",
-      "description": "Data files written by convert_sample, convert_upic and convert_led",
+      "name": "Ultimate Sampled Audio and Picture Streaming",
+      "uri": "c64://ultimate/streaming",
+      "description": "Sampled audio and pictures from USB or SD.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
-        "priority": "supplemental",
+        "priority": "reference",
         "order": 7
       }
     },
     {
-      "name": "Host Test Server for Network Games",
-      "uri": "c64://ultimate/testserver",
-      "description": "Leaderboard and matchmaking server that run_scenario starts for a test run",
+      "name": "Converter Output Layouts",
+      "uri": "c64://ultimate/converters",
+      "description": "File layouts of convert_sample, convert_upic, convert_led.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -254,9 +265,9 @@
       }
     },
     {
-      "name": "Ultimate Turbo Benchmark",
-      "uri": "c64://ultimate/bench",
-      "description": "Read when you need to measure CPU cycles per frame, badline or sprite cost, REU DMA speed or the reset 1 MHz window on a modern C64U/Ultimate, or to rerun the published measurements.",
+      "name": "Host Test Server for Network Games",
+      "uri": "c64://ultimate/testserver",
+      "description": "Leaderboard and match server for test runs.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "ultimate",
@@ -265,9 +276,20 @@
       }
     },
     {
+      "name": "Ultimate Turbo Benchmark",
+      "uri": "c64://ultimate/bench",
+      "description": "Measure turbo, badline, sprite and DMA cost.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "supplemental",
+        "order": 10
+      }
+    },
+    {
       "name": "VICE Binary Monitor Specification",
       "uri": "c64://vice/binary-monitor-spec",
-      "description": "Critical VICE Binary Monitor reference for emulator-backed workflows and debugger operations.",
+      "description": "Protocol of the VICE debugger. 39 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "vice",
@@ -278,7 +300,7 @@
     {
       "name": "Commodore BASIC v2 Specification",
       "uri": "c64://basic/spec",
-      "description": "Complete BASIC v2 reference. READ THIS BEFORE generating any BASIC code!",
+      "description": "BASIC V2: variables, commands and functions, abbreviations, games. 28 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "languages",
@@ -289,7 +311,7 @@
     {
       "name": "BASIC Pitfalls & Gotchas",
       "uri": "c64://basic/pitfalls",
-      "description": "Common mistakes and gotchas when writing Commodore BASIC v2 programs",
+      "description": "Common BASIC mistakes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "languages",
@@ -300,7 +322,7 @@
     {
       "name": "6502/6510 Assembly Reference",
       "uri": "c64://assembly/6510-spec",
-      "description": "Full instruction set and addressing modes. READ THIS BEFORE generating assembly!",
+      "description": "6510 syntax, addressing modes, opcode and cycle tables. 26 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "languages",
@@ -311,7 +333,7 @@
     {
       "name": "Assembly Recipes",
       "uri": "c64://assembly/recipes",
-      "description": "Line input, printing numbers and strings, fill, copy, string compare and a two-word command parser",
+      "description": "Input, numbers, strings, copy, command parser.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "languages",
@@ -322,7 +344,7 @@
     {
       "name": "SID Chip Programming Guide",
       "uri": "c64://sound/sid/spec",
-      "description": "Sound Interface Device registers and music programming",
+      "description": "SID registers.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -333,7 +355,7 @@
     {
       "name": "SIDWave Quick Card",
       "uri": "c64://sound/sidwave/quick",
-      "description": "One-page summary of the SIDWave format for composing a score; read it before the full specification.",
+      "description": "Read before composing.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -344,7 +366,7 @@
     {
       "name": "SIDWAVE Music Format Specification",
       "uri": "c64://sound/sidwave/spec",
-      "description": "Full reference of the YAML music format for the SID chip; read the quick card first.",
+      "description": "Every field; read single sections. 97 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -355,7 +377,7 @@
     {
       "name": "Original SIDWAVE Compositions",
       "uri": "c64://sound/examples",
-      "description": "Choose a playable SIDWAVE example by style or SID technique.",
+      "description": "Example scores by style; each is c64://sound/examples/<name>.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -364,174 +386,9 @@
       }
     },
     {
-      "name": "Neon Run",
-      "uri": "c64://sound/examples/chiptune_drive",
-      "description": "Chip arpeggios, gliding pulse lead and drum break",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 4
-      }
-    },
-    {
-      "name": "Blue Current",
-      "uri": "c64://sound/examples/ambient_filter",
-      "description": "Slow pads, filtered bass and ring modulated bells",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 5
-      }
-    },
-    {
-      "name": "Copper Steps",
-      "uri": "c64://sound/examples/funk_bass",
-      "description": "Syncopated filter bass, chord chops and sync accents",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 6
-      }
-    },
-    {
-      "name": "Pressure Glass",
-      "uri": "c64://sound/examples/acid_line",
-      "description": "Acid bass, resonance accents and slides over a four-on-the-floor kick",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 7
-      }
-    },
-    {
-      "name": "A Window in Rain",
-      "uri": "c64://sound/examples/arp_ballad",
-      "description": "Minor ballad with chord arpeggios and a connected PWM lead",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 8
-      }
-    },
-    {
-      "name": "Switchyard",
-      "uri": "c64://sound/examples/drum_and_bass",
-      "description": "Breakbeats and a pair of detuned Reese bass oscillators",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 9
-      }
-    },
-    {
-      "name": "Paper Circuit",
-      "uri": "c64://sound/examples/digi_groove",
-      "description": "CIA2 volume digis with syncopated synth bass and arpeggios",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 10
-      }
-    },
-    {
-      "name": "Iron Weather",
-      "uri": "c64://sound/examples/metal_sync",
-      "description": "Hard sync, ring modulation, double kick and power chords",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 11
-      }
-    },
-    {
-      "name": "Parallax Letters",
-      "uri": "c64://sound/examples/stereo_echo",
-      "description": "Two SIDs with stereo echo, ping-pong arpeggios and unison pads",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 12
-      }
-    },
-    {
-      "name": "Gilt Footsteps",
-      "uri": "c64://sound/examples/chamber_waltz",
-      "description": "Three independent voices in 3/4 with no percussion",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 13
-      }
-    },
-    {
-      "name": "The Gate Opens",
-      "uri": "c64://sound/examples/title_fanfare",
-      "description": "Short filtered brass fanfare with timpani and a held cadence",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 14
-      }
-    },
-    {
-      "name": "An Atlas of Wind",
-      "uri": "c64://sound/examples/ultisid_orchestra",
-      "description": "Eight SIDs with divided strings, twin echo leads, arps and a drum kit",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 15
-      }
-    },
-    {
-      "name": "Level One",
-      "uri": "c64://sound/examples/game_songs",
-      "description": "Songs: a title tune, an in-game loop and a game-over jingle that share one player",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 16
-      }
-    },
-    {
-      "name": "Twenty-Seven Lanterns",
-      "uri": "c64://sound/examples/wall_of_sid",
-      "description": "Nine SIDs and a gradual build to a 27-voice finale",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 17
-      }
-    },
-    {
-      "name": "Für Elise",
-      "uri": "c64://sound/examples/fuer_elise",
-      "description": "Three-voice arrangement of Beethoven’s Bagatelle",
-      "mimeType": "application/yaml",
-      "_meta": {
-        "domain": "audio",
-        "priority": "supplemental",
-        "order": 18
-      }
-    },
-    {
       "name": "SID File Structure Reference",
       "uri": "c64://sound/sid/file-format",
-      "description": "Breakdown of the SID file format layout and metadata",
+      "description": "PSID and RSID files.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -542,7 +399,7 @@
     {
       "name": "SID Programming Best Practices",
       "uri": "c64://sound/sid/best-practices",
-      "description": "Expressive SID composition defaults, ADSR guidance, and musical phrasing tips.",
+      "description": "Good sounds and phrasing.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
@@ -553,7 +410,7 @@
     {
       "name": "VIC-II Graphics Specification",
       "uri": "c64://graphics/vic/spec",
-      "description": "Video chip, sprites, raster programming, and timing",
+      "description": "Sprites, raster, bitmap modes, timing. 23 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "graphics",
@@ -564,7 +421,7 @@
     {
       "name": "PETSCII Character Set Reference",
       "uri": "c64://graphics/character-set",
-      "description": "Complete PETSCII character codes, screen codes, and glyph mappings",
+      "description": "PETSCII and screen codes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "graphics",
@@ -575,7 +432,7 @@
     {
       "name": "PETSCII Style Guide and Presets",
       "uri": "c64://graphics/petscii/style-guide",
-      "description": "Colour combinations, contrast guidelines, and recommended presets for PETSCII art",
+      "description": "Colours and presets for PETSCII art.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "graphics",
@@ -586,7 +443,7 @@
     {
       "name": "Sprite & Charset Workflows Best Practices",
       "uri": "c64://graphics/sprite-charset/best-practices",
-      "description": "Comprehensive guide to creating, managing, and deploying sprites and custom character sets",
+      "description": "Make and use sprites and charsets.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "graphics",
@@ -597,7 +454,7 @@
     {
       "name": "C64 Memory Map",
       "uri": "c64://memory/map",
-      "description": "Complete RAM, ROM, and I/O address map for the Commodore 64.",
+      "description": "RAM, ROM and I/O addresses.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -608,7 +465,7 @@
     {
       "name": "Low Memory Usage Guide",
       "uri": "c64://memory/zero-page-and-workspace",
-      "description": "Zero-page and system vector reference for low-memory addresses.",
+      "description": "Zero page and system variables.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -619,7 +476,7 @@
     {
       "name": "BASIC ROM Routines Memory Map",
       "uri": "c64://basic/rom-routines",
-      "description": "Memory-map-style breakdown of BASIC ROM routines, tables, parser helpers, and entry points.",
+      "description": "Map of the BASIC ROM. 21 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -630,7 +487,7 @@
     {
       "name": "BASIC ROM Call Reference",
       "uri": "c64://basic/api",
-      "description": "Callable BASIC ROM routines with their inputs and outputs",
+      "description": "Callable BASIC ROM routines with inputs and outputs.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -641,7 +498,7 @@
     {
       "name": "KERNAL ROM Routines Memory Map",
       "uri": "c64://kernal/rom-routines",
-      "description": "Memory-map-style breakdown of KERNAL ROM routines, vectors, tables, and entry points.",
+      "description": "Map of the KERNAL ROM. 27 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -652,7 +509,7 @@
     {
       "name": "KERNAL Call Reference",
       "uri": "c64://kernal/api",
-      "description": "Every KERNAL jump table routine with its inputs, outputs and error return",
+      "description": "KERNAL calls with inputs, outputs and errors.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -663,7 +520,7 @@
     {
       "name": "C64 I/O Register Map",
       "uri": "c64://io/spec",
-      "description": "Comprehensive table of memory-mapped hardware registers.",
+      "description": "All I/O registers.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -674,7 +531,7 @@
     {
       "name": "CIA Register Reference",
       "uri": "c64://io/cia/spec",
-      "description": "Timer, keyboard, and peripheral register reference for CIA chips.",
+      "description": "Timers, keyboard, ports.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "memory",
@@ -685,7 +542,7 @@
     {
       "name": "Disk Files and Drive Reference",
       "uri": "c64://drive/spec",
-      "description": "LOAD, SAVE, sequential files, directory and error channel in BASIC and assembly; 1541 disk format and DOS commands",
+      "description": "File access in BASIC and assembly; disk format, DOS commands.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "drive",
@@ -696,7 +553,7 @@
     {
       "name": "Printer Programming Guide",
       "uri": "c64://printer/spec",
-      "description": "Commodore MPS and Epson FX printer control",
+      "description": "Commodore MPS and Epson FX.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -707,7 +564,7 @@
     {
       "name": "Commodore Printer Text Guide",
       "uri": "c64://printer/commodore/text",
-      "description": "Device 4 character printing reference for Commodore MPS printers",
+      "description": "Text codes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -718,7 +575,7 @@
     {
       "name": "Commodore Printer Bitmap Guide",
       "uri": "c64://printer/commodore/bitmap",
-      "description": "Bitmap and custom character printing workflow for Commodore printers",
+      "description": "Bitmaps and own characters.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -729,7 +586,7 @@
     {
       "name": "Epson Printer Text Guide",
       "uri": "c64://printer/epson/text",
-      "description": "Text control sequences for Epson FX-compatible printers",
+      "description": "Text codes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -740,7 +597,7 @@
     {
       "name": "Epson Printer Bitmap Guide",
       "uri": "c64://printer/epson/bitmap",
-      "description": "Bitmap printing and graphics control for Epson FX printers",
+      "description": "Bitmap modes.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -751,7 +608,7 @@
     {
       "name": "Printer Prompt Templates",
       "uri": "c64://printer/prompt-guide",
-      "description": "Template prompts and workflow guidance for printer jobs",
+      "description": "Prompt templates.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "printer",
@@ -762,7 +619,7 @@
     {
       "name": "C64 Knowledge Map",
       "uri": "c64://guide/index",
-      "description": "Start here for a guided tour of all Commodore 64 knowledge resources",
+      "description": "Which document answers which question. 20 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "guide",
@@ -773,85 +630,85 @@
     {
       "name": "Skill: assembly-program",
       "uri": "c64://skills/assembly-program",
-      "description": "Use for programs in 6502 assembly or C other than games, such as a routine, tool, disk utility, text adventure, demo, intro, network client, cartridge or multi-part disk, and for raster, sprite, IRQ, SID or VIC code.",
+      "description": "Any program in assembly or C but a game: tool, disk utility, text adventure, demo, intro, network client, cartridge, multi-part disk.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: basic-program",
       "uri": "c64://skills/basic-program",
-      "description": "Use when the user wants a custom Commodore BASIC v2 program written, uploaded and run, including output checks and BASIC listing or debugging.",
+      "description": "Write, run and check a BASIC program.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: cross-platform-demo",
       "uri": "c64://skills/cross-platform-demo",
-      "description": "Use when the user wants a greeting or smoke test on more than one backend, or with screenshot or text verification, on VICE, C64U or U2.",
+      "description": "Greeting on several backends with screenshots.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: drive-manager",
       "uri": "c64://skills/drive-manager",
-      "description": "Use when the user wants to mount, unmount, create, copy or inspect disk images or drive state (D64, D71, D81, drive slots, drive power).",
+      "description": "Mount, create and inspect disk images.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: game-development",
       "uri": "c64://skills/game-development",
-      "description": "Use when the user wants to design or build a Commodore 64 game, targeting a modern C64U/Ultimate device (default) or a stock C64; read first for any game request.",
+      "description": "Design and build a game.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: graphics-demo",
       "uri": "c64://skills/graphics-demo",
-      "description": "Use when the user wants PETSCII art, sprites, bitmap or character-set graphics created, or a frame captured from the C64 or VICE.",
+      "description": "PETSCII art, sprites, bitmaps, screenshots.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: hello-world",
       "uri": "c64://skills/hello-world",
-      "description": "Use when the user asks for a one-line text greeting or smoke test on VICE, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.",
+      "description": "One-line greeting.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: memory-debug",
       "uri": "c64://skills/memory-debug",
-      "description": "Use when the user wants to read, search, compare, patch, disassemble or save C64 memory, read the screen, or wait for on-screen text.",
+      "description": "Read, search and patch memory; find why a program fails.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: printer-job",
       "uri": "c64://skills/printer-job",
-      "description": "Use when the user wants to print text or bitmaps, or define custom characters, on a Commodore (MPS) or Epson printer from a C64U or U2.",
+      "description": "Print text, bitmaps, characters.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: sid-music",
       "uri": "c64://skills/sid-music",
-      "description": "Use when the user wants SID music or sound effects, such as playing a music file, presets, composing, converting music formats, reconstructing or inspecting SID files, game music, SID registers, or audio analysis.",
+      "description": "Play, compose, convert and check music and sound effects.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: software-launch",
       "uri": "c64://skills/software-launch",
-      "description": "Use when the user wants to run existing C64 software (a PRG, CRT cartridge or disk image) rather than a newly written program.",
+      "description": "Run an existing PRG, CRT or disk image.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: stream-control",
       "uri": "c64://skills/stream-control",
-      "description": "Use when the user wants to start or stop a live video, audio or debug stream from an Ultimate 64-class device to another host.",
+      "description": "Send video, audio or debug streams.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Skill: system-control",
       "uri": "c64://skills/system-control",
-      "description": "Use when the user wants to pause, resume, reset, reboot or power off the machine, manage background tasks, or read or change Ultimate configuration.",
+      "description": "Reset, power, tasks, configuration.",
       "mimeType": "text/markdown"
     },
     {
       "name": "Active Platform Status",
       "uri": "c64://platform/status",
-      "description": "Reports the active MCP platform and tool compatibility snapshot.",
+      "description": "Active backend, access mode, what the backend lacks.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "platform",

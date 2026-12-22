@@ -17,7 +17,7 @@ setPlatform("vice");
 const BANKS = [{ id: 7, name: "cpu" }, { id: 9, name: "ram" }, { id: 3, name: "io" }];
 
 function viceClient(monitor) {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.withMonitor = async (fn) => fn(monitor);
   Object.defineProperty(backend, "type", { value: "vice" });
   const client = new C64Client("http://127.0.0.1:1");

@@ -24,19 +24,35 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { clearViceSymbols, getProgramSegments, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, getProgramImage, getProgramSegments, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
 import { disassemble } from "./translation/disassembler.js";
-import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
+import type { ViceClient, ViceCpuHistoryEntry } from "../vice/viceClient.js";
 import { missingFrameNumbers, profileBorder, standardFromHeight, type BorderColumn, type VideoStandard } from "../testing/borderProfile.js";
 import { FrameProfileError, resolveAddress, resolveRoutines } from "../testing/frameProfile.js";
 import { profileFrames } from "../testing/frameProfileVice.js";
 import { resolveFrameClock } from "../testing/frameClock.js";
 import { ScenarioValidationError, type FrameClockSpec } from "../testing/scenario.js";
 import { frameClockSchema, type FrameClockArg } from "./registry/test.js";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseChipState, type ChipState } from "../debugger/chips.js";
+import { CYCLES_PER_MS } from "../debugger/pace.js";
+import { cyclesPerFrame, describeTimeline, videoTiming } from "../debugger/timeline.js";
+import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
+import { place } from "../debugger/flow.js";
+import { translateCondition } from "../debugger/condition.js";
+import { analyzeFlow } from "../debugger/flow.js";
+import { diagnose, type Diagnosis } from "../debugger/diagnosis.js";
+import { describeCheckpointHit, foldedHistory, readMachine } from "../debugger/inspect.js";
+import { cachedRegisterMetadata } from "../device.js";
+import { type CpuState, cpuStateOf, labelsOf, registerMetadata, registerMetadataCache, reportCpu } from "./debugStop.js";
+import { conditionSchema, executeTrace, executeTryRun, listed, sharedAddressSchema, traceArgsSchema, tryRunArgsSchema } from "./debugTrace.js";
+import { resolveAddressSymbol } from "../knowledge.js";
 
 interface DebugOperationMap extends OperationMap {
   readonly list_checkpoints: Record<string, never>;
@@ -54,6 +70,8 @@ interface DebugOperationMap extends OperationMap {
       readonly store?: boolean;
     };
     readonly memspace?: number;
+    readonly condition?: string;
+    readonly waitMs?: number;
   };
   readonly delete_checkpoint: { readonly id: number };
   readonly toggle_checkpoint: { readonly id: number; readonly enabled: boolean };
@@ -76,6 +94,8 @@ interface DebugOperationMap extends OperationMap {
   readonly profile_border: Record<string, unknown>;
   readonly profile_frame: Record<string, unknown>;
   readonly diagnose: Record<string, unknown>;
+  readonly trace: Record<string, unknown>;
+  readonly try_run: Record<string, unknown>;
 }
 
 interface RegisterSelector {
@@ -102,18 +122,14 @@ interface CheckpointOperationsRecord extends Record<string, unknown> {
   readonly store?: boolean;
 }
 
-const checkpointIdSchema = numberSchema({
-  description: "Debugger checkpoint identifier.",
-  integer: true,
-  minimum: 1,
-});
+/** Most instructions that a step lists; longer runs show the last ones. */
+const STEP_LINES = 40;
 
-const memspaceSchema = optionalSchema(numberSchema({
-  description: "VICE memory space (0=CPU, 1=Drive8, etc.).",
-  integer: true,
-  minimum: 0,
-  maximum: 4,
-}));
+const checkpointIdSchema = listed(numberSchema({ integer: true, minimum: 1 }), { type: "integer", description: "Checkpoint id." });
+
+const memspaceSchema = listed(optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 4 })), {
+  type: "integer", description: "0 = C64 (default), 1-4 = drive 8-11.",
+});
 
 const registerSelectorSchema = objectSchema<RegisterSelectorRecord>({
   description: "Selects a register by id or name.",
@@ -173,18 +189,20 @@ const createCheckpointArgsSchema = objectSchema({
   description: "Create a new checkpoint (breakpoint) in VICE.",
   properties: {
     op: literalSchema("create_checkpoint"),
-    address: addressSchema({ description: `Start address: ${ADDRESS_FORMS}.` }),
-    endAddress: optionalSchema(addressSchema({ description: "End address (inclusive) of an address range, in the same forms as address." })),
-    stopOnHit: optionalSchema(booleanSchema({ description: "Pause execution when hit (default true).", default: true })),
-    enabled: optionalSchema(booleanSchema({ description: "Whether the checkpoint is enabled.", default: true })),
+    address: sharedAddressSchema,
+    endAddress: optionalSchema(addressSchema({ description: "Inclusive end, in the same forms as address." })),
+    stopOnHit: optionalSchema(booleanSchema({ description: "Pause when hit.", default: true })),
+    enabled: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
     temporary: optionalSchema(booleanSchema({ description: "One-shot. Requires a running CPU.", default: false })),
-    label: optionalSchema(stringSchema({ description: "Optional human-readable label stored in-process.", maxLength: 64 })),
+    label: optionalSchema(stringSchema({ description: "Name shown at a hit.", maxLength: 64 })),
+    condition: conditionSchema,
+    waitMs: optionalSchema(numberSchema({ description: "Run on to the hit, up to this long, and report it.", integer: true, minimum: 1, maximum: 60000 })),
     operations: optionalSchema(objectSchema<CheckpointOperationsRecord>({
       description: "Checkpoint operation filters.",
       properties: {
-        execute: optionalSchema(booleanSchema({ description: "Trigger on execute (default true).", default: true })),
-        load: optionalSchema(booleanSchema({ description: "Trigger on memory load.", default: false })),
-        store: optionalSchema(booleanSchema({ description: "Trigger on memory store.", default: false })),
+        execute: optionalSchema(booleanSchema({ description: "Default true, or false when load or store is set." })),
+        load: optionalSchema(booleanSchema({ default: false })),
+        store: optionalSchema(booleanSchema({ default: false })),
       },
       additionalProperties: false,
     })),
@@ -195,10 +213,10 @@ const createCheckpointArgsSchema = objectSchema({
 });
 
 const deleteCheckpointArgsSchema = objectSchema({
-  description: "Remove a checkpoint by id.",
+  description: "Remove by id; id 0: all.",
   properties: {
     op: literalSchema("delete_checkpoint"),
-    id: checkpointIdSchema,
+    id: listed(numberSchema({ integer: true, minimum: 0 }), checkpointIdSchema.jsonSchema),
   },
   required: ["op", "id"],
   additionalProperties: false,
@@ -209,7 +227,7 @@ const toggleCheckpointArgsSchema = objectSchema({
   properties: {
     op: literalSchema("toggle_checkpoint"),
     id: checkpointIdSchema,
-    enabled: booleanSchema({ description: "Set to true to enable, false to disable." }),
+    enabled: listed(booleanSchema(), { type: "boolean" }),
   },
   required: ["op", "id", "enabled"],
   additionalProperties: false,
@@ -220,7 +238,7 @@ const setConditionArgsSchema = objectSchema({
   properties: {
     op: literalSchema("set_condition"),
     id: checkpointIdSchema,
-    expression: stringSchema({ description: "VICE monitor conditional expression.", minLength: 1 }),
+    expression: stringSchema({ description: "As condition of create_checkpoint.", minLength: 1 }),
   },
   required: ["op", "id", "expression"],
   additionalProperties: false,
@@ -318,9 +336,11 @@ const continueExecutionArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-/** Publishes a short JSON schema in tools/list and keeps the full validation of `schema`. */
-function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, path) => schema.parse(value, path) };
+/** The report without its stop reason, when the wait itself explains the outcome. */
+function withoutReason<T extends { reason?: string }>(report: T, drop: boolean): Omit<T, "reason"> {
+  if (!drop) return report;
+  const { reason: _reason, ...rest } = report;
+  return rest;
 }
 
 const INTEGER = { type: "integer" } as const;
@@ -350,10 +370,10 @@ const profileBorderArgsSchema = objectSchema({
 });
 
 const profileFrameArgsSchema = objectSchema({
-  description: "Cycles per routine per frame from VICE 3.10 CPU history.",
+  description: "Raster timeline and cycles per routine; frameClock: statistics.",
   properties: {
     op: literalSchema("profile_frame"),
-    frameClock: frameClockSchema,
+    frameClock: listed(optionalSchema(frameClockSchema), frameClockSchema.jsonSchema),
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
       properties: { entry: addressSchema({ maxLength: 64 }), exit: optionalSchema(addressSchema({ maxLength: 64 })) },
@@ -362,15 +382,15 @@ const profileFrameArgsSchema = objectSchema({
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
     mainLoop: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })), { type: "string" }),
   },
-  required: ["op", "frameClock"],
+  required: ["op"],
   additionalProperties: false,
 });
 
 const diagnoseArgsSchema = objectSchema({
-  description: "Crash verdict from PC, stack, vectors; on hardware from crash_record.",
+  description: "Name the fault of a failing program; on hardware from crash_record.",
   properties: {
     op: literalSchema("diagnose"),
-    samples: optionalInteger(2, 10, 3),
+    samples: listed(optionalSchema(numberSchema({ integer: true, minimum: 2, maximum: 10 })), INTEGER),
     sampleIntervalMs: optionalInteger(10, 1000, 50),
     codeRange: listed(optionalSchema(objectSchema<{ start: string; end: string }>({
       properties: { start: addressSchema(), end: addressSchema() },
@@ -379,7 +399,7 @@ const diagnoseArgsSchema = objectSchema({
     })), { type: "object", properties: { start: {}, end: {} } }),
     stackDepth: optionalInteger(2, 64, 16),
     frameCounter: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
-    history: optionalInteger(0, 64, 16),
+    history: optionalInteger(0, 64, 8),
     crashRecord: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
   },
   required: ["op"],
@@ -405,38 +425,55 @@ const debugOperationSchemas = [
   profileBorderArgsSchema,
   profileFrameArgsSchema,
   diagnoseArgsSchema,
+  traceArgsSchema,
+  tryRunArgsSchema,
 ] as const;
 
-const checkpointLabels = new WeakMap<DebugCtx["client"], Map<number, string>>();
-
-/** The step did not finish within the wait: the tool stopped the CPU itself, so the result is not a success. */
-function stepNotFinishedResult(what: string, pc: number | undefined, extra: Record<string, unknown>) {
-  const where = pc !== undefined ? ` at PC=${formatAddress(pc)}` : "";
-  return textResult(
-    `${what} did not finish within the wait; the tool stopped the CPU${where}.`,
-    { success: false, stopped: false, ...(pc !== undefined ? { pc: formatAddress(pc) } : {}), ...extra },
-  );
-}
-
-function stepInterruptedResult(
+/**
+ * Result of step and step_return. A step that did not finish within the wait (the tool then stopped the CPU itself) or
+ * that a checkpoint or JAM cut short is not a success.
+ */
+async function stepResult(
+  ctx: DebugCtx,
+  outcome: Awaited<ReturnType<DebugCtx["client"]["viceStepReturn"]>> | undefined,
   what: string,
-  outcome: { readonly checkpointIds?: readonly number[]; readonly jammed?: boolean },
-  pc: number | undefined,
-  extra: Record<string, unknown>,
+  done: string,
+  options: { readonly extra: Record<string, unknown>; readonly requested?: Record<string, unknown>; readonly last?: number },
 ) {
-  if (!outcome.checkpointIds?.length && !outcome.jammed) return undefined;
-  const reason = outcome.jammed ? "a CPU JAM" : `checkpoint ${outcome.checkpointIds!.join(", ")}`;
-  const where = pc === undefined ? "" : ` at PC=${formatAddress(pc)}`;
-  return textResult(
-    `${what} was interrupted by ${reason}; CPU stopped${where}.`,
-    {
-      success: false, cpu: "stopped", stoppedEarly: true,
-      ...(outcome.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}),
-      ...(pc !== undefined ? { pc: formatAddress(pc) } : {}),
-      ...extra,
-    },
-  );
+  const unfinished = outcome !== undefined && outcome.stopped === false;
+  const early = !unfinished && outcome !== undefined && (outcome.jammed || (outcome.checkpointIds?.length ?? 0) > 0);
+  const { cpu: _cpu, ...report } = await reportCpu(ctx, {
+    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}) },
+    ...(options.last !== undefined ? { last: options.last } : {}),
+  });
+  const pc = report.pc ?? (outcome?.pc === undefined ? undefined : formatAddress(outcome.pc));
+  const where = pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
+  if (unfinished) {
+    return textResult(`${what} did not finish within the wait; the tool stopped the CPU${where}.`, { success: false, stopped: false, ...options.extra, ...report, ...(pc ? { pc } : {}) });
+  }
+  if (early) {
+    const cause = outcome.jammed ? "a CPU JAM" : `checkpoint ${outcome.checkpointIds!.join(", ")}`;
+    return textResult(`${what} was interrupted by ${cause}; CPU stopped${where}.`, { success: false, cpu: "stopped", stoppedEarly: true, ...(options.requested ?? options.extra), ...report });
+  }
+  if (report.atJam) {
+    return textResult(`${what} ended at a JAM instruction${where}: it halts the CPU until a reset, so no step or continue_execution goes further.`, { success: false, cpu: "stopped", ...(options.requested ?? options.extra), ...report });
+  }
+  return textResult(`${done}; CPU stopped${where}.`, { success: true, ...options.extra, cpu: "stopped", ...report });
 }
+
+/** Runs a command on one checkpoint; a missing id is answered with the ids that exist. */
+async function onCheckpoint<T>(ctx: DebugCtx, id: number, command: () => Promise<T>): Promise<T> {
+  try {
+    return await command();
+  } catch (error) {
+    if (!(error instanceof Error) || !/object does not exist/.test(error.message)) throw error;
+    const existing = await ctx.client.viceCheckpointList();
+    const list = existing.map((cp) => `${cp.id} (${labelsOf(ctx.client).get(cp.id) ?? place(cp.start, getViceSymbols())})`).join(", ");
+    throw new ToolValidationError(`There is no checkpoint ${id}. ${list ? `Existing: ${list}.` : "No checkpoint is set."}`, { path: "$.id" });
+  }
+}
+
+const conditionFor = (expression: string, path: string) => translateCondition(expression, (name) => getSymbolAddress(name) ?? resolveAddressSymbol(name), path);
 
 const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   list_checkpoints: async (_args, ctx) => {
@@ -445,7 +482,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       ctx.logger.info("Listing VICE checkpoints");
       const checkpoints = await ctx.client.viceCheckpointList();
       return jsonResult(
-        { checkpoints: checkpoints.map((cp) => formatCheckpoint(cp, checkpointLabels.get(ctx.client)?.get(cp.id))) },
+        { checkpoints: checkpoints.map((cp) => formatCheckpoint(cp, labelsOf(ctx.client).get(cp.id))) },
         { success: true, count: checkpoints.length },
       );
     } catch (error) {
@@ -455,9 +492,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   get_checkpoint: async (args, ctx) => {
     try {
       const parsed = getCheckpointArgsSchema.parse(args);
-      const checkpoint = await ctx.client.viceCheckpointGet(parsed.id);
+      const checkpoint = await onCheckpoint(ctx, parsed.id, () => ctx.client.viceCheckpointGet(parsed.id));
       return jsonResult(
-        { checkpoint: formatCheckpoint(checkpoint, checkpointLabels.get(ctx.client)?.get(checkpoint.id)) },
+        { checkpoint: formatCheckpoint(checkpoint, labelsOf(ctx.client).get(checkpoint.id)) },
         { success: true },
       );
     } catch (error) {
@@ -469,7 +506,11 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       const parsed = createCheckpointArgsSchema.parse(args);
       const start = parseAddress(parsed.address, "address");
       const end = parsed.endAddress ? parseAddress(parsed.endAddress, "endAddress") : start;
+      if (end < start) throw new ToolValidationError(`endAddress ${formatAddress(end)} is below address ${formatAddress(start)}.`, { path: "$.endAddress" });
       const operations = parsed.operations ?? ({} as CheckpointOperationsRecord);
+      const condition = parsed.condition === undefined ? undefined : conditionFor(parsed.condition, "$.condition");
+      // Read before the checkpoint exists: a running CPU may hit it at once, and that stop is the one to report.
+      const wasStopped = parsed.waitMs !== undefined && await cpuState(ctx) === "stopped";
       const created = await ctx.client.viceCheckpointCreate({
         start,
         end,
@@ -477,25 +518,32 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         enabled: parsed.enabled ?? true,
         temporary: parsed.temporary ?? false,
         operations: {
-          execute: operations.execute !== false,
+          execute: operations.execute ?? !(operations.load === true || operations.store === true),
           load: operations.load === true,
           store: operations.store === true,
         },
         memspace: normaliseMemspace(parsed.memspace),
-      });
-      let labels = checkpointLabels.get(ctx.client);
-      if (parsed.label) {
-        if (!labels) {
-          labels = new Map();
-          checkpointLabels.set(ctx.client, labels);
-        }
-        labels.set(created.id, parsed.label);
-      } else {
-        labels?.delete(created.id);
-      }
+      }, condition);
+      if (parsed.label) labelsOf(ctx.client).set(created.id, parsed.label);
+      else labelsOf(ctx.client).delete(created.id);
       ctx.logger.info("Created VICE checkpoint", { id: created.id, start: formatAddress(created.start), label: parsed.label });
+      if (parsed.waitMs !== undefined) {
+        // Waiting for the hit means running to it, also from a stop.
+        if (wasStopped) await ctx.client.viceExitMonitor();
+        await ctx.client.viceWaitForStop(parsed.waitMs, ctx.signal);
+        const report = await reportCpu(ctx);
+        const hit = report.checkpointIds?.includes(created.id) ?? false;
+        return jsonResult(
+          {
+            checkpoint: { id: created.id, ...(condition ? { condition } : {}) }, hit,
+            ...(hit ? {} : { note: `Checkpoint ${created.id} was not hit ${report.cpu === "stopped" ? "before the CPU stopped for another reason" : `within ${parsed.waitMs} ms`} and stays set.` }),
+            ...report,
+          },
+          { success: true, id: created.id, hit },
+        );
+      }
       return jsonResult(
-        { checkpoint: formatCheckpoint(created, parsed.label) },
+        { checkpoint: { ...formatCheckpoint(created, parsed.label), ...(condition ? { condition } : {}) } },
         { success: true, id: created.id },
       );
     } catch (error) {
@@ -505,8 +553,16 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   delete_checkpoint: async (args, ctx) => {
     try {
       const parsed = deleteCheckpointArgsSchema.parse(args);
-      await ctx.client.viceCheckpointDelete(parsed.id);
-      checkpointLabels.get(ctx.client)?.delete(parsed.id);
+      if (parsed.id === 0) {
+        const ids = (await ctx.client.viceCheckpointList()).map((checkpoint) => checkpoint.id);
+        for (const id of ids) {
+          await ctx.client.viceCheckpointDelete(id);
+          labelsOf(ctx.client).delete(id);
+        }
+        return textResult(ids.length ? `Deleted checkpoints ${ids.join(", ")}.` : "No checkpoint was set.", { success: true, deleted: ids });
+      }
+      await onCheckpoint(ctx, parsed.id, () => ctx.client.viceCheckpointDelete(parsed.id));
+      labelsOf(ctx.client).delete(parsed.id);
       ctx.logger.info("Deleted VICE checkpoint", { id: parsed.id });
       return textResult(`Deleted checkpoint ${parsed.id}.`, { success: true, id: parsed.id });
     } catch (error) {
@@ -516,7 +572,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   toggle_checkpoint: async (args, ctx) => {
     try {
       const parsed = toggleCheckpointArgsSchema.parse(args);
-      await ctx.client.viceCheckpointToggle(parsed.id, parsed.enabled);
+      await onCheckpoint(ctx, parsed.id, () => ctx.client.viceCheckpointToggle(parsed.id, parsed.enabled));
       ctx.logger.info(parsed.enabled ? "Enabled VICE checkpoint" : "Disabled VICE checkpoint", { id: parsed.id });
       return textResult(
         `Checkpoint ${parsed.id} ${parsed.enabled ? "enabled" : "disabled"}.`,
@@ -529,11 +585,12 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   set_condition: async (args, ctx) => {
     try {
       const parsed = setConditionArgsSchema.parse(args);
-      await ctx.client.viceCheckpointSetCondition(parsed.id, parsed.expression);
+      const condition = conditionFor(parsed.expression, "$.expression");
+      await onCheckpoint(ctx, parsed.id, () => ctx.client.viceCheckpointSetCondition(parsed.id, condition));
       ctx.logger.info("Updated checkpoint condition", { id: parsed.id });
       return textResult(
-        `Updated condition for checkpoint ${parsed.id}.`,
-        { success: true, id: parsed.id },
+        `Updated condition for checkpoint ${parsed.id}: ${condition}.`,
+        { success: true, id: parsed.id, condition },
       );
     } catch (error) {
       return handleToolError(error);
@@ -623,16 +680,11 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       const count = parsed.count ?? 1;
       const stepOver = parsed.mode === "over";
       const outcome = await ctx.client.viceStepInstructions(count, { stepOver });
-      if (outcome && outcome.stopped === false) return stepNotFinishedResult("Step", outcome.pc, { count, mode: stepOver ? "over" : "into" });
       ctx.logger.info("Stepped instructions", { count, stepOver });
-      const { registers, pc } = await registerSnapshotAfterStep(ctx);
-      const interrupted = outcome && stepInterruptedResult("Step", outcome, pc, { requestedCount: count, mode: stepOver ? "over" : "into", registers });
-      if (interrupted) return interrupted;
-      const where = pc !== undefined ? ` PC=${formatAddress(pc)}` : "";
-      return textResult(
-        `Stepped ${count} instruction${count === 1 ? "" : "s"}${stepOver ? " (over)" : ""}; CPU stopped at${where || " an unknown PC"}.`,
-        { success: true, count, mode: stepOver ? "over" : "into", cpu: "stopped", ...(pc !== undefined ? { pc: formatAddress(pc) } : {}), ...(registers ? { registers } : {}) },
-      );
+      const mode = stepOver ? "over" : "into";
+      return await stepResult(ctx, outcome, "Step", `Stepped ${count} instruction${count === 1 ? "" : "s"}${stepOver ? " (over)" : ""}`, {
+        extra: { count, mode }, requested: { requestedCount: count, mode }, ...(stepOver ? {} : { last: Math.max(5, Math.min(count, STEP_LINES)) }),
+      });
     } catch (error) {
       return handleToolError(error);
     }
@@ -641,15 +693,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
     try {
       stepReturnArgsSchema.parse(args);
       const outcome = await ctx.client.viceStepReturn();
-      if (outcome && outcome.stopped === false) return stepNotFinishedResult("Step until return", outcome.pc, {});
       ctx.logger.info("Stepped until return");
-      const { registers, pc } = await registerSnapshotAfterStep(ctx);
-      const interrupted = outcome && stepInterruptedResult("Step until return", outcome, pc, { registers });
-      if (interrupted) return interrupted;
-      return textResult(
-        `Continued execution until the current routine returned; CPU stopped at${pc !== undefined ? ` PC=${formatAddress(pc)}` : " an unknown PC"}.`,
-        { success: true, cpu: "stopped", ...(pc !== undefined ? { pc: formatAddress(pc) } : {}), ...(registers ? { registers } : {}) },
-      );
+      return await stepResult(ctx, outcome, "Step until return", "Continued execution until the current routine returned", { extra: {} });
     } catch (error) {
       return handleToolError(error);
     }
@@ -658,7 +703,11 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
     try {
       const parsed = getMonitorStateArgsSchema.parse(args);
       const memspace = normaliseMemspace(parsed.memspace);
-      const [{ registers, pc }, { cpu, checkpointIds }] = await Promise.all([registerSnapshot(ctx, memspace), monitorState(ctx)]);
+      if (memspace === 0) {
+        const report = await reportCpu(ctx);
+        if (report.pc !== undefined) return jsonResult({ memspace, ...report }, { success: true, memspace });
+      }
+      const [{ registers, pc }, { cpu, checkpointIds }] = await Promise.all([registerSnapshot(ctx, memspace), cpuStateOf(ctx)]);
       ctx.logger.info("Read monitor state", { memspace, pc: pc !== undefined ? formatAddress(pc) : "unknown" });
       return jsonResult(
         { memspace, cpu, pc: pc !== undefined ? formatAddress(pc) : undefined, ...(checkpointIds?.length ? { checkpointIds } : {}), registers },
@@ -744,8 +793,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         }
       }
       const matched = settled;
-      const regs = formatRegisters(values, metadata);
-      const { cpu, checkpointIds } = await monitorState(ctx);
+      const report = await reportCpu(ctx);
+      const { cpu } = report;
       ctx.logger.info("wait_for_state settled", { matched, pc: currentPC !== undefined ? formatAddress(currentPC) : "unknown" });
       return jsonResult(
         {
@@ -754,10 +803,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           ...(noSession ? { reason: "no debug session; nothing can stop the CPU" } : {}),
           ...(!matched && targetPC !== undefined && !stoppedElsewhere && cpu === "running" ? { reason: "the CPU is running; a match needs the CPU stopped at expectedPC, for example at a stopping checkpoint set there" } : {}),
           ...(stoppedElsewhere ? { stoppedElsewhere: true, reason: "the CPU is stopped at another address and cannot reach expectedPC until it is resumed (continue_execution or step)" } : {}),
-          cpu,
-          pc: currentPC !== undefined ? formatAddress(currentPC) : undefined,
-          ...(checkpointIds?.length ? { checkpointIds } : {}),
-          registers: regs,
+          ...(currentPC !== undefined ? { pc: formatAddress(currentPC) } : {}),
+          ...withoutReason(report, noSession || stoppedElsewhere),
         },
         { success: true, matched },
       );
@@ -778,7 +825,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           details: { result },
         });
       }
-      checkpointLabels.delete(ctx.client);
+      labelsOf(ctx.client).clear();
       registerMetadataCache.delete(ctx.client); // a new emulator process may describe its registers differently
       clearViceSymbols(); // a restarted emulator runs no program
       return textResult("VICE process stopped and restarted.", { success: true });
@@ -789,8 +836,10 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   continue_execution: async (args, ctx) => {
     try {
       continueExecutionArgsSchema.parse(args);
+      const { atJam, pc } = await cpuState(ctx) === "stopped" ? await reportCpu(ctx, { last: 0 }) : {};
       const result = await ctx.client.viceExitMonitor();
-      if (result?.stopped) return textResult("Execution resumed and the CPU stopped again.", { success: true, cpu: "stopped" });
+      if (atJam && !result?.stopped) return textResult(`Resumed, but the CPU is at a JAM instruction at PC=${pc}: it halts there until a reset (c64_system op reset).`, { success: false, atJam, pc });
+      if (result?.stopped) return textResult("Execution resumed and the CPU stopped again.", { success: true, ...await reportCpu(ctx) });
       if (result?.resumed === false) return textResult("No paused VICE session to resume.", { success: true, resumed: false });
       ctx.logger.info("Continued execution — CPU resumed");
       return textResult("Execution resumed.", { success: true });
@@ -847,8 +896,14 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   profile_frame: async (args, ctx) => {
     try {
       const parsed = profileFrameArgsSchema.parse(args) as {
-        frameClock: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
+        frameClock?: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
       };
+      if (parsed.frameClock === undefined) {
+        if (parsed.routines !== undefined || parsed.mainLoop !== undefined) throw new ToolValidationError("routines and mainLoop need a frameClock.", { path: "$.frameClock" });
+        // The default of 60 is for the statistics; the timeline looks at a few frames.
+        const frames = (args as { frames?: unknown }).frames === undefined ? 3 : Math.min(parsed.frames ?? 3, 6);
+        return jsonResult(await frameTimeline(ctx, frames), { success: true });
+      }
       const symbols = getViceSymbolNames();
       const given = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
       if (given.length !== 1) throw new ToolValidationError("frameClock needs exactly one of label and rasterLine.", { path: "$.frameClock" });
@@ -875,6 +930,20 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       return handleToolError(error);
     }
   },
+  trace: async (args, ctx) => {
+    try {
+      return await executeTrace(args, ctx);
+    } catch (error) {
+      return handleToolError(error);
+    }
+  },
+  try_run: async (args, ctx) => {
+    try {
+      return await executeTryRun(args, ctx);
+    } catch (error) {
+      return handleToolError(error);
+    }
+  },
   diagnose: async (args, ctx) => {
     try {
       const parsed = diagnoseArgsSchema.parse(args);
@@ -893,10 +962,17 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (counter !== undefined && counter > 0xfffe) {
         throw new ToolValidationError("frameCounter is two bytes and must end at $FFFF or below.", { path: "$.frameCounter" });
       }
+      // Samples taken over time are only needed when the caller asks for them or VICE has no CPU history.
+      if (parsed.samples === undefined) {
+        const quick = await diagnoseFromHistory(ctx, {
+          lines: (parsed.history as number | undefined) ?? 8, ...(parsed.history === undefined ? {} : { showLast: true }), ...(codeRange ? { codeRange } : {}), ...(counter === undefined ? {} : { frameCounter: counter }),
+        });
+        if (quick) return jsonResult(quick, { success: true, verdict: quick.verdict });
+      }
       const result = await sampleCpu(ctx, {
         samples: (parsed.samples as number | undefined) ?? 3,
         intervalMs: (parsed.sampleIntervalMs as number | undefined) ?? 50,
-        history: (parsed.history as number | undefined) ?? 16,
+        history: (parsed.history as number | undefined) ?? 8,
         ...(counter !== undefined ? { counter } : {}),
       });
       const symbols = getViceSymbols();
@@ -923,7 +999,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           port01,
           vectors,
           stack,
-          ...(result.history ? { history: result.history.map((entry) => describeHistoryEntry(entry, symbols)) } : {}),
+          ...(result.history ? { last: foldedHistory(analyzeFlow(result.history, result.memory).steps, symbols, (parsed.history as number | undefined) ?? 8) } : {}),
           ...(counter !== undefined
             ? {
                 frameCounter: {
@@ -949,26 +1025,6 @@ type RegisterMetadata = import("../vice/viceClient.js").ViceRegisterMetadata;
 type RegisterValue = import("../vice/viceClient.js").ViceRegisterValue;
 type DebugCtx = Parameters<(typeof debugOperationHandlers)["get_registers"]>[1];
 
-// Register metadata does not change while the emulator runs, so it is read once per client and
-// memory space (HARD06 PROGMEM-13). nuclear_reset starts a new emulator and drops the cache.
-const registerMetadataCache = new WeakMap<object, Map<number, Promise<RegisterMetadata[]>>>();
-
-function registerMetadata(ctx: DebugCtx, memspace: number): Promise<RegisterMetadata[]> {
-  let perClient = registerMetadataCache.get(ctx.client);
-  if (!perClient) {
-    perClient = new Map();
-    registerMetadataCache.set(ctx.client, perClient);
-  }
-  let pending = perClient.get(memspace);
-  if (!pending) {
-    pending = ctx.client.viceRegistersAvailable(memspace as import("../vice/viceClient.js").ViceMemspace);
-    perClient.set(memspace, pending);
-    const cached = pending;
-    pending.catch(() => { if (perClient!.get(memspace) === cached) perClient!.delete(memspace); });
-  }
-  return pending;
-}
-
 const STATUS_REGISTER_NAMES = new Set(["FL", "SR", "P"]);
 
 /** 6502 status register bits 7..0: N V - B D I Z C (MOS MCS6500 Microcomputer Family Programming Manual, section 3). */
@@ -988,8 +1044,6 @@ function formatRegisters(values: readonly RegisterValue[], metadata: readonly Re
     return {
       id: value.id,
       name: meta?.name,
-      bits: meta?.bits,
-      size: value.size,
       value: value.value,
       hex: `$${value.value.toString(16).toUpperCase().padStart(digits, "0")}`,
       ...(meta && bits === 8 && STATUS_REGISTER_NAMES.has(meta.name.toUpperCase()) ? { flags: statusFlags(value.value) } : {}),
@@ -1001,19 +1055,8 @@ function pcOf(registers: ReadonlyArray<{ name?: string; value: number }>): numbe
   return registers.find((r) => r.name?.toUpperCase() === "PC")?.value;
 }
 
-/** Current logical CPU state and stopping checkpoints reported by VICE. */
-async function monitorState(ctx: DebugCtx): Promise<{ cpu: "stopped" | "running"; checkpointIds?: readonly number[] }> {
-  try {
-    const state = await ctx.client.viceWaitForStop(0);
-    if (state.session && state.stopped) return { cpu: "stopped", checkpointIds: state.checkpointIds };
-  } catch {
-    // An unavailable monitor has no tracked stop.
-  }
-  return { cpu: "running" };
-}
-
 async function cpuState(ctx: DebugCtx): Promise<"stopped" | "running"> {
-  return (await monitorState(ctx)).cpu;
+  return (await cpuStateOf(ctx)).cpu;
 }
 
 /**
@@ -1068,18 +1111,67 @@ async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: 
   }
 }
 
-/** One executed instruction as compact text fields; `cycle` is the machine cycle count at its start. */
-function describeHistoryEntry(entry: ViceCpuHistoryEntry, symbols: ReadonlyMap<number, string>) {
-  const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");
-  const symbol = nearestSymbol(entry.pc, symbols);
-  const [line] = disassemble(Uint8Array.from([...entry.bytes, 0, 0]), entry.pc, 1, symbols);
-  return {
-    pc: formatWord(entry.pc),
-    ...(symbol ? { symbol } : {}),
-    ...(line ? { asm: `${line.mnemonic} ${line.operandLabel ?? line.operand}`.trim() } : {}),
-    regs: `A=${hex(entry.a)} X=${hex(entry.x)} Y=${hex(entry.y)} SP=${hex(entry.sp)} P=${hex(entry.flags)}`,
-    cycle: Number(entry.cycle),
-  };
+/** Runs `frames` frames with a history that holds them, and describes them. */
+async function frameTimeline(ctx: DebugCtx, frames: number) {
+  return await ctx.client.viceControlCpu(async (client, cpu) => {
+    const metadata = await cachedRegisterMetadata(client, 0);
+    const timing = await videoTiming(client);
+    // A frame holds at most 9,828 instructions of 2 cycles.
+    const wanted = (frames + 2) * 9828;
+    const depth = await startFreshHistory(client);
+    try {
+      const stop = await cpu.run(Math.ceil((frames + 1.5) * cyclesPerFrame(timing) / CYCLES_PER_MS));
+      const view = await readMachine(client, metadata, { history: Math.min(65535, wanted) });
+      if (stop.stopped) cpu.leaveStopped(stop);
+      if (!view.history?.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
+      const { line = 0, cycle = 0 } = view.registers;
+      return { ...describeTimeline(view.history, view.memory, { line, cycle }, timing, getViceSymbols()), ...(stop.stopped ? { stoppedAt: stop.checkpointIds } : {}) };
+    } finally {
+      if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth);
+    }
+  });
+}
+
+/** Interrupt sources from a snapshot that VICE writes to a temporary directory; undefined when that does not work. */
+async function readChips(saveSnapshot: (file: string) => Promise<void>): Promise<ChipState | undefined> {
+  const directory = await mkdtemp(join(tmpdir(), "c64bridge-chips-"));
+  try {
+    const file = join(directory, "state.vsf");
+    await saveSnapshot(file);
+    return parseChipState(await readFile(file));
+  } catch {
+    return undefined;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** Every fault of the last executed instructions, from one stop of the CPU. Undefined on a VICE without CPU history. */
+async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; showLast?: boolean; frameCounter?: number; codeRange?: { start: number; end: number } }): Promise<(Diagnosis & CpuState) | undefined> {
+  const state = await cpuStateOf(ctx);
+  const here = await ctx.client.viceRunsHere();
+  const read = await ctx.client.viceInspect(async (client, saveSnapshot) => {
+    const view = await readMachine(client, await cachedRegisterMetadata(client, 0), { history: 8192, ...(state.checkpointIds ? { checkpointIds: state.checkpointIds } : {}) });
+    if (!view.history?.length) return undefined;
+    const banks = await client.banksAvailable();
+    const read = async (name: string, start: number, end: number) => {
+      const bank = banks.find((entry) => entry.name === name);
+      return bank ? Uint8Array.from(await client.memGetBank(start, end, bank.id)) : view.memory.subarray(start, end + 1);
+    };
+    const [ram, io, chips] = await Promise.all([read("ram", 0, 0xffff), read("io", 0xd000, 0xdfff), here ? readChips(saveSnapshot) : undefined]);
+    return { view, ram, io, frameCycles: cyclesPerFrame(await videoTiming(client)), ...(chips ? { chips } : {}) };
+  });
+  if (!read) return undefined;
+  const symbols = getViceSymbols();
+  const labels = labelsOf(ctx.client);
+  const executed = analyzeFlow(read.view.history!.slice(-1), read.view.memory).steps[0];
+  const reason = read.view.checkpoints.map((checkpoint) => describeCheckpointHit(checkpoint, labels.get(checkpoint.id), executed, symbols)).join("; ");
+  const { verdict, ...rest } = diagnose({
+    ...read, symbols, stopped: state.cpu === "stopped", lines: options.lines, ...(options.showLast ? { showLast: true } : {}), segments: getProgramSegments(), ...(getProgramImage() ? { image: getProgramImage()! } : {}),
+    ...(reason ? { reason } : {}), ...(options.codeRange ? { codeRange: options.codeRange } : {}),
+    ...(options.frameCounter === undefined ? {} : { frameCounter: options.frameCounter }),
+  });
+  return { verdict, ...state, ...(reason ? { reason } : {}), ...rest };
 }
 
 /** The address of the label `crash_record` in the loaded symbols. */
@@ -1163,16 +1255,6 @@ async function diagnoseHardware(
   );
 }
 
-/** After a step the registers are a convenience: a failed read leaves them out instead of failing the step. */
-async function registerSnapshotAfterStep(ctx: DebugCtx): Promise<{ registers?: ReturnType<typeof formatRegisters>; pc?: number }> {
-  try {
-    return await registerSnapshot(ctx);
-  } catch (error) {
-    ctx.logger.warn("Unable to read registers after the step", { error: error instanceof Error ? error.message : String(error) });
-    return {};
-  }
-}
-
 async function registerSnapshot(ctx: DebugCtx, memspace = 0) {
   const [metadata, values] = await Promise.all([registerMetadata(ctx, memspace), ctx.client.viceRegistersGet(memspace)]);
   const registers = formatRegisters(values, metadata);
@@ -1198,7 +1280,7 @@ export const debugModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_debug",
-      description: "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.",
+      description: "Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
       summary: "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
       inputSchema: discriminatedUnionSchema({
         description: "Available debugger operations.",
@@ -1209,7 +1291,7 @@ export const debugModuleGroup = defineToolModule({
         toggle_checkpoint: "write", set_condition: "write", list_registers: "read", get_registers: "read",
         set_registers: "write", step: "write", step_return: "write", get_monitor_state: "read",
         wait_for_state: "read", nuclear_reset: "destructive", continue_execution: "write",
-        profile_border: "read", profile_frame: "write", diagnose: "read",
+        profile_border: "read", profile_frame: "write", diagnose: "read", trace: "write", try_run: "write",
       },
       operationPlatforms: { profile_border: ["c64u", "vice"], profile_frame: ["vice"], diagnose: ["c64u", "u2", "vice"] },
       tags: ["debug", "breakpoint", "registers", "grouped"],

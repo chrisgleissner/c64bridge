@@ -91,15 +91,20 @@ tools; new work keeps it that way.
   verbs, and a parameter with the same meaning has the same name and format
   everywhere: `path`, `address` (`$HHHH` or decimal), `drive`, `timeoutMs`,
   `verify`, `overwrite`. Reuse the shared schema helpers.
-- **State every limit in the description,** as briefly as possible: the
-  backends, what it changes, size caps, and what it doesn't do. An agent can't
-  respect a limit it wasn't told about.
+- **Two texts.** The registry description states every limit: the backends,
+  what the operation changes, size caps, and what it doesn't do. It appears in
+  the README and in validation errors, which state the correct form.
+  `src/tools/listingText.ts` holds the shorter text for `tools/list`, which a
+  client sends again with every request. It keeps what a model needs to choose
+  the operation and to avoid a wrong call or data loss.
 - **Small `tools/list`** (project choice). Full per-operation schemas appear <!-- A:TOOL-871 -->
   only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the `op` enum and the
   descriptions alone must be enough to choose the right operation. A new
   operation may add at most 450 bytes to `tools/list` (description line, `op`
   enum entry and properties no other operation uses), and the whole listing
-  stays below 96,000 bytes. A tool's remainder (shared properties, tool
+  stays below 96,000 bytes. Names, descriptions and schemas together stay below
+  50,000 bytes, a description below 4,096 characters and a schema below 5,000
+  bytes (`toolListingText.test.mjs`). A tool's remainder (shared properties, tool
   description, annotations, `_meta`) may grow by at most 450 bytes over its
   baseline; a new tool's remainder is limited to 900 bytes. `mcpServerToolsSuite.mjs` enforces this against
   `test/fixtures/tools-list-operation-bytes.json`; shorten a description
@@ -109,8 +114,12 @@ tools; new work keeps it that way.
 
 ### Results and errors
 
-- **Return what the agent needs next:** `structuredContent` plus a short text
-  summary. Leave out bulk data unless asked for (for example raw pixels only
+- **Return what the agent needs next:** a handler returns `jsonResult` or
+  `textResult` with data; the server writes the data into the text as short
+  lines and sends no `structuredContent` (some clients would then drop the text),
+  except with `C64BRIDGE_STRUCTURED_CONTENT=1`. When the message already states a
+  field, name the field in `covers`; `test/wireResultCompleteness.test.mjs`
+  checks that no other fact is lost. Leave out bulk data unless asked for (for example raw pixels only
   with `includePixels: true`), cap large results, and mark cut-short results
   (`truncated: true`).
 - **Actionable errors.** Invalid arguments return a tool error (`isError`,

@@ -199,6 +199,25 @@ Test for the drive before the first `OPEN` with a name: the `CLOSE` after an `OP
 40 NEXT I:B=A:C=A
 ```
 
+## Read a key without waiting (GET)
+
+`GET A$` takes one key from the keyboard buffer and returns at once; `A$` is empty when no key was pressed. It works only in a program, not in direct mode. <!-- A:BAS-075 -->
+
+```basic
+10 REM WAIT FOR ANY KEY
+20 GET A$:IF A$="" THEN 20
+30 REM GAME LOOP: ACT ON A KEY, GO ON WITHOUT ONE
+40 GET A$:IF A$="" THEN 90
+50 IF A$=CHR$(17) THEN Y=Y+1:REM CURSOR DOWN
+60 IF A$=CHR$(145) THEN Y=Y-1:REM CURSOR UP
+70 IF A$=CHR$(157) THEN X=X-1:REM CURSOR LEFT
+80 IF A$=CHR$(29) THEN X=X+1:REM CURSOR RIGHT
+90 IF A$<>CHR$(13) THEN 40:REM RETURN ENDS THE LOOP
+```
+
+Empty the buffer before you wait for an answer: `POKE 198,0`. <!-- A:BAS-076 -->
+While held, only the cursor, INST/DEL and space keys repeat; `POKE 650,128` makes all keys repeat. <!-- A:MEM-131 -->
+
 ## Input Quirks
 
 **Problem:** An `INPUT` that is aborted with `RUN/STOP` or `RUN/STOP-RESTORE` can leave variables unchanged or partially set (not verified).
@@ -211,6 +230,8 @@ Test for the drive before the first `OPEN` with a name: the `CLOSE` after an `OP
 ```
 
 ## Screen Codes vs. PETSCII
+
+**Letters in both cases:** `upload_run_basic` stores `A`-`Z` and `a`-`z` of the source as the same unshifted codes `$41`-`$5A`, so `PRINT "Hello"` shows `HELLO`, or `hello` after `PRINT CHR$(14)`. For a capital in the lower-case character set write its shifted code, `$C1`-`$DA`: `PRINT CHR$(14)"{$c8}ello"` shows `Hello`. <!-- A:BAS-077 -->
 
 **Problem:** `PRINT` uses PETSCII codes, but `POKE` to screen memory requires screen codes (different mappings). <!-- A:BAS-044 -->
 
