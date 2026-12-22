@@ -20,281 +20,124 @@
         "capture_sequence",
         "compare_frames",
         "analyze_motion"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "durationMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "minimum": 200,
-      "maximum": 30000,
-      "default": 5000
+      "type": "integer"
     },
     "fps": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "minimum": 1,
-      "maximum": 25,
-      "default": 10
+      "type": "integer"
     },
     "outputPath": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "overwrite": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "count": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Frames.",
-      "minimum": 1,
-      "maximum": 32,
-      "default": 1
+      "type": "integer"
     },
     "includePixels": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Raw pixels (2 MiB cap).",
-      "default": false
+      "type": "boolean",
+      "description": "Raw pixels."
     },
     "format": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "png: MCP image blocks, at most 4 frames. Limits depend on op.",
+      "type": "string",
       "enum": [
         "png",
         "hires",
         "multicolor"
-      ]
-    },
-    "encoding": {
-      "type": [
-        "string",
-        "null"
       ],
-      "enum": [
-        "base64",
-        "hex"
-      ],
-      "default": "base64"
+      "description": "capture_frame: png; render_bitmap: hires, multicolor."
     },
     "area": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "VICE PAL: canvas 504x312, displayed 384x272",
+      "type": "string",
       "enum": [
         "canvas",
         "displayed"
       ],
-      "default": "canvas"
+      "description": "VICE: canvas 504x312 or displayed 384x272."
     },
     "prompt": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Natural language prompt for the PETSCII art.",
-      "minLength": 1
+      "type": "string"
     },
     "text": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Exact PETSCII text (overrides prompt). Limits depend on op.",
-      "minLength": 1
+      "type": "string"
     },
     "maxWidth": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum bitmap width in pixels (1-320).",
-      "minimum": 1,
-      "maximum": 320
+      "type": "integer"
     },
     "maxHeight": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum bitmap height in pixels (1-200).",
-      "minimum": 1,
-      "maximum": 200
+      "type": "integer"
     },
     "borderColor": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Border colour index (0-15). Limits depend on op.",
-      "minimum": 0,
-      "maximum": 15
+      "type": "integer"
     },
     "backgroundColor": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Background colour index (0-15). Limits depend on op.",
-      "minimum": 0,
-      "maximum": 15
+      "type": "integer"
     },
     "foregroundColor": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Foreground colour index (0-15).",
-      "minimum": 0,
-      "maximum": 15
+      "type": "integer"
     },
     "dryRun": {
       "type": "boolean",
-      "description": "When true, skip uploading the generated BASIC program to the C64.",
-      "default": false
+      "description": "Do not show it."
     },
     "bitmap": {
-      "description": "Explicit bitmap definition for PETSCII rendering.",
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "width": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 320
-        },
-        "height": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 200
-        },
-        "pixels": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1
-          }
-        }
-      },
-      "required": [
-        "width",
-        "height",
-        "pixels"
-      ],
-      "additionalProperties": false
+      "type": "object",
+      "description": "{width, height, pixels: [0|1, ...]}"
     },
     "sprite": {
-      "description": "63-byte sprite definition provided as base64/hex string or array of bytes.",
       "type": [
         "string",
         "array"
       ],
       "items": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 255
+        "type": "integer"
       },
-      "minItems": 63,
-      "maxItems": 63
+      "description": "63 bytes: hex, base64 or numbers."
     },
     "index": {
       "type": "integer",
-      "description": "Sprite index (0-7) to configure in screen memory.",
-      "minimum": 0,
-      "maximum": 7,
-      "default": 0
+      "description": "0-7."
     },
     "x": {
-      "type": "integer",
-      "description": "Sprite X position (0-511).",
-      "minimum": 0,
-      "maximum": 511,
-      "default": 100
+      "type": "integer"
     },
     "y": {
-      "type": "integer",
-      "description": "Sprite Y position (0-255).",
-      "minimum": 0,
-      "maximum": 255,
-      "default": 100
+      "type": "integer"
     },
     "color": {
-      "type": "integer",
-      "description": "Sprite colour index (0-15).",
-      "minimum": 0,
-      "maximum": 15,
-      "default": 1
+      "type": "integer"
     },
     "multicolour": {
-      "type": "boolean",
-      "description": "Enable multicolour mode for the sprite.",
-      "default": false
+      "type": "boolean"
     },
     "dataAddress": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Where to write the 64-byte block (multiple of 64, inside the current VIC bank); default is chosen clear of screen, charset and bitmap.",
-      "minimum": 0,
-      "maximum": 65472
+      "type": "integer",
+      "description": "Multiple of 64 in the VIC bank; default: a free block."
     },
     "imagePath": {
-      "type": "string",
-      "description": "Filesystem path of the source image (PNG, JPEG, BMP, GIF, TIFF, and other Jimp-supported formats).",
-      "minLength": 1
+      "type": "string"
     },
     "bitmapAddress": {
-      "description": "C64 address (integer or hex string like $2000).",
       "type": [
         "integer",
-        "string",
-        "null"
-      ],
-      "default": 8192
+        "string"
+      ]
     },
     "screenAddress": {
-      "description": "C64 address (integer or hex string like $2000).",
       "type": [
         "integer",
-        "string",
-        "null"
-      ],
-      "default": 1024
+        "string"
+      ]
     },
     "preserveAspect": {
       "type": "boolean",
-      "description": "Keep the image aspect ratio, padding with the background colour.",
       "default": true
     },
     "fileFormat": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Default: from format.",
+      "type": "string",
       "enum": [
         "koala",
         "artstudio"
@@ -302,14 +145,11 @@
     },
     "display": {
       "type": "boolean",
-      "description": "false: write the file only, no backend.",
-      "default": true
+      "default": true,
+      "description": "false: only write the file."
     },
     "dither": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": "string",
       "enum": [
         "none",
         "ordered",
@@ -317,16 +157,14 @@
       ]
     },
     "inputPath": {
-      "type": "string",
-      "description": "Source image."
+      "type": "string"
     },
     "outputDir": {
-      "type": "string",
-      "description": "Output directory."
+      "type": "string"
     },
     "name": {
       "type": "string",
-      "description": "File base name and label prefix."
+      "description": "File name and label prefix."
     },
     "mode": {
       "type": "string",
@@ -336,37 +174,22 @@
       ]
     },
     "cellWidth": {
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "cellHeight": {
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "sharedColors": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
         "type": "integer"
       }
     },
     "overlay": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "editor": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": "string",
       "enum": [
         "spd",
         "spm",
@@ -374,17 +197,11 @@
       ]
     },
     "background": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Paper: 0-15 or transparent."
+      "type": "string",
+      "description": "0-15 or transparent."
     },
     "padColor": {
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "target": {
       "type": "string",
@@ -404,129 +221,69 @@
       ]
     },
     "colors": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
         "type": "string"
       }
     },
     "frames": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Limits depend on op."
+      "type": "integer"
     },
     "colorMode": {
       "type": "string",
-      "description": "Ink colour per character or per tile.",
       "enum": [
         "char",
         "tile"
-      ]
+      ],
+      "description": "Ink per character or tile."
     },
     "tileWidth": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Multiple of 8, default 8."
+      "type": "integer",
+      "description": "Multiple of 8."
     },
     "tileHeight": {
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "contactSheet": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "gif": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "goldenPath": {
       "type": "string"
     },
     "framePath": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "capture": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "maskPath": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "White ignored."
+      "type": "string",
+      "description": "White is ignored."
     },
     "tolerance": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "minimum": 0,
-      "maximum": 255
+      "type": "integer"
     },
     "sequenceDir": {
       "type": "string"
     },
     "sprites": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "minimum": 0
-          },
-          {
-            "minimum": 0
-          },
-          {
-            "minimum": 1
-          },
-          {
-            "minimum": 1
-          },
-          {
-            "maximum": 15
-          }
-        ]
-      }
+        "type": "array"
+      },
+      "description": "[x, y, width, height, color] each."
     },
     "scroll": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     },
     "detail": {
-      "type": [
-        "boolean",
-        "null"
-      ]
+      "type": "boolean"
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding, area.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.\n- analyze_motion: Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. Required: sequenceDir. Optional: sprites, scroll, detail.",
-  "additionalProperties": false
+  ]
 }

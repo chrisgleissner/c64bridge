@@ -7,22 +7,13 @@
         "status",
         "start",
         "stop"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "listenMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Listening time.",
-      "minimum": 100,
-      "maximum": 2000,
-      "default": 500
+      "type": "integer"
     },
     "stream": {
       "type": "string",
-      "description": "Stream type to control (video/audio/debug).",
       "enum": [
         "video",
         "audio",
@@ -31,13 +22,10 @@
     },
     "target": {
       "type": "string",
-      "description": "UDP stream destination: IPv4 address or hostname, optional :port (1-65535), e.g. 192.168.1.10:11000. Sent unencrypted.",
-      "minLength": 1
+      "description": "IPv4 address or host name, optional :port."
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Streaming operations.\n\nOperations:\n- status: Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). Optional: listenMs.\n- start [write]: Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). Required: stream, target.\n- stop [write]: Stop an active Ultimate streaming session. Required: stream.",
-  "additionalProperties": false
+  ]
 }

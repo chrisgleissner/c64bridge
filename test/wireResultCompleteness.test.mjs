@@ -50,14 +50,14 @@ const CALLS = {
     ["c64_config", { op: "info" }],
     ["c64_system", { op: "list_tasks" }],
     ["c64_test", { op: "unit", source: "* = $1000\nf: lda #1\n rts\n", entry: "f", cases: [{ in: {}, expect: { a: 2 } }] }],
-    ["c64_sound", { op: "formats" }],
-    ["c64_sound", { op: "validate", inputPath: "tune.yaml" }],
-    ["c64_sound", { op: "lint", inputPath: "tune.yaml" }],
-    ["c64_sound", { op: "inspect", inputPath: "tune.yaml" }],
-    ["c64_sound", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }],
-    ["c64_sound", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
-    ["c64_sound", { op: "sid_info", inputPath: "tune.sid" }],
-    ["c64_sound", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
+    ["c64_sidwave", { op: "formats" }],
+    ["c64_sidwave", { op: "validate", inputPath: "tune.yaml" }],
+    ["c64_sidwave", { op: "lint", inputPath: "tune.yaml" }],
+    ["c64_sidwave", { op: "inspect", inputPath: "tune.yaml" }],
+    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }],
+    ["c64_sidwave", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
+    ["c64_sidwave", { op: "sid_info", inputPath: "tune.sid" }],
+    ["c64_sidwave", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
     ["c64_project", { op: "init", dir: "game", name: "game", toolchain: "builtin" }],
     ["c64_project", { op: "build", dir: "game" }],
     ["c64_project", { op: "status", dir: "game" }],
@@ -83,7 +83,7 @@ const CALLS = {
 function problemsOf(label, result, ignore) {
   const wire = toCallToolResult(result);
   const text = textOf(wire);
-  const problems = missingFacts(result.structuredContent?.data, text, ignore).map((fact) => `${label}: ${fact} is not in the text`);
+  const problems = missingFacts(result.structuredContent?.data, text, result.wire?.text === undefined ? ignore : [...(ignore ?? []), "message"]).map((fact) => `${label}: ${fact} is not in the text`);
   if ("structuredContent" in wire) problems.push(`${label}: structuredContent is sent`);
   if (/(^|\n)[[{]"/.test(text)) problems.push(`${label}: JSON is sent: ${text.slice(0, 200)}`);
   if (process.env.SHOW_WIRE_TEXT) console.log(`## ${label}\n${text.slice(0, 1500)}\n`);

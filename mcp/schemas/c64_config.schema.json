@@ -21,155 +21,72 @@
         "apply_profile",
         "write_cfg",
         "shuffle"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "category": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Configuration category (e.g. 'Audio'). Limits depend on op.",
-      "minLength": 1
+      "type": "string"
     },
     "item": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Configuration item (e.g. 'Volume'). Limits depend on op.",
-      "minLength": 1
+      "type": "string"
     },
     "includeSecretValues": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Return credential values (network password, FTP/Telnet passwords, Wi-Fi keys) in plain text. Default false: those values are replaced with ***.",
-      "default": false
+      "type": "boolean",
+      "description": "Show passwords and keys instead of ***."
     },
     "value": {
       "type": [
         "string",
         "number",
         "boolean"
-      ],
-      "description": "Configuration value (string, number or boolean). Limits depend on op."
+      ]
     },
     "updates": {
       "type": "object",
-      "description": "Categories mapped to item/value pairs (primitive values only), for example {\"Audio\": {\"Volume\": 80}}.",
-      "additionalProperties": {
-        "type": "object",
-        "description": "Item/value pairs of one category (primitive values only).",
-        "additionalProperties": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ]
-        }
-      }
+      "description": "{category: {item: value}}"
     },
     "path": {
       "type": "string",
-      "description": "Snapshot file path (absolute or workspace-relative).",
-      "minLength": 1
+      "description": "Snapshot file."
     },
     "overwrite": {
-      "type": "boolean",
-      "description": "Replace an existing file.",
-      "default": false
+      "type": "boolean"
     },
     "applyToFlash": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "When true, save the restored configuration to flash immediately (C64U/U64 and U2 only).",
-      "default": false
+      "type": "boolean",
+      "description": "Also save to flash."
     },
     "machine": {
       "type": "object",
-      "description": "turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC"
+      "description": "{turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC}"
     },
     "prgPath": {
       "type": "string"
     },
     "root": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Directory to search for programs (not recursive; the firmware lookup returns one match per extension)",
-      "minLength": 1,
-      "default": "/"
+      "type": "string",
+      "description": "Folder, not recursive."
     },
     "extensions": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": "array",
       "items": {
-        "type": "string",
-        "description": "File extensions to include (without dot)",
-        "minLength": 1
-      },
-      "maxItems": 8,
-      "default": [
-        "prg",
-        "crt"
-      ]
+        "type": "string"
+      }
     },
     "durationMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Duration to run each program in milliseconds",
-      "minimum": 1,
-      "maximum": 600000,
-      "default": 5000
+      "type": "integer"
     },
     "captureScreen": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Capture screen after each run",
+      "type": "boolean",
       "default": true
     },
     "maxPrograms": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum number of programs to run",
-      "minimum": 1,
-      "default": 10
+      "type": "integer"
     },
     "outputPath": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Output directory for run logs and captures",
-      "minLength": 1
-    },
-    "resetDelayMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay after reset operations.",
-      "minimum": 0,
-      "maximum": 1000,
-      "default": 100
+      "type": "string"
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Configuration operations.\n\nOperations:\n- list: List configuration categories reported by the firmware.\n- get: Read a category or item (Ultimate: choices). Required: category. Optional: item, includeSecretValues.\n- set [write]: Write a configuration value in the selected category. Required: category, item, value.\n- batch_update [write]: Apply several configuration updates at once. Pass `updates` as {category: {item: value}}. Optional: updates.\n- load_flash [c64u, u2] [destructive]: Load configuration from flash. Optional: category.\n- save_flash [c64u, u2] [destructive]: Persist the configuration to flash. Optional: category.\n- reset_defaults [c64u, u2] [destructive]: Reset configuration to factory defaults. Optional: category.\n- read_debugreg [c64u]: Read the Ultimate debug register ($D7FF).\n- write_debugreg [c64u] [destructive]: Write a hex value to the Ultimate debug register ($D7FF). Required: value.\n- info: Retrieve Ultimate hardware information and status.\n- version: Fetch firmware version details.\n- snapshot [write]: To a file. Required: path. Optional: overwrite.\n- restore [write]: Restore configuration from a snapshot file. Writes only items that differ; a category the device refuses (e.g. 403 for a wrong network password) does not stop the others and is named in the error. Required: path. Optional: applyToFlash.\n- diff: Compare configuration with a snapshot. Required: path.\n- apply_profile [write]: Apply a machine profile (turbo, REU, UCI, SIDs, video); returns the snapshot to restore and the unsupported entries. Required: machine.\n- write_cfg [write]: Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. Required: machine, prgPath. Optional: overwrite.\n- shuffle [c64u, u2] [write]: Run each PRG/CRT found, optionally capturing the screen. Optional: root, extensions, durationMs, captureScreen, maxPrograms, outputPath, resetDelayMs.",
-  "additionalProperties": false
+  ]
 }

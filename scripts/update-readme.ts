@@ -409,7 +409,7 @@ export function renderResourcesSection(): string[] {
   ]);
   rows.unshift([
     "`c64://platform/status`",
-    "Active backend, configured backends, access mode and which tools and operations each backend supports.",
+    "Active backend, configured backends, access mode and what the active backend does not support.",
   ]);
 
   return [

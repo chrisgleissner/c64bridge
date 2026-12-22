@@ -360,7 +360,7 @@ export function publishedToolDescription(tool: ToolDescriptor): string {
     const purpose = ownValue(text?.ops, op) ?? description;
     const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
     const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
-    const mark = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [every backend]" : "");
+    const mark = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [all backends]" : "");
     return `- ${op}${parameters ? `(${parameters})` : ""}${mark}`
       + `${effect === "destructive" ? " [destructive]" : ""}${purpose ? `: ${purpose}` : ""}`;
   });

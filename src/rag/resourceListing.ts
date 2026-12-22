@@ -3,7 +3,7 @@
  * only when to read the document. The README and c64://guide/index use the longer registry texts.
  */
 export const RESOURCE_LISTING_TEXT: Readonly<Record<string, string>> = {
-  "c64://guide/bootstrap": "Rules for every C64 program.",
+  "c64://guide/bootstrap": "C64 basics by topic, one section each: memory, VIC-II, IRQ, SID, BASIC, assembly.",
   "c64://guide/fast-paths": "Shortest way to common results.",
   "c64://guide/index": "Which document answers which question.",
   "c64://gamedev/index": "Read first for every game: chooses the target and names what to read.",
@@ -31,11 +31,11 @@ export const RESOURCE_LISTING_TEXT: Readonly<Record<string, string>> = {
   "c64://ultimate/testserver": "Leaderboard and match server for test runs.",
   "c64://ultimate/bench": "Measure turbo, badline, sprite and DMA cost.",
   "c64://vice/binary-monitor-spec": "Protocol of the VICE debugger.",
-  "c64://basic/spec": "Read before writing BASIC V2.",
+  "c64://basic/spec": "BASIC V2: variables, commands and functions, abbreviations, games.",
   "c64://basic/pitfalls": "Common BASIC mistakes.",
   "c64://basic/rom-routines": "Map of the BASIC ROM.",
   "c64://basic/api": "Callable BASIC ROM routines with inputs and outputs.",
-  "c64://assembly/6510-spec": "Read before writing assembly: instructions, cycles.",
+  "c64://assembly/6510-spec": "6510 syntax, addressing modes, opcode and cycle tables.",
   "c64://assembly/recipes": "Input, numbers, strings, copy, command parser.",
   "c64://sound/sid/spec": "SID registers.",
   "c64://sound/sid/file-format": "PSID and RSID files.",
