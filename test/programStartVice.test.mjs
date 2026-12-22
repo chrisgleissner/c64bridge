@@ -79,3 +79,23 @@ test("real VICE: program starts report what happened", async (t) => {
     assert.equal((await basic('10 PRINT "FREE"')).verified, true);
   }));
 });
+
+test("real VICE: a program that executes a JAM opcode is reported with the address; one that returns or loops is not", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  await withViceLock(() => realViceSession({ port: 6643, display: ":155", vice }, async (call) => {
+    const asm = (program) => call("c64_program", { op: "upload_run_asm", program, verify: true });
+    await assert.rejects(asm("* = $c000\n lda #1\n sta $0400\nbad: .byte 2\n"), /JAM opcode \$02 at bad \(\$C005\)/);
+    await assert.rejects(asm("* = $c000\n .byte 2\n"), /JAM opcode \$02 at \$C000/);
+    const stub = [0x01, 0x08, 0x0b, 0x08, 0x0a, 0, 0x9e, 0x32, 0x30, 0x36, 0x31, 0, 0, 0];
+    const run = (name, code) => {
+      const file = path.join(directory(), name);
+      fs.writeFileSync(file, Buffer.from([...stub, ...code]));
+      return call("c64_program", { op: "run_prg", path: file, verify: true });
+    };
+    await assert.rejects(run("jam.prg", [0xa9, 1, 0x8d, 0, 4, 2]), /JAM opcode \$02 at \$0812/);
+    assert.equal((await run("rts.prg", [0xa9, 1, 0x8d, 0, 4, 0x60, 2])).verified, true);
+    assert.equal((await run("loop.prg", [0xee, 0, 4, 0x4c, 0x0d, 8, 2])).running, true);
+    await assert.rejects(call("c64_program", { op: "upload_run_basic", program: "10 POKE 49152,2\n20 SYS 49152", verify: true }), /JAM opcode \$02 at \$C000/);
+  }));
+});

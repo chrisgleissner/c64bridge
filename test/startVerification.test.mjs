@@ -336,3 +336,65 @@ test("two program starts at the same time wait for each other, so each reports o
   await first;
   assert.equal(ctx.client.starts, before + 1);
 });
+
+/** Lets `ctx` answer as a VICE whose CPU is at `pc`; the JAM event is not sent, as with the default JAMAction. */
+function viceCpuAt(ctx, pc, stop = { session: false, stopped: false }) {
+  const monitor = {
+    async registersAvailable() { return [{ id: 3, name: "PC", bits: 16, size: 2 }]; },
+    async registersGet() { return [{ id: 3, size: 2, value: pc }]; },
+    memGet: async (start, end) => ctx.client.readMemoryRaw(start, end - start + 1),
+  };
+  ctx.client.viceWaitForStop = async () => stop;
+  ctx.client.viceInspect = async (fn) => fn(monitor);
+  return ctx;
+}
+const STUB = [0x01, 0x08, 0x0b, 0x08, 0x0a, 0, 0x9e, 0x32, 0x30, 0x36, 0x31, 0, 0, 0];
+
+test("VICE: a JAM opcode at the PC is an error with its address, also when the screen had changed before", async () => {
+  const jammed = prgFile(Buffer.from([...STUB, 0xa9, 1, 0x8d, 0, 4, 0x02]));
+  const screens = { output: `${BANNER}RUN\nHELLO\n`, silent: `${BANNER}RUN\n` };
+  for (const [name, screen] of Object.entries(screens)) {
+    for (const verify of [true, false]) {
+      const ctx = viceCpuAt(machine({ id: "vice", screenOf: () => screen }), 0x0812);
+      const result = await program({ op: "run_prg", path: jammed, verify }, ctx);
+      assert.equal(result.isError, true, `${name} ${verify}`);
+      assert.match(result.content[0].text, /JAM opcode \$02 at \$0812/);
+      assert.deepEqual(result.metadata.error.details, { jammed: true, pc: "$0812" });
+    }
+  }
+  const text = "* = $c000\nstart: lda #1\n sta $0400\nbad: .byte 2\n";
+  for (const screen of ["HELLO\n", `${BANNER}SYS49152\n`]) {
+    const result = await program({ op: "upload_run_asm", program: text, verify: true }, viceCpuAt(machine({ id: "vice", screenOf: () => screen }), 0xc005));
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /JAM opcode \$02 at bad \(\$C005\)/);
+    assert.equal(result.metadata.error.details.symbol, "bad");
+  }
+  const loader = "10 POKE 49152,2\n20 SYS 49152";
+  for (const verify of [true, false]) {
+    const ctx = viceCpuAt(machine({ id: "vice", screenOf: () => `${BANNER}RUN\n` }), 0xc000);
+    ctx.client.uploadAndRunBasic = async (source) => { await ctx.client.runPrg(basicToPrg(source)); await ctx.client.writeMemoryRaw(0xc000, Uint8Array.of(2)); return { success: true, details: { reset: true } }; };
+    const result = await program({ op: "upload_run_basic", program: loader, verify }, ctx);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /JAM opcode \$02 at \$C000/);
+  }
+});
+
+test("VICE: a program whose PC is not at a JAM opcode keeps its verdict", async () => {
+  const text = "* = $c000\nstart: lda #1\n sta $0400\nh: jmp h\n .byte 2\n";
+  const ok = await program({ op: "upload_run_asm", program: text, verify: true }, viceCpuAt(machine({ id: "vice", screenOf: () => "HELLO\n" }), 0xc005));
+  assert.equal(ok.isError, undefined, ok.content[0].text);
+  assert.equal(ok.structuredContent.data.verified, true);
+  // A checkpoint that stops the CPU after the program showed output does not take the verdict back.
+  const stop = { session: true, stopped: true, checkpointIds: [3] };
+  const held = await program({ op: "upload_run_asm", program: text, verify: true }, viceCpuAt(machine({ id: "vice", screenOf: () => "HELLO\n" }), 0xc005, stop));
+  assert.equal(held.structuredContent.data.verified, true);
+  const silent = await program({ op: "upload_run_asm", program: text, verify: true }, viceCpuAt(machine({ id: "vice", screenOf: () => `${BANNER}SYS49152\n` }), 0xc005, stop));
+  assert.match(silent.content[0].text, /checkpoint 3 stopped the CPU/);
+  // The PRG that returns to BASIC on purpose.
+  const file = prgFile(Buffer.from([...STUB, 0xa9, 1, 0x8d, 0, 4, 0x60]));
+  const done = await program({ op: "run_prg", path: file, verify: true }, viceCpuAt(machine({ id: "vice", screenOf: () => `${BANNER}RUN\nA\n\nREADY.\n` }), 0xe5cd));
+  assert.equal(done.structuredContent.data.verified, true);
+  // With JAMAction 0 VICE stops the CPU and says so; the address is read all the same.
+  const event = await program({ op: "run_prg", path: file }, viceCpuAt(machine({ id: "vice", screenOf: () => `${BANNER}RUN\n` }), 0x080f, { session: true, stopped: true, jammed: true }));
+  assert.match(event.content[0].text, /executed a JAM opcode/);
+});

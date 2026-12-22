@@ -25,7 +25,9 @@ import { withStartLock } from "./startLock.js";
 import { ioLoadProblem } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
 import { projectOfPrg } from "../project/build.js";
-import { clearViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
+import { cachedRegisterMetadata } from "../device.js";
+import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
+import { clearViceSymbols, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
 function extractFailureDetails(details: unknown): Record<string, unknown> | undefined {
   if (details === undefined || details === null) {
@@ -344,20 +346,34 @@ function asmVerificationError(subject: string, outcome: AsmPollResult, ctx: Tool
 
 interface CpuHalt { jammed: boolean; note: string; fields: Record<string, unknown> }
 
-/** VICE: whether the CPU is stopped after a start, by a checkpoint that stayed set or by a JAM opcode. No memory is read. */
+/**
+ * VICE: whether the CPU is held after a start, by a checkpoint that stayed set or by a JAM opcode. The JAM is read from the
+ * opcode at the PC, because VICE reports it only when the user has set the resource JAMAction to 0.
+ */
 async function cpuHalt(ctx: ToolExecutionContext): Promise<CpuHalt | undefined> {
   if (ctx.platform?.id !== "vice" || typeof ctx.client.viceWaitForStop !== "function") return undefined;
   try {
     const state = await ctx.client.viceWaitForStop(0);
-    if (!state.stopped) return undefined;
     const ids = state.checkpointIds ?? [];
-    const jammed = state.jammed === true;
-    const why = jammed ? "the CPU executed a JAM opcode and is stopped"
-      : ids.length > 0 ? `checkpoint ${ids.join(", ")} stopped the CPU` : "the debugger stopped the CPU";
+    if (!state.stopped || state.jammed) {
+      const jam = typeof ctx.client.viceInspect !== "function" ? undefined
+        : await ctx.client.viceInspect(async (monitor) => readJam(monitor, await cachedRegisterMetadata(monitor, 0)));
+      if (jam || state.jammed) {
+        const symbols = getViceSymbols();
+        const symbol = jam && nearestSymbol(jam.pc, symbols);
+        return {
+          jammed: true,
+          note: `it crashed: ${jam ? jamText(jam, symbols) : "the CPU executed a JAM opcode."} c64_debug diagnose shows the instructions before it`,
+          fields: { jammed: true, ...(jam ? { pc: hexAddress(jam.pc) } : {}), ...(symbol ? { symbol } : {}) },
+        };
+      }
+      if (!state.stopped) return undefined;
+    }
+    const why = ids.length > 0 ? `checkpoint ${ids.join(", ")} stopped the CPU` : "the debugger stopped the CPU";
     return {
-      jammed,
-      note: jammed ? `${why}. Use c64_debug diagnose to find the address` : `${why}, so the program does not go on by itself. Inspect it with c64_debug and resume it with c64_debug continue_execution`,
-      fields: { stopped: true, ...(jammed ? { jammed } : {}), ...(ids.length > 0 ? { checkpointIds: ids } : {}) },
+      jammed: false,
+      note: `${why}, so the program does not go on by itself. Inspect it with c64_debug and resume it with c64_debug continue_execution`,
+      fields: { stopped: true, ...(ids.length > 0 ? { checkpointIds: ids } : {}) },
     };
   } catch (error) {
     ctx.logger.debug("Unable to read the CPU state", toRecord(error));
@@ -557,12 +573,12 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       return verifyError(pollError);
     }
 
-    /** A stopped CPU explains why a program neither ended nor showed anything; that is not a fault of the program. */
+    /** A stopped CPU explains why a program neither ended nor showed anything; only a JAM is a fault of the program. */
     const haltedResult = async (o: BasicPollResult): Promise<ToolRunResult | undefined> => {
-      if (o.line !== undefined || (o.status === "ok" && o.finished !== false)) return undefined;
+      if (o.line !== undefined) return undefined;
       const halt = await cpuHalt(ctx);
-      if (!halt) return undefined;
-      if (halt.jammed) return jamError("BASIC program", halt);
+      if (halt?.jammed) return jamError("BASIC program", halt);
+      if (!halt || (o.status === "ok" && o.finished !== false)) return undefined;
       const addresses = prgAddresses(prg);
       const fields = { entryAddress, addresses, prgSize: prg.length, ...halt.fields, verified: false };
       const base = textResult(`BASIC program uploaded and started; ${halt.note}. Program at ${addresses.load}-${addresses.end}.`, { success: true, ...fields, details: result.details ?? null });
@@ -668,6 +684,8 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
         };
         return structuredExecutionError(`BASIC program still reports errors after auto-fix attempt (${remainingErrors[0]!.raw}).`, data);
       }
+      const retryHalt = await cpuHalt(ctx);
+      if (retryHalt?.jammed) return jamError("BASIC program", retryHalt);
       if (retryOutcome.status === "error") return verificationFailed(retryOutcome);
 
       activeProgram = fixAttempt.program;
@@ -907,8 +925,9 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
           : { status: "ok", type: "ASM", ...check };
       }
       const failure = asmVerificationError("Assembly program", outcome, ctx);
-      halt = failure ? await cpuHalt(ctx) : undefined;
+      halt = await cpuHalt(ctx);
       if (halt?.jammed) return jamError("Assembly program", halt);
+      if (!failure) halt = undefined; // the program was seen to run before a checkpoint stopped it
       if (failure && (!halt || outcome.status === "not_loaded")) return failure;
       loadCheck = outcome.loadCheck;
       loadNote = modifiedNote(outcome);
@@ -1257,7 +1276,8 @@ const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
     if (parsed.verify === true && !halt) {
       const outcome = await observePrg(source, probe, result.details, ctx);
       const decided = !("failure" in outcome) && outcome.fields.verified === true;
-      if (!decided) halt = await cpuHalt(ctx); // a stopped program shows no progress
+      halt = await cpuHalt(ctx); // a stopped program shows no progress
+      if (decided && !halt?.jammed) halt = undefined;
       if (!halt && "failure" in outcome) return outcome.failure;
       if (!("failure" in outcome)) observed = outcome;
     }

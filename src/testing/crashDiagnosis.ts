@@ -53,6 +53,39 @@ export interface CrashReport {
 /** Undocumented opcodes that halt the NMOS 6502 until reset. */
 export const JAM_OPCODES: ReadonlySet<number> = new Set([0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xb2, 0xd2, 0xf2]);
 
+/** The monitor commands that {@link readJam} needs; ViceClient has them. */
+export interface JamMonitor {
+  registersGet(memspace?: 0): Promise<ReadonlyArray<{ readonly id: number; readonly value: number }>>;
+  memGet(start: number, end: number): Promise<Uint8Array>;
+}
+
+export interface Jam {
+  readonly pc: number;
+  readonly opcode: number;
+}
+
+/**
+ * The JAM opcode at the PC of a stopped CPU, or undefined. VICE announces a JAM only when its resource JAMAction is 0; with
+ * the default 1 the CPU stays at the opcode without an event. Call it inside one monitor operation, which holds the CPU, so
+ * that the PC and the byte belong together.
+ */
+export async function readJam(monitor: JamMonitor, metadata: ReadonlyArray<{ readonly id: number; readonly name: string }>): Promise<Jam | undefined> {
+  const id = metadata.find((register) => register.name.toUpperCase() === "PC")?.id;
+  const pc = (await monitor.registersGet(0)).find((register) => register.id === id)?.value;
+  return pc === undefined ? undefined : jamAt(monitor, pc);
+}
+
+/** The JAM opcode at `pc` as the CPU sees it, or undefined. */
+export async function jamAt(monitor: Pick<JamMonitor, "memGet">, pc: number): Promise<Jam | undefined> {
+  const opcode = (await monitor.memGet(pc, pc))[0];
+  return opcode !== undefined && JAM_OPCODES.has(opcode) ? { pc, opcode } : undefined;
+}
+
+/** `JAM opcode $02 at loop+3 ($0812): the CPU is halted until a reset.` */
+export function jamText(jam: Jam, symbols?: ReadonlyMap<number, string>): string {
+  return `JAM opcode ${formatByte(jam.opcode)} at ${label(describe(jam.pc, symbols))}: the CPU is halted until a reset.`;
+}
+
 const JSR = 0x20;
 const STACK_LOW_LIMIT = 0x10;
 
