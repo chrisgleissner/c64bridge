@@ -4,6 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { PAL, NTSC } from "../src/debugger/timeline.js";
 import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
+import { frameLoops } from "../src/testing/review/pace.js";
 import { isSeen } from "../src/testing/review/picture.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
@@ -34,6 +35,57 @@ test("a sprite that repeats every sixth picture is a fault on PAL, and the speed
   assert.match(texts(sixth, PAL), /the motion is uneven/);
   assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
   assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
+});
+
+test("an interrupt during a wait does not end it", () => {
+  // Interrupts at two lines of each frame; only one of them sets the flag that the main program waits for.
+  const source = `*=$c000
+  sei
+  lda #$7f
+  sta $dc0d
+  lda #<irq
+  sta $0314
+  lda #>irq
+  sta $0315
+  lda #$1b
+  sta $d011
+  lda #100
+  sta $d012
+  lda #1
+  sta $d01a
+  cli
+main: lda flag
+  beq main
+  dec flag
+  jmp main
+irq: inc $d019
+  ldx line
+  bne low
+  inc flag
+low: txa
+  eor #1
+  sta line
+  tax
+  lda lines,x
+  sta $d012
+  jmp $ea81
+flag: !byte 0
+line: !byte 0
+lines: !byte 100, 103`;
+  const { replay, input } = judged(source, 60);
+  const main = [...replay.waits.values()].find(({ start }) => input.symbols.get(start) === "main");
+  const frames = main.left.map((cycle) => replay.frameOf(cycle));
+  assert.equal(new Set(frames).size, frames.length, frames.join(" "));
+  assert.ok(frames.length > 50, `${frames.length}`);
+});
+
+test("a loop that waits for the drive has missed no frame", () => {
+  // Every third frame, but three passes take five frames more; `serial` has the frames in which the KERNAL used the bus.
+  const left = [];
+  for (let frame = 30, pass = 0; pass < 40; pass += 1) { left.push(frame * 100 + 5); frame += pass % 12 === 11 ? 8 : 3; }
+  const replay = (serial) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left }]]), frameOf: (cycle) => Math.floor(cycle / 100), serial: new Set(serial) });
+  assert.equal(frameLoops(replay([]))[0].late.length, 3);
+  assert.equal(frameLoops(replay(left.map((cycle) => Math.floor(cycle / 100) + 1)))[0].late.length, 0);
 });
 
 test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {

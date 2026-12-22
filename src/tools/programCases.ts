@@ -127,6 +127,8 @@ export async function planCases(cases: readonly CaseSpec[], { disk, symbols, sta
   return plans;
 }
 
+/** A text of an earlier output lets the script go on too soon. */
+export const DID_NOT_WAIT = "Did not wait, because the text of waitFor was on the screen before the input (with `after` it counts only later)";
 const LONGEST_REPORT = 2400;
 const clip = (text: string, length: number) => text.length > length ? `${text.slice(0, length - 3)}...` : text;
 const standardName = (standard: number | undefined) => standard === 2 ? "NTSC" : "PAL";
@@ -173,5 +175,6 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     const index = failed.indexOf(result);
     return index < 0 ? `ok ${label(result)}${result.changes === undefined ? "" : `: ${result.changes}`}` : [reasons[index], ...rows(result.screen ?? "")].join("\n");
   }).join("\n\n"));
-  return [head, ...lines, ...details, ...(file === undefined ? [] : [`The complete report: ${file}`])].join("\n");
+  const early = results.flatMap((result) => result.early?.length ? [`${label(result)}, step ${result.early.join(", ")}`] : []);
+  return [head, ...lines, ...details, ...(early.length > 0 ? [`${DID_NOT_WAIT}: ${clip(early.join("; "), 300)}.`] : []), ...(file === undefined ? [] : [`The complete report: ${file}`])].join("\n");
 }

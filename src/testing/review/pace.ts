@@ -24,6 +24,11 @@ export function frameLoops(replay: Replay): Loop[] {
     while (low < high) { const middle = (low + high) >> 1; if (all[middle]! < from + frameCycles / 2) low = middle + 1; else high = middle; }
     return all[low] !== undefined && all[low]! < to - frameCycles / 2;
   };
+  /** A program that loads or saves waits for the drive; that is no frame that it missed. */
+  const usesDrive = (from: number, to: number) => {
+    for (let frame = frameAt(replay, from); frame <= frameAt(replay, to); frame += 1) if (replay.serial.has(frame)) return true;
+    return false;
+  };
   for (const wait of replay.waits.values()) {
     const from = wait.left.filter((cycle) => frameAt(replay, cycle) >= START);
     const intervals = from.slice(1).map((cycle, index) => (cycle - from[index]!) / frameCycles).filter((interval) => interval < PAUSE);
@@ -33,7 +38,7 @@ export function frameLoops(replay: Replay): Loop[] {
     if (frames < 1 || Math.abs(typical - frames) > 0.12) continue;
     const late = from.slice(1).flatMap((cycle, index) => {
       const took = (cycle - from[index]!) / frameCycles;
-      return took > frames + 0.6 && took < PAUSE && !elsewhere(from[index]!, cycle) ? [{ frame: frameAt(replay, from[index]!), took }] : [];
+      return took > frames + 0.6 && took < PAUSE && !elsewhere(from[index]!, cycle) && !usesDrive(from[index]!, cycle) ? [{ frame: frameAt(replay, from[index]!), took }] : [];
     });
     loops.push({ wait, frames, late });
   }

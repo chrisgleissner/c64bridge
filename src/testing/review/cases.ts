@@ -47,6 +47,8 @@ export interface CaseResult {
   readonly changes?: string;
   readonly disk?: DiskImage;
   readonly shots: readonly Picture[];
+  /** Steps that found the text of waitFor on the screen as it was before the input. */
+  readonly early?: readonly number[];
   /** The next case needs another emulator. */
   readonly spent?: boolean;
 }
@@ -141,7 +143,7 @@ export async function runCase(client: ReviewMonitor, tools: CaseTools, plan: Cas
     changes = disk.changes();
     const files = end.failures.length > 0 ? [] : plan.files.flatMap(([name, wanted]) => fileFailure(name, wanted, disk.file(name)));
     const { image } = disk;
-    return { plan, frames: end.frames, failures: [...end.failures, ...files], shots: end.shots, ...(disk.spent ? { spent: true } : {}), ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(image ? { disk: image } : {}) };
+    return { plan, frames: end.frames, failures: [...end.failures, ...files], shots: end.shots, early: run.early, ...(disk.spent ? { spent: true } : {}), ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(image ? { disk: image } : {}) };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -176,6 +178,8 @@ class CaseRun {
   constructor(private readonly client: ReviewMonitor, private readonly driver: ViceScenarioDriver, private readonly disk: CaseDisk, private readonly plan: CasePlan, private readonly options: CaseOptions) {
     this.player = new ScriptPlayer(plan.steps, options.patience, false);
   }
+
+  get early(): readonly number[] { return this.player.early; }
 
   async play(): Promise<{ frames: number; failures: string[]; screen?: string; shots: Picture[] }> {
     const { player, client } = this;
@@ -328,7 +332,12 @@ export async function runCases<Client extends ReviewMonitor>(plans: readonly Cas
           // Nobody waits here for the disk of another case: an emulator without work costs a processor.
           for (; next; next = ready()) {
             const plan = next;
-            const given = plan.from === undefined ? plan.disk : results.get(source(plan)!)!.disk;
+            const before = plan.from === undefined ? undefined : results.get(source(plan)!)!;
+            if (before?.failures.length && !before.disk) {
+              finished({ plan, frames: 0, failures: [`not run, because the case "${plan.from}" did not finish`], shots: [] });
+              continue;
+            }
+            const given = before ? before.disk : plan.disk;
             let result: CaseResult;
             try {
               result = await runCase(client, tools, plan, options, given);

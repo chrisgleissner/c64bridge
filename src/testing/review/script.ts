@@ -165,7 +165,11 @@ export class ScriptPlayer {
   /** The step of the first failure. */
   failedAt: string | undefined;
   readonly inputs: Input[] = [];
+  /** Steps whose waitFor did not wait: its text was on the screen before the input that should lead to it. */
+  readonly early: number[] = [];
   expectations = 0;
+  /** The screen before the last input, until a waitFor has looked at it. */
+  private before: string | undefined;
   private index = 0;
   private from = 0;
   /** The keys of this step that the program has, and the frame of the last one. */
@@ -203,10 +207,12 @@ export class ScriptPlayer {
             const patience = step.within ?? this.patience;
             if (frame - this.from - step.after < patience) return;
             this.fail(`The text "${step.waitFor}" did not appear within ${patience} frames (frame ${frame})${this.instead(view)}.`);
-          }
+          } else if (frame === this.from && this.before !== undefined && normal(this.before).includes(normal(step.waitFor))) this.early.push(this.index + 1);
+          this.before = undefined;
         } else if (frame < (step.at ?? this.from + step.after)) return;
         this.judge(step, frame, view);
         const { joy, key, disk, shot } = step;
+        if (joy || key !== undefined || step.typed) this.before = view.text();
         if (joy || key !== undefined || disk !== undefined || shot !== undefined) this.inputs.push({ label: step.label, hold: step.hold, ...(joy ? { joy } : {}), ...(key === undefined ? {} : { key }), ...(disk === undefined ? {} : { disk }), ...(shot === undefined ? {} : { shot }) });
         if (step.typed) this.typing = { given: 0, since: frame };
       }

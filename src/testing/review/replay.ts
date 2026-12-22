@@ -161,6 +161,9 @@ const LONGEST_WAIT = 24;
 const LONGEST_INSTRUCTION = 100;
 /** SCNKEY of the KERNAL. */
 const KEY_SCAN = 0xea87;
+/** The routines of the KERNAL for the serial bus, up to the delay of a millisecond. */
+const SERIAL_BUS = 0xed09;
+const SERIAL_BUS_END = 0xeebb;
 /** The keys that wait in the buffer of the KERNAL. */
 export const KEY_COUNT = 0xc6;
 const MASK_COLOURS = 0x0f;
@@ -222,6 +225,9 @@ export class Replay {
   private frame = 0;
   private readonly rom: Uint8Array;
   private readonly beam: number;
+
+  /** Frames in which the KERNAL talked to a drive or a printer. */
+  readonly serial = new Set<number>();
 
   private pending = false;
   private asked = false;
@@ -385,6 +391,7 @@ export class Replay {
     else if (op === PHP) ram[0x100 | sp] = this.flags | 0x30;
     else if (op === BRK) this.executedBrk(nextPc);
 
+    if (pc >= SERIAL_BUS && pc < SERIAL_BUS_END && system) this.serial.add(this.frame);
     if (pc === KEY_SCAN && system) this.scans |= (this.owner[0xf5] ? 1 : 0) | (this.owner[0xf6] ? 2 : 0);
     const kind = ACCESS[op]!;
     if (this.p1 === KEY_COUNT && (MODE[op] === M_ZP || (MODE[op] === M_ABS && this.p2 === 0))) this.asked = kind < STORE;
@@ -396,7 +403,7 @@ export class Replay {
     }
     while (nextCycle > this.screen.next) this.screen.read(this.frame);
 
-    this.account(elapsed, nextPc, nextCycle, system);
+    this.account(elapsed, nextPc, nextCycle, system, interrupted);
 
     // Interrupts: left with RTI, or because the handler gave up its place on the stack.
     const { inside } = this;
@@ -590,7 +597,7 @@ export class Replay {
 
   // ------------------------------------------------------------------------------------- time
 
-  private account(elapsed: number, nextPc: number, nextCycle: number, system: boolean): void {
+  private account(elapsed: number, nextPc: number, nextCycle: number, system: boolean, interrupted: boolean): void {
     const { pc, op, inside } = this;
     if (inside.length > 0) {
       const top = inside[inside.length - 1]!;
@@ -612,9 +619,11 @@ export class Replay {
     const waiting = pc >= this.waitStart && pc <= this.waitEnd;
     if (waiting || (this.waitsForKey && system)) {
       this.idle += elapsed;
-      if (waiting && (nextPc < this.waitStart || nextPc > this.waitEnd) && !(this.waitsForKey && op === JSR)) this.leaveWait(nextCycle);
+      // After an interrupt the wait goes on, or it ends with the next instruction.
+      if (waiting && !interrupted && (nextPc < this.waitStart || nextPc > this.waitEnd) && !(this.waitsForKey && op === JSR)) this.leaveWait(nextCycle);
       return;
     }
+    if (this.waitStart >= 0) this.leaveWait(this.last);
     if (!Number.isNaN(this.unitFrom)) {
       if (this.spent[pc] === 0) this.touched.push(pc);
       this.spent[pc]! += elapsed;

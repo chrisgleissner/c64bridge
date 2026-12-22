@@ -18,7 +18,7 @@ import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/cas
 import { runCases, type CasePlan } from "../testing/review/cases.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
-import { casesReport, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
+import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
 import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assembleWithTass } from "../testing/lint/tass.js";
@@ -179,7 +179,7 @@ const STANDARD = "MachineVideoStandard";
 /** With fewer processors two emulators at once take longer than one after the other. */
 const CORES_FOR_TWO = 4;
 
-interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch; readonly changes?: string }
+interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch; readonly changes?: string; readonly early: readonly number[] }
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
@@ -217,7 +217,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
     });
     progress[index] = frames;
-    return { result, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
+    return { result, early: player.early, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
   // The disk of the caller's own machine stays where it is.
@@ -255,6 +255,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(built.note === undefined ? [] : [built.note]),
     ...(first.pilot ? [first.pilot.summary()] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
+    ...(first.early.length > 0 ? [`${DID_NOT_WAIT}: script step ${first.early.join(", ")}.`] : []),
     ...(first.changes === undefined ? [] : [`Disk: ${first.changes}.`]),
     ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
@@ -280,9 +281,11 @@ async function onDisk(client: ViceClient, tools: ExclusiveMonitorTools, fn: (dis
       await disk.finish().catch(() => {});
       throw error;
     }
+    // A 1541 turns its motor until about a second after the last access.
+    const works = disk.has1541 && ((await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0]! & 4) !== 0;
     await disk.finish();
     const changes = disk.changes();
-    return { ...checked, ...(changes === undefined ? {} : { changes }) };
+    return { ...checked, ...(changes === undefined ? {} : { changes: `${changes}${works ? "; the drive was still at work when the run ended" : ""}` }) };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -7,8 +7,8 @@ import net from "node:net";
 
 /** VICE prints a prompt whenever it enters the monitor, so a prompt does not show that a command was executed. */
 const PROMPTS = /\([CD\d]+:\$[0-9a-f]+\)\s*/gi;
-/** What `print` answers in its first line. */
-const PRINTED = /\+(\d+)\r?\n/g;
+/** What `print` answers: a tab and the number in decimal. */
+const PRINTED = /\t(\d+)\r?\n/g;
 const ANSWER_MS = 10_000;
 /** VICE leaves the second of two lines that arrive together until more comes, so the mark is sent again. */
 const MARK_AGAIN_MS = 200;

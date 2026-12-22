@@ -294,7 +294,7 @@ test("an emulator that breaks costs its case only, and one that does not start l
   const boots = broken.second;
   broken.second = (options, fn) => boots(options, (monitor, tools) => fn(monitor, { ...tools, bootToBasic: async () => { if (broken.opened === 1) throw new Error("gone"); return await tools.bootToBasic(); } }));
   const results = await play([plan("a"), plan("b"), plan("c", { from: "a" })], broken, 1);
-  assert.deepEqual(results.map(({ failures }) => failures), [["not finished: gone"], [], []]);
+  assert.deepEqual(results.map(({ failures }) => failures), [["not finished: gone"], [], ['not run, because the case "a" did not finish']]);
   assert.equal(broken.opened, 2);
   const late = farm(ECHO, { fail: (number) => number === 1 });
   assert.deepEqual((await play([plan("a"), plan("b")], late)).map(({ failures }) => failures), [[], []]);
@@ -338,7 +338,7 @@ test("the text monitor changes a disk and reports what VICE says", async () => {
     commands.push(line);
     // A mark is answered with its number in decimal; the prompt before says nothing.
     const mark = /^print \$([0-9a-f]+)$/.exec(line);
-    if (mark) { commands.pop(); socket.write(`+${parseInt(mark[1], 16)}\n$1001\n(C:$e5cf) `); }
+    if (mark) { commands.pop(); socket.write(`\t${parseInt(mark[1], 16)}\n(C:$e5cf) `); }
     else if (line === "detach 9") socket.destroy();
     else socket.write(line.includes("bad") ? "Failed.\n(C:$e5cf) " : "(C:$e5cf) ");
   }));
