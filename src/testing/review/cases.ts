@@ -47,6 +47,8 @@ export interface CaseResult {
   readonly changes?: string;
   readonly disk?: DiskImage;
   readonly shots: readonly Picture[];
+  /** The next case needs another emulator. */
+  readonly spent?: boolean;
 }
 
 export interface CaseTools {
@@ -68,7 +70,10 @@ const WATCH = 4;
 const STRIDE = 8;
 /** Frames after the last step, in which a crash is noticed and the drive finishes. */
 const REST = 25;
-const REST_WITH_DISK = 100;
+const REST_WITH_DISK = 50;
+/** The motor of a 1541 turns until about a second after the last access; a file that is being written is finished first. */
+const LONGEST_REST = 600;
+const MOTOR = 0x1c00;
 /** Frames of keys after which the history of the CPU is emptied (see vice/cpuHistory.ts). */
 const KEEP_HISTORY = 25;
 /** Instructions of one frame at most; the entries of a frame before do no harm. */
@@ -136,7 +141,7 @@ export async function runCase(client: ReviewMonitor, tools: CaseTools, plan: Cas
     changes = disk.changes();
     const files = end.failures.length > 0 ? [] : plan.files.flatMap(([name, wanted]) => fileFailure(name, wanted, disk.file(name)));
     const { image } = disk;
-    return { plan, frames: end.frames, failures: [...end.failures, ...files], shots: end.shots, ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(image ? { disk: image } : {}) };
+    return { plan, frames: end.frames, failures: [...end.failures, ...files], shots: end.shots, ...(disk.spent ? { spent: true } : {}), ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(image ? { disk: image } : {}) };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -181,6 +186,7 @@ class CaseRun {
     };
     const last = Date.now() + LONGEST_CASE_MS;
     let rest: number | undefined;
+    let done: number | undefined;
     await this.run(1);
     for (;;) {
       this.options.signal?.throwIfAborted();
@@ -193,8 +199,12 @@ class CaseRun {
       }
       await this.apply();
       if (player.done && this.releases.size === 0) {
+        done ??= this.frame;
         rest ??= this.frame + (this.disk.image ? REST_WITH_DISK : REST);
-        if (this.frame >= rest) return { frames: this.frame, failures: [], shots: this.shots };
+        if (this.frame >= rest) {
+          if (this.frame > done + LONGEST_REST || !await this.driveWorks()) return { frames: this.frame, failures: [], shots: this.shots };
+          rest = this.frame + STRIDE;
+        }
       }
       const due = [player.next, rest, ...this.releases.values()].filter((value) => value !== undefined).map((value) => Math.max(1, value - this.frame));
       await this.run(player.types ? 1 : Math.min(player.waiting ? WATCH : STRIDE, ...due));
@@ -254,6 +264,11 @@ class CaseRun {
     if (history) this.keys.feed(history, this.metadata);
   }
 
+  private async driveWorks(): Promise<boolean> {
+    // VICE does not answer a read of the memory of a drive that is off.
+    return this.disk.has1541 && ((await this.client.memGetBank(MOTOR, MOTOR, 0, 1))[0]! & 4) !== 0;
+  }
+
   /** Where the CPU is: in the program, or in the ROM and from where it was called. */
   private where(): string {
     if (this.crash) return "";
@@ -299,7 +314,12 @@ export async function runCases<Client extends ReviewMonitor>(plans: readonly Cas
           const plan = next;
           const given = plan.from === undefined ? plan.disk : results.get(source(plan)!)!.disk;
           try {
-            finished(await runCase(client, tools, plan, options, given));
+            const result = await runCase(client, tools, plan, options, given);
+            finished(result);
+            if (result.spent) {
+              next = await take();
+              return;
+            }
           } catch (error) {
             options.signal?.throwIfAborted();
             finished({ plan, frames: 0, failures: [`not finished: ${error instanceof Error ? error.message : String(error)}`], shots: [] });

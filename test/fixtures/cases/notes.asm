@@ -102,6 +102,11 @@ listed:
 save:
   jsr openchannel
   bcs nodrive
+  lda #<initialize
+  ldx #1
+  jsr command
+  jsr status
+  bne failed
   lda #<scratch
   ldx #scratchend-scratch
   jsr command
@@ -304,6 +309,7 @@ place: .byte 0
 *=$0c00
 scratch: .text "S:NOTES"
 scratchend:
+initialize: .text "I"
 writename: .text "NOTES,S,W"
 writeend:
 readname: .text "NOTES,S,R"

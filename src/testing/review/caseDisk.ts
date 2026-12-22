@@ -33,7 +33,15 @@ export class CaseDisk {
   /** The disk of the run, then the other ones that were inserted. */
   private readonly disks: Disk[] = [];
   private inserted: Disk | undefined;
+  /** The disk in a drive that is switched off; VICE loses it with the drive. */
+  private kept: Disk | undefined;
   private type = 1541;
+  private on = true;
+  /**
+   * The machine was started with the drive switched off. VICE 3.10 does not answer any more when the drive is switched on
+   * after a power cycle that it missed, so this emulator is of no use for another run.
+   */
+  spent = false;
 
   /** `directory` is a folder of this run alone. */
   constructor(private readonly drive: DriveControl, private readonly directory: string) {}
@@ -42,6 +50,8 @@ export class CaseDisk {
   async start(image: DiskImage | undefined, { protected: readOnly = false, removed = false, off = false }: DiskState): Promise<void> {
     const type = Number((await this.drive.resourceGet(DRIVE)).value);
     if (type !== 0) this.type = type;
+    this.on = !off;
+    this.spent = off;
     await this.drive.resourceSet(DRIVE, off ? 0 : this.typeFor(image));
     await this.drive.resourceSet(PROTECTED, readOnly ? 1 : 0);
     if (!image) return;
@@ -55,8 +65,16 @@ export class CaseDisk {
       await this.insert(this.disks.find(({ image }) => image === action) ?? await this.store(action));
     } else if (action === "remove") await this.take();
     else if (action === "insert") { if (this.disks[0]) await this.insert(this.disks[0]); }
-    else if (action === "off") await this.drive.resourceSet(DRIVE, 0);
-    else if (action === "on") await this.drive.resourceSet(DRIVE, this.typeFor(this.inserted?.image));
+    else if (action === "off") {
+      this.kept = this.inserted;
+      await this.take();
+      this.on = false;
+      await this.drive.resourceSet(DRIVE, 0);
+    } else if (action === "on") {
+      this.on = true;
+      await this.drive.resourceSet(DRIVE, this.typeFor(this.kept?.image));
+      if (this.kept) await this.insert(this.kept);
+    }
     else {
       // What the drive has written belongs to the file before it cannot be written any more.
       const disk = this.inserted;
@@ -70,9 +88,12 @@ export class CaseDisk {
   async finish(): Promise<void> {
     await this.take();
     await this.drive.resourceSet(PROTECTED, 0);
-    await this.drive.resourceSet(DRIVE, this.type);
+    if (!this.spent) await this.drive.resourceSet(DRIVE, this.type);
     for (const disk of this.disks) disk.now = await fs.readFile(disk.file);
   }
+
+  /** The drive is on, and one whose motor can be read at $1C00. */
+  get has1541(): boolean { return this.on && this.inserted !== undefined && this.typeFor(this.inserted.image) !== 1581; }
 
   /** The disk of the run at its end. */
   get image(): DiskImage | undefined {

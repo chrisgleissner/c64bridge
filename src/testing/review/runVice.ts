@@ -26,6 +26,8 @@ export interface ReviewMonitor extends ViceScenarioMonitor {
   registersGet(memspace?: 0): Promise<Array<{ readonly id: number; readonly size: number; readonly value: number }>>;
   stepInstructions(count?: number, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean>;
   cpuHistoryFrame(count: number, memspace?: 0): Promise<Buffer>;
+  /** `memspace` 1 is the memory of drive 8. */
+  memGetBank(start: number, end: number, bankId: number, memspace?: 0 | 1): Promise<Buffer>;
 }
 
 export interface RunOptions {

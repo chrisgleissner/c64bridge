@@ -72,7 +72,7 @@ export async function readDisk(spec: DiskSpec | undefined, argument: string): Pr
     const list = await Promise.all((files ?? []).map((file, index) => fileOf(file, `${argument}.files[${index}]`)));
     disk = { name: "disk", bytes: valid(`${argument}.files`, () => buildD64({ title: "DISK", id: nextId(), files: list })), extension: ".d64" };
   }
-  const changes = [...(state === "directory full" ? [fillDirectory] : []), ...(state === "full" || free !== undefined ? [(bytes: Buffer) => leaveBlocks(bytes, state === "full" ? 0 : free!)] : [])];
+  const changes = [...(state === "directory full" ? [fillDirectory] : []), ...(state === "full" || free !== undefined ? [(bytes: Buffer) => leaveBlocks(bytes, free ?? 0)] : [])];
   const prepare = (before: DiskImage): DiskImage => {
     const bytes = Buffer.from(before.bytes);
     valid(argument, () => { for (const change of changes) change(bytes); });
