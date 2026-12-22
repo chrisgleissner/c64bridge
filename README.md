@@ -557,12 +557,14 @@ Grouped entry point for disk mounts, listings, image creation, and program disco
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
+| `build_image` | Write a D64 on this host from PRG and data files, or a blank one. | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `create_image` | Create a blank disk image. Fails if the file already exists. | `format`, `path` | `diskname`, `tracks` | ✅ | ✅ |  |
 | `file_info` | Inspect a file on the Ultimate filesystem. | `path` | — | ✅ | ✅ |  |
 | `find_and_run` | Find a PRG/CRT by name substring and run the first match. | `nameContains` | `root="/"`, `extensions`, `caseInsensitive=true`, `sort="discovered"`, `waitMs=0`, `captureCandidates=10` | ✅ | ✅ |  |
 | `find_paths` | Find Ultimate storage paths containing a name substring; runs nothing. | `nameContains` | `root="/"`, `extensions`, `maxResults=100`, `caseInsensitive=true` | ✅ | ✅ |  |
 | `list_drives` | List drive slots and mounted images. | — | — | ✅ | ✅ | ✅ |
-| `mount` | Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Supports verification. | `drive`, `image` | `type`, `attachmentMode`, `location`, `driveMode`, `verify=false`, `powerOnIfNeeded=true`, `resetAfterMount=true`, `maxRetries=2`, `retryDelayMs=500` | ✅ | ✅ | ✅ |
+| `mount` | Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Supports verification. | `drive`, `image` | `type`, `attachmentMode`, `location`, `driveMode`, `waitForLoad`, `verify=false`, `powerOnIfNeeded=true`, `resetAfterMount=true`, `maxRetries=2`, `retryDelayMs=500` | ✅ | ✅ | ✅ |
+| `read_image` | Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE. | — | `path`, `name`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `unmount` | Unmount the image from a drive slot. | `drive` | — | ✅ | ✅ |  |
 | `upload` | Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file | `inputPath`, `path` | `overwrite=false` | ✅ | ✅ |  |
 

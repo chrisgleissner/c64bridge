@@ -97,10 +97,10 @@ export function decodeTrack(raw: Buffer): Map<number, Buffer> {
 
 const sectorsPerTrack = (track: number) => { const t = (track - 1) % 35 + 1; return t < 18 ? 21 : t < 25 ? 19 : t < 31 ? 18 : 17; };
 
-/** Byte range of a track in the host file, by track number. */
+/** Byte range of a track in the host file, by track number; of a G64 or G71 by its position among the whole tracks. */
 type TrackLayout = ReadonlyArray<{ readonly track: number; readonly start: number; readonly length: number }>;
 
-function trackLayout(imagePath: string, file: Buffer): TrackLayout {
+export function imageTracks(imagePath: string, file: Buffer): TrackLayout {
   const layout: Array<{ track: number; start: number; length: number }> = [];
   if (isG64(imagePath)) {
     // G64: signature (8), version, number of half tracks, maximum track size, then one offset per half track.
@@ -147,7 +147,7 @@ export async function settleDriveImage(client: DriveImageClient, imagePath: stri
   const after = await fs.readFile(imagePath);
   if (!disk) return { state: "unknown", discardedWrite: false };
 
-  const layout = trackLayout(imagePath, before);
+  const layout = imageTracks(imagePath, before);
   const same = (a: Buffer, b: Buffer, entry: TrackLayout[number]) =>
     a.subarray(entry.start, entry.start + entry.length).equals(b.subarray(entry.start, entry.start + entry.length));
   const written = layout.filter((entry) => !same(before, after, entry));

@@ -14,6 +14,7 @@ import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
+import { directoryLines, readDirectory } from "./disk/cbmDisk.js";
 import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
 import { assertDiskImageFile } from "./vice/diskImageCheck.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
@@ -2177,6 +2178,12 @@ export class ViceBackend implements C64Facade {
     }
   }
 
+  /** The image that this backend mounted in drive 8 of the running VICE. */
+  get attachedImage(): string | undefined {
+    this.syncTrackedState();
+    return this.attachedImages.get(8);
+  }
+
   /**
    * Has VICE write what drive 8 still holds in memory to the host file, and undoes that write when the host has replaced
    * the image in the meantime (see src/vice/driveImage.ts). Called before everything that would make VICE write the
@@ -2196,6 +2203,22 @@ export class ViceBackend implements C64Facade {
     } catch (error) {
       console.error(`[vice-backend] could not settle the attached disk image ${image}: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
+    }
+  }
+
+  /** The directory of the mounted image from the host file, once that holds everything the drive wrote. */
+  private async hostDirectory(state: string): Promise<{ directory?: string[]; blocksFree?: number; moreFiles?: number }> {
+    if (state !== "current" && state !== "open") return {};
+    try {
+      const image = this.attachedImages.get(8)!;
+      const directory = readDirectory(await fs.promises.readFile(image), image);
+      const lines = directoryLines(directory);
+      return {
+        directory: lines.slice(0, LISTED_FILES), blocksFree: directory.blocksFree,
+        ...(lines.length > LISTED_FILES ? { moreFiles: lines.length - LISTED_FILES } : {}),
+      };
+    } catch {
+      return {}; // a disk without a readable directory, for example a game with its own format
     }
   }
 
@@ -2255,7 +2278,7 @@ export class ViceBackend implements C64Facade {
             power: type !== 0 ? "on" : "off",
             image: this.attachedImages.get(n) ?? null,
             type,
-            ...(n === 8 && hostImage ? { hostImage } : {}),
+            ...(n === 8 && hostImage ? { hostImage, ...await this.hostDirectory(hostImage.state) } : {}),
           });
         } catch {
           drives.push({ id: `drive${n}`, power: "off", image: null, type: 0 });
@@ -2585,6 +2608,9 @@ class AutoloadStalledError extends Error {
   constructor() { super("VICE autoload stalled: the drive did not answer the LOAD"); }
 }
 const AUTOLOAD_ATTEMPTS = 3;
+
+/** Files of the mounted image that list_drives names; c64_disk read_image names all. */
+const LISTED_FILES = 40;
 
 /** For a D81 whose late write was kept without proof that the drive made the other changes of the file. */
 const UNDECIDED_WRITE = "The drive wrote a track after the file had changed, and nothing shows whether the host or the drive had changed it. The write of the drive was kept. If you rebuilt the file after the mount, build it again and mount it.";

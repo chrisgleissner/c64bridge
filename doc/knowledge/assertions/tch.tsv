@@ -39,7 +39,7 @@ TCH-038	design	bridge	see:src/tools/registry/graphics.ts ; see:src/tools/registr
 TCH-039	design	bridge	see:src/tools/registry/graphics.ts	2026-12-12	import op description lists these formats and the limit
 TCH-040	design	bridge	see:src/tools/registry/sound.ts	2026-12-12	compose, compile, audition_sfx op names from the registry; game build per skill step 8
 TCH-041	design	bridge	see:src/tools/registry/test.ts ; see:src/tools/debug.ts	2026-12-12	op names read from the registry
-TCH-042	design	bridge	see:src/tools/registry/disk.ts	2026-12-12	create_image formats d64, d71, d81, dnp; no file-into-image or CRT op
+TCH-042	design	bridge	see:src/tools/registry/disk.ts ; see:test/diskImageFiles.test.mjs	2026-12-22	build_image writes a D64 with files on the host (TOOL-973); no op builds a CRT
 TCH-043	design	bridge	see:src/tools/registry/project.ts ; see:test/projectOscar64.test.mjs	2026-12-12	oscar64 toolchain in the project.ts enum and tested in projectOscar64.test.mjs; run_prg symbolsFile per skill step 4
 TCH-044	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-045	reference	any	ref:GH-TOOLS:cc65/cc65	2026-12-12	Zlib per API; V2.19 2020-11-20; master 2026-12-03; make test and checkstyle in CI; libsrc/c64 file list; load_labels per vice.texi
@@ -105,6 +105,6 @@ TCH-104	reference	any	ref:GH-TOOLS:barryw/sim6502 ; ref:GH-TOOLS:barryw/vice-mcp
 TCH-105	reference	any	ref:GH-TOOLS:magli143/exomizer	2026-12-12	Bitbucket tags: 3.1.2 2023-11-25; changelog: pure zlib for files not contributed by others, rawdecrs/8080, 8086, z80 under other licences, exodecrs/exodecrunch.s zlib; latest commit 2025-05-01
 TCH-106	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0 LICENSE; docs manual section 20 lists a hardware test status per function
 TCH-107	reference	any	ref:GH-TOOLS:WebFritzi/GUI64 ; ref:GH-TOOLS:c64uploader/libuci ; ref:GH-TOOLS:xlar54/ultimateii-dos-lib ; ref:GH-TOOLS:Stevenic/backlot-64	2026-12-12	repositories exist; GUI64 License.txt is CC BY-NC 4.0
-TCH-108	test	vice	test:test/knowledge/packagingVice.test.mjs	2026-12-21	the served c1541 line builds a D64 with both parts; LOAD"*",8 and RUN start part 1, which loads and starts part 2; x64sc 3.10
+TCH-108	test	vice	test:test/knowledge/packagingVice.test.mjs	2026-12-22	the served build_image call and the served c1541 line give the same files; LOAD"*",8 and RUN start part 1, which loads and starts part 2; x64sc 3.10
 TCH-109	test	c64,vice	test:test/knowledge/packagingVice.test.mjs ; rom:KERNAL-03:$FCE2 ; rom:KERNAL-03:$FE43	2026-12-21	the served source is an 8 KB image with both vectors and CBM80 at $8004 and starts by itself on x64sc 3.10; the RESTORE path was read in the ROM, not run; c64 inferred, not measured
 TCH-110	test	vice,bridge	test:test/knowledge/packagingVice.test.mjs	2026-12-21	cartconv (VICE 3.10) converts the 8194-byte PRG with type normal and refuses a file that is not a full ROM size; run_crt is an operation of c64_program (tool registry)

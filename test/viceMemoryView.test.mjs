@@ -106,7 +106,7 @@ test("screen and display state use the registers while the program has banked I/
 const ciaReads = (mock, page, from) => mock.memoryReads.slice(from).filter(([, , id]) => id !== RAM)
   .reduce((sum, [start, end]) => sum + Array.from({ length: 256 }, (_, i) => page + i).filter((a) => a >= start && a <= end && [4, 5, 6, 7, 14, 15].includes(a & 15)).length, 0);
 
-test("reading the screen leaves the CIA timers alone, because VICE then loses interrupt flags of a running serial transfer", async () => {
+test("[A:TOOL-975] reading the screen leaves the CIA timers alone, because VICE then loses interrupt flags of a running serial transfer", async () => {
   await withTools(async ({ mock, client }) => {
     put(mock, 0x0400, HELLO);
     const from = mock.memoryReads.length;
@@ -115,7 +115,7 @@ test("reading the screen leaves the CIA timers alone, because VICE then loses in
   });
 });
 
-test("a memory block reads the registers of a CIA once and repeats them for the mirrors", async () => {
+test("[A:TOOL-975] a memory block reads the registers of a CIA once and repeats them for the mirrors", async () => {
   await withBankedVice(async (_backend, mock) => {
     const client = new ViceClient();
     await client.connect(mock.port, "127.0.0.1");

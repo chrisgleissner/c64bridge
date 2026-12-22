@@ -8,6 +8,8 @@ import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { viceKnowledgeTest } from "../helpers/knowledgeVice.mjs";
 import { servedBlock, withMachine } from "../helpers/servedCode.mjs";
+import { readDirectory, readDiskFile } from "../../src/disk/cbmDisk.js";
+import { buildImage } from "../../src/tools/diskFiles.js";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { assemble64tass, have64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 
@@ -42,12 +44,25 @@ knowledgeTest(["TCH-109"], "the cartridge source fills $8000-$9FFF, starts with 
   assert.deepEqual([...assemble64tass(cartridge()).prg], [...built.prg]);
 });
 
-viceKnowledgeTest(["TCH-108"], "the c1541 line puts both parts on one D64; LOAD\"*\",8 and RUN start part 1, which starts part 2", { display: true }, async (t, vice) => {
+viceKnowledgeTest(["TCH-108"], "build_image and the c1541 line put both parts on one D64; LOAD\"*\",8 and RUN start part 1, which starts part 2", { display: true }, async (t, vice) => {
   const files = { "part1.prg": prg(servedBlock("c64://drive/spec", "Load the next part", "asm")), "part2.prg": prg(part2) };
   await inProject(files, async (dir) => {
     run(dir, command(DISK, "c1541"));
     const d64 = path.join(dir, "build", "game.d64");
-    assert.equal(fs.statSync(d64).size, 174848);
+    const contents = () => {
+      const image = fs.readFileSync(d64);
+      const directory = readDirectory(image, d64);
+      return [image.length, directory, directory.files.map(({ name }) => readDiskFile(image, d64, name).bytes.toString("hex"))];
+    };
+    const [size, { title, files: listed }, bytes] = contents();
+    assert.deepEqual([size, title, listed.length], [174848, "GAME", 2]);
+    const { op, ...args } = JSON.parse(servedBlock(TOOLCHAIN, DISK, "json"));
+    assert.equal(op, "build_image");
+    const at = (name) => path.join(dir, name);
+    await buildImage({ ...args, path: at(args.path), files: args.files.map((file) => ({ path: at(file.path) })), overwrite: true }, { platform: { id: "c64u" } });
+    const [builtSize, built, builtBytes] = contents();
+    const names = (entries) => entries.map(({ name, type, blocks }) => ({ name, type, blocks }));
+    assert.deepEqual([builtSize, built.title, names(built.files), builtBytes], [size, title, names(listed), bytes]);
     await withMachine(vice, { d64 }, async (m) => {
       await m.type('LOAD"*",8\r');
       await m.until((rows) => rows.includes("LOADING"), "LOAD");

@@ -66,13 +66,20 @@ run: build/game.prg
 | Output | How | Notes |
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
-| `.d64` | `c1541` (VICE) by default; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
+| `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
 - Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
 
 ### Disk image (D64) with several files or program parts
+
+Call `c64_disk` with:
+
+```json
+{"op": "build_image", "path": "build/game.d64", "diskname": "GAME", "files": [{"path": "build/part1.prg"}, {"path": "build/part2.prg"}]}
+```
+In a build script, this line writes the same files:
 
 ```sh
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2

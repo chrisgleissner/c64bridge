@@ -2099,6 +2099,12 @@ export class C64Client {
     const facade = await this.facadePromise; return facade.drivesList();
   }
 
+  /** The image that this server mounted in drive 8 of a VICE on this host; undefined without one. Starts no emulator. */
+  async viceAttachedImage(): Promise<string | undefined> {
+    const backend = await this.requireViceBackend();
+    return backend.runsHere ? backend.attachedImage : undefined;
+  }
+
   async driveMount(
     drive: string,
     imagePath: string,

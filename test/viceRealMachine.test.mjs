@@ -252,7 +252,7 @@ flags: .byte 0
 passes: .byte 0
 `;
 
-test("x64sc: a memory read does not bring back a CIA flag that the program has cleared", async (t) => {
+test("[A:TOOL-975] x64sc: a memory read does not bring back a CIA flag that the program has cleared", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;
   const port = await freePort();
