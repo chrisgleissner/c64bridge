@@ -222,7 +222,7 @@ test("VICE flash restore rejects before filesystem access or configuration mutat
 }));
 
 test("unmanaged VICE power cycle never quits an emulator that it cannot restart", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.manageProcess = false;
   let effects = 0;
   backend.poweroff = async () => { effects++; return { success: true }; };
@@ -234,7 +234,7 @@ test("unmanaged VICE power cycle never quits an emulator that it cannot restart"
 });
 
 test("managed VICE power cycle shuts down then starts and propagates shutdown errors", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.manageProcess = true;
   const events = [];
   backend.poweroff = async () => { events.push("stop"); return { success: true }; };
@@ -248,7 +248,7 @@ test("managed VICE power cycle shuts down then starts and propagates shutdown er
 
 for (const options of [{ type: "d64" }, { mode: "unlinked" }]) {
   test(`VICE disk mount refuses unsupported ${JSON.stringify(options)} before modifying resources`, async () => {
-    const backend = Object.create(ViceBackend.prototype);
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
     let effects = 0;
     backend.withClient = async () => { effects++; };
     await assert.rejects(() => backend.driveMount("drive8", "demo.d64", options), /omit these options on VICE/);
@@ -258,7 +258,7 @@ for (const options of [{ type: "d64" }, { mode: "unlinked" }]) {
 
 test("VICE configuration snapshot/diff/restore round-trips integers and numeric-looking strings over Binary Monitor", async () => withDirectory(async (dir) => {
   const server = await startViceMockServer();
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   backend.withClient = async (fn) => {
     const client = new ViceClient();
     try { await client.connect(server.port, "127.0.0.1"); return await fn(client); } finally { client.close(); }
@@ -342,7 +342,7 @@ test("c64_batch uses its client's active backend even when another context last 
 });
 
 test("VICE resource writes honor booleans, preserve numeric strings, and reject fractional/out-of-range integers", async () => {
-  const backend = Object.create(ViceBackend.prototype);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 1 });
   const writes = [];
   backend.withClient = async (fn) => fn({
     async resourceGet(item) { return { type: item === "SoundLabel" ? "string" : "int", value: item === "SoundLabel" ? "1541" : 1 }; },

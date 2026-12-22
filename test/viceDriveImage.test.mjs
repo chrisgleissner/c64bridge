@@ -290,7 +290,7 @@ for (const format of ["d64", "g64"]) {
 
       // A second save that nobody flushed, then a rebuild on the host.
       await save(call, "SECOND");
-      buildImage(dir, file, [["level", Buffer.concat([Buffer.from([0, 0x20]), Buffer.alloc(9000, 0x5a)])], ["v2", hello("VERSION TWO")]], format);
+      buildImage(dir, file, [["level", Buffer.concat([Buffer.from([0, 0x20]), Buffer.alloc(1500, 0x5a)])], ["v2", hello("VERSION TWO")]], format);
       const rebuilt = fs.readFileSync(file);
       const again = await call("c64_disk", { op: "mount", drive: "drive8", image: file });
       assert.ok(fs.readFileSync(file).equals(rebuilt), `the mount changed the rebuilt image: ${listing(file)}`);

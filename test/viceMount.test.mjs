@@ -355,4 +355,5 @@ test("VICE mount reports an autoload that stalls on every attempt", async (t) =>
   backend.withClient = async (fn) => fn(client);
   await assert.rejects(backend.driveMount("drive8", image), /stalled/);
   assert.equal(autostarts(), 3);
+  assert.equal(backend.attachedImages.get(8), image, "the image is attached although its LOAD failed");
 });

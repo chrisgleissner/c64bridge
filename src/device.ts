@@ -2223,13 +2223,16 @@ export class ViceBackend implements C64Facade {
       // or a checkpoint stops the CPU, so callers never write into a pending reset.
       const s = this.session;
       const stopsBefore = s?.stopEvents ?? 0;
-      let outcome: { loaded: boolean; stopped?: boolean; pc?: number } | undefined;
+      let outcome: AutoloadOutcome | undefined;
       // VICE 3.10 occasionally leaves the LOAD at SEARCHING FOR for good: the autostart's reset is
       // followed by a drive that never answers, and a drive reset does not help. Starting the
       // autostart again does, so a stalled attempt is repeated.
       for (let attempt = 1; outcome === undefined; attempt += 1) {
         await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
         await client.autostart(imagePath, { run: false });
+        // The image is attached from here on, also when the LOAD that follows fails.
+        this.attachedImages.set(n, imagePath);
+        this.attachedImageBytes.delete(n);
         try {
           outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
         } catch (error) {
@@ -2237,10 +2240,9 @@ export class ViceBackend implements C64Facade {
           console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
         }
       }
-      this.attachedImages.set(n, imagePath);
       const mounted = hasTrackBuffer(imagePath) ? await fs.promises.readFile(imagePath).catch(() => undefined) : undefined;
-      if (mounted) this.attachedImageBytes.set(n, mounted); else this.attachedImageBytes.delete(n);
-      if (outcome.loaded && !outcome.stopped) await this.forgetMachineCodeLoad(client).catch(() => undefined); // the image is attached either way
+      if (mounted) this.attachedImageBytes.set(n, mounted);
+      if (outcome.pointers) await this.forgetMachineCodeLoad(client, outcome.pointers).catch(() => undefined); // the image is attached either way
       return outcome;
     });
     const attached = outcome.stopped
@@ -2272,8 +2274,7 @@ export class ViceBackend implements C64Facade {
    * The autoload's LOAD leaves BASIC's end-of-program pointer behind the file it loaded. After machine code outside the
    * BASIC area the next LOAD would fail with ?OUT OF MEMORY, so restore the empty program that attaching a disk leaves.
    */
-  private async forgetMachineCodeLoad(client: ViceClient): Promise<void> {
-    const pointers = await client.memGet(0x002d, 0x0038);
+  private async forgetMachineCodeLoad(client: ViceClient, pointers: Buffer): Promise<void> {
     const vartab = pointers.readUInt16LE(0);
     const memsiz = pointers.readUInt16LE(0x37 - 0x2d);
     if (memsiz === 0 || (vartab >= BASIC_START + 2 && vartab <= memsiz)) return;
@@ -2472,6 +2473,14 @@ class AutoloadStalledError extends Error {
 }
 const AUTOLOAD_ATTEMPTS = 3;
 
+interface AutoloadOutcome {
+  readonly loaded: boolean;
+  readonly stopped?: boolean;
+  readonly pc?: number;
+  /** BASIC's pointers $2D-$38 after the LOAD. */
+  readonly pointers?: Buffer;
+}
+
 /**
  * Wait until VICE's autoload has reset the machine and its LOAD has finished.
  * Completion is the LOAD"/READY. text on screen, or, when the loaded program
@@ -2483,7 +2492,7 @@ async function waitForAutoloadFinished(
   timeoutMs: number,
   stopped?: () => boolean,
   searchStallMs: number = Infinity,
-): Promise<{ loaded: boolean; stopped?: boolean; pc?: number }> {
+): Promise<AutoloadOutcome> {
   const deadline = Date.now() + timeoutMs;
   let searchingSince: number | null = null;
   let loadedEnd: number | null = null;
@@ -2515,7 +2524,7 @@ async function waitForAutoloadFinished(
       if (/\?FILE NOT FOUND/.test(after)) return { loaded: false };
       const error = /\?([A-Z ]+ERROR|DEVICE NOT PRESENT)/.exec(after);
       if (error) throw new Error(`VICE autoload failed: ?${error[1]}`);
-      if (after.includes("READY.")) return { loaded: true };
+      if (after.includes("READY.")) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
       // The drive found a file once the KERNAL prints LOADING; SEARCHING FOR alone means it has not answered yet.
       if (/SEARCHING FOR/.test(after) && !/LOADING/.test(after)) {
         searchingSince ??= Date.now();
@@ -2535,7 +2544,7 @@ async function waitForAutoloadFinished(
     // BASIC's cold start sets TXTTAB before VARTAB, so require the same end
     // pointer on two consecutive polls before trusting it.
     const candidate = txttab === 0x0801 && vartab !== 0x0803 && keyboardQueue[0] === 0 ? vartab : null;
-    if (candidate !== null && candidate === loadedEnd) return { loaded: true };
+    if (candidate !== null && candidate === loadedEnd) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
     loadedEnd = candidate;
   }
   throw new Error("VICE autoload did not finish within the time limit");
