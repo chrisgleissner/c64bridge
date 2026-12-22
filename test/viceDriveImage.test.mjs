@@ -11,7 +11,7 @@ import { C64Client } from "../src/c64Client.js";
 import { ViceBackend } from "../src/device.js";
 import { decodeTrack, settleDriveImage, snapshotDiskTracks } from "../src/vice/driveImage.js";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
-import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { gateVice, skipOrFail, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const SECTORS = (track) => (track < 18 ? 21 : track < 25 ? 19 : track < 31 ? 18 : 17);
 const GCR = [0x0a, 0x0b, 0x12, 0x13, 0x0e, 0x0f, 0x16, 0x17, 0x09, 0x19, 0x1a, 0x1b, 0x0d, 0x1d, 0x1e, 0x15];
@@ -298,10 +298,11 @@ const freePort = () => new Promise((resolve, reject) => {
 
 const hello = (text) => Buffer.from([1, 8, 10 + text.length, 8, 10, 0, 0x99, 0x22, ...Buffer.from(text), 0x22, 0, 0, 0]);
 
-for (const format of ["d64", "g64"]) {
+for (const format of ["d64", "g64", "d81"]) {
   test(`[A:TOOL-898e A:TOOL-898f] x64sc: a save is complete in the ${format} after list_drives, and a rebuilt image survives the next mount`, async (t) => {
     const vice = gateVice(t, { display: true, tools: ["c1541"] });
     if (!vice) return;
+    if (format === "d81" && !fs.existsSync(path.join(vice.romDir, "DRIVES", "dos1581-318045-02.bin"))) return skipOrFail(t, "VICE has no ROM of the 1581");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-drive-image-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, `game.${format}`);

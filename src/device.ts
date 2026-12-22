@@ -14,7 +14,8 @@ import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
-import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
+import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
+import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
@@ -2156,6 +2157,8 @@ export class ViceBackend implements C64Facade {
   // when Drive<n>Type is 0, and images attached through this backend are
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
+  /** What the bridge knows about the attached image when it is a D81. */
+  private d81: AttachedD81 | undefined;
   private readonly savedDriveTypes = new Map<number, number>();
   private trackedStateProcessStart = 0;
 
@@ -2163,6 +2166,7 @@ export class ViceBackend implements C64Facade {
   private syncTrackedState(): void {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
+      this.d81 = undefined;
       this.savedDriveTypes.clear();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
@@ -2171,14 +2175,17 @@ export class ViceBackend implements C64Facade {
   /**
    * Has VICE write what drive 8 still holds in memory to the host file, and undoes that write when the host has replaced
    * the image in the meantime (see src/vice/driveImage.ts). Called before everything that would make VICE write the
-   * track by itself. Undefined when there is nothing to settle or VICE does not share this file system.
+   * track by itself. Undefined when there is nothing to settle or VICE does not share this file system. The late directory
+   * write of a 1581 is awaited, unless the caller has done so.
    */
-  async settleAttachedImage(client: ViceClient): Promise<SettledDriveImage | undefined> {
+  async settleAttachedImage(client: ViceClient, driveIsIdle = false): Promise<SettledDriveImage | undefined> {
     this.syncTrackedState();
     const image = this.attachedImages.get(8);
     if (image === undefined || !hasTrackBuffer(image) || !/^(127\.|localhost$|::1$)/.test(this.host)) return undefined;
     try {
-      const settled = await settleDriveImage(client, image);
+      const d81 = isD81(image) ? this.d81 ??= await attachedD81(image) : undefined;
+      if (d81 && !driveIsIdle) await this.waitForDriveIdle(client, 1_500);
+      const settled = d81 ? await settleD81(client, image, d81) : await settleDriveImage(client, image);
       if (settled.discardedWrite) console.error(`[vice-backend] ${image} was replaced on the host while VICE had it attached; the drive's late write to it was undone`);
       return settled;
     } catch (error) {
@@ -2189,11 +2196,15 @@ export class ViceBackend implements C64Facade {
 
   /**
    * Waits until drive 8 has closed its files (light off) and is not writing. "writing" means that the head is in write
-   * mode, when the track in memory is incomplete; "open" that the light stays on, as it does while a file is open.
+   * mode, when the track in memory is incomplete; "open" that the light stays on, as it does while a file is open. A 1581
+   * writes the directory about a second after the program closed its file, and its light stays on until then.
    */
   private async waitForDriveIdle(client: ViceClient, timeoutMs = 3_000): Promise<"idle" | "open" | "writing"> {
     // VIA 2 of a 1541/1571: port B bit 3 is the light, and CB2 low (PCR bits 7-5 = 110) puts the head in write mode.
+    const cia1581 = isD81(this.attachedImages.get(8) ?? "");
     const state = async () => {
+      // Port A of the 1581's CIA: bit 6 is the light.
+      if (cia1581) return (((await client.memGetBank(0x4000, 0x4000, 0, 1))[0] ?? 0) & 0x40) !== 0 ? "open" as const : "idle" as const;
       const portB = (await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0] ?? 0;
       const pcr = (await client.memGetBank(0x1c0c, 0x1c0c, 0, 1))[0] ?? 0;
       return (pcr & 0xe0) === 0xc0 ? "writing" as const : (portB & 0x08) !== 0 ? "open" as const : "idle" as const;
@@ -2217,9 +2228,10 @@ export class ViceBackend implements C64Facade {
     if (image === undefined || !hasTrackBuffer(image)) return undefined;
     const drive = await this.waitForDriveIdle(client);
     if (drive === "writing") return { state: "writing", note: "The drive is writing; list the drives again before you use the file on the host." };
-    const settled = await this.settleAttachedImage(client);
+    const settled = await this.settleAttachedImage(client, true);
     if (!settled || settled.state === "unknown") return undefined;
     if (settled.state === "changed_on_host") return { state: "changed_on_host", note: "The file was changed on the host after the mount, and the drive still works on the old disk. Mount it again." };
+    if (settled.undecided) return { state: drive === "open" ? "open" : "current", note: UNDECIDED_WRITE };
     if (drive === "open") return { state: "open", note: "The drive light is on, so a file is probably still open and its directory entry incomplete." };
     return { state: "current" };
   }
@@ -2268,12 +2280,12 @@ export class ViceBackend implements C64Facade {
       throw new Error(`Disk image not found on the VICE host: ${imagePath}`);
     }
     let readonly = false;
-    let discardedWrite = false;
+    let previous: SettledDriveImage | undefined;
     const outcome = await this.withClient(async (client) => {
       // Sync after withClient has started VICE, or a start here would clear this mount's record.
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
-      discardedWrite = (await this.settleAttachedImage(client))?.discardedWrite === true; // before VICE detaches the old image
+      previous = await this.settleAttachedImage(client); // before VICE detaches the old image
       // This VICE resource controls drive 8 rather than a single image, and changing it makes
       // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
       // otherwise the monitor cannot identify the attached image, and clearing the resource
@@ -2313,6 +2325,7 @@ export class ViceBackend implements C64Facade {
         await client.autostart(imagePath, { run: false });
         // The image is attached from here on, also when the LOAD that follows fails.
         this.attachedImages.set(n, imagePath);
+        this.d81 = isD81(imagePath) ? await attachedD81(imagePath).catch(() => undefined) : undefined;
         try {
           outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
         } catch (error) {
@@ -2323,6 +2336,7 @@ export class ViceBackend implements C64Facade {
       if (outcome.pointers) await this.forgetMachineCodeLoad(client, outcome.pointers).catch(() => undefined); // the image is attached either way
       return outcome;
     });
+    const discardedWrite = previous?.discardedWrite === true;
     const attached = outcome.stopped
       ? "A checkpoint stopped the CPU while VICE was loading the disk; the CPU stays stopped there and the autoload may be unfinished."
       : outcome.loaded
@@ -2332,6 +2346,7 @@ export class ViceBackend implements C64Facade {
       attached,
       ...(readonly ? ["Drive 8 is write-protected and stays so on later mounts until a readwrite mount (or a managed VICE restart) clears it."] : []),
       ...(discardedWrite ? ["The image attached before was replaced on the host while mounted; the last track that the drive still wanted to write was discarded."] : []),
+      ...(previous?.undecided ? [`The image attached before: ${UNDECIDED_WRITE}`] : []),
       ...(!readonly && hasTrackBuffer(imagePath) ? ["VICE writes the last track late: list the drives before you read, copy or rebuild the image on the host."] : []),
     ].join(" ");
     return {
@@ -2550,6 +2565,9 @@ class AutoloadStalledError extends Error {
   constructor() { super("VICE autoload stalled: the drive did not answer the LOAD"); }
 }
 const AUTOLOAD_ATTEMPTS = 3;
+
+/** For a D81 whose late write was kept without proof that the drive made the other changes of the file. */
+const UNDECIDED_WRITE = "The drive wrote a track after the file had changed, and nothing shows whether the host or the drive had changed it. The write of the drive was kept. If you rebuilt the file after the mount, build it again and mount it.";
 
 interface AutoloadOutcome {
   readonly loaded: boolean;
