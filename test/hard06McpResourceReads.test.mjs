@@ -45,6 +45,23 @@ knowledgeTest(["TOOL-669e", "TOOL-669f"], "a resource link with a #fragment (as 
   });
 });
 
+knowledgeTest(["TOOL-997"], "c64://help/<tool> answers with the arguments of a tool, and #<op> with the ones of an operation", async () => {
+  await withSharedMcpClient(async ({ client }) => {
+    const read = async (uri) => (await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema)).contents[0];
+    const one = await read("c64://help/c64_memory#wait_until");
+    assert.deepEqual([one.uri, one.mimeType], ["c64://help/c64_memory#wait_until", "text/markdown"]);
+    assert.match(one.text, /^# c64_memory\n/);
+    assert.match(one.text, /^- condition \(required\): /m);
+    assert.doesNotMatch(one.text, /^## read$/m);
+    const two = (await read("c64://help/c64_graphics#convert_font,convert_tiles")).text;
+    assert.deepEqual(two.match(/^## .*/gm), ["## convert_font", "## convert_tiles"]);
+    const whole = (await read("c64://help/c64_sidwave")).text;
+    assert.ok(whole.length <= 4000, `${whole.length} characters`);
+    assert.match(whole, /sid_edit/);
+    await assert.rejects(read("c64://help/nope"), (error) => error.code === -32602);
+  });
+});
+
 test("the resource list as a client passes it to the model stays below 12,000 bytes", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const { resources } = await client.request({ method: "resources/list", params: {} }, ListResourcesResultSchema);

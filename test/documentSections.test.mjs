@@ -109,17 +109,17 @@ test("a document or skill read without a fragment has at most 4,000 characters, 
 
 test("every section link that c64_rag returns for a served document resolves", () => {
   const byPath = new Map(listKnowledgeResources().filter((resource) => resource.relativePath).map((resource) => [resource.relativePath, resource.uri]));
-  let checked = 0;
+  const texts = new Map([...byPath].map(([source, uri]) => [source, readKnowledgeResource(uri, root).text]));
+  const checked = new Set();
   for (const file of fs.readdirSync(path.join(root, "data")).filter((name) => /^embeddings_.*\.json$/.test(name))) {
     for (const { origin = "" } of JSON.parse(fs.readFileSync(path.join(root, "data", file), "utf8")).records ?? []) {
       const [source, ...fragment] = origin.split("#");
-      if (fragment.length === 0 || !byPath.has(source)) continue;
-      const { text } = readKnowledgeResource(byPath.get(source), root);
-      assert.ok(readDocumentSections(text, fragment.join("#")).found, origin);
-      checked += 1;
+      if (fragment.length === 0 || !texts.has(source) || checked.has(origin)) continue;
+      assert.ok(readDocumentSections(texts.get(source), fragment.join("#")).found, origin);
+      checked.add(origin);
     }
   }
-  assert.ok(checked > 200, `${checked} links`);
+  assert.ok(checked.size > 200, `${checked.size} links`);
 });
 
 test("the resource list states each document briefly and names the size of a large one", () => {
