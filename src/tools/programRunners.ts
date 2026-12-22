@@ -463,15 +463,24 @@ const prgFileArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-const runPrgArgsSchema = objectSchema({
-  description: "Arguments for running a PRG file.",
-  properties: {
+const runPrgProperties = {
     ...prgFileProperties,
     verify: booleanSchema({
       description: "Poll the screen until the program ends, shows a BASIC error (with its line) or output, or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. An error with undecided:true means that the evidence does not show whether it ran. Without verify nothing is observed.",
       default: false,
     }),
-  },
+};
+
+const runPrgArgsSchema = objectSchema({
+  description: "Arguments for running a PRG file.",
+  properties: runPrgProperties,
+  required: ["path"],
+  additionalProperties: false,
+});
+
+/** The arguments of run_prg in c64_program, which also takes a machine profile. */
+const runPrgWithMachineSchema = objectSchema({
+  properties: { ...runPrgProperties, machine: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })) },
   required: ["path"],
   additionalProperties: false,
 });
@@ -923,7 +932,9 @@ function listingText(rows: ReturnType<typeof listingRows>): string {
 }
 
 /** Data of a program start that its message states, or that names no fact about the start. */
-const START_COVERS = ["kind", "format", "resources", "entryAddress", "loadAddress", "addresses", "replacedLines", "verified"] as const;
+const START_COVERS = [
+  "kind", "format", "resources", "entryAddress", "loadAddress", "addresses", "replacedLines", "verified", "symbolsLoaded", "labels", "labelsTruncated",
+] as const;
 
 const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
@@ -1188,6 +1199,17 @@ function withRangeWarning<T extends { note: string; fields: Record<string, unkno
 
 type PrgSource = { location: "host" | "device"; bytes?: Buffer; loadAddress?: number; header?: Buffer };
 
+async function readPrgBytes(file: string): Promise<Buffer> {
+  const bytes = await readHostFile(file, { maxBytes: MAX_UPLOAD_PRG_BYTES + 1 });
+  if (bytes.length < 2 || bytes.length > MAX_UPLOAD_PRG_BYTES) {
+    throw new ToolValidationError(
+      `PRG file must be 2 to ${MAX_UPLOAD_PRG_BYTES} bytes (load address plus at most 64 KiB); ${file} is ${bytes.length} bytes.`,
+      { path: "$.path" },
+    );
+  }
+  return bytes;
+}
+
 // Decides where the PRG comes from. Host files are read and validated here, so
 // nothing reaches the device when the path or size is unacceptable.
 async function resolvePrgSource(
@@ -1205,13 +1227,7 @@ async function resolvePrgSource(
     return { location: "host", ...(peeked ? { header: peeked, loadAddress: peeked.readUInt16LE(0) } : {}) };
   }
   if (requested !== "host") return { location: "device" };
-  const bytes = await readHostFile(parsed.path, { maxBytes: MAX_UPLOAD_PRG_BYTES + 1 });
-  if (bytes.length < 2 || bytes.length > MAX_UPLOAD_PRG_BYTES) {
-    throw new ToolValidationError(
-      `PRG file must be 2 to ${MAX_UPLOAD_PRG_BYTES} bytes (load address plus at most 64 KiB); ${parsed.path} is ${bytes.length} bytes.`,
-      { path: "$.path" },
-    );
-  }
+  const bytes = await readPrgBytes(parsed.path);
   return { location: "host", bytes, header: bytes, loadAddress: bytes.readUInt16LE(0) };
 }
 
@@ -1361,6 +1377,18 @@ async function basicTextIsEmpty(ctx: ToolExecutionContext): Promise<boolean> {
     ctx.logger.debug("Unable to read the start of the BASIC text", { error });
     return false;
   }
+}
+
+/**
+ * Checks the arguments and the host files of run_prg before a machine profile is applied, because a profile can reset the
+ * machine. `args` still holds `machine`, so that the message for an unknown argument names it as well.
+ */
+export async function checkRunPrg(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<void> {
+  const parsed = runPrgWithMachineSchema.parse(stripOperationDiscriminator(args));
+  if (parsed.machine === undefined) return;
+  const source = await resolvePrgSource(parsed, ctx);
+  if (source.location === "host" && !source.header) await readPrgBytes(parsed.path);
+  await readProgramSymbols(parsed, source);
 }
 
 const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {

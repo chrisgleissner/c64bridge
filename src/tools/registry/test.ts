@@ -451,6 +451,13 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
+/** Reads the files of a program and resolves its frame clock without touching the machine. */
+async function checkProgram(parsed: ScenarioRequest, ctx: ToolExecutionContext): Promise<void> {
+  const clock = clockSpecOf(parsed.frameClock);
+  const { symbols } = await loadProgram(parsed.program, true);
+  if (isVice(ctx)) resolveFrameClock(clock, symbols);
+}
+
 /** Labels by address, for reports; the first label of an address wins. */
 function labelsByAddress(symbols: ReadonlyMap<string, number>): Map<number, string> {
   const labels = new Map<number, string>();
@@ -713,7 +720,7 @@ const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecution
     }
     // One validation error for the call: a bad file, timeline, label or clock is not a per-configuration result.
     const steps = await loadTimeline(scenario, scenario.maxFrames);
-    clockSpecOf(scenario.frameClock);
+    await checkProgram(scenario, ctx);
     const every = Math.max(diffEvery ?? 1, Math.ceil(scenario.maxFrames / MAX_TRACE_SAMPLES));
     const report = await runMatrix(configs, async (config) => {
       if (config.backend !== "vice") {
@@ -790,18 +797,18 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     if (profile && rest.snapshot !== undefined) {
       throw new ToolValidationError("machine cannot be combined with snapshot: the VICE snapshot restores its own resources, so the profile would not be in effect. Use a PRG, or apply the profile in the snapshot.", { path: "$.machine" });
     }
-    const run = async (): Promise<ToolRunResult> => {
-      try {
-        const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
-        clockSpecOf(parsed.frameClock);
-        checkServerBind(parsed.server);
-        const steps = await loadTimeline(parsed, parsed.maxFrames);
-        return scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
-      } catch (error) {
-        return failure(error, "run_scenario");
-      }
-    };
-    return profile ? withMachineProfile(profile, ctx, run) : run();
+    let run: () => Promise<ToolRunResult>;
+    try {
+      const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
+      checkServerBind(parsed.server);
+      const steps = await loadTimeline(parsed, parsed.maxFrames);
+      await checkProgram(parsed, ctx); // before a profile resets the machine
+      run = async () => scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
+    } catch (error) {
+      return failure(error, "run_scenario");
+    }
+    const reported = () => run().catch((error) => failure(error, "run_scenario"));
+    return profile ? withMachineProfile(profile, ctx, reported) : reported();
   },
   matrix: matrixOperation,
   replay: async (args, ctx) => {

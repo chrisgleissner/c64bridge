@@ -3,7 +3,7 @@ import {
   defineToolModule,
   discriminatedUnionSchema,
 } from "../types.js";
-import { programRunnersModule } from "../programRunners.js";
+import { checkRunPrg, programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
@@ -46,6 +46,7 @@ const programOperations: GroupedOperationConfig[] = [
     handler: async (rawArgs, ctx) => {
       // Machine profile: snapshot, apply, start; the profile stays while the program runs (restoreHandle), and is restored here only when the start fails.
       const { rest, profile } = takeMachineArg(rawArgs);
+      await checkRunPrg(rawArgs, ctx);
       const run = () => invokeModuleTool(programRunnersModule, "run_prg", rest as typeof rawArgs, ctx);
       return profile ? keepMachineProfile(profile, ctx, run) : run();
     },
