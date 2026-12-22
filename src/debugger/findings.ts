@@ -435,7 +435,7 @@ export function hotLoop(flow: Flow, symbols: Symbols, mayChange: (address: numbe
   const code = distinct.map((step) => instructionText(step, symbols)).join(" / ");
   return {
     start: distinct[0]!.pc, end: distinct[distinct.length - 1]!.pc, passes, ...(hang ? { hang } : {}),
-    text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${waits.join(", ")}` : ""}.`,
+    text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${[...new Set(waits)].join(", ")}` : ""}.`,
   };
 }
 

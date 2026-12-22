@@ -217,6 +217,11 @@ test("the hot loop says what the program waits for", () => {
   assert.match(loop.text, /wait .*LDA flag \/ BEQ wait .*reads flag .*=\$00; nothing in the recorded history writes it and interrupts are disabled/);
 });
 
+test("the hot loop names a register once that it reads twice", () => {
+  const run = record("*=$c000\nwait: lda $dd00\n cmp $dd00\n jmp wait", { instructions: 300 });
+  assert.match(hotLoop(analyzeFlow(run.entries, run.memory), run.symbols).text, /It reads \$DD00[^,$]*\.$/);
+});
+
 test("a label in the zero page names no place outside of it", () => {
   const symbols = new Map([[0x07, "score"], [0x0801, "start"]]);
   assert.equal(symbolAt(0x0401, symbols), undefined);
