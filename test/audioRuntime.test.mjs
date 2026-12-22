@@ -334,10 +334,13 @@ describe("audio runtime integration", () => {
   });
 
   test("analyzePcmForTest falls back when RMS extraction throws and splits changing pitches into segments", async () => {
-    let callIndex = 0;
+    const sampleRate = 44_100;
+    const change = 8_192;
+    const hop = 512;
+    let window = 0;
     mockModule("pitchfinder", () => ({
       default: {
-        YIN: () => () => [440, 440, 493.88, 493.88, 493.88][callIndex++] ?? 493.88,
+        YIN: () => () => (window++ * hop < change ? 440 : 493.88),
       },
     }));
     mockModule("meyda", () => ({
@@ -348,10 +351,10 @@ describe("audio runtime integration", () => {
       },
     }));
 
-    const signal = new Float32Array(4096);
-    signal.fill(0.2);
+    // The samples have to hold the notes that the mocked detector names: any other pitch is rejected.
+    const signal = Float32Array.from({ length: 2 * change }, (_, i) => 0.2 * Math.sin((2 * Math.PI * (i < change ? 440 : 493.88) * i) / sampleRate));
 
-    const result = await analyzePcmForTest(signal, 44100, {
+    const result = await analyzePcmForTest(signal, sampleRate, {
       voices: [
         {
           patterns: {
