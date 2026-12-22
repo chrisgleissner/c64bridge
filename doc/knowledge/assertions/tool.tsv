@@ -558,3 +558,4 @@ TOOL-968	design	bridge	src:BRIDGE:src/debugger/timeline.ts:33-106 ; see:test/deb
 TOOL-969	test	bridge	test:test/findVariable.test.mjs	2026-12-22	each round filters the candidates of the round before it
 TOOL-970	test	bridge	test:test/debuggerControl.test.mjs	2026-12-22	selfJumps and hasOwnHandler in src/debugger/code.ts, idleLoop in src/debugger/idle.ts; verdict in test/debuggerDiagnosis.test.mjs
 TOOL-971	test	bridge	test:test/findVariable.test.mjs	2026-12-22	searches in src/tools/findVariable.ts
+TOOL-972	test	bridge,u64,u2	test:test/configBatchPartial.test.mjs ; src:1541U:software/api/route_configs.cc:58-175	2026-12-22	apply_store goes on after an error; tested with the mock server, which behaves like the C64U 1.2.1 here (rest-conformance ULT-092)

@@ -20,6 +20,7 @@ The MCP schemas are the authority for each operation's accepted arguments and pl
 - Starting a task inherits the effect of the scheduled operation. `stop_task` and `stop_all_tasks` are `read` operations, so monitoring can be stopped in read-only mode. `delete_task` is a `write` operation. <!-- A:TOOL-514 -->
 - A `c64_config` `set` or `batch_update` that targets a category whose name contains `network`, `wifi`, `wi-fi`, `ethernet` or `modem` (any letter case), or a category name with `*` or `?`, is a `destructive` operation. `c64_config` `restore` outside full access requires destructive access when the snapshot's network categories differ from the device. <!-- A:TOOL-515 -->
 - Credentials in configuration updates are redacted in logs and diagnostics. Redaction replaces the registered value, not arbitrary substrings of program data or other tool results. <!-- A:TOOL-516 -->
+- `c64_config` `batch_update` with more than one item asks an Ultimate for the choices and ranges of each item first, and sends nothing when a value or name would be refused. When the device still refuses a part, the error lists `applied` and `rejected`, because the firmware applies every valid item before it answers 400. <!-- A:TOOL-972 -->
 
 ## State and run directories
 

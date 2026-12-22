@@ -373,6 +373,6 @@ test("x64sc: a program's own saves to a d81 are complete on the host after list_
     await run(["10 OPEN 15,8,15,\"S0:MINE\":CLOSE 15", "20 SAVE\"LATER\",8", "30 PRINT \"SECOND\""], "SECOND");
     await call("c64_disk", { op: "mount", drive: "8", image: other });
     assert.match(listing(), /"later" +prg /);
-    assert.doesNotMatch(listing(), /"mine"/);
+    assert.ok(!listing().includes('"mine"'));
   }));
 });

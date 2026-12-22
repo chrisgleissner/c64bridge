@@ -9,6 +9,7 @@ import {
 import { jsonResult, textResult } from "./responses.js";
 import { assertSafeConfigName } from "../devicePathSafety.js";
 import { redactConfigValue } from "../redact.js";
+import { partialBatch, refusedBatchItems } from "./configBatchCheck.js";
 import { isUnsafeConfigKey } from "./meta/configInventory.js";
 import { machineResetInfo } from "../vice/resourcePolicy.js";
 import {
@@ -391,10 +392,22 @@ export const developerModule = defineToolModule({
             ]),
           );
 
+          // One item alone is applied or refused as a whole.
+          const items = Object.values(requestPayload).reduce((sum, entries) => sum + Object.keys(entries).length, 0);
+          const refused = items > 1 && ctx.platform?.id !== "vice" ? await refusedBatchItems(ctx.client, requestPayload) : [];
+          if (refused.length > 0) {
+            throw new ToolValidationError(`Nothing was changed, because the device would refuse a part of the batch: ${refused.map(({ item, reason }) => `${item}: ${reason}`).join("; ")}.`, {
+              path: "$.updates",
+              details: { rejected: refused },
+            });
+          }
+
           const result = await ctx.client.configBatchUpdate(requestPayload);
           if (!result.success) {
-            throw new ToolExecutionError("C64 backend reported failure during batch configuration update", {
-              details: toRecord(result.details),
+            const partial = items > 1 ? await partialBatch(ctx.client, requestPayload, result.details) : undefined;
+            const reset = machineResetInfo(result.details);
+            throw new ToolExecutionError(["C64 backend reported failure during batch configuration update", partial?.sentence, reset.note].filter(Boolean).join(". "), {
+              details: { ...toRecord(result.details), ...partial?.items, ...reset },
             });
           }
 
