@@ -556,3 +556,4 @@ TOOL-968	design	bridge	src:BRIDGE:src/debugger/timeline.ts:33-106 ; see:test/deb
 TOOL-969	test	bridge	test:test/findVariable.test.mjs	2026-12-22	each round filters the candidates of the round before it
 TOOL-970	test	bridge	test:test/debuggerControl.test.mjs	2026-12-22	selfJumps and hasOwnHandler in src/debugger/code.ts, idleLoop in src/debugger/idle.ts; verdict in test/debuggerDiagnosis.test.mjs
 TOOL-971	test	bridge	test:test/findVariable.test.mjs	2026-12-22	searches in src/tools/findVariable.ts
+TOOL-985	test	bridge	test:test/assetInputProtected.test.mjs	2026-12-22	`checkOutputTargets` in src/assets/output.ts compares the resolved input paths with the targets

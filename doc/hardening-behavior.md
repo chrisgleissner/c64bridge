@@ -254,6 +254,7 @@ One task engine serves two kinds of task. Interval tasks are `c64_system` `start
 
 ## Asset converters
 
+- A converter never writes over a file that it reads, also with `overwrite: true`: `convert_tiles`, `convert_sprites`, `convert_font`, `convert_upic`, `import` (including the tileset files of a `.tmx`), `render_bitmap` and `convert_sample` refuse such an output name before anything is written. <!-- A:TOOL-985 -->
 - `convert_tiles` follows the input, output, overwrite and determinism rules of the other converters and writes `<name>.chr`, `.tiles`, `.col`, `.map`, `.inc` and `.png`. It fails when the image needs more than 256 distinct characters. `tileWidth` and `tileHeight` are multiples of 8 up to 64. <!-- A:TOOL-682 -->
 - `render_bitmap` with `outputPath` writes one Koala or Art Studio file through the same atomic writer. The path must lie inside the allowed roots, and an existing file is refused unless `overwrite` is true. `fileFormat` must match `format` (Koala is multicolor, Art Studio is hires). With `display: false` the operation uses no backend and requires `outputPath`. <!-- A:TOOL-683 -->
 - `render_bitmap` with `display` at the READY prompt, where the KERNAL interrupt blinks the cursor in screen and colour RAM, writes a 12-byte handler to $02A7 and points the interrupt vector $0314 to it, so that the blinking stops while $D011 selects bitmap mode; `cursorHold` in the result says so. When the vector or the memory is in use, nothing is written there and `warnings` says that one 8x8 cell may change. <!-- A:TOOL-941 -->

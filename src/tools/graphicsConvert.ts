@@ -159,7 +159,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
         overlay: args.overlay,
       });
-      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
@@ -185,7 +185,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         { name: `${name}.bin`, data: result.charset.bytes },
         { name: `${name}.inc`, data: charsetInclude(name, result.charset) },
         { name: `${name}.png`, data: Buffer.from(charsetPreview(result.charset)) },
-      ], { overwrite: args.overwrite });
+      ], { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
@@ -209,7 +209,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         { name: `${name}.pal`, data: result.palette },
         { name: `${name}.inc`, data: upicInclude(name, result) },
         { name: `${name}.png`, data: upicPreview(result) },
-      ], { overwrite: args.overwrite });
+      ], { overwrite: args.overwrite, inputs: [args.inputPath] });
       return jsonResult({
         width: result.width, height: result.height, background: result.background, files, verifiedOnHardware: false,
         ...colorReport(image, result.warnings),
@@ -252,7 +252,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       });
       const { set } = result;
       const built = tileFiles(name, result, args.editor);
-      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
@@ -278,19 +278,19 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
           set: asset.set, columns, rows: Math.ceil(frames / columns), frames, spritesPerFrame: paired ? 2 : 1,
           clashes: [], warnings: asset.warnings,
         };
-        const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite });
+        const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({ format: asset.format, kind: "sprites", sprites: count, frames, sharedColors: asset.set.shared, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}) }, { success: true, kind: "sprites", sprites: count });
       }
       if (asset.kind === "tiles") {
         const result: ConvertTilesResult = { set: asset.set, charsUsed: asset.set.charset.glyphs, charsMax: MAX_CHARS, clashes: [], warnings: asset.warnings };
-        const files = writeOutputFiles(args.outputDir, tileFiles(name, result).files, { overwrite: args.overwrite });
+        const files = writeOutputFiles(args.outputDir, tileFiles(name, result).files, { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({
           format: asset.format, kind: "tiles", charsUsed: result.charsUsed, tiles: asset.set.tiles.length,
           tileWidth: asset.set.tileWidth, tileHeight: asset.set.tileHeight, mapColumns: asset.set.mapColumns, mapRows: asset.set.mapRows,
           background: asset.set.background, colorMode: asset.set.colorMode, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),
         }, { success: true, kind: "tiles", tiles: asset.set.tiles.length });
       }
-      const files = writeOutputFiles(args.outputDir, [{ name: `${name}.png`, data: indexedToPng(asset.image) }], { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, [{ name: `${name}.png`, data: indexedToPng(asset.image) }], { overwrite: args.overwrite, inputs: [args.inputPath, ...(asset.files ?? [])] });
       return jsonResult({
         format: asset.format, kind: "image", width: asset.image.width, height: asset.image.height,
         next: "Convert the PNG with convert_sprites, convert_tiles or convert_font.", files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),

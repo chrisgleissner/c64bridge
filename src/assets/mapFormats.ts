@@ -138,13 +138,14 @@ function visibleTileLayers(text: string): TileLayer[] {
 
 type ImageCache = Map<string, LoadedImage>;
 
-async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Promise<Tileset> {
+async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache, files: Set<string>): Promise<Tileset> {
   let a = attrs(tag.attr);
   const firstgid = int(a.firstgid, "firstgid", 1, 0x1fffffff);
   let inner = tag.body;
   let baseDir = tmxDir;
   if (a.source !== undefined) {
     const tsxPath = path.join(tmxDir, a.source);
+    files.add(tsxPath);
     const text = (await readHostFile(tsxPath, { maxBytes: MAX_XML_BYTES })).toString("utf8");
     const set = elements(text, "tileset")[0];
     if (!set) fail(`The tileset file ${a.source} has no tileset element.`);
@@ -166,6 +167,7 @@ async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Pro
   if (!picture) {
     picture = await loadIndexedImage(imagePath);
     cache.set(imagePath, picture);
+    files.add(imagePath);
   }
   // `columns` as Tiled wrote it; without it Tiled's own formula, which counts the margin on the left only.
   const columns = a.columns && a.columns !== "0"
@@ -204,8 +206,11 @@ function decodeLayer(layer: string, dataTag: string, text: string, count: number
   return values.slice(0, count);
 }
 
-/** Renders the visible tile layers of an orthogonal map, bottom layer first; empty cells stay transparent. */
-export async function readTmx(text: string, inputPath: string): Promise<{ image: IndexedImage; warnings: string[] }> {
+/**
+ * Renders the visible tile layers of an orthogonal map, bottom layer first; empty cells stay transparent. `files` are
+ * the tileset files and images that were read besides the map.
+ */
+export async function readTmx(text: string, inputPath: string): Promise<{ image: IndexedImage; warnings: string[]; files: string[] }> {
   if (text.length > MAX_XML_BYTES) fail(`The .tmx file is larger than ${MAX_XML_BYTES} bytes.`);
   const mapTag = text.indexOf("<map") >= 0 ? text.slice(text.indexOf("<map"), text.indexOf(">", text.indexOf("<map")) + 1) : "";
   if (mapTag.length < 5 || !mapTag.endsWith(">")) return fail("inputPath is not a Tiled .tmx file: it has no map element.");
@@ -223,9 +228,10 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
   const dir = path.dirname(inputPath);
   const tilesets: Tileset[] = [];
   const cache: ImageCache = new Map();
+  const files = new Set<string>();
   for (const tag of elements(text, "tileset")) {
     if (tilesets.length >= MAX_TILESETS) fail(`The map has more than ${MAX_TILESETS} tilesets.`);
-    tilesets.push(await loadTileset(tag, dir, cache));
+    tilesets.push(await loadTileset(tag, dir, cache, files));
   }
   if (tilesets.length === 0) fail("The map has no tileset.");
   const warnings: string[] = [...cache].flatMap(([file, picture]) => picture.colors.warnings.map((warning) => `Tileset image ${path.basename(file)}: ${warning}`));
@@ -279,7 +285,7 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
   }
   if (layers === 0) fail("The map has no visible tile layer.");
   if (layers > 1) warnings.push(`${layers} tile layers were drawn on top of each other.`);
-  return { image, warnings };
+  return { image, warnings, files: [...files] };
 }
 
 export const PETMATE_VERSIONS = [1, 2, 3];
