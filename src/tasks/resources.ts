@@ -164,6 +164,56 @@ export function noLeasesHeld(): boolean {
   return leases.size === 0;
 }
 
+// ---- foreground calls ----------------------------------------------------------------------
+
+/** Identity of one tool call from a client; the commands of a batch share it. */
+export interface ForegroundCallId {
+  readonly startedAt: number;
+}
+
+interface BackendHold {
+  readonly call: ForegroundCallId;
+  readonly tool: string;
+  readonly op?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** A call that runs longer than this no longer blocks a backend switch. */
+export const MAX_BACKEND_HOLD_MS = 600_000;
+
+const holds = new Set<BackendHold>();
+
+/**
+ * Records that a foreground call depends on the selected backend staying selected. Every call finishes on the
+ * backend it was admitted on (C64Client.runOnSelectedBackend), but a switch also stops playback, closes the capture
+ * session and clears the program labels, which a batch, a program start or a capture still needs. Returns the
+ * release function, or undefined for a call that a switch cannot disturb.
+ */
+export function holdBackend(callId: ForegroundCallId, call: ForegroundCall, signal?: AbortSignal): (() => void) | undefined {
+  const cls = classifyOperation(call.tool, call.op, call.effect, call.backendId, call.taskOperation);
+  if (call.tool !== "c64_batch" && cls !== "program-start" && cls !== "capture") return undefined;
+  const hold: BackendHold = { call: callId, tool: call.tool, op: call.op, signal };
+  holds.add(hold);
+  return () => { holds.delete(hold); };
+}
+
+/**
+ * Throws ToolExecutionError when a call other than `callId` holds the backend. A cancelled or overdue call does not
+ * block: it can no longer rely on the backend state, and its remaining steps still go to its own backend.
+ */
+export function assertBackendNotHeld(callId: ForegroundCallId | undefined): void {
+  for (const hold of holds) {
+    const runningMs = performance.now() - hold.call.startedAt;
+    if (hold.call === callId || hold.signal?.aborted || runningMs > MAX_BACKEND_HOLD_MS) continue;
+    const name = `${hold.tool}${hold.op ? `.${hold.op}` : ""}`;
+    throw new ToolExecutionError(
+      `The backend cannot be switched while another call runs: ${name} started ${(runningMs / 1000).toFixed(1)} s ago and needs the active backend. Wait for its result or cancel it, then switch again.`,
+      { code: "resource_conflict", details: { heldBy: "foreground call", tool: hold.tool, op: hold.op ?? null, class: "backend-switch" } },
+    );
+  }
+}
+
 export function __resetLeasesForTests(): void {
   leases.clear();
+  holds.clear();
 }

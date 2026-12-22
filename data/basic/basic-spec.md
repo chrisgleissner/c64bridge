@@ -420,7 +420,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 - Prefer `FOR…NEXT` to manual `GOTO` loops.
 - Keep `IF` expressions short (not measured).
-- Combine short statements with `:`. A line typed at the keyboard is limited to 80 characters; a program sent to `upload_run_basic` has no such limit. <!-- A:BAS-063 -->
+- Combine short statements with `:`. A line typed at the keyboard is limited to 80 characters; a program sent to `upload_run_basic` may use up to 250 bytes per line after tokenizing. <!-- A:BAS-063 A:BAS-063b -->
 
 ### 10.7 Program Structure & I/O
 

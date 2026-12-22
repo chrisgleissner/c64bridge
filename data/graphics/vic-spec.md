@@ -163,26 +163,30 @@ The KERNAL sets $d011=$9b, $d016=$08, $d018=$14, $d020=$0e, $d021=$06 when the s
 
 ## Palette
 
-| Code | Colour |
-| --- | --- |
-| 0 | Black |
-| 1 | White |
-| 2 | Red |
-| 3 | Cyan |
-| 4 | Pink (also called Purple) |
-| 5 | Green |
-| 6 | Blue |
-| 7 | Yellow |
-| 8 | Orange |
-| 9 | Brown |
-| 10 | Light red |
-| 11 | Dark gray |
-| 12 | Medium gray |
-| 13 | Light green |
-| 14 | Light blue |
-| 15 | Light gray |
+| Code | Colour | RGB in C64 Bridge |
+| --- | --- | --- |
+| 0 | Black | `#000000` |
+| 1 | White | `#FFFFFF` |
+| 2 | Red | `#813338` |
+| 3 | Cyan | `#75CEC8` |
+| 4 | Pink (also called Purple) | `#8E3C97` |
+| 5 | Green | `#56AC4D` |
+| 6 | Blue | `#2E2C9B` |
+| 7 | Yellow | `#EDF171` |
+| 8 | Orange | `#8E5029` |
+| 9 | Brown | `#553800` |
+| 10 | Light red | `#C46C71` |
+| 11 | Dark gray | `#4A4A4A` |
+| 12 | Medium gray | `#7B7B7B` |
+| 13 | Light green | `#A9FF9F` |
+| 14 | Light blue | `#706DEB` |
+| 15 | Light gray | `#B2B2B2` |
 
 The colour names above are those of VIC-AUG section 3.3; the RGB values depend on chip revision and on the display or emulator palette. <!-- A:VIC-039 -->
+
+The RGB column holds the colours that the C64 Bridge image converters (`render_bitmap`, `convert_*`, `import`) expect and that `capture_frame` PNG files use: draw with exactly these values to choose the colour index. <!-- A:TOOL-944 -->
+A picture whose colours all belong to one of the palettes `pepto-pal`, `colodore`, `godot`, `vice`, `pixcen`, `ptoing`, `community-colors`, `lemon64`, `ultimate64` or `rgb` (pure `#FF0000` red and so on) is translated by colour index, and the result names it in `sourcePalette`. <!-- A:TOOL-945 -->
+In any other picture each pixel becomes the nearest of the 16 colours, which can be another index than intended; `warnings` then lists the source colours and the index each became. <!-- A:TOOL-946 -->
 
 ## Display Geometry
 

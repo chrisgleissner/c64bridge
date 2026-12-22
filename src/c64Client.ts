@@ -6,7 +6,9 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createSocket, type Socket } from "node:dgram";
@@ -14,6 +16,7 @@ import { lookup } from "node:dns/promises";
 import { networkInterfaces } from "node:os";
 import axios from "axios";
 import { basicToPrg } from "./tools/translation/basicTokenizer.js";
+import { sysEntryProblem } from "./prgRange.js";
 import { assemblyToPrgDetailed, prgEntryAddress } from "./tools/translation/assembler.js";
 import { stripHexByteSeparators } from "./tools/hex.js";
 import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave/compiler";
@@ -51,7 +54,7 @@ import {
   screenLayoutFromRegisters,
 } from "./device.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
-import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
+import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
 import {
   analyzeStereoStream,
@@ -355,6 +358,12 @@ const VIDEO_SESSION_MAX_FRAMES = 64;
 /** Shortest interval between two diagnostic records about ignored video datagrams. */
 const IGNORED_VIDEO_REPORT_INTERVAL_MS = 10_000;
 
+const KERNAL_IRQ_HANDLER = 0xEA31;
+/** Free RAM in page 2 that the KERNAL clears at reset and neither BASIC nor the KERNAL uses. */
+const CURSOR_HOLD_ADDRESS = 0x02A7;
+/** LDA $D011 : AND #$20 : BEQ +2 : STA $CC : JMP $EA31 */
+const CURSOR_HOLD_CODE = [0xAD, 0x11, 0xD0, 0x29, 0x20, 0xF0, 0x02, 0x85, 0xCC, 0x4C, 0x31, 0xEA] as const;
+
 export interface BitmapDisplayResult {
   readonly mode: "hires" | "multicolor";
   readonly bank: number;
@@ -369,6 +378,9 @@ export interface BitmapDisplayResult {
     readonly d020: number;
     readonly d021: number;
   };
+  /** How the BASIC cursor was kept from changing the picture; absent when the cursor was off. */
+  readonly cursorHold?: string;
+  readonly warnings?: readonly string[];
   readonly bitmapBytes: number;
   readonly screenBytes: number;
   readonly colorRamBytes: number;
@@ -446,6 +458,14 @@ const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
 const VICE_PAL_INNER_ROW_SHIFT = 1;
 
+/** The backend one tool call works on; see C64Client.runOnSelectedBackend. */
+interface CallSelection {
+  readonly client: C64Client;
+  facade: Promise<C64Facade>;
+}
+
+const callSelection = new AsyncLocalStorage<CallSelection>();
+
 export class C64Client {
   private readonly baseUrl: string;
   private readonly openVideoSource: OpenDatagramSource | undefined;
@@ -468,7 +488,8 @@ export class C64Client {
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
   private readonly initPromise: Promise<void>;
   private activeType: DeviceType = "c64u";
-  private facadePromise: Promise<C64Facade>;
+  /** Backend selected for new tool calls. */
+  private selectedFacade!: Promise<C64Facade>;
   private readonly sidwaveSessions = new Map<C64Facade, SidwaveSession>();
   private readonly sidwaveQueue = new WeakMap<C64Facade, Promise<unknown>>();
   private pendingSidwave = 0;
@@ -511,6 +532,35 @@ export class C64Client {
     });
   }
 
+  /** Reads give the backend of the running tool call, or the selected one outside a call; writes change the selected one. */
+  private get facadePromise(): Promise<C64Facade> {
+    return this.currentCallSelection()?.facade ?? this.selectedFacade;
+  }
+
+  private set facadePromise(facade: Promise<C64Facade>) {
+    this.selectedFacade = facade;
+  }
+
+  private currentCallSelection(): CallSelection | undefined {
+    const selection = callSelection.getStore();
+    return selection?.client === this ? selection : undefined;
+  }
+
+  /**
+   * Runs one tool call on the backend that is selected now. Every step of the call, including work it awaits
+   * later, uses that backend, so a `switchBackend` made by another call cannot retarget it. A switch made
+   * inside the call moves the call along.
+   */
+  runOnSelectedBackend<T>(operation: () => Promise<T>): Promise<T> {
+    return callSelection.run({ client: this, facade: this.selectedFacade }, operation);
+  }
+
+  /** Moves the running tool call to the selected backend, for a call that selects the backend which is already selected. */
+  followSelectedBackend(): void {
+    const selection = this.currentCallSelection();
+    if (selection) selection.facade = this.selectedFacade;
+  }
+
   private async requireViceBackend(): Promise<ViceBackend> {
     const facade = await this.facadePromise;
     if (facade.type !== "vice") {
@@ -527,7 +577,9 @@ export class C64Client {
    * Snapshot the facade currently active for this invocation. A multi-step
    * flow (pause/read/write/resume, or repeated polling) must resolve the
    * facade once and reuse that same instance for every step, so a concurrent
-   * `switchBackend` cannot retarget an operation already underway.
+   * `switchBackend` cannot retarget an operation already underway. Calls made
+   * through the tool registry are bound as a whole (`runOnSelectedBackend`);
+   * pin when the work outlives the call or runs without the registry.
    */
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
@@ -535,10 +587,11 @@ export class C64Client {
 
   async getActiveBackendType(): Promise<DeviceType> {
     await this.initPromise;
-    return this.activeType;
+    const selection = this.currentCallSelection();
+    return (selection && (await selection.facade).type) ?? this.activeType;
   }
 
-  /** The current selection for callers that have already awaited client initialization. */
+  /** The backend selected for new calls, for callers that have already awaited client initialization. */
   getSelectedBackendType(): DeviceType {
     return this.activeType;
   }
@@ -606,8 +659,9 @@ export class C64Client {
     const select = () => {
       if (type !== this.activeType) beforeSwitch?.(this.activeType);
       // Platform state is owned by the caller, which updates global routing.
-      this.facadePromise = nextFacade;
+      this.selectedFacade = nextFacade;
       this.activeType = type;
+      this.followSelectedBackend();
       if (type !== "c64u" && this.c64uVideoCaptureSession) {
         void this.releaseVideoCapture().catch(() => {});
       }
@@ -618,11 +672,13 @@ export class C64Client {
       const switching = (async () => {
         await previous?.catch(() => {});
         if (type !== this.activeType) {
-          const facade = await this.facadePromise;
+          const facade = await this.selectedFacade;
           await this.withSidwaveQueue(facade, async () => {
             await this.releaseManagedSidwave(facade);
             select();
           });
+        } else {
+          this.followSelectedBackend();
         }
       })();
       this.sidwaveSwitch = switching;
@@ -658,9 +714,9 @@ export class C64Client {
     this.pendingSidwave++;
     try {
       // Pin before queuing; a completed concurrent switch must not retarget a score.
-      const selected = this.facadePromise;
-      const facade = options.facade ?? await selected;
-      if (this.sidwaveSwitch || selected !== this.facadePromise || facade !== await selected) {
+      const selected = this.selectedFacade;
+      const facade = options.facade ?? await this.facadePromise;
+      if (this.sidwaveSwitch || selected !== this.selectedFacade || facade !== await selected) {
         throw new Error("The backend changed before SIDWAVE playback could start");
       }
       return await this.withSidwaveQueue(facade, async () => {
@@ -1028,13 +1084,19 @@ export class C64Client {
         currentDd00,
       });
 
-      // Data first, then the registers that make the VIC-II show it.
-      await this.writeBlocks(facade, [
-        { address: layout.bitmapAddress, bytes: bitmap.bitmapData },
+      const cursor = await this.bitmapCursorHold(facade, bitmap.mode, layout);
+      const cells = [
         { address: layout.screenAddress, bytes: bitmap.screenRam },
         { address: layout.colorRamAddress, bytes: bitmap.colorRam },
+      ];
+      const d011 = { address: 0xD011, bytes: Uint8Array.of(registers.d011) };
+      // Data first, then the registers that make the VIC-II show it. The cursor hold works only while $D011 selects
+      // bitmap mode, so with it the cells that the cursor can change follow the hold and $D011.
+      await this.writeBlocks(facade, [
+        { address: layout.bitmapAddress, bytes: bitmap.bitmapData },
+        ...(cursor.blocks.length > 0 ? [...cursor.blocks, d011, ...cells] : cells),
         { address: 0xDD00, bytes: Uint8Array.of(registers.dd00) },
-        { address: 0xD011, bytes: Uint8Array.of(registers.d011) },
+        ...(cursor.blocks.length > 0 ? [] : [d011]),
         { address: 0xD016, bytes: Uint8Array.of(registers.d016) },
         { address: 0xD018, bytes: Uint8Array.of(registers.d018) },
         { address: 0xD020, bytes: Uint8Array.of(registers.d020, registers.d021) },
@@ -1052,6 +1114,8 @@ export class C64Client {
           bitmapBytes: bitmap.bitmapData.length,
           screenBytes: bitmap.screenRam.length,
           colorRamBytes: bitmap.colorRam.length,
+          ...(cursor.note !== undefined ? { cursorHold: cursor.note } : {}),
+          ...(cursor.warning !== undefined ? { warnings: [cursor.warning] } : {}),
         } satisfies BitmapDisplayResult,
       };
     } catch (error) {
@@ -1060,6 +1124,45 @@ export class C64Client {
         details: this.normaliseError(error),
       };
     }
+  }
+
+  /**
+   * At the READY prompt (and in INPUT) the KERNAL interrupt handler blinks the cursor: it inverts the screen code at the
+   * cursor and writes the colour RAM below it. In bitmap mode those bytes are the colours of an 8x8 cell. The editor
+   * loop rewrites the blink switch $CC on every pass, so a write to $CC does not last; instead a short handler in front
+   * of $EA31 sets $CC in every interrupt while $D011 selects bitmap mode. In text mode the cursor blinks as before.
+   */
+  private async bitmapCursorHold(facade: C64Facade, mode: PreparedVicBitmap["mode"], layout: { readonly screenAddress: number }): Promise<{
+    readonly blocks: ReadonlyArray<{ address: number; bytes: Uint8Array }>;
+    readonly note?: string;
+    readonly warning?: string;
+  }> {
+    try {
+      if ((await facade.readMemory(0x00CC, 1))[0] !== 0) return { blocks: [] };
+      const editorScreen = (await facade.readMemory(0x0288, 1))[0]! << 8;
+      if (mode === "hires" && editorScreen !== layout.screenAddress) return { blocks: [] };
+      const vector = await facade.readMemory(0x0314, 2);
+      const irq = vector[0]! | (vector[1]! << 8);
+      const code = await facade.readMemory(CURSOR_HOLD_ADDRESS, CURSOR_HOLD_CODE.length);
+      const present = CURSOR_HOLD_CODE.every((byte, index) => code[index] === byte);
+      const note = `The cursor does not blink while bitmap mode is on, because it would change the picture: the interrupt vector $0314 points to a short handler at $${hex4(CURSOR_HOLD_ADDRESS)}. A reset or RUN/STOP+RESTORE removes it.`;
+      if (irq === CURSOR_HOLD_ADDRESS && present) return { blocks: [], note };
+      if (irq === KERNAL_IRQ_HANDLER && (present || code.every((byte) => byte === 0))) {
+        return {
+          blocks: [
+            { address: CURSOR_HOLD_ADDRESS, bytes: Uint8Array.from(CURSOR_HOLD_CODE) },
+            { address: 0x0314, bytes: Uint8Array.of(CURSOR_HOLD_ADDRESS & 0xFF, CURSOR_HOLD_ADDRESS >> 8) },
+          ],
+          note,
+        };
+      }
+    } catch {
+      return { blocks: [] };
+    }
+    return {
+      blocks: [],
+      warning: `The cursor is on, and its blinking may change the colours of one 8x8 cell of the picture. It was not stopped, because the interrupt vector $0314 or the memory at $${hex4(CURSOR_HOLD_ADDRESS)} is in use. Run a program that does not wait for input before render_bitmap to avoid it.`,
+    };
   }
 
   /**
@@ -1089,6 +1192,8 @@ export class C64Client {
           },
         };
       }
+      const problem = sysEntryProblem(entryAddress);
+      if (problem) return { success: false, details: { message: problem } };
       const facade = await this.facadePromise;
       const loadResult = await this.replaceSidwave(facade, () => facade.loadPrg(prg));
       if (!loadResult.success) {
@@ -3706,7 +3811,13 @@ export class C64Client {
         message: error.message,
         status: error.response?.status,
         data: error.response?.data,
+        // No response arrived, and the HTTP client sends nothing more to the device for this long.
+        ...(isTransportFailure(error) ? { retryInMs: DEVICE_DOWN_BACKOFF_MS } : {}),
       };
+    }
+
+    if (error instanceof DeviceUnreachableError) {
+      return { message: error.message, retryInMs: error.retryInMs };
     }
 
     if (error instanceof Error) {
@@ -3862,13 +3973,6 @@ function hex4(value: number): string {
   return value.toString(16).toUpperCase().padStart(4, "0");
 }
 
-/** True when the VIC-II sees the character ROM, not RAM, at this address (offsets $1000-$1FFF of banks 0 and 2). */
-function vicSeesCharRom(address: number): boolean {
-  const bank = address >> 14;
-  const offset = address & 0x3FFF;
-  return (bank === 0 || bank === 2) && offset >= 0x1000 && offset < 0x2000;
-}
-
 /** Memory the VIC-II reads for the current screen mode: screen RAM and either the bitmap or a RAM character set. */
 function vicDisplayRanges(bankBase: number, screenAddress: number, d011: number, d018: number): Array<[number, number]> {
   const ranges: Array<[number, number]> = [[screenAddress, screenAddress + 0x0400]];
@@ -4006,9 +4110,13 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
   // Note: CHR$(147) clears the screen.
   // The text is data: quotes and the characters the tokenizer expands become CHR$ pieces, and each
   // line break is a real PRINT line end. Long lines are split so a BASIC line stays short.
-  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)`];
+  // A text of 24 rows or more starts on the first screen row and ends without a line feed, so that 25 rows do not scroll.
+  const textLines = opts.text.split(/\r\n|\r|\n/);
+  const tall = textLines.reduce((rows, line) => rows + Math.floor(line.length / 40) + 1, 0) >= 24;
+  while (tall && textLines.length > 1 && textLines[textLines.length - 1] === "") textLines.pop();
+  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)${tall ? ";" : ""}`];
   let ln = 20;
-  for (const logical of opts.text.split(/\r\n|\r|\n/)) {
+  for (const [lineIndex, logical] of textLines.entries()) {
     if (logical.length === 0) {
       lines.push(`${ln} PRINT`);
       ln += 10;
@@ -4016,7 +4124,7 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
     }
     const chunks = chunkByExpressionLength(logical, (text) => printerTextExpression(text, "commodore"), PRINTER_EXPRESSION_MAX);
     chunks.forEach((chunk, index) => {
-      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 ? ";" : ""}`);
+      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 || (tall && lineIndex === textLines.length - 1) ? ";" : ""}`);
       ln += 10;
     });
   }
@@ -4236,6 +4344,18 @@ export function buildEpsonBitmapBasicProgram(opts: {
   return lines.join("\n");
 }
 
+/**
+ * ESC = m n: m + 256 * n bytes follow (13 per character + 2, MPS-1230 user's guide, pages 125-127).
+ * The Ultimate emulation skips exactly that many bytes and defines nothing (mps_printer_cbm.cc, case
+ * 0x3D), so there only the count matters. The order of the bytes is for a real printer and is not
+ * verified on one: the example program of the guide sends 20 and then the first character code. The
+ * guide describes 12 bytes per character (a, p1 to p11) but counts 13. It gives the command for the
+ * IBM Proprinter mode as well, and other manuals of Proprinter-compatible printers show two attribute
+ * bytes before the 11 columns; the second one is sent as 0.
+ */
+const DLL_FONT_ID = 20;
+const DLL_BYTES_PER_CHAR = 13;
+
 export function buildCommodoreDllBasicProgram(opts: {
   firstChar: number;
   chars: Array<{ a?: 0 | 1; columns: number[] }>;
@@ -4245,19 +4365,20 @@ export function buildCommodoreDllBasicProgram(opts: {
   const firstChar = Math.max(33, Math.min(126, Math.floor(opts.firstChar)));
   const numChars = Math.max(1, Math.floor(opts.chars?.length ?? 0));
   const saddr = typeof opts.secondaryAddress === "number" ? opts.secondaryAddress : 0;
-  const t = numChars * 13 + 2;
+  const t = numChars * DLL_BYTES_PER_CHAR + 2;
   const n = Math.floor(t / 256);
   const m = t - n * 256;
-  const s = 32;
-  const a = Math.max(0, Math.min(1, Math.floor(opts.chars?.[0]?.a ?? 0)));
+  // Every PRINT#1 ends with a semicolon and separates its values with semicolons: a comma would send
+  // spaces and the end of a line a carriage return, which the printer would count as glyph data.
   const lines: string[] = [];
   lines.push(`10 OPEN1,4,${saddr}`);
-  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${firstChar});CHR$(${s});CHR$(${a})`);
+  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${DLL_FONT_ID});CHR$(${firstChar});`);
   let ln = 30;
   for (let idx = 0; idx < numChars; idx += 1) {
     const cols = (opts.chars[idx]?.columns ?? []).slice(0, 11).map((v) => Math.max(0, Math.min(255, Math.floor(v))));
     while (cols.length < 11) cols.push(0);
-    lines.push(`${ln} PRINT#1${cols.map((v) => `,CHR$(${v})`).join("")}`);
+    const a = Math.max(0, Math.min(1, Math.floor(opts.chars[idx]?.a ?? 0)));
+    lines.push(`${ln} PRINT#1,${[a, 0, ...cols].map((v) => `CHR$(${v});`).join("")}`);
     ln += 10;
   }
   if (opts.formFeed !== false) {

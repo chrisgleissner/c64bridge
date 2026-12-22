@@ -28,6 +28,7 @@ import { defaultHostOutputDir } from "../../hostPaths.js";
 import { planOutput } from "../sidwaveShared.js";
 import { graphicsSequenceOperations } from "../graphicsSequence.js";
 import { graphicsMotionOperations } from "../graphicsMotion.js";
+import { vicSeesCharRom } from "../../ioRange.js";
 import { VIC_PALETTE } from "../../vicBitmap.js";
 import type { ToolResponseContentImage } from "../types.js";
 import { cancelledResult } from "../types.js";
@@ -157,18 +158,33 @@ function parseVicState(d011: number, d016: number, d018: number, dd00: number, d
   // In bitmap mode only bit 3 selects $0000 or $2000 within the bank
   const charOrBitmapPointer = bitmapMode ? ((d018 & 0x08) ? 0x2000 : 0) : ((d018 >> 1) & 0x07) * 0x0800;
   const charOrBitmapAddress = bankBase + charOrBitmapPointer;
+  const hex = (address: number): string => `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
+  // In banks 0 and 2 the VIC-II reads the character ROM at bank offsets $1000-$1FFF; RAM there never reaches the screen.
+  const charsetInRom = !bitmapMode && vicSeesCharRom(charOrBitmapAddress);
+  const romRange = `${hex(bankBase + 0x1000)}-${hex(bankBase + 0x1fff)}`;
+  const warnings: string[] = [];
   let mode: string;
-  if (bitmapMode && multicolor) mode = "multicolor_bitmap";
+  if (extendedColor && (bitmapMode || multicolor)) {
+    mode = "invalid";
+    warnings.push("$D011 bit 6 (ECM) is set together with bitmap mode or $D016 bit 4 (MCM). The VIC-II has no such mode and shows a black display window (sprites and border stay visible); clear one of the bits.");
+  } else if (bitmapMode && multicolor) mode = "multicolor_bitmap";
   else if (bitmapMode) mode = "hires_bitmap";
   else if (extendedColor) mode = "extended_color_text";
   else if (multicolor) mode = "multicolor_text";
   else mode = "standard_text";
+  if (bitmapMode && vicSeesCharRom(charOrBitmapAddress + 0x1000)) {
+    warnings.push(`The VIC-II reads the character ROM, not RAM, at ${romRange}, so the second half of this bitmap shows ROM data.`);
+  }
+  if (vicSeesCharRom(screenRamAddress)) {
+    warnings.push(`The VIC-II reads the character ROM, not RAM, at ${romRange}, so the screen codes at ${hex(screenRamAddress)} come from ROM.`);
+  }
   return {
     mode,
     bank,
-    bankBase: `$${bankBase.toString(16).toUpperCase().padStart(4, "0")}`,
-    screenRamAddress: `$${screenRamAddress.toString(16).toUpperCase().padStart(4, "0")}`,
-    charOrBitmapAddress: `$${charOrBitmapAddress.toString(16).toUpperCase().padStart(4, "0")}`,
+    bankBase: hex(bankBase),
+    screenRamAddress: hex(screenRamAddress),
+    charOrBitmapAddress: hex(charOrBitmapAddress),
+    charsetInRom,
     screenVisible,
     bitmapMode,
     extendedColor,
@@ -187,6 +203,7 @@ function parseVicState(d011: number, d016: number, d018: number, dd00: number, d
       d021: `$${(d021 & 0x0f).toString(16).toUpperCase().padStart(2, "0")}`,
       dd00: `$${dd00.toString(16).toUpperCase().padStart(2, "0")}`,
     },
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

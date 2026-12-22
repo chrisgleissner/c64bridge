@@ -32,13 +32,27 @@ export function parseTassOutput(text: string): { diagnostics: BuildDiagnostic[];
   return { diagnostics, unparsed };
 }
 
-/** Rows of the 64tass memory map: `Data:  64  $2000-$203f  $0040  sprites`. Gap rows are skipped. */
+/**
+ * Rows of the 64tass memory map: `Data:  64  $2000-$203f  $0040  sprites`. Gap rows are skipped.
+ *
+ * A section with a gap or with a nested section is a group: a `Section:` row with its name (`.main`, or `.-main` when
+ * groups follow inside it), then its blocks, whose name column starts with one `|` per enclosing group. A block
+ * without a name of its own belongs to the innermost of these groups. Nested sections are named `main.tables`; they
+ * count for the outermost section, because that is the one a manifest segment can name.
+ */
 export function parseTassMap(text: string): PlacedRange[] {
   const placed: PlacedRange[] = [];
+  const groups: string[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const m = /^Data:\s+(\d+)\s+\$([0-9a-f]+)-\$([0-9a-f]+)\s+\$[0-9a-f]+\s*(\S*)\s*$/i.exec(line);
+    const m = /^(Data|Section):\s+(\d+)\s+\$([0-9a-f]+)-\$([0-9a-f]+)\s+\$[0-9a-f]+\s*(\|*)\s*(\S*)\s*$/i.exec(line);
     if (!m) continue;
-    placed.push({ start: parseInt(m[2]!, 16), end: parseInt(m[3]!, 16), bytes: Number(m[1]), ...(m[4] ? { name: m[4] } : {}) });
+    const depth = m[5]!.length;
+    if (m[1]!.toLowerCase() === "section") {
+      groups[depth] = m[6]!.replace(/^\.-*/, "");
+      continue;
+    }
+    const name = (m[6] || (depth > 0 ? groups[depth - 1] : undefined))?.split(".")[0];
+    placed.push({ start: parseInt(m[3]!, 16), end: parseInt(m[4]!, 16), bytes: Number(m[2]), ...(name ? { name } : {}) });
   }
   return placed;
 }

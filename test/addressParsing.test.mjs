@@ -1,7 +1,11 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { addressSchema } from "../src/tools/schema.js";
 import { debugModuleGroup } from "../src/tools/debug.js";
 import { metaModule } from "../src/tools/meta/index.js";
+import { unknownErrorResult } from "../src/tools/errors.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { clearViceSymbols, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { createLogger, tmpPath } from "./meta/helpers.mjs";
 
 // Strings that Number.parseInt would partially accept ("$08G0" -> $0008,
@@ -166,4 +170,65 @@ test("HARD03-024 c64_debug create_checkpoint and wait_for_state reject leading-z
     const waited = await debugModuleGroup.invoke("c64_debug", { op: "wait_for_state", expectedPC: address, timeoutMs: 50 }, ctx);
     assert.equal(waited.isError, true, `wait_for_state ${address}`);
   }
+});
+
+test("addresses may be JSON integers where the published schema says so", async () => {
+  const status = { id: "vice", features: [], limitedFeatures: [] };
+  const memory = new Uint8Array(0x10000);
+  const calls = [];
+  const ctx = createViceCtx(calls);
+  Object.assign(ctx.client, {
+    readMemoryRaw: async (address, length) => { calls.push(["read", address, length]); return memory.slice(address, address + length); },
+    writeMemoryRaw: async (address, bytes) => { calls.push(["write", address, bytes.length]); },
+  });
+  const invoke = (tool, args) => toolRegistry.invoke(tool, args, { ...ctx, platform: status }).catch(unknownErrorResult);
+
+  assert.notEqual((await invoke("c64_memory", { op: "copy_memory", source: 1024, dest: "2048", length: 4 })).isError, true);
+  assert.deepEqual(calls, [["read", 1024, 4], ["write", 2048, 4]]);
+  calls.length = 0;
+  assert.notEqual((await invoke("c64_debug", { op: "create_checkpoint", address: 49152, endAddress: 49155 })).isError, true);
+  assert.deepEqual([calls[0].start, calls[0].end], [0xc000, 0xc003]);
+  for (const address of [-1, 65536, 1.5]) {
+    const result = await invoke("c64_memory", { op: "read", address, length: 1 });
+    assert.match(result.content[0].text, /integer from 0 to 65535 \(at \$\.address\)/);
+  }
+  assert.match((await invoke("c64_memory", { op: "read", address: true, length: 1 })).content[0].text, /Expected a string or an integer/);
+
+  for (const [tool, names] of [["c64_memory", ["address", "source", "dest", "startAddress", "endAddress", "address1", "address2"]], ["c64_debug", ["address", "endAddress", "expectedPC"]], ["c64_extract", ["address"]]]) {
+    const { properties } = toolRegistry.list().find(({ name }) => name === tool).inputSchema;
+    for (const name of names) {
+      assert.ok(properties[name].type.includes("string") && properties[name].type.includes("integer"), `${tool}.${name}: ${JSON.stringify(properties[name])}`);
+    }
+  }
+});
+
+test("bundle_run accepts program labels and JSON integers as range addresses", async () => {
+  const reads = [];
+  const { dir } = tmpPath("addressParsing", "bundle");
+  const ctx = { ...createViceCtx([]), logger: createLogger() };
+  Object.assign(ctx.client, {
+    readScreen: async () => "READY.",
+    readMemoryRaw: async (address, length) => { reads.push(address); return new Uint8Array(length); },
+    readMemory: async (address, length) => { reads.push(Number(String(address).replace("$", "0x"))); return { success: true, data: `$${"00".repeat(Number(length))}` }; },
+  });
+  setViceSymbols([["counter", 0xc006]]);
+  try {
+    const result = await metaModule.invoke("bundle_run_artifacts", {
+      runId: "labels", outputPath: dir, captureScreen: false, memoryRanges: [{ address: "counter", length: 1 }, { address: 1024, length: 1 }],
+    }, ctx);
+    assert.notEqual(result.isError, true, result.content[0].text);
+    assert.deepEqual(reads, [0xc006, 1024]);
+  } finally {
+    clearViceSymbols();
+  }
+});
+
+test("addressSchema enforces maxLength on labels and accepts integers beside it", () => {
+  const schema = addressSchema({ maxLength: 4 });
+  assert.equal(schema.parse("loop", "$.entry"), "loop");
+  assert.equal(schema.parse(49152, "$.entry"), "49152");
+  assert.throws(() => schema.parse("loop2", "$.entry"), /length ≤ 4/);
+  assert.throws(() => schema.parse("", "$.entry"), /length ≥ 1/);
+  assert.throws(() => schema.parse(null, "$.entry"), /required/);
+  for (const value of [-1, 65536, 1.5]) assert.throws(() => schema.parse(value, "$.entry"), /integer from 0 to 65535/);
 });

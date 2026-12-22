@@ -31,17 +31,19 @@
       "minimum": 1
     },
     "address": {
-      "type": "string",
-      "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n.",
-      "minLength": 1
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
     },
     "endAddress": {
       "type": [
         "string",
+        "integer",
         "null"
       ],
-      "description": "End address (inclusive) of an address range, in the same forms as address.",
-      "minLength": 1
+      "description": "End address (inclusive) of an address range, in the same forms as address."
     },
     "stopOnHit": {
       "type": [
@@ -212,10 +214,10 @@
     "expectedPC": {
       "type": [
         "string",
+        "integer",
         "null"
       ],
-      "description": "PC address to wait for, in the same forms as address.",
-      "minLength": 1
+      "description": "PC address to wait for, in the same forms as address."
     },
     "timeoutMs": {
       "type": [

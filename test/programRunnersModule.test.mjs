@@ -613,7 +613,7 @@ test("upload_run_basic verify reports BASIC runtime error details", async () => 
 test("upload_run_basic verify tolerates repeated screen read failures", async () => {
   const originalMax = process.env.C64BRIDGE_POLL_MAX_MS;
   const originalInterval = process.env.C64BRIDGE_POLL_INTERVAL_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "20";
+  process.env.C64BRIDGE_POLL_MAX_MS = "5000"; // the poll ends at READY.; a 20 ms window could pass before the fourth read on a busy host
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
 
   try {

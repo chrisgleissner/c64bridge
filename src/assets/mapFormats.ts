@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { readHostFile } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { getChargenGlyphs } from "../chargen.js";
-import { MAX_ASSET_FILE_BYTES, MAX_ASSET_IMAGE_PIXELS, TRANSPARENT, getPixel, loadIndexedImage, type IndexedImage } from "./model.js";
+import { MAX_ASSET_FILE_BYTES, MAX_ASSET_IMAGE_PIXELS, TRANSPARENT, getPixel, loadIndexedImage, type IndexedImage, type LoadedImage } from "./model.js";
 
 const fail = (message: string, details?: Record<string, unknown>): never => {
   throw new ToolValidationError(message, { path: "$.inputPath", ...(details ? { details } : {}) });
@@ -78,9 +78,65 @@ interface Tileset {
   margin: number;
   image: IndexedImage;
   columns: number;
+  offsetX: number;
+  offsetY: number;
+  /** Tiles are scaled to the map grid instead of being drawn in their own size (Tiled 1.9 and later). */
+  gridSize: boolean;
 }
 
-type ImageCache = Map<string, IndexedImage>;
+/** Most tile pixels, all layers together, that one map may draw. */
+const MAX_DRAWN_PIXELS = 256 * 1024 * 1024;
+
+/** A drawing offset in pixels; 0 when the attribute is missing. */
+const offset = (value: string | undefined, key: string): number => {
+  if (value === undefined) return 0;
+  const n = Number(value);
+  if (!Number.isFinite(n)) fail(`Tiled attribute ${key} must be a number.`);
+  return Math.round(n);
+};
+
+interface TileLayer {
+  readonly attributes: Record<string, string>;
+  readonly body: string;
+  readonly offsetX: number;
+  readonly offsetY: number;
+}
+
+/** The visible tile layers in drawing order. A layer inside a hidden group is hidden, and group offsets add up. */
+function visibleTileLayers(text: string): TileLayer[] {
+  const layers = elements(text, "layer");
+  const found: TileLayer[] = [];
+  const groups: Array<{ visible: boolean; offsetX: number; offsetY: number }> = [{ visible: true, offsetX: 0, offsetY: 0 }];
+  let next = 0;
+  const tag = /<(\/?)(layer|group)(?=[\s/>])/g;
+  for (let match = tag.exec(text); match; match = tag.exec(text)) {
+    const [, closing, name] = match;
+    const end = text.indexOf(">", tag.lastIndex);
+    if (end < 0) return fail(`The XML has an unterminated <${name}> tag.`);
+    const attributeText = text.slice(tag.lastIndex, end);
+    tag.lastIndex = end;
+    if (closing) {
+      if (name === "group" && groups.length > 1) groups.pop();
+      continue;
+    }
+    const attributes = attrs(attributeText);
+    const parent = groups[groups.length - 1]!;
+    const here = {
+      visible: parent.visible && attributes.visible !== "0",
+      offsetX: parent.offsetX + offset(attributes.offsetx, "offsetx"),
+      offsetY: parent.offsetY + offset(attributes.offsety, "offsety"),
+    };
+    if (name === "group") {
+      if (!attributeText.endsWith("/")) groups.push(here);
+      continue;
+    }
+    const layer = layers[next++];
+    if (layer && here.visible) found.push({ attributes, body: layer.body, offsetX: here.offsetX, offsetY: here.offsetY });
+  }
+  return found;
+}
+
+type ImageCache = Map<string, LoadedImage>;
 
 async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Promise<Tileset> {
   let a = attrs(tag.attr);
@@ -111,9 +167,16 @@ async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Pro
     picture = await loadIndexedImage(imagePath);
     cache.set(imagePath, picture);
   }
-  const columns = Math.floor((picture.width - 2 * margin + spacing) / (tileWidth + spacing));
+  // `columns` as Tiled wrote it; without it Tiled's own formula, which counts the margin on the left only.
+  const columns = a.columns && a.columns !== "0"
+    ? int(a.columns, "columns", 1, MAX_ASSET_IMAGE_PIXELS)
+    : Math.floor((picture.width - margin + spacing) / (tileWidth + spacing));
   if (columns < 1) fail("The tileset image is narrower than one tile.");
-  return { firstgid, tileWidth, tileHeight, spacing, margin, image: picture, columns };
+  const tileOffset = attrs(elements(inner, "tileoffset")[0]?.attr ?? "");
+  return {
+    firstgid, tileWidth, tileHeight, spacing, margin, image: picture, columns,
+    offsetX: offset(tileOffset.x, "x"), offsetY: offset(tileOffset.y, "y"), gridSize: a.tilerendersize === "grid",
+  };
 }
 
 function decodeLayer(layer: string, dataTag: string, text: string, count: number): number[] {
@@ -165,38 +228,54 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
     tilesets.push(await loadTileset(tag, dir, cache));
   }
   if (tilesets.length === 0) fail("The map has no tileset.");
+  const warnings: string[] = [...cache].flatMap(([file, picture]) => picture.colors.warnings.map((warning) => `Tileset image ${path.basename(file)}: ${warning}`));
   tilesets.sort((x, y) => y.firstgid - x.firstgid);
   const pixels = new Int8Array(width * tileWidth * height * tileHeight).fill(TRANSPARENT);
   const image: IndexedImage = { width: width * tileWidth, height: height * tileHeight, pixels };
-  const warnings: string[] = [];
+  // Tiles larger than the grid overlap their neighbours, so the drawing order of the map matters.
+  const order = Array.from({ length: width * height }, (_, cell) => cell);
+  const [horizontal, vertical] = (m.renderorder ?? "right-down").split("-");
+  if (horizontal === "left" || vertical === "up") {
+    order.sort((p, q) => {
+      const rows = Math.floor(p / width) - Math.floor(q / width);
+      const columns = (p % width) - (q % width);
+      return (vertical === "up" ? -rows : rows) || (horizontal === "left" ? -columns : columns);
+    });
+  }
   let layers = 0;
-  for (const layer of elements(text, "layer")) {
-    const layerAttrs = attrs(layer.attr);
-    if (layerAttrs.visible === "0") continue;
+  let drawn = 0;
+  for (const layer of visibleTileLayers(text)) {
     const data = elements(layer.body, "data")[0];
     if (!data) continue;
     layers += 1;
-    const gids = decodeLayer(layerAttrs.name ?? String(layers), data.attr, data.body, width * height);
-    gids.forEach((raw, cell) => {
+    const gids = decodeLayer(layer.attributes.name ?? String(layers), data.attr, data.body, width * height);
+    for (const cell of order) {
+      const raw = gids[cell]!;
       const gid = raw & 0x1fffffff;
-      if (gid === 0) return;
+      if (gid === 0) continue;
       if (raw & 0x20000000) fail("The map uses diagonally flipped tiles, which are not supported.");
       const set = tilesets.find((s) => gid >= s.firstgid);
       if (!set) return fail(`Tile ${gid} belongs to no tileset.`);
-      const local = gid - set!.firstgid;
-      const sx = set!.margin + (local % set!.columns) * (set!.tileWidth + set!.spacing);
-      const sy = set!.margin + Math.floor(local / set!.columns) * (set!.tileHeight + set!.spacing);
-      const dx = (cell % width) * tileWidth;
-      const dy = Math.floor(cell / width) * tileHeight;
-      for (let y = 0; y < Math.min(tileHeight, set!.tileHeight); y += 1) {
-        for (let x = 0; x < Math.min(tileWidth, set!.tileWidth); x += 1) {
-          const sxx = raw & 0x80000000 ? set!.tileWidth - 1 - x : x;
-          const syy = raw & 0x40000000 ? set!.tileHeight - 1 - y : y;
-          const color = getPixel(set!.image, sx + sxx, sy + syy);
+      if (set.gridSize && (set.tileWidth !== tileWidth || set.tileHeight !== tileHeight)) {
+        fail("The map uses a tileset that is scaled to the map grid (tilerendersize \"grid\"), which is not supported.");
+      }
+      drawn += set.tileWidth * set.tileHeight;
+      if (drawn > MAX_DRAWN_PIXELS) fail(`The layers of the map draw more than ${MAX_DRAWN_PIXELS} tile pixels.`);
+      const local = gid - set.firstgid;
+      const sx = set.margin + (local % set.columns) * (set.tileWidth + set.spacing);
+      const sy = set.margin + Math.floor(local / set.columns) * (set.tileHeight + set.spacing);
+      // Tiled anchors a tile at the bottom left of its cell; a larger tile extends to the top and right.
+      const dx = (cell % width) * tileWidth + set.offsetX + layer.offsetX;
+      const dy = (Math.floor(cell / width) + 1) * tileHeight - set.tileHeight + set.offsetY + layer.offsetY;
+      for (let y = Math.max(0, -dy); y < Math.min(set.tileHeight, image.height - dy); y += 1) {
+        for (let x = Math.max(0, -dx); x < Math.min(set.tileWidth, image.width - dx); x += 1) {
+          const sxx = raw & 0x80000000 ? set.tileWidth - 1 - x : x;
+          const syy = raw & 0x40000000 ? set.tileHeight - 1 - y : y;
+          const color = getPixel(set.image, sx + sxx, sy + syy);
           if (color !== TRANSPARENT) pixels[(dy + y) * image.width + dx + x] = color;
         }
       }
-    });
+    }
   }
   if (layers === 0) fail("The map has no visible tile layer.");
   if (layers > 1) warnings.push(`${layers} tile layers were drawn on top of each other.`);

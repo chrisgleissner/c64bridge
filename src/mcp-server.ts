@@ -3,7 +3,6 @@ import "./bootstrap/stdio-logger.js";
 import { pruneRunArtifacts } from "./runArtifacts.js";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError, Server, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
@@ -20,6 +19,7 @@ import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
 import { listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
+import { attachHttpSession, runHttpExchange, trackHttpCall } from "./mcp/httpCancellation.js";
 import { SKILLS_EXTENSION_ID, isSkillExtensionUri, readSkillExtensionResource, registerSkillsHandlers } from "./mcp/skillsAdapter.js";
 import { TASKS_EXTENSION_ID, nativeTaskCandidate, registerTaskHandlers, runNativeCall } from "./mcp/tasksAdapter.js";
 import { stopAllBackgroundTasks } from "./tools/meta/background.js";
@@ -284,6 +284,7 @@ async function main() {
       instructions: SERVER_INSTRUCTIONS,
     }
   );
+  if (factoryContext?.era === "legacy") attachHttpSession(server);
   registerSkillsHandlers(server);
   registerTaskHandlers(server, factoryContext?.era);
 
@@ -527,6 +528,7 @@ async function main() {
     const progress = progressToken !== undefined && ctx?.mcpReq?.notify
       ? createProgressReporter(progressToken, (notification) => ctx.mcpReq.notify(notification))
       : undefined;
+    const httpCall = trackHttpCall(factoryContext?.era === "legacy" ? ctx?.mcpReq?.id : undefined);
 
     try {
       const toolContext = {
@@ -535,7 +537,7 @@ async function main() {
         logger: toolLogger,
         platform: getPlatformStatus(),
         setPlatform,
-        signal: combineSignals(ctx?.mcpReq?.signal, httpDisconnectSignals.getStore()),
+        signal: combineSignals(ctx?.mcpReq?.signal, ...httpCall.signals),
         ...(progress ? { reportProgress: progress.report } : {}),
       };
       // Native Tasks: only for a request that declares the extension and an allowlisted (tool, op).
@@ -598,6 +600,8 @@ async function main() {
       });
 
       return response as unknown as CallToolResult;
+    } finally {
+      httpCall.release();
     }
   });
 
@@ -714,13 +718,7 @@ async function main() {
         response.end("Method not allowed: this stateless MCP endpoint accepts POST only");
         return;
       }
-      // The SDK's legacy stateless path does not always propagate the client's disconnect to the tool
-      // (a call kept polling for up to its own timeout), so this server aborts a signal of its own.
-      const disconnect = new AbortController();
-      response.once("close", () => {
-        if (!response.writableFinished) disconnect.abort();
-      });
-      httpDisconnectSignals.run(disconnect.signal, () => mcpHandler(request, response)).catch((error) => {
+      runHttpExchange(request, response, () => mcpHandler(request, response)).catch((error) => {
         if (!response.headersSent) response.statusCode = 500;
         response.end(error instanceof Error ? error.message : "MCP transport error");
       });
@@ -733,7 +731,7 @@ async function main() {
     }
     if (typeof (globalThis as { Bun?: unknown }).Bun !== "undefined") {
       // Bun's node:http server does not emit 'close' when the client disconnects, so the signal above never aborts.
-      console.error("c64bridge: the HTTP transport is running under Bun, which does not report client disconnects; a pre-2026 client that disconnects does not cancel its running call. Run the server under Node (the supported runtime) to get disconnect cancellation.");
+      console.error("c64bridge: the HTTP transport is running under Bun, which does not report client disconnects; a pre-2026 client that disconnects does not cancel its running call (notifications/cancelled with the Mcp-Session-Id header does). Run the server under Node (the supported runtime) to get disconnect cancellation.");
     }
     console.error(`c64bridge MCP server running on HTTP at http://127.0.0.1:${port}/mcp`);
   } else {
@@ -752,9 +750,6 @@ async function main() {
     diagnosticsFile: diagnostics.filePath,
   });
 }
-
-/** Signal aborted when the HTTP client of the current request closes the connection before the response finished. */
-const httpDisconnectSignals = new AsyncLocalStorage<AbortSignal>();
 
 function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal | undefined {
   const present = signals.filter((s): s is AbortSignal => s !== undefined);

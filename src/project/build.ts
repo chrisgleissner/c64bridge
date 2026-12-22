@@ -3,11 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { ToolError, ToolExecutionError, ToolValidationError } from "../tools/errors.js";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
-import { clearViceSymbols, setProgramSegments, setViceSymbols } from "../tools/translation/symbolRegistry.js";
+import { prgEntryAddress } from "../tools/translation/assembler.js";
+import { parseSymbolFile, type ProgramSegment } from "../tools/translation/symbolRegistry.js";
 import { ensureOutputDir, isSymlink, writeFileAtomic } from "./files.js";
+import { ioLoadProblem } from "../prgRange.js";
 import { emptyLedger, readLedger, writeLedger, type Ledger } from "./ledger.js";
 import { LEDGER_FILE, MANIFEST_FILE, MAX_MANIFEST_BYTES, INIT_SOURCE, parseManifest, resolveProjectFile, type ProjectManifest } from "./manifest.js";
-import { buildMemoryMap, type MemoryMap } from "./memoryMap.js";
+import { buildMemoryMap, hex, type Finding, type MemoryMap } from "./memoryMap.js";
 import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
@@ -27,6 +29,8 @@ export interface BuildResult {
   prgPath?: string;
   labelsPath?: string;
   listingPath?: string;
+  /** Load range and entry address of the PRG, and how `run_prg` starts it. */
+  start?: ProgramStart;
   memoryMap: MemoryMap;
   tools: ToolInfo[];
   rawOutput?: string;
@@ -83,19 +87,116 @@ function removeIfPresent(file: string): void {
   fs.rmSync(file, { force: true });
 }
 
+export interface ProgramStart {
+  load: string;
+  end: string;
+  entry: string;
+  startedBy: string;
+}
+
+const BASIC_START = 0x0801;
+const SYSTEM_AREA_END = 0x0200;
+
+/**
+ * True when the PRG at $0801 begins with a BASIC line, which RUN needs: a link with a non-zero high byte, a line
+ * number, a statement that begins with a keyword token, a letter or a colon, and a zero byte within 255 characters.
+ */
+function beginsWithBasicLine(prg: Uint8Array): boolean {
+  if (prg.length < 8 || prg[3] === 0) return false;
+  const end = prg.indexOf(0, 6);
+  if (end < 0 || end - 6 > 255) return false;
+  const first = prg.subarray(6, end).find((byte) => byte !== 0x20);
+  return first !== undefined && ((first >= 0x80 && first <= 0xa2) || first === 0xcb || (first >= 0x41 && first <= 0x5a) || first === 0x3a);
+}
+
+/** How the PRG starts, and findings about a PRG that cannot be loaded or started as it is. */
+function describeStart(prg: Uint8Array): { start: ProgramStart; findings: Finding[] } {
+  const load = prg[0]! | (prg[1]! << 8);
+  const end = Math.min(0xffff, load + Math.max(1, prg.length - 2) - 1);
+  const findings: Finding[] = [];
+  if (load < SYSTEM_AREA_END && end >= SYSTEM_AREA_END) {
+    findings.push({
+      severity: "error", code: "system_area", address: hex(load),
+      message: `The PRG would load at ${hex(load)}-${hex(end)} and overwrite the zero page, the stack and the system vectors. Only reserve space below $0200 (no initialised bytes) and set the values at run time.`,
+    });
+  }
+  const ioProblem = ioLoadProblem(load, end);
+  if (ioProblem) findings.push({ severity: "warning", code: "io_load", address: hex(Math.max(load, 0xd000)), message: ioProblem });
+  const atBasicStart = load === BASIC_START;
+  if (atBasicStart && !beginsWithBasicLine(prg)) {
+    findings.push({
+      severity: "warning", code: "no_start_line", address: hex(load),
+      message: "The PRG loads at $0801, where RUN expects BASIC text, but it does not begin with a BASIC line. Begin the source with a SYS line, as the project created by op init does.",
+    });
+  }
+  const entry = prgEntryAddress(prg);
+  return {
+    start: {
+      load: hex(load), end: hex(end), entry: hex(entry),
+      startedBy: atBasicStart ? "RUN" : `SYS ${load} on VICE; an Ultimate types RUN, which does not start a PRG at ${hex(load)}`,
+    },
+    findings,
+  };
+}
+
+/**
+ * Segments and labels of a PRG that `c64_project build` wrote (`<project>/build/<name>.prg`), for registration when that
+ * PRG is started. Undefined for any other file, and when the manifest cannot be read.
+ */
+export async function projectOfPrg(prgPath: string): Promise<{ segments: ProgramSegment[]; labels?: Map<string, number> } | undefined> {
+  try {
+    const real = resolveHostPath(prgPath, { purpose: "read" });
+    const outDir = path.dirname(real);
+    if (path.basename(outDir) !== BUILD_DIR) return undefined;
+    const manifest = await loadManifest(path.dirname(outDir));
+    if (path.basename(real) !== `${manifest.name}.prg`) return undefined;
+    const labelsFile = path.join(outDir, `${manifest.name}.labels`);
+    const labels = fs.existsSync(labelsFile) ? parseSymbolFile((await readHostFile(labelsFile)).toString("utf8")) : undefined;
+    return { segments: manifestSegments(manifest), ...(labels ? { labels } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+export function manifestSegments(manifest: ProjectManifest): ProgramSegment[] {
+  return manifest.segments.map((s) => ({ name: s.name, start: s.start, end: s.end }));
+}
+
+/**
+ * Builds the project. The labels and segments of the program that runs in the machine stay registered: a build starts
+ * nothing, and `run_prg` or `run_scenario` registers those of the new PRG when it starts.
+ *
+ * Every failure after the manifest was read, also one before the tool starts, removes the outputs of the previous build
+ * and records a failed build, so that no later step takes the old PRG for the result of the current sources.
+ */
 export async function buildProject(dir: string, options: { listing?: boolean; signal?: AbortSignal } = {}): Promise<BuildResult> {
   const realDir = resolveProjectDir(dir);
   const manifest = await loadManifest(realDir);
+  const ledger: Ledger = readLedger(realDir) ?? emptyLedger(manifest.name);
+  const outDir = ensureOutputDir(realDir, path.join(realDir, BUILD_DIR));
+  try {
+    return await runBuild(realDir, manifest, ledger, outDir, options);
+  } catch (error) {
+    for (const file of outputFiles(outDir, manifest.name)) removeIfPresent(file);
+    ledger.name = manifest.name;
+    ledger.lastBuild = { ok: false, tools: [], errors: 1 };
+    try { writeLedger(realDir, ledger); } catch { /* the build error is the one to report */ }
+    throw error;
+  }
+}
+
+/** PRG, label file and listing of a project. */
+function outputFiles(outDir: string, name: string): [string, string, string] {
+  return [path.join(outDir, `${name}.prg`), path.join(outDir, `${name}.labels`), path.join(outDir, `${name}.lst`)];
+}
+
+async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledger, outDir: string, options: { listing?: boolean; signal?: AbortSignal }): Promise<BuildResult> {
   for (const [i, source] of manifest.sources.entries()) resolveProjectFile(realDir, source, `$.sources[${i}]`);
   resolveProjectFile(realDir, manifest.entry, "$.entry");
-  const ledger: Ledger = readLedger(realDir) ?? emptyLedger(manifest.name);
   const baseMap = (placed: Parameters<typeof buildMemoryMap>[0]["placed"]) => buildMemoryMap({
     segments: manifest.segments, placed, vicBank: manifest.vicBank, port01Plan: manifest.port01Plan, ...(ledger.baseline ? { previous: ledger.baseline } : {}),
   });
-  const outDir = ensureOutputDir(realDir, path.join(realDir, BUILD_DIR));
-  const prgFile = path.join(outDir, `${manifest.name}.prg`);
-  const labelsFile = path.join(outDir, `${manifest.name}.labels`);
-  const listingFile = path.join(outDir, `${manifest.name}.lst`);
+  const [prgFile, labelsFile, listingFile] = outputFiles(outDir, manifest.name);
 
   const finish = (result: BuildResult, used?: Record<string, number>): BuildResult => {
     ledger.name = manifest.name;
@@ -114,7 +215,6 @@ export async function buildProject(dir: string, options: { listing?: boolean; si
   const declaredOverlaps = baseMap([]);
   if (declaredOverlaps.overlaps.length > 0) {
     for (const file of [prgFile, labelsFile, listingFile]) removeIfPresent(file);
-    clearViceSymbols();
     return finish({ ok: false, diagnostics: [], memoryMap: declaredOverlaps, tools: [] });
   }
 
@@ -142,6 +242,8 @@ export async function buildProject(dir: string, options: { listing?: boolean; si
     throw new ToolExecutionError(`${adapter.kind} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   const memoryMap = baseMap(output.placed);
+  const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg) : undefined;
+  if (described) memoryMap.findings.push(...described.findings);
   const ok = output.ok && !memoryMap.findings.some((f) => f.severity === "error");
   const used = Object.fromEntries(memoryMap.segments.map((s) => [s.name, s.used]));
   const result: BuildResult = {
@@ -156,17 +258,15 @@ export async function buildProject(dir: string, options: { listing?: boolean; si
     writeFileAtomic(labelsFile, viceLabelText(output.labels));
     result.prgPath = prgFile;
     result.labelsPath = labelsFile;
+    if (described) result.start = described.start;
     if (output.listing !== undefined) {
       writeFileAtomic(listingFile, output.listing);
       result.listingPath = listingFile;
     } else {
       removeIfPresent(listingFile);
     }
-    setViceSymbols(output.labels);
-    setProgramSegments(manifest.segments.map((s) => ({ name: s.name, start: s.start, end: s.end })));
   } else {
     for (const file of [prgFile, labelsFile, listingFile]) removeIfPresent(file);
-    clearViceSymbols();
   }
   return finish(result, ok ? used : undefined);
 }

@@ -375,3 +375,29 @@ test("review: the ca65 init template builds and its BASIC SYS address is the sta
   assert.ok(sys && start);
   assert.equal(Number(sys[1]), parseInt(start[1], 16));
 });
+
+test("[A:TOOL-905] ca65 adapter: a fill value is written into every segment of the generated config", () => {
+  assert.match(ca65Config(SEGMENTS, "w/", 0xff), /code: load = code, type = rw, fillval = \$FF;/);
+});
+
+test("ca65 adapter: zero-page and far variables take addresses, not bytes of the PRG", { skip: !HAVE_CA65 }, async () => {
+  const source = '.segment "zp": zeropage\nptr: .res 2\n.segment "vars"\nbuffer: .res 16\n.segment "tables"\nzeros: .byte 0, 0\n.segment "code"\n .word n, 10\n .byte $9e, "2061", 0\nn: .word 0\nstart: sta ptr\n sta buffer\n jmp start\n';
+  const dir = makeProject(undefined, { "src/main.s": source }, {
+    segments: [
+      { name: "zp", start: "$0002", end: "$007f", kind: "data" },
+      { name: "code", start: "$0801", end: "$08ff", kind: "code" },
+      { name: "tables", start: "$0900", end: "$09ff", kind: "data" },
+      { name: "vars", start: "$c000", end: "$c0ff", kind: "data" },
+    ],
+  });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, true, JSON.stringify(built));
+  const prg = fs.readFileSync(built.prgPath);
+  assert.equal(prg.readUInt16LE(0), 0x0801);
+  // Initialised zeros stay in the PRG: it ends behind the two bytes at $0900.
+  assert.equal(prg.length, 2 + 0x0902 - 0x0801);
+  const labels = fs.readFileSync(built.labelsPath, "utf8");
+  assert.match(labels, /al C:0002 \.ptr\n/);
+  assert.match(labels, /al C:c000 \.buffer\n/);
+  assert.deepEqual(built.memoryMap.segments.map((s) => [s.name, s.used]), [["zp", 2], ["code", 20], ["tables", 2], ["vars", 16]]);
+});

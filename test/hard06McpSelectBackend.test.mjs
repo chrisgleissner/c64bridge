@@ -53,6 +53,20 @@ test("MCP-9 selecting the already active backend keeps labels and does not switc
   }
 });
 
+test("select validates its arguments like every other operation", async () => {
+  const { ctx, switched } = context("c64u");
+  const reject = (args, path, text) => assert.rejects(
+    toolRegistry.invoke("c64_select_backend", { op: "select", ...args }, ctx),
+    (error) => error.kind === "validation" && error.path === path && text.test(error.message),
+  );
+  await reject({}, "$.backend", /required/);
+  await reject({ backend: "vice", foo: 1 }, "$.foo", /Unexpected property/);
+  await reject({ backend: "u64" }, "$.backend", /allowed options/);
+  assert.deepEqual(switched, []);
+  const unconfigured = await toolRegistry.invoke("c64_select_backend", { op: "select", backend: "u2" }, ctx);
+  assert.match(data(unconfigured).message, /'u2' is not configured/);
+});
+
 test("WORKFLOW-16 read-only access allows selecting a backend", async () => {
   const previous = process.env.C64BRIDGE_ACCESS;
   process.env.C64BRIDGE_ACCESS = "read-only";

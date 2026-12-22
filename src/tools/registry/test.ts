@@ -23,8 +23,8 @@ import {
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
-import { BUILD_DIR, loadManifest, resolveProjectDir } from "../../project/build.js";
-import { parseSymbolFile, setViceSymbols, clearViceSymbols } from "../translation/symbolRegistry.js";
+import { BUILD_DIR, loadManifest, manifestSegments, resolveProjectDir } from "../../project/build.js";
+import { parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import {
   MAX_FRAMES_LIMIT,
@@ -370,10 +370,11 @@ function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
  * Reads the PRG and the label file of a program argument. With `project`, they are the outputs of the
  * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments.
  */
-async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number }> {
+async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number; segments?: ProgramSegment[] }> {
   let prgPath = program.prgPath;
   let symbolsFile = program.symbolsFile;
   let reservedEnd: number | undefined;
+  let segments: ProgramSegment[] | undefined;
   if (program.project !== undefined) {
     if (prgPath !== undefined || symbolsFile !== undefined) validation("Pass either program.project or prgPath and symbolsFile.", "$.program.project");
     const dir = resolveProjectDir(program.project);
@@ -381,6 +382,7 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
     prgPath = path.join(dir, BUILD_DIR, `${manifest.name}.prg`);
     symbolsFile = path.join(dir, BUILD_DIR, `${manifest.name}.labels`);
     if (!fs.existsSync(prgPath)) validation(`${program.project} has no build output; run c64_project build first.`, "$.program.project");
+    segments = manifestSegments(manifest);
     if (manifest.segments.length > 0) reservedEnd = Math.max(...manifest.segments.map((segment) => segment.end));
   }
   if (prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
@@ -388,7 +390,13 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
     ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
   const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
-  return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}) };
+  return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
+}
+
+/** The run starts a program: its labels and segments replace those of an earlier program. */
+function registerProgram(symbols: Map<string, number>, segments: readonly ProgramSegment[] = []): void {
+  setViceSymbols(symbols);
+  setProgramSegments(segments);
 }
 
 /** Writes a temporary file beside the target and renames it into place; without `overwrite` an existing file is never replaced. */
@@ -437,7 +445,7 @@ async function execute(
 ): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
-  const { symbols, prg, reservedEnd } = await loadProgram(program, true);
+  const { symbols, prg, reservedEnd, segments } = await loadProgram(program, true);
   const onFrame = progressReporter(ctx);
   const common = {
     maxFrames: parsed.maxFrames,
@@ -479,6 +487,7 @@ async function execute(
         return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz };
       },
     });
+    registerProgram(symbols, segments);
     const { value: result, server } = await withScenarioServer(parsed.server, () => runScenario(hardwareSteps, driver, common));
     return { result, notes: [...notes, ...driver.notes], ...(server ? { server } : {}) };
   }
@@ -488,8 +497,7 @@ async function execute(
   let captureDirectory: Promise<string> | undefined;
   let serverReport: Record<string, unknown> | undefined;
   const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
-    // The run starts a program: labels of an earlier program no longer apply.
-    if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+    registerProgram(symbols, segments);
     const driver = new ViceScenarioDriver(client, {
       source: snapshotPath === undefined ? { kind: "prg", bytes: prg! } : { kind: "snapshot", path: snapshotPath },
       clock,
@@ -572,7 +580,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
         : undefined;
 
       const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
-        if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+        registerProgram(symbols);
         return runFuzz({
           createDriver: () => new ViceScenarioDriver(client, {
             source: prg ? { kind: "prg", bytes: prg } : { kind: "snapshot", path: snapshotPath! },
@@ -756,11 +764,11 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         validation(`outputPath ${parsed.outputPath} exists; pass overwrite: true to replace it.`, "$.outputPath");
       }
       const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
-      const { symbols, prg } = await loadProgram(parsed.program, true);
+      const { symbols, prg, segments } = await loadProgram(parsed.program, true);
       const clock = resolveFrameClock(clockSpec, symbols);
       let captureDirectory: Promise<string> | undefined;
       const recorded = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
-        if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+        registerProgram(symbols, segments);
         const driver = new ViceScenarioDriver(client, {
           source: { kind: "prg", bytes: prg! },
           clock,

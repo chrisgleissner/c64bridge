@@ -35,6 +35,7 @@ Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_projec
 3. Use `c64_rag` with `op: "asm"` when targeted timing tables or code examples are needed.
 4. Generate assembly source with explicit labels and memory usage.
 5. Execute with `c64_program` using `op: "upload_run_asm"`. `upload_run_asm` takes no `machine` profile: to run with one, assemble to a PRG file and start it with `run_prg` and `machine`.
+   With `verify: true` a program that shows nothing on the screen and does not return ends in an error with `undecided: true`. That is not a sign of a crash: read one of its variables or take a screenshot. <!-- A:TOOL-714c --> Code cannot start under a ROM: begin below `$A000` or at `$C000-$CFFF`, change `$01`, then jump. <!-- A:TOOL-714e -->
 
 ## Validation
 

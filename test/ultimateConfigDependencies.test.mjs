@@ -29,9 +29,9 @@ test("every dependency names the source text that uses it", () => {
   }
 });
 
-// Names in a configuration context that are not Ultimate categories or items: the VICE store, an HTTP header, a VICE resource
-// template and a template that joins two parts.
-const NOT_ULTIMATE = [/^VICE$/, /^content-type$/, /^\$\{\}\$\{\}$/, /^Sid\$\{\}AddressStart$/];
+// Names in a configuration context that are not Ultimate categories or items: the VICE store, an HTTP header, the entry that
+// stands for a failed read in a snapshot, a VICE resource template and a template that joins two parts.
+const NOT_ULTIMATE = [/^VICE$/, /^content-type$/, /^_error$/, /^\$\{\}\$\{\}$/, /^Sid\$\{\}AddressStart$/];
 const escapeRegExp = (text) => text.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 /** A name from the source, with "${}" for a template expression, as a pattern over list names. */
 const matcher = (name) => new RegExp(`^${escapeRegExp(name).replace(/\\\$\{\}|\$\{\}/g, ".+")}$`);
