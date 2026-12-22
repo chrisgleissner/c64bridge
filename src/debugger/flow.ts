@@ -375,7 +375,9 @@ export function symbolAt(address: number, symbols: ReadonlyMap<number, string>):
   const system = address < 2 || (address >= 0xd000 && address < 0xe000) || HARDWARE.has(address);
   if (system) return symbols.get(address);
   const near = nearestSymbol(address, symbols);
-  return near && Number(near.slice(near.lastIndexOf("+") + 1)) >= 1024 ? undefined : near;
+  const offset = near && !symbols.has(address) ? Number(near.slice(near.lastIndexOf("+") + 1)) : 0;
+  // Nor does a zero page label name the pages above it.
+  return offset >= 1024 || (address > 0xff && address - offset <= 0xff) ? undefined : near;
 }
 
 /** `label+n ($C010)`, `$D012 raster` or `$C010`. */
