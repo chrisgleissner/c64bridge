@@ -368,7 +368,7 @@ const profileBorderArgsSchema = objectSchema({
 });
 
 const profileFrameArgsSchema = objectSchema({
-  description: "Raster timeline and cycles per routine; with frameClock statistics.",
+  description: "Raster timeline and cycles per routine; frameClock: statistics.",
   properties: {
     op: literalSchema("profile_frame"),
     frameClock: listed(optionalSchema(frameClockSchema), frameClockSchema.jsonSchema),

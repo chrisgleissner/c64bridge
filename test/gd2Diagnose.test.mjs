@@ -265,7 +265,7 @@ test("real VICE: the fixture records a BRK and a stalled main loop, and diagnose
     const report = await call("c64_debug", { op: "diagnose", history: 8 });
     console.log(JSON.stringify(report.last));
     assert.ok(report.last.length > 0 && report.last.length <= 9);
-    assert.ok(report.faults.some((fault) => fault.includes("main")), JSON.stringify(report.faults));
+    assert.ok(report.faults.some((fault) => fault.includes("jumps to itself at halt")), JSON.stringify(report.faults));
   });
 });
 
