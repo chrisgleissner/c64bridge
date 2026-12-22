@@ -102,13 +102,14 @@ test("a trace that runs out of time before its frames says so", async () => {
 test("a trace watches several places in one call and removes all of its checkpoints", async () => {
   const vice = fakeVice(GAME);
   const [clear, fill, loop] = ["clear", "fill", "loop"].map((name) => vice.names.get(name));
-  const { record, report } = await trace(vice, { start: clear, end: clear, starts: [clear, loop, 0x4000], access: "execute", maxHits: 12 });
-  assert.equal(record.hits.length, 12);
+  const { record, report } = await trace(vice, { start: clear, end: clear, starts: [clear, loop, 0x4000], access: "execute", maxHits: 18 });
+  assert.equal(record.hits.length, 12, "6 of 18 for each place");
   assert.equal(report.perFrame.length, 2);
-  assert.match(report.perFrame.join("\n"), /^6x line .*: clear \(/m);
+  assert.match(report.perFrame.join("\n"), /clear \(/);
   assert.match(report.note, /Without a hit: \$4000\./);
   assert.equal(vice.checkpoints.size, 0);
-  assert.equal(record.ended, "hits");
+  assert.equal(record.ended, "frames");
+  assert.match(report.note, /Watched only for the first 6 hits: clear \(\$C00E\), loop/);
   const ranges = await trace(vice, { start: fill, end: fill + 1, starts: [fill, 0x4000], access: "store", maxHits: 3 });
   assert.match(ranges.report.watched, /^stores to fill \(\$....\)-\$...., \$4000-\$4001$/);
 });

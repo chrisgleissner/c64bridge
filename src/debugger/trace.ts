@@ -73,8 +73,11 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   const frameCycles = cyclesPerFrame(timing);
   const budget = options.frames * frameCycles;
   const pace = paced(cpu, budget);
-  const watching = new Set<number>();
-  const unwatch = async () => { for (const id of watching) { await client.checkpointDelete(id); watching.delete(id); } };
+  /** Checkpoints with the number of their hits. */
+  const watching = new Map<number, number>();
+  const unwatch = async (ids: Iterable<number> = [...watching.keys()]) => { for (const id of ids) { await client.checkpointDelete(id); watching.delete(id); } };
+  // A place that runs all the time must not use up the hits of the others.
+  const each = Math.ceil(options.maxHits / rangesOf(options).length);
   const operations = { execute: access === "execute", load: access === "load" || access === "access", store: access === "store" || access === "access" };
   const hits: TraceHit[] = [];
   const cache: CallerCache = new Map();
@@ -87,7 +90,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   try {
     for (const range of rangesOf(options)) {
       const { id } = await client.checkpointCreate({ ...range, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations });
-      watching.add(id);
+      watching.set(id, 0);
       if (options.condition) await client.checkpointSetCondition(id, options.condition);
     }
     // Before the history starts, because VICE resets the CPU for a moment to wake it.
@@ -116,10 +119,9 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       if (stop.checkpointIds.some((id) => watching.has(id)) && ended !== "hits") {
         const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
         if (hit) hits.push(hit);
-        if (hits.length >= options.maxHits) {
-          ended = "hits";
-          await unwatch();
-        }
+        for (const id of stop.checkpointIds) if (hit && watching.has(id)) watching.set(id, watching.get(id)! + 1);
+        await unwatch([...watching].filter(([, count]) => count >= each).map(([id]) => id));
+        if (watching.size === 0) ended = "hits";
       }
       if (returned) {
         await called!.finish();
@@ -261,6 +263,12 @@ const span = (numbers: readonly number[]) => {
   return low === high ? `${low}` : `${low}-${high}`;
 };
 
+/** Whether the hit is one of this place. */
+function within(range: { readonly start: number; readonly end: number }, hit: TraceHit, options: TraceOptions): boolean {
+  const address = options.access === "execute" ? hit.registers.pc : hit.address;
+  return address !== undefined && address >= range.start && address <= range.end;
+}
+
 const isVicRegister = (address: number) => address >= 0xd000 && address <= 0xd02e;
 
 /**
@@ -280,11 +288,10 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const verb = { store: "stores to", load: "loads from", execute: "execution of", access: "accesses to" }[options.access];
   const nameOf = (from: number, to: number) => to === from ? place(from, symbols) : `${place(from, symbols)}-$${to.toString(16).toUpperCase().padStart(4, "0")}`;
   const range = rangesOf(options).map((entry) => nameOf(entry.start, entry.end)).join(", ");
-  const missed = several && hits.length ? rangesOf(options).filter((entry) => !hits.some((hit) => {
-    const address = options.access === "execute" ? hit.registers.pc : hit.address;
-    return address !== undefined && address >= entry.start && address <= entry.end;
-  })) : [];
+  const missed = several && hits.length ? rangesOf(options).filter((entry) => !hits.some((hit) => within(entry, hit, options))) : [];
   const frames = Math.round(record.cycles / record.frameCycles * 10) / 10;
+  const each = Math.ceil(options.maxHits / rangesOf(options).length);
+  const busy = record.ended === "hits" ? [] : rangesOf(options).filter((entry) => hits.filter((hit) => within(entry, hit, options)).length >= each).map((entry) => nameOf(entry.start, entry.end));
   const by = [...groups.values()].sort((x, y) => y.length - x.length).slice(0, 12).map((group) => {
     const last = group[group.length - 1]!;
     const values = [...new Set(group.map((hit) => hit.value).filter((value): value is number => value !== undefined))];
@@ -302,6 +309,7 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const order = groups.size > 1 && perFrame.length === 0 ? hits.slice(0, 8).map((hit) => `${hit.who.replace(/ \(\$[0-9A-F]{4}\)/, "")}${hit.value === undefined ? "" : `=$${hex2(hit.value)}`}`).join(", ") : undefined;
   const notes = [
     record.ended === "hits" ? `Ended at maxHits=${options.maxHits} after ${frames} frames.` : "",
+    several && busy.length ? `Watched only for the first ${each} hits: ${busy.join(", ")}.` : "",
     record.ended === "time" ? `Ended after ${frames} of ${options.frames} frames, because the many hits took too long. Watch fewer places or give maxHits.` : "",
     record.ended === "stopped" ? "Ended early: the CPU stopped at another checkpoint or a JAM and stays stopped." : "",
     record.unreturned ? "The called routine had not returned; the program goes on with the registers that it returns with." : "",
