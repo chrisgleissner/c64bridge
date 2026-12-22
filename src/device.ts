@@ -850,6 +850,8 @@ function formatViceAddress(address: number): string {
 /** Measured on x64sc: the KERNAL boot takes about 0.5 s in warp mode and 2.5 s at normal speed. */
 const BOOT_FIRST_CHECK_WARP_MS = 450;
 const BOOT_FIRST_CHECK_MS = 2200;
+/** The wait ends as soon as the prompt is there, so a long limit costs time only after a failure; a loaded computer can need more than 10 s. */
+const resetTimeoutMs = (): number => Number(process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS) || 30_000;
 
 export class ViceBackend implements C64Facade {
   readonly type = "vice" as const;
@@ -1697,7 +1699,7 @@ export class ViceBackend implements C64Facade {
       const signature = await client.memGet(0x8004, 0x8008);
       if (signature.equals(CARTRIDGE_SIGNATURE)) await client.memSet(0x8004, Buffer.alloc(1));
       this.endStopForRestart();
-      const readiness = await this.resetToBasicPrompt(client, 10_000);
+      const readiness = await this.resetToBasicPrompt(client, resetTimeoutMs());
       if (readiness.stopped) {
         // A checkpoint stopped the CPU during the boot. Leave it there: no load, no RUN, no exit.
         const pc = await readProgramCounter(client);
@@ -1705,7 +1707,7 @@ export class ViceBackend implements C64Facade {
       }
       if (!readiness.promptOk) {
         try { await client.exitMonitor(); } catch {}
-        throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again.");
+        throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again. A computer under heavy load can also be the reason.");
       }
       if (body.length > 0) await loadIntoViceRam(client, loadAddress, body);
       await finish(client, loadAddress, loadAddress + body.length);
@@ -1941,8 +1943,8 @@ export class ViceBackend implements C64Facade {
   async reset(): Promise<RunResult> {
     let readiness: { pointersOk: boolean; promptOk: boolean; stopped?: boolean } | undefined;
     // Overridable only for deterministic tests of the readiness-failure path;
-    // production always uses the 20s default.
-    const resetReadinessTimeoutMs = Number(process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS) || 20_000;
+    // production always uses the default.
+    const resetReadinessTimeoutMs = resetTimeoutMs();
     let stoppedAt: number | undefined;
     const warning = await this.endSessionBeforeRestart((client) => client.reset(), { keepCheckpoints: true });
     await this.withClient(async (client) => {

@@ -504,7 +504,9 @@ test("run_prg reports a checkpoint that stops the new program and names the call
   });
 });
 
-test("run_prg fails when the reset before the load does not reach BASIC", async () => {
+test("run_prg fails when the reset before the load does not reach BASIC", async (t) => {
+  process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS = "300";
+  t.after(() => { delete process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS; });
   await withBackend(async (backend, server) => {
     await assert.rejects(backend.runPrg(HELLO_PRG), /did not reach the BASIC prompt.*power_cycle/);
     assert.equal(server.keyboardFeeds.length, 0, "RUN was not typed");
