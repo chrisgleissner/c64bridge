@@ -180,17 +180,20 @@ cartconv -t normal -i build/cart.prg -o build/cart.crt -n cart
 x64sc -cartcrt build/cart.crt
 ```
 `c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+Every variable of the program must be in RAM, not in a `.byte` line of the ROM: a write to the ROM is lost. That holds for the variables of the test hook as well: `c64://gamedev/test-hook#in-a-cartridge`. <!-- A:TCH-113 A:GDEV-812 -->
 Pass its label file as `symbolsFile`: `run_crt` ends the labels of the program before it. <!-- A:TCH-110b -->
 To test the cartridge on VICE with `c64_test`, call `run_crt` and `c64_vice` `snapshot_save`, then `run_scenario` with that file as `snapshot` and `program: { prgPath, symbolsFile }` of the assembled program. <!-- A:TCH-110c -->
 
 ### Cartridge image larger than 16 KB: Magic Desk bank switching
-Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->
+Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM, with interrupts off, because an interrupt handler in bank 0 is switched off as well. <!-- A:TCH-112c --> In the source above replace the line `main:` with: <!-- A:TCH-112 -->
 ```asm
 main:   lda #1
         jsr getbank         ; bank 1 is now at $4000-$5FFF
 idle:   jmp idle            ; your program
 
-getbank: pha                ; A = bank: copies its 8 KB to $4000-$5FFF
+getbank: php                ; A = bank: copies its 8 KB to $4000-$5FFF
+        sei
+        pha
         ldx #ramend-ram-1
 copy:   lda ram,x
         sta $0340,x         ; tape buffer
@@ -210,6 +213,7 @@ to:     sta $4000,y
         dex
         bne from
         stx $de00           ; X = 0: back to bank 0
+        plp
         rts
 ramend:
 ```

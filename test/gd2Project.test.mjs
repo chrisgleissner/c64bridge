@@ -473,6 +473,20 @@ test("built-in toolchain: the gap between two * = blocks in different segments i
   assert.equal(payload(await project({ op: "build", dir: reserved })).memoryMap.segments[0].used, 16);
 });
 
+test("the build of a cartridge says how it starts, and warns when the test hook has its variables in the ROM", async () => {
+  const build = async (hook) => payload(await project({ op: "build", dir: makeProject(
+    { segments: [{ name: "rom", start: 0x8000, end: 0x9fff, kind: "code" }] },
+    { "src/main.asm": `* = $8000\n .word start, start\n .byte $c3, $c2, $cd, $38, $30\nstart: jmp start\n${hook}\n` },
+  ) }));
+  const inRom = await build("th_frame: .word 0");
+  assert.equal(inRom.ok, true);
+  assert.deepEqual(inRom.memoryMap.findings.map((f) => [f.severity, f.code, f.address]), [["warning", "hook_in_rom", "$800C"]]);
+  assert.match(inRom.memoryMap.findings[0].message, /counts no frame and shows no input.*test-hook#in-a-cartridge/);
+  const inRam = await build("th_frame = $c000");
+  assert.deepEqual(inRam.memoryMap.findings, []);
+  assert.deepEqual(inRam.start, { load: "$8000", end: "$800B", entry: "$8009", startedBy: "the reset; make a .crt with c64_disk build_image, then c64_program run_crt" });
+});
+
 test("the build reports how the PRG starts, and warns when RUN finds no BASIC line at $0801", async () => {
   const segments = [{ name: "code", start: 0x0801, end: 0x0fff, kind: "code" }];
   const raw = payload(await project({ op: "build", dir: makeProject({ segments }, { "src/main.asm": " .segment code\nstart: lda #5\n sta $d020\n jmp start\n" }) }));

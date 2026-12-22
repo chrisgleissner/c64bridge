@@ -165,12 +165,12 @@ test("a wrong argument or file is refused before the machine profile is applied"
         assert.match(await run({ path: prg, symbolsFile: path.join(dir, "none.vs") }), /Failed to read symbols file/);
         const unknown = await programModule.invoke("c64_program", { op: "run_prg", path: prg, machine, bogus: 1 }, context(client, id)).then((result) => result.metadata.error, (error) => error);
         assert.deepEqual([unknown.path, unknown.details.allowed], ["$.bogus", ["path", "location", "symbolsFile", "verify", "machine"]]);
-        const test = (args) => text(() => testModuleGroup.invoke("c64_test", args, context(client, id)));
-        assert.match(await test(scenario({ program: { prgPath: path.join(dir, "nothere.prg") } })), /ENOENT/);
-        assert.match(await test(scenario({ bogus: 1 })), /Unexpected property "bogus"/);
+        const runTest = (args) => text(() => testModuleGroup.invoke("c64_test", args, context(client, id)));
+        assert.match(await runTest(scenario({ program: { prgPath: path.join(dir, "nothere.prg") } })), /ENOENT/);
+        assert.match(await runTest(scenario({ bogus: 1 })), /Unexpected property "bogus"/);
         if (id === "vice") {
-          assert.match(await test(scenario({ frameClock: { label: "tick" } })), /tick/);
-          assert.match(await test({ op: "matrix", scenarioPath: timelineFile, program: { prgPath: path.join(dir, "nothere.prg") }, frameClock: { rasterLine: 251 }, maxFrames: 2, axes }), /ENOENT/);
+          assert.match(await runTest(scenario({ frameClock: { label: "tick" } })), /tick/);
+          assert.match(await runTest({ op: "matrix", scenarioPath: timelineFile, program: { prgPath: path.join(dir, "nothere.prg") }, frameClock: { rasterLine: 251 }, maxFrames: 2, axes }), /ENOENT/);
         }
         assert.equal(applied, 0, id);
       });

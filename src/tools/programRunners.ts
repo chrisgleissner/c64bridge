@@ -27,7 +27,7 @@ import { withStartLock } from "./startLock.js";
 import { getPlatformStatus } from "../platform.js";
 import { rangeWarnings } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
-import { projectOfPrg } from "../project/build.js";
+import { hookInRom, projectOfPrg } from "../project/build.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
 import { clearViceSymbols, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
@@ -1481,6 +1481,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       });
     }
     const labels = applySymbols(symbols, ctx, true); // labels belong to one program
+    const warning = hookInRom(symbols);
 
     const data = {
       kind: "run_crt" as const,
@@ -1490,7 +1491,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       resources: ["c64://guide/bootstrap"],
       location,
     };
-    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}`, {
+    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}${warning ? ` ${warning}` : ""}`, {
       success: true,
       path: parsed.path,
       location,

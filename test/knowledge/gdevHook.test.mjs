@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { skipOrFail64tass } from "./gdevSupport.mjs";
+import { assemble64tass, have64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { defaultTapeAddress, HOOK_LABELS } from "../../src/testing/scenarioRunnerHardware.js";
@@ -24,6 +24,14 @@ export function includeOf(markdown) {
 }
 
 const include = includeOf(doc);
+
+/** The include for a program in ROM: the block of "## In a cartridge" in place of the lines before th_tick. */
+export function cartridgeIncludeOf(markdown) {
+  const m = /^## In a cartridge\n[\s\S]*?```asm\n([\s\S]*?)\n```/m.exec(markdown);
+  if (!m) throw new Error("no block for a cartridge");
+  const whole = includeOf(markdown);
+  return `${m[1]}\n${whole.slice(whole.indexOf("\nth_tick ") + 1)}`;
+}
 const ORIGIN = 0xc000;
 const assembled = assemblyToPrgDetailed(`* = $${ORIGIN.toString(16)}\n${include}`);
 const sym = (name, image = assembled) => {
@@ -65,8 +73,8 @@ function machine({ d012 = () => 100, d011 = () => 0, d019 = () => 0, image = ass
 
 // ---------------------------------------------------------------------------------------------- the include
 knowledgeTest(["GDEV-579", "GDEV-580", "GDEV-581", "GDEV-582", "GDEV-583", "GDEV-584", "GDEV-585", "GDEV-586", "GDEV-598"], "the include assembles with the built-in assembler (and 64tass) and exports the contract labels with their sizes and initial values", (t) => {
-  const order = ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_run", "th_line", "th_wait", "th_tick"];
-  const sizes = [2, 1, 2, 2, 2, 3, 3, 2];
+  const order = ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_run", "th_line", "th_wait", "th_read", "th_tick"];
+  const sizes = [2, 1, 2, 2, 2, 3, 3, 2, 4];
   order.slice(0, -1).forEach((name, i) => assert.equal(sym(order[i + 1]) - sym(name), sizes[i], `size of ${name}`));
   for (const label of ["th_poll", "th_tick"]) assert.ok(sym(label) > sym("th_wait"));
   const at = (name, n) => [...assembled.prg.subarray(2 + sym(name) - ORIGIN, 2 + sym(name) - ORIGIN + n)];
@@ -355,4 +363,36 @@ knowledgeTest(["GDEV-594", "GDEV-702"], "the raster wait of th_tick is bounded b
   assert.ok(lost.cycles / 19_656 > 2 && lost.cycles / 19_656 < 3.2, `${(lost.cycles / 19_656).toFixed(2)} PAL frames at 1 MHz`);
   assert.match(doc, /counts raster wraps/);
   assert.ok(!/Run exact scenarios on hardware at 1 MHz/.test(doc));
+});
+
+// ---------------------------------------------------------------------------------------------- a program in ROM
+knowledgeTest(["GDEV-812", "GDEV-812b"], "with the lines for a cartridge the hook writes to RAM only, has the same start values, and reads frames, input and tape", (t) => {
+  const source = `* = $8000\n${cartridgeIncludeOf(doc)}`;
+  const image = assemblyToPrgDetailed(source);
+  const at = (name) => sym(name, image);
+  const variables = assembled.prg.subarray(2, 2 + sym("th_tick") - sym("th_frame"));
+  assert.equal(variables.length, 21);
+  for (const name of ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_run", "th_line", "th_wait", "th_read"]) {
+    assert.equal(at(name) - at("th_ram"), sym(name) - sym("th_frame"), name);
+  }
+  const m = machine({ image });
+  const rom = () => Buffer.from(m.mem.subarray(0x8000, 0x8000 + image.prg.length - 2));
+  assert.equal(m.call("th_init").returned, true);
+  assert.deepEqual([...m.mem.subarray(at("th_ram"), at("th_ram") + 21)], [...variables], "the start values of the include");
+  m.state.cia = [0xf7, 0xff];
+  for (const name of ["th_tick", "th_tick", "th_poll"]) assert.equal(m.call(name).returned, true);
+  assert.deepEqual([m.mem[at("th_frame")], m.mem[at("th_joy")]], [2, 0xf7]);
+  m.mem.set([1, 0xef, 0xfe, 0], 0x0400);
+  m.mem.set([1, 0x00, 0x04], at("th_mode"));
+  m.call("th_poll");
+  assert.deepEqual([m.mem[at("th_joy")], m.mem[at("th_joy") + 1]], [0xef, 0xfe]);
+  m.call("th_poll");
+  assert.deepEqual([m.mem[at("th_joy")], m.mem[at("th_mode")]], [0xff, 0]);
+  assert.ok(rom().equals(Buffer.from(image.prg.subarray(2))), "nothing was written to the ROM");
+
+  // The include as it is keeps its variables where it is assembled.
+  const plain = assemblyToPrgDetailed(`* = $8000\n${include}`);
+  assert.ok(plain.symbols.get("th_frame") >= 0x8000);
+  if (!have64tass) return skipOrFail64tass(t, "64tass is required");
+  assert.deepEqual([...assemble64tass(source).prg], [...image.prg]);
 });

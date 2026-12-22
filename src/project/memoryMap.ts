@@ -33,7 +33,7 @@ export interface SegmentUsage {
 
 export interface Finding {
   severity: "error" | "warning";
-  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow" | "system_area" | "overwritten" | "spill" | "io_load" | "no_start_line";
+  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow" | "system_area" | "overwritten" | "spill" | "io_load" | "no_start_line" | "hook_in_rom";
   message: string;
   segment?: string;
   /** First offending address. */

@@ -110,8 +110,18 @@ function beginsWithBasicLine(prg: Uint8Array): boolean {
   return first !== undefined && ((first >= 0x80 && first <= 0xa2) || first === 0xcb || (first >= 0x41 && first <= 0x5a) || first === 0x3a);
 }
 
+/** Warning for a cartridge whose test hook has its variables in the ROM area, where they never change. */
+export function hookInRom(labels: ReadonlyMap<string, number> | undefined): string | undefined {
+  const frame = labels?.get("th_frame");
+  if (frame === undefined || frame < 0x8000 || frame > 0xbfff) return undefined;
+  return `While the cartridge ROM is at th_frame (${hex(frame)}), the test hook counts no frame and shows no input. Put its variables into RAM: c64://gamedev/test-hook#in-a-cartridge.`;
+}
+
+/** The start code of a cartridge at $8004: "CBM80" in PETSCII. */
+const isCartridge = (prg: Uint8Array): boolean => prg[0] === 0 && prg[1] === 0x80 && Buffer.from(prg.subarray(6, 11)).equals(Buffer.from([0xc3, 0xc2, 0xcd, 0x38, 0x30]));
+
 /** How the PRG starts, and findings about a PRG that cannot be loaded or started as it is. */
-function describeStart(prg: Uint8Array): { start: ProgramStart; findings: Finding[] } {
+function describeStart(prg: Uint8Array, labels: ReadonlyMap<string, number>): { start: ProgramStart; findings: Finding[] } {
   const load = prg[0]! | (prg[1]! << 8);
   const end = Math.min(0xffff, load + Math.max(1, prg.length - 2) - 1);
   const findings: Finding[] = [];
@@ -130,11 +140,14 @@ function describeStart(prg: Uint8Array): { start: ProgramStart; findings: Findin
       message: "The PRG loads at $0801, where RUN expects BASIC text, but it does not begin with a BASIC line. Begin the source with a SYS line, as the project created by op init does.",
     });
   }
-  const entry = prgEntryAddress(prg);
+  const cartridge = isCartridge(prg);
+  const hook = cartridge ? hookInRom(labels) : undefined;
+  if (hook) findings.push({ severity: "warning", code: "hook_in_rom", address: hex(labels.get("th_frame")!), message: hook });
+  const entry = cartridge ? prg[2]! | (prg[3]! << 8) : prgEntryAddress(prg);
   return {
     start: {
       load: hex(load), end: hex(end), entry: hex(entry),
-      startedBy: atBasicStart ? "RUN" : `SYS ${load} on VICE; an Ultimate types RUN, which does not start a PRG at ${hex(load)}`,
+      startedBy: cartridge ? "the reset; make a .crt with c64_disk build_image, then c64_program run_crt" : atBasicStart ? "RUN" : `SYS ${load} on VICE; an Ultimate types RUN, which does not start a PRG at ${hex(load)}`,
     },
     findings,
   };
@@ -245,7 +258,7 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
     throw new ToolExecutionError(`${adapter.kind} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   const memoryMap = baseMap(output.placed, output.written);
-  const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg) : undefined;
+  const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg, output.labels) : undefined;
   if (described) memoryMap.findings.push(...described.findings);
   const ok = output.ok && !memoryMap.findings.some((f) => f.severity === "error");
   const used = Object.fromEntries(memoryMap.segments.map((s) => [s.name, s.used]));

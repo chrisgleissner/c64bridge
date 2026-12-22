@@ -279,6 +279,22 @@ test("run_crt returns structured content with path", async () => {
   assert.deepEqual(calls, ["//USB0/game.crt"]);
 });
 
+test("run_crt says so when the labels place the test hook in the cartridge ROM", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-crt-hook-"));
+  try {
+    const run = async (address) => {
+      const symbolsFile = path.join(dir, "cart.lbl");
+      fs.writeFileSync(symbolsFile, `al ${address} .th_frame\nal 8009 .start\n`);
+      const ctx = { client: { runCrtFile: async () => ({ success: true, details: {} }) }, logger: createLogger(), platform: createPlatformStatus("c64u"), setPlatform: () => createPlatformStatus("c64u") };
+      return (await programRunnersModule.invoke("run_crt", { path: "//USB0/game.crt", symbolsFile }, ctx)).content[0].text;
+    };
+    assert.match(await run("8123"), /th_frame \(\$8123\).*counts no frame and shows no input.*c64:\/\/gamedev\/test-hook#in-a-cartridge/);
+    assert.doesNotMatch(await run("c000"), /th_frame.*counts no frame/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("upload_run_basic is available on vice", async () => {
   const calls = [];
   const ctx = {
