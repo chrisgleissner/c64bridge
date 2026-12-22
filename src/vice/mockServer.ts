@@ -220,6 +220,8 @@ export class ViceMockServer {
   private helloReady = false;
   /** VICE's is_jammed latch: set by the first JAM, cleared by a reset or power cycle. */
   private jammed = false;
+  /** Test hook: an address that the running CPU executes all the time, so that an enabled temporary checkpoint there is hit at once. */
+  busyAddress: number | null = null;
   /** Test hook: the payload of every keyboard feed command received, in order. */
   readonly keyboardFeeds: Buffer[] = [];
   private heartbeat: { startedAt: number; baseValue: number } | null = null;
@@ -654,6 +656,8 @@ export class ViceMockServer {
           memspace,
         };
         this.checkpoints.set(id, checkpoint);
+        // As in VICE (mon_breakpoint.c), a temporary checkpoint lets the CPU run on at once, and it can be hit before the next command.
+        if (temporary) this.afterResponse = () => { this.resumeCpu(socket); if (start === this.busyAddress) this.hitCheckpoint(id); };
         return buildResponse(0x11, reqId, this.encodeCheckpoint(checkpoint));
       }
       case 0x13: { // checkpoint delete

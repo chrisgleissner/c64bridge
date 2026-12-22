@@ -3742,22 +3742,28 @@ export class C64Client {
       return this.withViceMonitor((client) => client.checkpointGet(id));
     }
 
-    /** With `condition` the checkpoint exists only when VICE accepts the condition; the CPU does not run in between. */
+    /**
+     * With `condition` the checkpoint exists only when VICE accepts the condition. VICE lets the CPU run on as soon as a
+     * temporary checkpoint is created, so the checkpoint stays disabled until it has its condition.
+     */
     async viceCheckpointCreate(options: ViceCheckpointCreateOptions, condition?: string): Promise<ViceCheckpoint> {
       const payload: ViceCheckpointCreateOptions =
         options.memspace === undefined
           ? options
           : { ...options, memspace: this.normaliseMemspace(options.memspace) };
       return (await this.requireViceBackend()).checkpointOperation(async (client) => {
-        const created = await client.checkpointCreate(payload);
-        if (condition === undefined) return created;
+        if (condition === undefined) return client.checkpointCreate(payload);
+        const enabled = payload.enabled ?? true;
+        const created = await client.checkpointCreate({ ...payload, enabled: false });
         try {
           await client.checkpointSetCondition(created.id, condition);
+          if (enabled) await client.checkpointToggle(created.id, true);
         } catch (error) {
-          await client.checkpointDelete(created.id);
+          // The error that matters is the first one; VICE may have deleted the checkpoint already.
+          await client.checkpointDelete(created.id).catch(() => {});
           throw error;
         }
-        return { ...created, hasCondition: true };
+        return { ...created, enabled, hasCondition: true };
       }, { temporary: payload.temporary });
     }
 
