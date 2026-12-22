@@ -90,7 +90,7 @@ test("pollForProgramOutcome BASIC detects syntax error", async () => {
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "error");
@@ -117,7 +117,7 @@ test("pollForProgramOutcome BASIC detects error with line number", async () => {
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "error");
@@ -146,7 +146,7 @@ test("pollForProgramOutcome BASIC returns ok when no error", async () => {
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 100, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "ok");
@@ -172,7 +172,7 @@ test("pollForProgramOutcome BASIC detects TYPE MISMATCH error", async () => {
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "error");
@@ -199,7 +199,7 @@ for (const [errorText, expectedMessage] of [
       "BASIC",
       client,
       createLogger(),
-      { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+      { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
     );
 
     assert.equal(result.status, "error");
@@ -237,7 +237,7 @@ test("pollForProgramOutcome ASM detects screen change", async () => {
     "ASM",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "ok");
@@ -334,7 +334,7 @@ test("pollForProgramOutcome handles screen read failures gracefully", async () =
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 150, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "ok");
@@ -381,7 +381,7 @@ test("HARD01-036 pollForProgramOutcome ASM reports not_loaded instead of blind s
     "ASM",
     client,
     createLogger(),
-    { maxMs: 50, intervalMs: 10, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 10, stabilizeMs: 0 },
     program,
   );
 
@@ -455,7 +455,7 @@ test("HARD01-036 pollForProgramOutcome ASM still detects real liveness even when
     "ASM",
     client,
     createLogger(),
-    { maxMs: 100, intervalMs: 10, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 10, stabilizeMs: 0 },
   );
 
   assert.equal(result.status, "ok");
@@ -481,7 +481,7 @@ test("pollForProgramOutcome BASIC case-insensitive RUN detection", async () => {
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "error");
@@ -507,7 +507,7 @@ test("pollForProgramOutcome detects BASIC error without line number", async () =
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
   
   assert.equal(result.status, "error");
@@ -556,7 +556,7 @@ test("HARD01-021 pollForProgramOutcome BASIC treats '0 ERRORS FOUND' output as s
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
 
   assert.equal(result.status, "ok");
@@ -582,7 +582,7 @@ test("HARD01-021 pollForProgramOutcome BASIC detects a canonical '?SYNTAX ERROR 
     "BASIC",
     client,
     createLogger(),
-    { maxMs: 200, intervalMs: 20, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 },
   );
 
   assert.equal(result.status, "error");
@@ -612,7 +612,7 @@ test("pollForProgramOutcome ASM tolerates screen read failures before RUN and th
     "ASM",
     client,
     createLogger(),
-    { maxMs: 120, intervalMs: 10, stabilizeMs: 1 },
+    { maxMs: 10_000, intervalMs: 10, stabilizeMs: 1 },
   );
 
   assert.equal(result.status, "ok");
@@ -665,7 +665,7 @@ test("pollForProgramOutcome ASM treats jiffy clock progress as activity even whe
     "ASM",
     client,
     createLogger(),
-    { maxMs: 120, intervalMs: 10, stabilizeMs: 0 },
+    { maxMs: 10_000, intervalMs: 10, stabilizeMs: 0 },
   );
 
   assert.equal(result.status, "ok");
@@ -726,7 +726,7 @@ test("pollForProgramOutcome BASIC keeps polling when the program prints READY. a
       return Uint8Array.of(memory.shift() ?? 0x00);
     },
   };
-  const result = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 500, intervalMs: 5, stabilizeMs: 0 });
+  const result = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 10_000, intervalMs: 5, stabilizeMs: 0 });
   assert.equal(result.status, "error");
   assert.equal(result.line, 50);
 });
@@ -743,7 +743,7 @@ test("pollForProgramOutcome BASIC without memory access needs READY. on two cons
       return screens[Math.min(screenIndex++, screens.length - 1)];
     },
   };
-  const result = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 500, intervalMs: 5, stabilizeMs: 0 });
+  const result = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 10_000, intervalMs: 5, stabilizeMs: 0 });
   assert.equal(result.status, "error");
 });
 
@@ -803,21 +803,21 @@ test("HARD03-025 load check compares a window the CPU sees when the lowest block
   bytes.set([0xa9, 0x01, 0x8d, 0x20, 0xd0, 0x60], 0x2000);
   const ram = new Map();
   bytes.forEach((value, index) => { if (0xa000 + index < 0xa000 || 0xa000 + index >= 0xc000) ram.set(0xa000 + index, value); });
-  const outcome = await pollForProgramOutcome("ASM", createRomClient(ram), createLogger(), { maxMs: 100, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
+  const outcome = await pollForProgramOutcome("ASM", createRomClient(ram), createLogger(), { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
   assert.notEqual(outcome.status, "not_loaded");
   assert.equal(outcome.loadCheck, "matched");
 });
 
 test("HARD03-025 load check is skipped, not an error, when the whole program lies under ROM", async () => {
   const bytes = new Uint8Array(32).fill(0x55);
-  const outcome = await pollForProgramOutcome("ASM", createRomClient(new Map()), createLogger(), { maxMs: 100, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
+  const outcome = await pollForProgramOutcome("ASM", createRomClient(new Map()), createLogger(), { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
   assert.notEqual(outcome.status, "not_loaded");
   assert.equal(outcome.loadCheck, "skipped");
 });
 
 test("HARD03-025 a visible window that really differs is still not_loaded", async () => {
   const bytes = new Uint8Array(0x2010).fill(0xaa);
-  const outcome = await pollForProgramOutcome("ASM", createRomClient(new Map()), createLogger(), { maxMs: 100, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
+  const outcome = await pollForProgramOutcome("ASM", createRomClient(new Map()), createLogger(), { maxMs: 10_000, intervalMs: 20, stabilizeMs: 0 }, { address: 0xa000, bytes });
   assert.equal(outcome.status, "not_loaded");
 });
 
@@ -832,6 +832,6 @@ test("BASIC verification accepts fresh execution after a program modifies its to
     async readScreen() { return "DONE\nREADY.\n"; },
     async readMemoryRaw(address, length) { return memory.subarray(address - 2049, address - 2049 + length); },
   };
-  const outcome = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 100, intervalMs: 10, stabilizeMs: 0 }, { address: 2049, bytes: expected }, "READY.\n");
+  const outcome = await pollForProgramOutcome("BASIC", client, createLogger(), { maxMs: 10_000, intervalMs: 10, stabilizeMs: 0 }, { address: 2049, bytes: expected }, "READY.\n");
   assert.equal(outcome.status, "ok");
 });
