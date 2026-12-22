@@ -250,6 +250,8 @@ export class ViceMockServer {
   unsafeCloses = 0;
   /** Test hook: every command received, as `[cmd, connection number]`. */
   readonly commands: Array<[number, number]> = [];
+  /** Every memory read of the main CPU that VICE would answer, as [start, end, bank]. */
+  readonly memoryReads: Array<[number, number, number]> = [];
   /** Test hook: the type byte of every Reset (0xCC) received, in order. */
   readonly resetTypes: number[] = [];
   private readonly wedgeOnUnsafeClose: boolean;
@@ -700,6 +702,7 @@ export class ViceMockServer {
         if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
         // The main CPU's memspace knows the banks of 0x82; the drive memspaces ignore the bank ID. Without the `banked` option all banks read one flat RAM.
         if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+        if (body[5] === 0) this.memoryReads.push([start, end, body.readUInt16LE(6)]);
         const length = end - start + 1;
         const payload = Buffer.alloc(2 + length);
         payload.writeUInt16LE(length & 0xffff, 0); // Like VICE: a full 64 KB read reports ML = 0.

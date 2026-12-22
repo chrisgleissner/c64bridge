@@ -1759,18 +1759,18 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * What the VIC-II shows, on one monitor connection (one CPU stop): a read of the io bank from $D018 to $DD00, which
-   * holds both registers (peeks have no side effects), and the screen from the ram bank. The CPU's view would return
-   * ROM for a screen below $A000 or $E000, and RAM for the registers while $01 banks I/O out.
+   * What the VIC-II shows, on one monitor connection (one CPU stop): $D018 and $DD00 from the io bank, and the screen
+   * from the ram bank. The CPU's view would return ROM for a screen below $A000 or $E000, and RAM for the registers while
+   * $01 banks I/O out. The two registers are read alone: a block between them contains the timers of CIA 1, whose read
+   * disturbs a running disk transfer (see vice/ciaRead.ts).
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
       try {
-        const registers = await readViceBank(client, "io", 0xd018, 0xdd00);
-        d018 = registers[0];
-        dd00 = registers[0xdd00 - 0xd018];
+        d018 = (await readViceBank(client, "io", 0xd018, 0xd018))[0];
+        dd00 = (await readViceBank(client, "io", 0xdd00, 0xdd00))[0];
       } catch {
         // Keep the defaults when the VIC registers cannot be read.
       }
