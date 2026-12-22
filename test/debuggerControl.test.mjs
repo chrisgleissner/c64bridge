@@ -161,13 +161,13 @@ test("a routine is called, its result and changes are reported, and everything i
   assert.equal(vice.checkpoints.size, 0);
 });
 
-test("[A:TOOL-962b A:TOOL-962c] a trial runs between a save and a load of the whole machine, also when it is cancelled or fails", async () => {
+test("[A:TOOL-962d A:TOOL-962e] a trial runs between a save and a load of the whole machine, also when it is cancelled or fails", async () => {
   const vice = fakeVice(GAME, { idle: true });
   const clear = vice.names.get("clear");
   const before = Uint8Array.from(vice.mem);
   const { state } = await trial(vice, { address: clear });
   assert.deepEqual(vice.control.calls, ["save", "wake", "restore"]);
-  assert.equal(state, "Restored: the whole machine. What the trial wrote to a disk stays there.");
+  assert.equal(state, "Restored: memory, registers, chips and drives.");
   assert.deepEqual(vice.mem, before, "every byte, with the stack, the port and the chips");
   assert.equal(vice.history.length, 0, "the history of the trial would be taken for the program's");
 
@@ -184,7 +184,7 @@ test("[A:TOOL-962b A:TOOL-962c] a trial runs between a save and a load of the wh
   assert.equal(failing.mem[0x4000], 0);
 });
 
-test("[A:TOOL-962c] a trial that cannot save the machine does not start, and one that cannot load it says that VICE has reset", async () => {
+test("[A:TOOL-962e] a trial that cannot save the machine does not start, and one that cannot load it says that VICE has reset", async () => {
   const unsaved = fakeVice(GAME, { idle: true });
   unsaved.control.save = async () => { throw new Error("no space"); };
   await assert.rejects(trial(unsaved, { address: 0xc000 }), /could not save the machine.*\(no space\)\. With keep: true it runs without that/);
@@ -256,7 +256,7 @@ test("keep leaves the changes; a trial of the entry starts from the loaded bytes
   assert.equal(vice.mem[0xd020], 6);
 });
 
-test("[A:TOOL-962b] a trial and a trace of the entry start as after RUN, whatever state the program left", async () => {
+test("[A:TOOL-962d] a trial and a trace of the entry start as after RUN, whatever state the program left", async () => {
   // The start with SYS has I=0, D=0 and all ROMs; the interrupt then finds no handler at $FFFE.
   const source = "*=$c000\nstart: php\n pla\n sta $3000\n lda $01\n sta $3001\n tsx\n stx $3002\n rts";
   const wreck = () => {
@@ -291,7 +291,7 @@ test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", a
   assert.equal(jam.outcome, "crashed: JAM opcode executed");
 });
 
-test("[A:TOOL-970b] a trial ends where the program ends, so its idle time does not hide its work", async () => {
+test("[A:TOOL-970c] a trial ends where the program ends, so its idle time does not hide its work", async () => {
   const work = "*=$c000\nstart: ldx #0\nl: lda #7\n sta $3000,x\n inx\n bne l\n";
   const halted = fakeVice(`${work}halt: jmp halt`, { idle: true });
   const lines = halted.client.calls;
@@ -316,9 +316,72 @@ test("[A:TOOL-970b] a trial ends where the program ends, so its idle time does n
   assert.match((await trial(raster, { address: 0xc000, frames: 8 })).outcome, /^still running/, "it works between two waits");
 });
 
+test("[A:TOOL-970c] a wait for a disk drive, a timer or the clock goes on until the frames are over", async () => {
+  const wait = async (source, chip, value) => {
+    const vice = fakeVice(`*=$c000\nstart: ${source}\n rts`, { idle: true });
+    vice.live(chip, () => value(vice.cpu.cycles - 1000));
+    return trial(vice, { address: 0xc000, frames: 80 });
+  };
+  // The drive answers after 10 frames, the timer after 17, the clock after a second.
+  assert.equal((await wait("bit $dd00\n bvc start", 0xdd00, (cycles) => (cycles > 196_560 ? 0x40 : 0))).outcome, "returned");
+  assert.equal((await wait("lda $dd0d\n and #2\n beq start", 0xdd0d, (cycles) => (cycles > 334_152 ? 0x82 : 0))).outcome, "returned");
+  assert.equal((await wait("lda $dc09\n cmp #1\n bne start", 0xdc09, (cycles) => (cycles > 985_248 ? 1 : 0))).outcome, "returned");
+  assert.match((await wait("lda $dc09\n cmp #1\n bne start", 0xdc09, () => 0)).outcome, /^still running after 80\.\d frames/);
+  // Mirrors of the keyboard port are the keyboard.
+  assert.match((await wait("lda $dc11\n cmp #$ff\n beq start", 0xdc11, () => 0xff)).outcome, /^ended: it waits at start .* for \$DC11/);
+});
+
+test("a trial that ends during a KERNAL transfer names the call and the file", async () => {
+  const during = async (returnTo, options = {}) => {
+    const vice = fakeVice("*=$c000\nstart: jmp start", { memory: {
+      0xed5a: [0xad, 0x00, 0xdd, 0x4c, 0x5a, 0xed], 0x01f7: [0x5a, 0xf5].map((byte, index) => (returnTo === undefined ? 0 : index ? returnTo >> 8 : returnTo & 0xff)),
+      0xb7: [3], 0xba: [8], 0xbb: [0, 0x40], 0x4000: [0x41, 0x42, 0x31], ...options,
+    } });
+    vice.cpu.pc = 0xed5a;
+    return (await trial(vice, { frames: 2 })).notes?.join(" ") ?? "";
+  };
+  assert.match(await during(0xf66b), /^The trial ended in the KERNAL during SAVE "AB1",8\. A disk drive needs about a second/);
+  assert.match(await during(0xf4c4), /during LOAD "AB1",8\./);
+  assert.match(await during(undefined, { 0x4000: [1, 2, 3] }), /during a transfer with device 8\./);
+  assert.doesNotMatch(await during(0xf66b, { 0x01: [0x35] }), /KERNAL during/, "the program has RAM there");
+});
+
+test("each trial and each trace of a stopped CPU gives the same result, although a trial leaves no history", async () => {
+  const vice = fakeVice("*=$c000\nstart: inc count\n ldx #0\n ldy #15\nd: dex\n bne d\n dey\n bne d\n jmp start\ncount: .byte 0");
+  vice.cpu.cycles = 5_800_000;
+  const count = vice.names.get("count");
+  const frames = [];
+  for (let round = 0; round < 3; round += 1) {
+    frames.push((await trial(vice, { frames: 10 })).outcome);
+    assert.equal(vice.history.length, 0);
+    const { record } = await trace(vice, { start: count, end: count, frames: 10 });
+    frames.push(`${Math.round(record.cycles / record.frameCycles)} frames, ${record.hits.length} hits`);
+    vice.history.length = 0;
+  }
+  assert.match(frames[0], /^still running after 10\.\d frames/);
+  assert.match(frames[1], /^10 frames, 1[01] hits/);
+  for (const index of [2, 3, 4, 5]) assert.equal(frames[index].replace(/\.\d|1[01] hits/, ""), frames[index % 2].replace(/\.\d|1[01] hits/, ""));
+});
+
+test("a short trial that VICE lets run 20 frames too long still lists the first store", async () => {
+  // Under load the host stops a VICE in warp mode late.
+  for (const history of [true, false]) {
+    const vice = fakeVice("*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l", { idle: true });
+    if (!history) vice.history.length = 0;
+    vice.cpu.cycles = 5_800_000;
+    const { run } = vice.control;
+    vice.control.run = (ms) => run(ms + 20 * 20);
+    const report = await trial(vice, { address: 0xc000, frames: 3 });
+    assert.match(report.writes[0], /\$3000=/);
+    assert.equal(report.notes, undefined);
+    assert.match(report.outcome, /^still running after 2\d\.\d frames/);
+  }
+});
+
 test("a trial longer than the history says that its beginning is missing", async () => {
   const source = "*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l";
-  const long = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 12 });
+  const long = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 14 });
+  assert.match(long.writes.join(), /^none in the last \d+\.\d frames, which is all that the history still holds$/);
   assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial, so writes and faults are from these; .* Fewer frames show/);
   const short = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 1 });
   assert.equal(short.notes, undefined);
@@ -342,7 +405,7 @@ test("the values of a trial that is longer than the history are those of the rec
   }
 });
 
-test("[A:TOOL-970b] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
+test("[A:TOOL-970c] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
   const vice = fakeVice("*=$c000\nstart: lda #0\n sta $0314\n cli\nhalt: jmp halt", { idle: true });
   assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after 4\.0 frames/);
   assert.equal(vice.checkpoints.size, 0);

@@ -61,6 +61,8 @@ const rangesOf = ({ start, end, starts = [start] }: TraceOptions) => starts.map(
 const watches = (options: TraceOptions, address: number) => rangesOf(options).some((range) => address >= range.start && address <= range.end);
 
 const HISTORY = 96;
+/** More instructions than the first run of a trace executes, also when the host is slow to stop VICE. */
+const FIRST_SLICE = 400_000;
 /** A trace reads the history at every hit, so it starts an empty one again before the buffer can be full. */
 const FRESH_CYCLES = 786_240;
 
@@ -68,7 +70,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   const { start, access } = options;
   const watched = await client.memGet(start, start);
   const [first] = await client.cpuHistoryGet(1, 0, metadata);
-  let startCycle: number | undefined = Number(first?.cycle ?? 0);
+  // Empty after a trial, which restores the machine without its history. The time then counts from the first instruction.
+  let startCycle: number | undefined = first ? Number(first.cycle) : undefined;
   const timing = await videoTiming(client);
   const frameCycles = cyclesPerFrame(timing);
   const budget = options.frames * frameCycles;
@@ -88,7 +91,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let freshAt = 0;
   let called: CalledRoutine | undefined;
   try {
-    for (const range of rangesOf(options)) {
+    for (const [index, range] of rangesOf(options).entries()) {
       const { id } = await client.checkpointCreate({ ...range, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations });
       watching.set(id, 0);
       if (options.condition) await client.checkpointSetCondition(id, options.condition);
@@ -109,8 +112,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       const [values, history, stack] = await Promise.all([client.registersGet(0), client.cpuHistoryGet(HISTORY, 0, metadata), client.memGet(0x100, 0x1ff)]);
       const registers = cpuRegisters(values, metadata);
       const newest = history[history.length - 1];
-      startCycle ??= Number(history[0]?.cycle ?? 0);
-      if (newest) cycles = Number(newest.cycle) - startCycle;
+      startCycle ??= history.length < HISTORY ? history[0] && Number(history[0].cycle) : await firstCycle(client, metadata);
+      if (newest && startCycle !== undefined) cycles = Number(newest.cycle) - startCycle;
       pace.reached(cycles);
       const returned = called !== undefined && stop.checkpointIds.includes(called.trap);
       const others = stop.checkpointIds.filter((id) => !watching.has(id) && !(returned && id === called?.trap));

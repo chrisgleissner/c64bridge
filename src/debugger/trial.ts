@@ -1,5 +1,6 @@
 /** Runs a routine, or the program for some frames, with changed registers and memory; reports what happened and puts everything back. */
 import type { CpuControl } from "../device.js";
+import type { TrialDiskOutcome } from "../vice/trialDisks.js";
 import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
@@ -52,11 +53,11 @@ const ENDS: ReadonlyMap<number, string> = new Map([
   [0xfe66, "crashed: BRK executed"], [0xa437, "ended with a BASIC error"], [0xa474, "ended at the BASIC prompt"],
 ]);
 
-/** Instructions of a trial that are kept and checked: about 11 frames. The program's idle time is not among them, because a trial ends there. */
+/** Instructions that are checked of a program that still runs after many frames: about its last 11 frames. The program's idle time is not among them, because a trial ends there. */
 const HISTORY = 65535;
 /** Instructions that show whether the program idles. */
 const TAIL = 1500;
-/** A wait for a chip or a key counts as idle when it lasts this many frames. */
+/** A wait for a key, a joystick or a raster line counts as idle when it lasts this many frames. */
 const WAIT_FRAMES = 3;
 
 /** Bytes that the KERNAL interrupt changes all the time: clock, key matrix and cursor. */
@@ -79,14 +80,15 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     ]);
     return { view, ram: Uint8Array.from(ram), io: Uint8Array.from(io) };
   };
+  if (!options.keep) {
+    // First of all, because a running program goes on while its drive finishes writing a sector.
+    await cpu.save().catch((error: unknown) => {
+      throw new Error(`try_run could not save the machine, so it could not take its changes back (${messageOf(error)}). With keep: true it runs without that.`);
+    });
+  }
   const before = await read(1);
   const { registers } = before.view;
   const frameCycles = cyclesPerFrame(await videoTiming(client));
-  if (!options.keep) {
-    await cpu.save().catch((error: unknown) => {
-      throw new Error(`VICE could not save the machine, so try_run could not take its changes back (${messageOf(error)}). With keep: true it runs without that.`);
-    });
-  }
   const woken = await cpu.wake();
   const created: number[] = [];
   const trap = async (address: number, condition?: string) => {
@@ -100,6 +102,8 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
   let initial: Uint8Array | undefined;
   const ends = new Map<number, string>();
   const program = options.image !== undefined && options.address === options.image.entry ? options.image : undefined;
+  let report: Omit<TrialReport, "state">;
+  let disks: TrialDiskOutcome | undefined;
   try {
     if (program) await client.memSet(program.address, Buffer.from(program.bytes), bank("ram"));
     for (const write of options.writes) await client.memSet(write.address, Buffer.from(write.bytes));
@@ -118,8 +122,9 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     for (const address of selfJumps(walkCode(initial, [from], initial[1])).filter((address) => address !== from).slice(0, 16)) halts.set(await trap(address), address);
     depth = await startFreshHistory(client);
 
-    // At a JAM the clock ran on without a history, so the time counts from the first instruction of the trial.
-    let startCycle = woken ? Number.NaN : Number(before.view.history?.[0]?.cycle ?? 0);
+    // At a JAM the clock ran on without a history, and after another trial the history is empty. The time then counts from
+    // the first instruction of this trial.
+    let startCycle = woken ? Number.NaN : Number(before.view.history?.[0]?.cycle ?? Number.NaN);
     const budget = options.frames * frameCycles;
     const pace = paced(cpu, budget);
     let cycles = 0;
@@ -133,8 +138,8 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       // Short runs find an early end; later ones cost less.
       const stop = await pace.run(cycles > 10 * frameCycles ? 100 : 21);
       const [entry] = (await client.cpuHistoryGet(1, 0, metadata)).slice(-1);
-      if (Number.isNaN(startCycle)) startCycle = Number((await client.cpuHistoryGet(10_000, 0, metadata))[0]?.cycle ?? 0) - 1;
-      cycles = Math.max(0, Number(entry?.cycle ?? startCycle) - startCycle);
+      if (Number.isNaN(startCycle)) startCycle = Number((await client.cpuHistoryGet(WHOLE, 0, metadata))[0]?.cycle ?? Number.NaN) - 1;
+      cycles = Math.max(0, Number(entry?.cycle ?? startCycle) - startCycle) || 0;
       pace.reached(cycles);
       if (stop.jammed) outcome = "crashed: JAM opcode executed";
       else if (called && stop.checkpointIds.includes(called.trap)) { outcome = "returned"; returned = true; }
@@ -161,7 +166,8 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       }
       if (idle && (idle.stuck || waits)) outcome = `ended: it ${idle.text}`;
     }
-    const wanted = Math.min(HISTORY, Math.ceil(cycles / 2) + 64);
+    const reach = options.frames <= SHORT_FRAMES || outcome !== undefined ? WHOLE : HISTORY;
+    const wanted = Math.min(reach, Math.ceil(cycles / 2) + 64);
     const after = await read(wanted);
     const crashed = outcome?.startsWith("crashed") ?? false;
     const history = after.view.history ?? [];
@@ -172,26 +178,26 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const complete = whole && options.address !== undefined && own[0]?.pc === options.address;
     // The memory at the start says nothing about the first instruction of a history that begins later.
     const flow = analyzeFlow(own, after.view.memory, whole ? initial : undefined);
-    const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
+    const diagnosis = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
     const stored = summarizeWrites(flow, symbols, { ...(whole ? { before: before.view.memory } : {}), now: after.view.memory, loops: 4, chips: 12, single: 8 });
+    const recorded = own.length ? (Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1) : "0";
     const partial = !whole && !crashed && own.length > 0
       ? [`The history holds only the last ${(Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1)} frames of the trial, so writes and faults are from these; changed compares the memory before and after the whole trial. Fewer frames show what the program did first.`] : [];
     const notes = [...(report.notes ?? []), ...partial];
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, whole ? stored.addresses : new Set());
-    return {
+    report = {
       outcome: outcome ?? `still running after ${(cycles / frameCycles).toFixed(1)} frames`,
       ...(options.address === undefined ? {} : { returned }),
       ...(returned && complete ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
       regs: outcome === ENDS.get(0xfe66) && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
       ...(options.writes.length ? { patched: options.writes.map((write) => describePatch(write, before.view.memory, symbols)) } : {}),
-      ...(stored.lines.length ? { writes: stored.lines } : {}),
+      ...(stored.lines.length ? { writes: stored.lines } : whole ? {} : { writes: [`none in the last ${recorded} frames, which is all that the history still holds`] }),
       ...(changed.length ? { changed } : {}),
-      ...(report.faults ? { faults: report.faults } : {}),
+      ...(diagnosis.faults ? { faults: diagnosis.faults } : {}),
       ...(notes.length ? { notes } : {}),
-      ...(report.loop && !returned && !outcome?.startsWith("ended: it jumps") ? { loop: report.loop } : {}),
-      ...(!returned && !outcome?.startsWith("ended: it") && report.last ? { last: report.last } : {}),
-      state: options.keep ? "The changes stay." : "Restored: the whole machine. What the trial wrote to a disk stays there.",
+      ...(diagnosis.loop && !returned && !outcome?.startsWith("ended: it jumps") ? { loop: diagnosis.loop } : {}),
+      ...(!returned && !outcome?.startsWith("ended: it") && diagnosis.last ? { last: diagnosis.last } : {}),
     };
   } finally {
     for (const id of created) await client.checkpointDelete(id).catch(() => undefined);
@@ -199,7 +205,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
     else if (!options.keep) await startFreshHistory(client).catch(() => undefined);
     if (!options.keep) {
-      await cpu.restore().catch((error: unknown) => {
+      disks = await cpu.restore().catch((error: unknown) => {
         throw new Error(`VICE could not load the state from before the trial and has reset the machine (${messageOf(error)}). Start the program again.`);
       });
     }
