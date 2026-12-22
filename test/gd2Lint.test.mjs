@@ -238,9 +238,9 @@ test("findings are capped, and a source that does not assemble is not checked", 
   assert.equal(result.clean, undefined);
   assert.equal(result.findings[0].rule, "assembly-error");
   assert.ok(result.findings[0].line > 0);
-  // One line per directive of another assembler is no use to the caller: the count and the first error are.
-  const foreign = await lint({ source: " .virtual $02\n".repeat(30) });
-  assert.deepEqual([payload(foreign).errors, payload(foreign).findings.length], [30, 1]);
+  // One line per use of a missing directive is no use to the caller: one error with the lines is.
+  const foreign = await lint({ source: " .foo $02\n".repeat(30) });
+  assert.deepEqual([payload(foreign).errors, payload(foreign).findings.length], [1, 1]);
   assert.match(payload(foreign).note, /no rule ran.*built-in assembler; pass a 64tass source as path/);
   assert.ok(JSON.stringify(payload(foreign)).length < 1500);
 });
