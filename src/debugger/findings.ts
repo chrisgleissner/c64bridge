@@ -371,8 +371,21 @@ const RELOADS = new Set(["LDA", "LDX", "LDY", "PLA", "TXA", "TYA"]);
 /** The main program loads a variable, changes it and stores it back while an interrupt handler also writes it. */
 function races(flow: Flow, symbols: Symbols): Finding[] {
   const handlers = new Map<number, Executed>();
+  /** Per interrupt and address: the byte that it found, and the one that it left. */
+  const visits = new Map<CallFrame, Map<number, { found: number | undefined; last: Executed }>>();
   for (const step of flow.steps) {
-    if (step.ea !== undefined && step.access !== "load" && step.access && step.ea >= 2 && step.ea < 0xd000 && (step.ea < 0x100 || step.ea > 0x1ff) && interruptOf(flow, step)) handlers.set(step.ea, step);
+    if (step.ea === undefined || !step.access || step.ea < 2 || step.ea >= 0xd000 || (step.ea >= 0x100 && step.ea <= 0x1ff)) continue;
+    const frame = interruptOf(flow, step);
+    if (!frame) continue;
+    const places = visits.get(frame) ?? new Map<number, { found: number | undefined; last: Executed }>();
+    visits.set(frame, places);
+    const visit = places.get(step.ea);
+    if (!visit) places.set(step.ea, { found: step.access === "load" ? step.value : undefined, last: step });
+    else if (step.access !== "load") visit.last = step;
+  }
+  // A handler that saves a variable, uses it and puts the old value back disturbs nobody.
+  for (const { found, last } of [...visits.values()].flatMap((places) => [...places.values()])) {
+    if (last.access !== "load" && (found === undefined || found !== last.value)) handlers.set(last.ea!, last);
   }
   if (handlers.size === 0) return [];
   const findings = new Map<number, { finding: Finding; lost: boolean }>();
