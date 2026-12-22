@@ -14,6 +14,7 @@ import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
 import { resolveHostPath } from "./hostPaths.js";
 import { createDefaultRunDirectory } from "./runArtifacts.js";
 import { ultimateSidSettings } from "./sidwavePlaybackConfig.js";
+import { machineResetInfo } from "./vice/resourcePolicy.js";
 
 export interface MachineProfile {
   /** CPU speed in MHz; 1 switches the turbo off. */
@@ -264,6 +265,8 @@ export interface ProfileSession {
   readonly snapshotPath: string;
   readonly applied: ProfileSettings;
   readonly unsupported: readonly UnsupportedEntry[];
+  /** Set when VICE power-cycled the C64 for the profile, with a note for the caller. */
+  readonly reset: ReturnType<typeof machineResetInfo>;
   /** Restores every item of the snapshot that differs from the device now. Safe to call twice. */
   restore(): Promise<void>;
   /** Deletes the snapshot directory when this session created it; call only after a successful restore. */
@@ -350,7 +353,9 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
     });
   }
   let restored = false;
+  let reset: ProfileSession["reset"] = {};
   const session: ProfileSession = {
+    get reset() { return reset; },
     snapshotPath: file,
     applied: plan.settings,
     unsupported: plan.unsupported,
@@ -366,6 +371,7 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
     let failure: unknown;
     try {
       const outcome = await ctx.client.configBatchUpdate(plan.settings);
+      reset = machineResetInfo(outcome.details);
       if (!outcome.success) failure = new ToolExecutionError("The device refused the machine profile", { details: { result: outcome.details as Record<string, unknown> | undefined } });
     } catch (error) {
       failure = error;

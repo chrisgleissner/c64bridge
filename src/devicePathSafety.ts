@@ -56,3 +56,16 @@ export function assertSafeDevicePath(value: string, label = "Device path"): void
     checkSegment(segment, label, "path");
   });
 }
+
+/** A device path that is sent as a query value: "/USB0/../Flash/x" is rejected as in a path route, repeated slashes are left to the firmware. */
+export function assertNoDotSegments(value: string, label: string): void {
+  for (const segment of value.split("/")) checkSegment(segment, label, "path");
+}
+
+/** Creating a file below /Flash writes the flash memory that holds the configuration and the ROMs. */
+export function assertNotFlash(value: string): void {
+  const root = value.split("/").find((segment) => segment !== "")?.toLowerCase();
+  if (root === "flash") {
+    throw new ToolValidationError("Disk images on /Flash are refused: it is the flash memory that holds the configuration and the ROMs. Use a folder on the SD card or a USB drive, or /Temp, a RAM disk that is wiped at reboot.", { path: "$.path" });
+  }
+}

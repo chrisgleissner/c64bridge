@@ -2,6 +2,7 @@
  * VICE Binary Monitor client with debugger, resource, and display helpers.
  */
 import net from "node:net";
+import { type CiaRegisterCache, ioVisible, readsCiaMirrors, readWithoutCiaMirrors } from "./ciaRead.js";
 
 type ViceDataChunk = string | Uint8Array<ArrayBufferLike>;
 
@@ -206,6 +207,12 @@ export interface ViceConnectOptions {
 /** Largest monitor response body accepted from VICE (the largest real response is a 64 KiB memory read or a display buffer). */
 export const VICE_MAX_FRAME_BODY_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Commands that leave the machine as it is: memory get, checkpoint get and list, registers get, resource get, display get,
+ * VICE info, bank and register lists, palette and CPU history.
+ */
+const READ_ONLY_COMMANDS: ReadonlySet<number> = new Set([0x01, 0x11, 0x14, 0x31, 0x51, 0x82, 0x83, 0x84, 0x85, 0x86, 0x91]);
+
 export class ViceClient {
   private socket!: net.Socket;
   /** Received bytes not yet part of a complete frame, as the chunks that arrived (no re-concatenation per chunk). */
@@ -221,6 +228,10 @@ export class ViceClient {
   private onCloseHandler?: (error?: Error) => void;
   private cpuRunningState = false;
   private checkpointCreatesBlocked = false;
+  /** The bank that shows the chips at $D000-$DFFF, once banksAvailable has reported it. */
+  private ioBankId: number | undefined;
+  /** The registers of each CIA as read since the CPU stopped, by page. They cannot change before a command that writes or runs. */
+  private readonly ciaRegisters: CiaRegisterCache = new Map();
   /** Set while a command that executes code is outstanding: what happened after it was sent. */
   private executionWatch: { resumed: boolean; stopped: boolean; wake?: () => void } | null = null;
   /** A step was sent and VICE may not have finished it, because a checkpoint or a JAM stopped the CPU first. */
@@ -407,7 +418,7 @@ export class ViceClient {
       const reqId = frame.readUInt32LE(8);
       if (reqId === 0xffffffff) {
         if (responseType === 0x62) this.cpuRunningState = false;
-        else if (responseType === 0x63) this.cpuRunningState = true;
+        else if (responseType === 0x63) { this.cpuRunningState = true; this.ciaRegisters.clear(); }
         const watch = this.executionWatch;
         if ((responseType === 0x11 && frame[16] !== 0) || responseType === 0x61) this.interrupted = true;
         if (watch) {
@@ -495,6 +506,7 @@ export class ViceClient {
     });
 
     this.cpuRunningState = cmd === 0xaa;
+    if (!READ_ONLY_COMMANDS.has(cmd)) this.ciaRegisters.clear();
     this.socket.write(packet);
     return promise;
   }
@@ -527,11 +539,22 @@ export class ViceClient {
       banks.push({ id, name: body.toString("utf8", offset + 4, Math.min(offset + 4 + nameLength, offset + itemLength)) });
       offset += itemLength;
     }
+    this.ioBankId = banks.find((bank) => bank.name === "io")?.id;
     return banks;
   }
 
-  /** Reads memory of a given bank id (from banksAvailable), for example the RAM under ROM or I/O. */
+  /**
+   * Reads memory of a given bank id (from banksAvailable), for example the RAM under ROM or I/O. The mirrors of the CIA
+   * registers are not read (see ciaRead.ts): their content is that of the registers.
+   */
   async memGetBank(start: number, end: number, bankId: number, memspace: ViceMemspace = 0): Promise<Buffer> {
+    const read = (from: number, to: number) => this.peekBank(from, to, bankId, memspace);
+    if (memspace !== 0 || !readsCiaMirrors(start, end)) return read(start, end);
+    const showsChips = bankId === 0 ? ioVisible((await read(0x0001, 0x0001))[0] ?? 0) : bankId === this.ioBankId;
+    return showsChips ? readWithoutCiaMirrors(read, start, end, this.ciaRegisters) : read(start, end);
+  }
+
+  private async peekBank(start: number, end: number, bankId: number, memspace: ViceMemspace): Promise<Buffer> {
     const body = Buffer.alloc(8);
     body[0] = 0; // no side effects
     body.writeUInt16LE(start & 0xffff, 1);
@@ -539,6 +562,7 @@ export class ViceClient {
     body[5] = memspace;
     body.writeUInt16LE(bankId & 0xffff, 6);
     const frame = await this.send(0x01, body);
+    // ML is 16 bits wide, so VICE reports a full $0000-$FFFF read as 0; the body length is authoritative.
     const declared = frame.readUInt16LE(12);
     const len = Math.min(frame.length - 14, declared === 0 ? 0x10000 : declared);
     return frame.subarray(14, 14 + len);
@@ -603,18 +627,9 @@ export class ViceClient {
     await this.send(0x71, Buffer.from([0, 0, 0]));
     this.stepArmed = false;
   }
+  /** Reads what the CPU sees with the current $01. */
   async memGet(start: number, end: number): Promise<Buffer> {
-    const body = Buffer.alloc(1 + 2 + 2 + 1 + 2);
-    body[0] = 0; // sidefx=0 (peek)
-    body.writeUInt16LE(start & 0xffff, 1);
-    body.writeUInt16LE(end & 0xffff, 3);
-    body[5] = 0; // comp space
-    body.writeUInt16LE(0, 6); // bank
-    const frame = await this.send(0x01, body);
-    // ML is 16 bits wide, so VICE reports a full $0000-$FFFF read as 0; the body length is authoritative.
-    const declared = frame.readUInt16LE(12);
-    const len = Math.min(frame.length - 14, declared === 0 ? 0x10000 : declared);
-    return frame.subarray(14, 14 + len);
+    return this.memGetBank(start, end, 0);
   }
 
   /** Writes through the CPU's view (bank 0), or into the given bank id (from banksAvailable). */

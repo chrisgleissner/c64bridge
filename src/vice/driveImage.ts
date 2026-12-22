@@ -7,16 +7,13 @@
  * - when the host replaced the content of the file in the meantime, that late write destroys the new image.
  *
  * settleDriveImage makes VICE write the track now, by saving a snapshot, which does not disturb the running program,
- * and puts the host's bytes back in that track when the image was replaced.
+ * and puts the host's bytes back in that track when the image was replaced. A D81 needs another way: see d81Image.ts.
  */
 import { promises as fs } from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { savedSnapshot, type SnapshotClient, snapshotModule } from "./driveSnapshot.js";
 
 /** The part of the monitor client this module needs. */
-export interface DriveImageClient {
-  dumpSnapshot(filename: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void>;
-}
+export type DriveImageClient = SnapshotClient;
 
 export interface SettledDriveImage {
   /**
@@ -27,43 +24,35 @@ export interface SettledDriveImage {
   readonly state: "current" | "changed_on_host" | "unknown";
   /** The late write hit a file that the host had changed; the host's bytes were put back. */
   readonly discardedWrite: boolean;
+  /** D81: the drive's write stayed, although the host may have changed the file since the mount. */
+  readonly undecided?: boolean;
 }
 
-/** Image types that VICE keeps as GCR tracks in memory; a D81 is written sector by sector. */
-const GCR_IMAGE = /\.(d64|d71|g64|g71)$/i;
+/** Image types of which VICE keeps one or more tracks in memory. */
+const BUFFERED_IMAGE = /\.(d64|d71|d81|g64|g71)$/i;
 
 const isG64 = (imagePath: string) => /\.g(64|71)$/i.test(imagePath);
 
-export function hasTrackBuffer(imagePath: string): boolean {
-  return GCR_IMAGE.test(imagePath);
-}
+export const isD81 = (imagePath: string) => /\.d81$/i.test(imagePath);
 
-const SNAPSHOT_HEADER_BYTES = 58; // magic, version, machine name, VICE version
-const MODULE_HEADER_BYTES = 22; // name (16), version (2), size including this header (4)
+export function hasTrackBuffer(imagePath: string): boolean {
+  return BUFFERED_IMAGE.test(imagePath);
+}
 
 /** The raw tracks of drive 8 from a VICE snapshot (module GCRIMAGE0), by track number; null without such a module. */
 export function snapshotDiskTracks(snapshot: Buffer): Map<number, Buffer> | null {
-  let offset = SNAPSHOT_HEADER_BYTES;
-  while (offset + MODULE_HEADER_BYTES <= snapshot.length) {
-    const name = snapshot.toString("latin1", offset, offset + 16).replace(/\0.*$/s, "");
-    const size = snapshot.readUInt32LE(offset + 18);
-    if (size < MODULE_HEADER_BYTES || offset + size > snapshot.length) return null;
-    if (name !== "GCRIMAGE0") { offset += size; continue; }
-    const end = offset + size;
-    let at = offset + MODULE_HEADER_BYTES;
-    const halfTracks = snapshot.readUInt32LE(at);
+  const module = snapshotModule(snapshot, "GCRIMAGE0");
+  if (!module) return null;
+  const halfTracks = module.readUInt32LE(0);
+  const tracks = new Map<number, Buffer>();
+  for (let i = 0, at = 4; i < halfTracks && at + 4 <= module.length; i += 1) {
+    const length = module.readUInt32LE(at);
     at += 4;
-    const tracks = new Map<number, Buffer>();
-    for (let i = 0; i < halfTracks && at + 4 <= end; i += 1) {
-      const length = snapshot.readUInt32LE(at);
-      at += 4;
-      if (at + length > end) return null;
-      if (i % 2 === 0 && length > 0) tracks.set(i / 2 + 1, snapshot.subarray(at, at + length));
-      at += length;
-    }
-    return tracks;
+    if (at + length > module.length) return null;
+    if (i % 2 === 0 && length > 0) tracks.set(i / 2 + 1, module.subarray(at, at + length));
+    at += length;
   }
-  return null;
+  return tracks;
 }
 
 const GCR_NIBBLE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 12, 4, 5, 0, 0, 2, 3, 0, 15, 6, 7, 0, 9, 10, 11, 0, 13, 14, 0];
@@ -108,10 +97,10 @@ export function decodeTrack(raw: Buffer): Map<number, Buffer> {
 
 const sectorsPerTrack = (track: number) => { const t = (track - 1) % 35 + 1; return t < 18 ? 21 : t < 25 ? 19 : t < 31 ? 18 : 17; };
 
-/** Byte range of a track in the host file, by track number. */
+/** Byte range of a track in the host file, by track number; of a G64 or G71 by its position among the whole tracks. */
 type TrackLayout = ReadonlyArray<{ readonly track: number; readonly start: number; readonly length: number }>;
 
-function trackLayout(imagePath: string, file: Buffer): TrackLayout {
+export function imageTracks(imagePath: string, file: Buffer): TrackLayout {
   const layout: Array<{ track: number; start: number; length: number }> = [];
   if (isG64(imagePath)) {
     // G64: signature (8), version, number of half tracks, maximum track size, then one offset per half track.
@@ -144,18 +133,6 @@ function trackMatches(imagePath: string, file: Buffer, entry: TrackLayout[number
   return true;
 }
 
-/** The disk as VICE holds it now. Saving the snapshot writes a pending track to the host file. */
-async function flushedDisk(client: DriveImageClient): Promise<Map<number, Buffer> | null> {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "c64bridge-drive-"));
-  try {
-    const file = path.join(directory, "drive.vsf");
-    await client.dumpSnapshot(file, { saveDisks: true });
-    return snapshotDiskTracks(await fs.readFile(file));
-  } finally {
-    await fs.rm(directory, { recursive: true, force: true });
-  }
-}
-
 /**
  * Makes VICE write a pending track of the attached image and tells whether the host file is the drive's disk.
  * The CPU must be stopped (any monitor command stops it), so the program cannot write in between.
@@ -166,11 +143,11 @@ async function flushedDisk(client: DriveImageClient): Promise<Map<number, Buffer
  */
 export async function settleDriveImage(client: DriveImageClient, imagePath: string): Promise<SettledDriveImage> {
   const before = await fs.readFile(imagePath);
-  const disk = await flushedDisk(client);
+  const disk = snapshotDiskTracks(await savedSnapshot(client, { saveDisks: true })); // this writes a pending track to the host file
   const after = await fs.readFile(imagePath);
   if (!disk) return { state: "unknown", discardedWrite: false };
 
-  const layout = trackLayout(imagePath, before);
+  const layout = imageTracks(imagePath, before);
   const same = (a: Buffer, b: Buffer, entry: TrackLayout[number]) =>
     a.subarray(entry.start, entry.start + entry.length).equals(b.subarray(entry.start, entry.start + entry.length));
   const written = layout.filter((entry) => !same(before, after, entry));

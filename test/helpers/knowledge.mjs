@@ -25,6 +25,7 @@ export function knowledgeTest(ids, title, fn) {
     try {
       return await fn(...args);
     } catch (error) {
+      if (error?.name === "SkipSignal") throw error; // t.skip under Bun (test/helpers/test.js), not a failure
       let suffix;
       try {
         suffix = (await markdownOccurrences(list)).map((o) => `  A:${o.id}: ${o.where.join(", ") || "no Markdown occurrence"}`).join("\n");

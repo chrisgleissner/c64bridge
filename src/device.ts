@@ -15,16 +15,18 @@ import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
+import { directoryLines, readDirectory } from "./disk/cbmDisk.js";
 import { ViceCartridgeSlot } from "./vice/cartridge.js";
+import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
+import { assertDiskImageFile } from "./vice/diskImageCheck.js";
+import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
+import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.js";
 import { repairSnapshotFile } from "./vice/snapshotFile.js";
-import { JAM_OPCODES } from "./testing/crashDiagnosis.js";
-import { cpuRegisters } from "./debugger/inspect.js";
-import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
-import { resourceNameProblem } from "./vice/resourcePolicy.js";
+import { jamAt, readJam } from "./testing/crashDiagnosis.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
-import { assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
+import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -285,7 +287,8 @@ export interface C64Facade {
   info(): Promise<unknown>;
   // Drives & files
   drivesList(): Promise<unknown>;
-  driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult>;
+  /** `waitForLoad: false` returns while VICE still loads the first program of the disk; an Ultimate never loads one. */
+  driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean }): Promise<RunResult>;
   /** Uploads disk image bytes and mounts them. Optional: only the Ultimate backends have it. */
   driveMountImage?(drive: string, image: Uint8Array | Buffer, options: { type: DiskImageType; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult>;
   driveRemove(drive: string): Promise<RunResult>;
@@ -772,7 +775,7 @@ class C64uBackend implements C64Facade {
       raw: info,
     }));
   }
-  async driveMount(d: string, img: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> { const res = await this.api.v1.drivesMountUpdate(await this.resolveDriveId(d), ":mount", { image: img, type: options?.type, mode: options?.mode }); return this.actionResult(res.data); }
+  async driveMount(d: string, img: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> { assertNoDotSegments(img, "Disk image path"); const res = await this.api.v1.drivesMountUpdate(await this.resolveDriveId(d), ":mount", { image: img, type: options?.type, mode: options?.mode }); return this.actionResult(res.data); }
   /**
    * POST /v1/drives/{drive}:mount with the image as a file part named upload.<type>. The firmware
    * takes the type from the `type` query, else from the uploaded file's extension (route_drives.cc).
@@ -791,7 +794,7 @@ class C64uBackend implements C64Facade {
   async driveOn(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOnUpdate(await this.resolveDriveId(d), ":on"); return this.actionResult(res.data); }
   async driveOff(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOffUpdate(await this.resolveDriveId(d), ":off"); return this.actionResult(res.data); }
   async driveSetMode(d: string, mode: "1541" | "1571" | "1581"): Promise<RunResult> { const res = await this.api.v1.drivesSetModeUpdate(await this.resolveDriveId(d), ":set_mode", { mode }); return this.actionResult(res.data); }
-  async driveLoadRom(d: string, romPath: string): Promise<RunResult> { const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
+  async driveLoadRom(d: string, romPath: string): Promise<RunResult> { assertNoDotSegments(romPath, "ROM path"); const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
   async streamStart(s: "video" | "audio" | "debug", ip: string): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip }); return this.actionResult(res.data); }
   async streamStop(s: "video" | "audio" | "debug"): Promise<RunResult> { this.requireC64u("streamStop"); const res = await this.api.v1.streamsStopUpdate(s, ":stop"); return this.actionResult(res.data); }
   async configsList(): Promise<unknown> { const res = await this.api.v1.configsList(); return res.data; }
@@ -838,6 +841,9 @@ export class ViceBackend implements C64Facade {
   private readonly extraArgs: string[];
   /** How long an autoload may sit at SEARCHING FOR before it is started again; tests shorten it. */
   private autoloadStallMs = 10_000;
+  /** How long an autoload may take without progress, and how long in all; tests shorten both. */
+  private autoloadTimeoutMs = 30_000;
+  private autoloadLimitMs = 120_000;
   /** How long poweroff waits for VICE to exit by itself after quit; tests shorten it. */
   private quitExitGraceMs = VICE_QUIT_EXIT_GRACE_MS;
   private static readonly supervisors = new Map<string, ViceProcessHandle>();
@@ -1453,7 +1459,7 @@ export class ViceBackend implements C64Facade {
         if (!byItself) await s.client.info();
         // VICE reports a JAM only with the resource JAMAction 0; by default the CPU just stays at the opcode.
         const { pc } = control;
-        if (control.checkpointIds.length === 0 && !control.jammed && pc !== undefined && JAM_OPCODES.has((await s.client.memGet(pc, pc))[0]!)) {
+        if (control.checkpointIds.length === 0 && !control.jammed && pc !== undefined && await jamAt(s.client, pc)) {
           await s.client.exitMonitor();
           await delay(1);
           await s.client.info();
@@ -1473,14 +1479,13 @@ export class ViceBackend implements C64Facade {
               await repairSnapshotFile(path.join(saved, "machine.vsf"));
             },
             wake: async () => {
-              const { pc } = cpuRegisters(await client.registersGet(0), await cachedRegisterMetadata(client, 0));
-              if (!JAM_OPCODES.has((await client.memGet(pc, pc))[0]!)) return false;
+              if (!await readJam(client, await cachedRegisterMetadata(client, 0))) return false;
               const directory = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-jam-"));
               try {
                 const file = path.join(directory, "machine.vsf");
                 await this.saveSnapshot(client, file);
                 await repairSnapshotFile(file);
-                await this.loadSnapshot(client, file, true);
+                await this.loadSnapshot(client, file, { afterJam: true, savedJustNow: true });
                 return true;
               } finally {
                 await fs.promises.rm(directory, { recursive: true, force: true });
@@ -1488,7 +1493,7 @@ export class ViceBackend implements C64Facade {
             },
             restore: async () => {
               if (!saved || !client.isOpen) return;
-              await this.loadSnapshot(client, path.join(saved, "machine.vsf"), halted);
+              await this.loadSnapshot(client, path.join(saved, "machine.vsf"), { afterJam: halted, savedJustNow: true });
               moved = false;
             },
           });
@@ -1865,18 +1870,18 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * What the VIC-II shows, on one monitor connection (one CPU stop): a read of the io bank from $D018 to $DD00, which
-   * holds both registers (peeks have no side effects), and the screen from the ram bank. The CPU's view would return
-   * ROM for a screen below $A000 or $E000, and RAM for the registers while $01 banks I/O out.
+   * What the VIC-II shows, on one monitor connection (one CPU stop): $D018 and $DD00 from the io bank, and the screen
+   * from the ram bank. The CPU's view would return ROM for a screen below $A000 or $E000, and RAM for the registers while
+   * $01 banks I/O out. The two registers are read alone: a block between them contains the timers of CIA 1, whose read
+   * disturbs a running disk transfer (see vice/ciaRead.ts).
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
       try {
-        const registers = await readViceBank(client, "io", 0xd018, 0xdd00);
-        d018 = registers[0];
-        dd00 = registers[0xdd00 - 0xd018];
+        d018 = (await readViceBank(client, "io", 0xd018, 0xd018))[0];
+        dd00 = (await readViceBank(client, "io", 0xdd00, 0xdd00))[0];
       } catch {
         // Keep the defaults when the VIC registers cannot be read.
       }
@@ -2263,6 +2268,8 @@ export class ViceBackend implements C64Facade {
   // when Drive<n>Type is 0, and images attached through this backend are
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
+  /** What the bridge knows about the attached image when it is a D81. */
+  private d81: AttachedD81 | undefined;
   private readonly savedDriveTypes = new Map<number, number>();
   private readonly cartridge = new ViceCartridgeSlot();
   private trackedStateProcessStart = 0;
@@ -2271,10 +2278,17 @@ export class ViceBackend implements C64Facade {
   private syncTrackedState(): void {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
+      this.d81 = undefined;
       this.savedDriveTypes.clear();
       this.cartridge.forget();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
+  }
+
+  /** The image that this backend mounted in drive 8 of the running VICE. */
+  get attachedImage(): string | undefined {
+    this.syncTrackedState();
+    return this.attachedImages.get(8);
   }
 
   /** Whether VICE runs on this computer, so that it opens the same files. */
@@ -2291,14 +2305,17 @@ export class ViceBackend implements C64Facade {
   /**
    * Has VICE write what drive 8 still holds in memory to the host file, and undoes that write when the host has replaced
    * the image in the meantime (see src/vice/driveImage.ts). Called before everything that would make VICE write the
-   * track by itself. Undefined when there is nothing to settle or VICE does not share this file system.
+   * track by itself. Undefined when there is nothing to settle or VICE does not share this file system. The late directory
+   * write of a 1581 is awaited, unless the caller has done so.
    */
-  async settleAttachedImage(client: ViceClient): Promise<SettledDriveImage | undefined> {
+  async settleAttachedImage(client: ViceClient, driveIsIdle = false): Promise<SettledDriveImage | undefined> {
     this.syncTrackedState();
     const image = this.attachedImages.get(8);
     if (image === undefined || !hasTrackBuffer(image) || !this.sharesFileSystem()) return undefined;
     try {
-      const settled = await settleDriveImage(client, image);
+      const d81 = isD81(image) ? this.d81 ??= await attachedD81(image) : undefined;
+      if (d81 && !driveIsIdle) await this.waitForDriveIdle(client, 1_500);
+      const settled = d81 ? await settleD81(client, image, d81) : await settleDriveImage(client, image);
       if (settled.discardedWrite) console.error(`[vice-backend] ${image} was replaced on the host while VICE had it attached; the drive's late write to it was undone`);
       return settled;
     } catch (error) {
@@ -2307,12 +2324,30 @@ export class ViceBackend implements C64Facade {
     }
   }
 
+  /** The directory of the mounted image from the host file, once that holds everything the drive wrote. */
+  private async hostDirectory(state: string): Promise<{ directory?: string[]; blocksFree?: number; moreFiles?: number }> {
+    if (state !== "current" && state !== "open") return {};
+    try {
+      const image = this.attachedImages.get(8)!;
+      const directory = readDirectory(await fs.promises.readFile(image), image);
+      const lines = directoryLines(directory);
+      return {
+        directory: lines.slice(0, LISTED_FILES), blocksFree: directory.blocksFree,
+        ...(lines.length > LISTED_FILES ? { moreFiles: lines.length - LISTED_FILES } : {}),
+      };
+    } catch {
+      return {}; // a disk without a readable directory, for example a game with its own format
+    }
+  }
+
   /**
    * Saves the machine to a file (Binary Monitor 0x41). VICE writes a pending disk track to the host file while it saves
-   * or loads a snapshot, so the image is settled first; all snapshots go through these two methods for that reason.
+   * or loads a snapshot, so the image is settled first; all snapshots go through these two methods for that reason. The late
+   * directory write of a 1581 is not awaited, because that would let the CPU run between the reads of an inspection, and
+   * the drive goes on after the save anyway.
    */
   async saveSnapshot(client: ViceClient, file: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
-    await this.settleAttachedImage(client);
+    await this.settleAttachedImage(client, true);
     await client.dumpSnapshot(file, options);
   }
 
@@ -2320,20 +2355,26 @@ export class ViceBackend implements C64Facade {
    * Loads a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. After a JAM, VICE records no
    * CPU history until a reset (machine_is_jammed in monitor/mon_memmap.c). The reset requested for `afterJam` clears
    * that state at once; the CPU itself never performs it, because the snapshot replaces its pending interrupts.
+   * `savedJustNow` is for a snapshot of this operation: it contains the unfinished work of the drive, which is awaited
+   * before any other snapshot replaces it.
    */
-  async loadSnapshot(client: ViceClient, file: string, afterJam = false): Promise<number> {
-    await this.settleAttachedImage(client);
-    if (afterJam) await client.reset();
+  async loadSnapshot(client: ViceClient, file: string, options: { readonly afterJam?: boolean; readonly savedJustNow?: boolean } = {}): Promise<number> {
+    await this.settleAttachedImage(client, options.savedJustNow === true);
+    if (options.afterJam) await client.reset();
     return client.undumpSnapshot(file);
   }
 
   /**
    * Waits until drive 8 has closed its files (light off) and is not writing. "writing" means that the head is in write
-   * mode, when the track in memory is incomplete; "open" that the light stays on, as it does while a file is open.
+   * mode, when the track in memory is incomplete; "open" that the light stays on, as it does while a file is open. A 1581
+   * writes the directory about a second after the program closed its file, and its light stays on until then.
    */
   private async waitForDriveIdle(client: ViceClient, timeoutMs = 3_000): Promise<"idle" | "open" | "writing"> {
     // VIA 2 of a 1541/1571: port B bit 3 is the light, and CB2 low (PCR bits 7-5 = 110) puts the head in write mode.
+    const cia1581 = isD81(this.attachedImages.get(8) ?? "");
     const state = async () => {
+      // Port A of the 1581's CIA: bit 6 is the light.
+      if (cia1581) return (((await client.memGetBank(0x4000, 0x4000, 0, 1))[0] ?? 0) & 0x40) !== 0 ? "open" as const : "idle" as const;
       const portB = (await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0] ?? 0;
       const pcr = (await client.memGetBank(0x1c0c, 0x1c0c, 0, 1))[0] ?? 0;
       return (pcr & 0xe0) === 0xc0 ? "writing" as const : (portB & 0x08) !== 0 ? "open" as const : "idle" as const;
@@ -2357,9 +2398,10 @@ export class ViceBackend implements C64Facade {
     if (image === undefined || !hasTrackBuffer(image)) return undefined;
     const drive = await this.waitForDriveIdle(client);
     if (drive === "writing") return { state: "writing", note: "The drive is writing; list the drives again before you use the file on the host." };
-    const settled = await this.settleAttachedImage(client);
+    const settled = await this.settleAttachedImage(client, true);
     if (!settled || settled.state === "unknown") return undefined;
     if (settled.state === "changed_on_host") return { state: "changed_on_host", note: "The file was changed on the host after the mount, and the drive still works on the old disk. Mount it again." };
+    if (settled.undecided) return { state: drive === "open" ? "open" : "current", note: UNDECIDED_WRITE };
     if (drive === "open") return { state: "open", note: "The drive light is on, so a file is probably still open and its directory entry incomplete." };
     return { state: "current" };
   }
@@ -2378,7 +2420,7 @@ export class ViceBackend implements C64Facade {
             power: type !== 0 ? "on" : "off",
             image: this.attachedImages.get(n) ?? null,
             type,
-            ...(n === 8 && hostImage ? { hostImage } : {}),
+            ...(n === 8 && hostImage ? { hostImage, ...await this.hostDirectory(hostImage.state) } : {}),
           });
         } catch {
           drives.push({ id: `drive${n}`, power: "off", image: null, type: 0 });
@@ -2388,7 +2430,7 @@ export class ViceBackend implements C64Facade {
     });
   }
 
-  async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> {
+  async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean }): Promise<RunResult> {
     const requested = options?.mode;
     if (options?.type !== undefined || (requested !== undefined && requested !== "readonly" && requested !== "readwrite")) {
       throw unsupported("driveMount type override or this attachment mode; omit these options on VICE or use readonly or readwrite");
@@ -2407,13 +2449,14 @@ export class ViceBackend implements C64Facade {
     if (!fs.existsSync(imagePath)) {
       throw new Error(`Disk image not found on the VICE host: ${imagePath}`);
     }
+    await assertDiskImageFile(imagePath);
     let readonly = false;
-    let discardedWrite = false;
+    let previous: SettledDriveImage | undefined;
     const outcome = await this.withClient(async (client) => {
       // Sync after withClient has started VICE, or a start here would clear this mount's record.
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
-      discardedWrite = (await this.settleAttachedImage(client))?.discardedWrite === true; // before VICE detaches the old image
+      previous = await this.settleAttachedImage(client); // before VICE detaches the old image
       await this.detachCartridge(client); // the autoload types LOAD at the BASIC prompt
       // This VICE resource controls drive 8 rather than a single image, and changing it makes
       // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
@@ -2454,8 +2497,15 @@ export class ViceBackend implements C64Facade {
         await client.autostart(imagePath, { run: false });
         // The image is attached from here on, also when the LOAD that follows fails.
         this.attachedImages.set(n, imagePath);
+        this.d81 = isD81(imagePath) ? await attachedD81(imagePath).catch(() => undefined) : undefined;
         try {
-          outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
+          outcome = await waitForAutoloadFinished(client, {
+            timeoutMs: this.autoloadTimeoutMs,
+            limitMs: this.autoloadLimitMs,
+            searchStallMs: this.autoloadStallMs,
+            ...(s ? { stopped: () => s.stopEvents !== stopsBefore } : {}),
+            ...(options?.waitForLoad === false ? { untilLoading: true } : {}),
+          });
         } catch (error) {
           if (!(error instanceof AutoloadStalledError) || attempt >= AUTOLOAD_ATTEMPTS) throw error;
           console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
@@ -2464,7 +2514,10 @@ export class ViceBackend implements C64Facade {
       if (outcome.pointers) await this.forgetMachineCodeLoad(client, outcome.pointers).catch(() => undefined); // the image is attached either way
       return outcome;
     });
-    const attached = outcome.stopped
+    const discardedWrite = previous?.discardedWrite === true;
+    const attached = outcome.loading
+      ? "VICE attaches images through autoload, which reset the machine (clearing RAM) and is still loading the first program. Starting another program or a reset ends that LOAD; until then wait for READY. before you type."
+      : outcome.stopped
       ? "A checkpoint stopped the CPU while VICE was loading the disk; the CPU stays stopped there and the autoload may be unfinished."
       : outcome.loaded
       ? "VICE attaches images through autoload, which resets the machine (clearing RAM) and LOADs the first program without running it."
@@ -2473,6 +2526,7 @@ export class ViceBackend implements C64Facade {
       attached,
       ...(readonly ? ["Drive 8 is write-protected and stays so on later mounts until a readwrite mount (or a managed VICE restart) clears it."] : []),
       ...(discardedWrite ? ["The image attached before was replaced on the host while mounted; the last track that the drive still wanted to write was discarded."] : []),
+      ...(previous?.undecided ? [`The image attached before: ${UNDECIDED_WRITE}`] : []),
       ...(!readonly && hasTrackBuffer(imagePath) ? ["VICE writes the last track late: list the drives before you read, copy or rebuild the image on the host."] : []),
     ].join(" ");
     return {
@@ -2482,6 +2536,7 @@ export class ViceBackend implements C64Facade {
         image: imagePath,
         ...(readonly ? { mode: "readonly" } : {}),
         loadedFirstProgram: outcome.loaded,
+        ...(outcome.loading ? { loading: true } : {}),
         ...(outcome.stopped ? { stopped: true, ...(outcome.pc !== undefined ? { pc: `$${outcome.pc.toString(16).toUpperCase().padStart(4, "0")}` } : {}) } : {}),
         ...(discardedWrite ? { discardedDriveWrite: true } : {}),
         note,
@@ -2600,25 +2655,30 @@ export class ViceBackend implements C64Facade {
     });
   }
 
-  /** Sets a VICE resource. A new type or write protection of drive 8 makes VICE detach the image, which writes a pending track. */
-  async setResource(client: ViceClient, name: string, value: string | number): Promise<void> {
-    if (/^(Drive8|AttachDevice8)/.test(name)) await this.settleAttachedImage(client);
+  /**
+   * Sets a VICE resource. A new type or write protection of drive 8 makes VICE detach the image, and a new video standard
+   * power-cycles the machine with its drives: both write a pending track, so the image is settled first.
+   * `machineReset` is set when the write power-cycled the machine.
+   */
+  async setResource(client: ViceClient, name: string, value: string | number): Promise<{ machineReset?: true }> {
+    const powerCycle = powerCyclesMachine(name) && String((await client.resourceGet(name)).value) !== String(value);
+    if (powerCycle || /^(Drive8|AttachDevice8)/i.test(name)) await this.settleAttachedImage(client);
     await client.resourceSet(name, value);
+    return powerCycle ? { machineReset: true } : {};
   }
 
   async configSet(_category: string, item: string, value: string): Promise<RunResult> {
     assertAllowedViceResource(item);
-    let parsed: string | number = value;
-    await this.withClient(async (client) => {
+    return await this.withClient(async (client) => {
       const current = await client.resourceGet(item);
-      parsed = parseViceConfigValue(value, current.type, item);
-      await this.setResource(client, item, parsed);
+      const parsed = parseViceConfigValue(value, current.type, item);
+      return { success: true, details: { item, value: parsed, ...await this.setResource(client, item, parsed) } };
     });
-    return { success: true, details: { item, value: parsed } };
   }
 
   async configBatchUpdate(payload: Record<string, object>): Promise<RunResult> {
     const results: Array<{ item: string; success: boolean; error?: string }> = [];
+    let effect: { machineReset?: true } = {};
     await this.withClient(async (client) => {
       for (const [category, items] of Object.entries(payload)) {
         for (const [item, value] of Object.entries(items as Record<string, unknown>)) {
@@ -2626,7 +2686,7 @@ export class ViceBackend implements C64Facade {
             assertAllowedViceResource(item);
             const current = await client.resourceGet(item);
             const parsed = parseViceConfigValue(value, current.type, item);
-            await this.setResource(client, item, parsed);
+            effect = { ...effect, ...await this.setResource(client, item, parsed) };
             results.push({ item: `${category}/${item}`, success: true });
           } catch (err) {
             results.push({ item: `${category}/${item}`, success: false, error: err instanceof Error ? err.message : String(err) });
@@ -2634,7 +2694,7 @@ export class ViceBackend implements C64Facade {
         }
       }
     });
-    return { success: results.every((r) => r.success), details: { results } };
+    return { success: results.every((r) => r.success), details: { results, ...effect } };
   }
 
   async configLoadFromFlash(): Promise<RunResult> { throw unsupported("configLoadFromFlash"); }
@@ -2692,8 +2752,16 @@ class AutoloadStalledError extends Error {
 }
 const AUTOLOAD_ATTEMPTS = 3;
 
+/** Files of the mounted image that list_drives names; c64_disk read_image names all. */
+const LISTED_FILES = 40;
+
+/** For a D81 whose late write was kept without proof that the drive made the other changes of the file. */
+const UNDECIDED_WRITE = "The drive wrote a track after the file had changed, and nothing shows whether the host or the drive had changed it. The write of the drive was kept. If you rebuilt the file after the mount, build it again and mount it.";
+
 interface AutoloadOutcome {
   readonly loaded: boolean;
+  /** The LOAD has started and goes on; only with `untilLoading`. */
+  readonly loading?: boolean;
   readonly stopped?: boolean;
   readonly pc?: number;
   /** BASIC's pointers $2D-$38 after the LOAD. */
@@ -2705,14 +2773,20 @@ interface AutoloadOutcome {
  * Completion is the LOAD"/READY. text on screen, or, when the loaded program
  * covers screen RAM, BASIC initialised (TXTTAB $0801) with its end-of-program
  * pointer (VARTAB) moved off the reset value $0803 and an empty keyboard buffer.
+ *
+ * The wait ends with an error after `timeoutMs` without progress of the LOAD, whose KERNAL routine counts its address up
+ * at $AE/$AF, and after `limitMs` in any case. With `untilLoading` it ends when the drive has found the file.
  */
 async function waitForAutoloadFinished(
   client: ViceClient,
-  timeoutMs: number,
-  stopped?: () => boolean,
-  searchStallMs: number = Infinity,
+  { timeoutMs, limitMs, searchStallMs, stopped, untilLoading }: {
+    readonly timeoutMs: number; readonly limitMs: number; readonly searchStallMs: number;
+    readonly stopped?: () => boolean; readonly untilLoading?: boolean;
+  },
 ): Promise<AutoloadOutcome> {
-  const deadline = Date.now() + timeoutMs;
+  const limit = Date.now() + limitMs;
+  let deadline = Date.now() + timeoutMs;
+  let loadAddress: number | undefined;
   let searchingSince: number | null = null;
   let loadedEnd: number | null = null;
   // A checkpoint hit leaves the CPU stopped: end the wait without resuming it, and report where it stopped.
@@ -2726,7 +2800,7 @@ async function waitForAutoloadFinished(
       return { loaded: false, stopped: true };
     }
   };
-  while (Date.now() < deadline) {
+  while (Date.now() < Math.min(deadline, limit)) {
     if (stopped?.()) return await stoppedOutcome();
     await client.exitMonitor();
     await delay(250);
@@ -2745,7 +2819,14 @@ async function waitForAutoloadFinished(
       if (error) throw new Error(`VICE autoload failed: ?${error[1]}`);
       if (after.includes("READY.")) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
       // The drive found a file once the KERNAL prints LOADING; SEARCHING FOR alone means it has not answered yet.
-      if (/SEARCHING FOR/.test(after) && !/LOADING/.test(after)) {
+      const loading = /LOADING/.test(after);
+      if (loading) {
+        if (untilLoading) return { loaded: false, loading: true };
+        const address = at(0x00ae, 2).readUInt16LE(0);
+        if (address !== loadAddress) deadline = Date.now() + timeoutMs;
+        loadAddress = address;
+      }
+      if (/SEARCHING FOR/.test(after) && !loading) {
         searchingSince ??= Date.now();
         if (Date.now() - searchingSince >= searchStallMs) throw new AutoloadStalledError();
       } else {
@@ -2766,7 +2847,11 @@ async function waitForAutoloadFinished(
     if (candidate !== null && candidate === loadedEnd) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
     loadedEnd = candidate;
   }
-  throw new Error("VICE autoload did not finish within the time limit");
+  throw new Error(loadAddress === undefined
+    ? "The image is attached, but the LOAD of its first program did not start within the time limit"
+    : Date.now() >= limit
+    ? `The image is attached, but the LOAD of its first program did not finish within ${limitMs / 1000} s. It is still running and has reached ${formatViceAddress(loadAddress)}: wait for READY., or start another program`
+    : `The image is attached, but the LOAD of its first program stopped at ${formatViceAddress(loadAddress)} and made no progress for ${timeoutMs / 1000} s`);
 }
 
 /** C64U drive letters with their factory bus numbers, so one drive id works on both backends. */

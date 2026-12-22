@@ -25,6 +25,15 @@ export const SAFE_RESOURCE_NAMES = ["REU", "REUsize"] as const;
 /** Resources that name host files or directories, even under a safe prefix (for example SoundRecordDeviceArg). */
 const HOST_FILE_RESOURCE_PATTERN = /(file|filename|image|dir|directory|path|arg|name|log|command|cmd|dev)\d*$/;
 
+/** VICE looks names up case-insensitively. A new value of these makes it power-cycle the C64 (machine_change_timing in c64.c). */
+export const powerCyclesMachine = (name: string) => /^Machine(VideoStandard|PowerFrequency)$/i.test(name);
+
+/** What a result says when a resource write power-cycled the C64; empty when it did not. `details` is that of the write. */
+export function machineResetInfo(...details: readonly unknown[]): { machineReset?: true; note?: string } {
+  if (!details.some((entry) => (entry as { machineReset?: unknown } | null | undefined)?.machineReset === true)) return {};
+  return { machineReset: true, note: "VICE power-cycles the C64 when the video standard changes: start the program again." };
+}
+
 export type ResourceNameProblem =
   | { readonly kind: "pattern"; readonly message: string }
   | { readonly kind: "prefix"; readonly message: string }

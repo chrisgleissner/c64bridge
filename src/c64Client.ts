@@ -2102,10 +2102,16 @@ export class C64Client {
     const facade = await this.facadePromise; return facade.drivesList();
   }
 
+  /** The image that this server mounted in drive 8 of a VICE on this host; undefined without one. Starts no emulator. */
+  async viceAttachedImage(): Promise<string | undefined> {
+    const backend = await this.requireViceBackend();
+    return backend.runsHere ? backend.attachedImage : undefined;
+  }
+
   async driveMount(
     drive: string,
     imagePath: string,
-    options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" },
+    options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean },
   ): Promise<RunBasicResult> {
     try { const facade = await this.facadePromise; return await facade.driveMount(drive, imagePath, options); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
@@ -3838,9 +3844,9 @@ export class C64Client {
       return this.withViceMonitor((client) => client.resourceGet(name));
     }
 
-    async viceResourceSet(name: string, value: string | number): Promise<void> {
+    async viceResourceSet(name: string, value: string | number): Promise<{ machineReset?: true }> {
       const backend = await this.requireViceBackend();
-      await backend.withMonitor((client) => backend.setResource(client, name, value));
+      return await backend.withMonitor((client) => backend.setResource(client, name, value));
     }
 
     /** Saves the emulator state to a snapshot file (Binary Monitor 0x41). The path is a path on the VICE host. */

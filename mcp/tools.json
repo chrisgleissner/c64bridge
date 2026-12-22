@@ -2593,6 +2593,8 @@
               "unmount",
               "file_info",
               "create_image",
+              "build_image",
+              "read_image",
               "upload",
               "find_and_run",
               "find_paths"
@@ -2614,7 +2616,7 @@
               "string",
               "null"
             ],
-            "description": "Override the detected image type.",
+            "description": "Override detected type.",
             "enum": [
               "d64",
               "g64",
@@ -2640,7 +2642,7 @@
               "string",
               "null"
             ],
-            "description": "Ultimate path by default. host uploads with verify=false and infers type from extension.",
+            "description": "Default device. host uploads (verify=false); type from extension.",
             "enum": [
               "device",
               "host"
@@ -2651,26 +2653,33 @@
               "string",
               "null"
             ],
-            "description": "Drive type to set before mounting.",
+            "description": "Drive type to set first.",
             "enum": [
               "1541",
               "1571",
               "1581"
             ]
           },
+          "waitForLoad": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "VICE: false returns during first LOAD."
+          },
           "verify": {
             "type": "boolean",
-            "description": "Power on, reset and verify via the reliability workflow.",
+            "description": "Power on, mount, reset, verify.",
             "default": false
           },
           "powerOnIfNeeded": {
             "type": "boolean",
-            "description": "Power on the drive before mounting (verify=true).",
+            "description": "Power on first (verify=true).",
             "default": true
           },
           "resetAfterMount": {
             "type": "boolean",
-            "description": "Reset the drive after mounting (verify=true).",
+            "description": "Reset drive after (verify=true).",
             "default": true
           },
           "maxRetries": {
@@ -2682,14 +2691,17 @@
           },
           "retryDelayMs": {
             "type": "integer",
-            "description": "Delay between mount retries (verify=true).",
+            "description": "Delay between retries (verify=true).",
             "minimum": 0,
             "maximum": 5000,
             "default": 500
           },
           "path": {
-            "type": "string",
-            "description": "Disk image path (absolute or Ultimate).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Disk image path (absolute or Ultimate). Limits depend on op.",
             "minLength": 1
           },
           "format": {
@@ -2707,7 +2719,7 @@
               "string",
               "null"
             ],
-            "description": "Disk label (1-16 characters).",
+            "description": "Disk label (1-16 characters). Limits depend on op.",
             "minLength": 1,
             "maxLength": 16
           },
@@ -2720,15 +2732,64 @@
             "minimum": 1,
             "maximum": 255
           },
-          "inputPath": {
-            "type": "string",
-            "description": "Host file/folder.",
-            "minLength": 1
+          "files": {
+            "type": "array",
+            "description": "Host files in directory order",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "prg",
+                    "seq",
+                    "usr"
+                  ]
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
           },
           "overwrite": {
             "type": "boolean",
             "description": "Replace files",
             "default": false
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "C64 file name to read",
+            "minLength": 1
+          },
+          "outputPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Host file for its bytes",
+            "minLength": 1
+          },
+          "inputPath": {
+            "type": "string",
+            "description": "Host file/folder.",
+            "minLength": 1
           },
           "root": {
             "type": [
@@ -2810,7 +2871,7 @@
         "required": [
           "op"
         ],
-        "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Required: drive, image. Optional: type, attachmentMode, location, driveMode, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
+        "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Required: drive, image. Optional: type, attachmentMode, location, driveMode, waitForLoad, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- build_image [write]: Write a D64 on this host from PRG and data files, or a blank one. Required: path. Optional: files, diskname, overwrite.\n- read_image: Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE. Optional: path, name, outputPath, overwrite.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
         "additionalProperties": false
       },
       "annotations": {
@@ -2859,6 +2920,8 @@
           "unmount": "write",
           "file_info": "read",
           "create_image": "destructive",
+          "build_image": "write",
+          "read_image": "read",
           "upload": "destructive",
           "find_and_run": "write",
           "find_paths": "read"

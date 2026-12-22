@@ -223,6 +223,60 @@ done:`, "main: inc $c300\n jmp main"));
   }));
 });
 
+// The KERNAL's serial routine clears the timer flag with one read of $DC0D and asks for it with the next one. This loop
+// does the same with a flag that is certainly old, and collects what the second read returns.
+const flagReader = `* = $c000
+ sei
+ lda #$7f
+ sta $dc0d
+loop: lda #0
+ sta $dc07
+ lda #20
+ sta $dc06
+ lda #$19
+ sta $dc0f
+ ldx #40
+wait: dex
+ bne wait
+stop: nop
+ nop
+ nop
+ nop
+ lda $dc0d
+ lda $dc0d
+ and #2 ; timer B: timer A still runs and may end between the two reads
+ ora flags
+ sta flags
+ inc passes
+ jmp loop
+flags: .byte 0
+passes: .byte 0
+`;
+
+test("[A:TOOL-975] x64sc: a memory read does not bring back a CIA flag that the program has cleared", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  const port = await freePort();
+  await withViceLock(() => realViceSession({ port, display: ":88", vice }, async (call) => {
+    const reads = {
+      "the screen": { op: "read_screen" },
+      "the I/O area": { op: "read", address: "$D000", length: 4096 },
+      "the mirrors of CIA 1": { op: "read", address: "$DC10", length: 240 },
+    };
+    await call("c64_program", { op: "upload_run_asm", program: flagReader });
+    for (const [name, args] of Object.entries(reads)) {
+      const { checkpoint } = await call("c64_debug", { op: "create_checkpoint", address: "stop", waitMs: 20_000 });
+      await call("c64_memory", args);
+      const before = (await call("c64_memory", { op: "read", address: "flags", length: 2 })).hexData;
+      await call("c64_debug", { op: "delete_checkpoint", id: checkpoint.id });
+      await call("c64_debug", { op: "continue_execution" });
+      await call("c64_memory", { op: "wait_until", condition: { type: "changed", address: "passes", length: 1 }, timeoutMs: 20_000 });
+      const flags = (await call("c64_memory", { op: "read", address: "flags", length: 1 })).hexData;
+      assert.equal(flags, "$00", `after a read of ${name} (before: ${before})`);
+    }
+  }));
+});
+
 test("[A:TCH-110] [A:TOOL-031] run_crt starts the served cartridge; the next program start and a reset find BASIC without it, and the REU stays", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;

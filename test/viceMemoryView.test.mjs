@@ -12,6 +12,8 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { ViceBackend } from "../src/device.js";
 import { MOCK_ROM_BYTE, startViceMockServer } from "../src/vice/mockServer.js";
 import { setPlatform } from "../src/platform.js";
+import { viceBankIds } from "../src/vice/memoryBanks.js";
+import { ViceClient } from "../src/vice/viceClient.js";
 
 const originalPlatform = getPlatformStatus().id;
 test.before(() => setPlatform("vice"));
@@ -97,6 +99,63 @@ test("screen and display state use the registers while the program has banked I/
     assert.deepEqual([mock.peek(0xd020, 0), mock.peek(0xd020, IO)], [0, 6]);
     assert.match(JSON.stringify(state), /"bank":0/);
     assert.equal((await client.readScreenDetailed()).baseAddress, 0x0400);
+  });
+});
+
+/** How often the reads since `from` touched a timer or control register of the CIA at `page`; each one costs VICE a cycle of its interrupt flags. */
+const ciaReads = (mock, page, from) => mock.memoryReads.slice(from).filter(([, , id]) => id !== RAM)
+  .reduce((sum, [start, end]) => sum + Array.from({ length: 256 }, (_, i) => page + i).filter((a) => a >= start && a <= end && [4, 5, 6, 7, 14, 15].includes(a & 15)).length, 0);
+
+test("[A:TOOL-975] reading the screen leaves the CIA timers alone, because VICE then loses interrupt flags of a running serial transfer", async () => {
+  await withTools(async ({ mock, client }) => {
+    put(mock, 0x0400, HELLO);
+    const from = mock.memoryReads.length;
+    assert.match((await client.readScreenDetailed()).text, /^HELLO/);
+    assert.deepEqual([ciaReads(mock, 0xdc00, from), ciaReads(mock, 0xdd00, from)], [0, 0]);
+  });
+});
+
+test("[A:TOOL-975] a memory block reads the registers of a CIA once and repeats them for the mirrors", async () => {
+  await withBankedVice(async (_backend, mock) => {
+    const client = new ViceClient();
+    await client.connect(mock.port, "127.0.0.1");
+    try {
+      const cia = (page) => Array.from({ length: 16 }, (_, i) => i < 2 ? 0xff : (page >> 8) + i * 3 & 0xff);
+      for (const page of [0xdc00, 0xdd00]) for (let mirror = 0; mirror < 256; mirror += 16) put(mock, page + mirror, cia(page), IO);
+      put(mock, 0xde00, [0x77], IO);
+      put(mock, 0xdc10, [0x42, 0x43]);
+      const { io } = await viceBankIds(client);
+      const reads = {
+        "cpu view, 64 KB": [0, 0xffff, (a, b) => client.memGet(a, b), 0],
+        "io bank": [0xd000, 0xdfff, (a, b) => client.memGetBank(a, b, io), IO],
+        "only mirrors": [0xdc1d, 0xdc3f, (a, b) => client.memGetBank(a, b, io), IO],
+        "end in the mirrors of CIA 2": [0xdc0e, 0xdd12, (a, b) => client.memGet(a, b), 0],
+      };
+      for (const [name, [start, end, read, id]] of Object.entries(reads)) {
+        const from = mock.memoryReads.length;
+        const bytes = await read(start, end);
+        const expected = Buffer.from(bank(mock, start, end - start + 1, id));
+        assert.ok(Buffer.from(bytes).equals(expected), `${name}: other bytes`);
+        assert.ok(ciaReads(mock, 0xdc00, from) <= 6 && ciaReads(mock, 0xdd00, from) <= 6, `${name}: ${JSON.stringify(mock.memoryReads.slice(from))}`);
+      }
+      // Until the CPU runs or something is written, the registers cannot change.
+      await client.memSet(0xdc05, Buffer.of(0x99), io);
+      let from = mock.memoryReads.length;
+      const [first, second] = await Promise.all([client.memGet(0xd000, 0xdfff), client.memGetBank(0xd000, 0xdfff, io)]);
+      assert.deepEqual([first[0xc05], first[0xcf5], second[0xc05]], [0x99, 0x99, 0x99]);
+      assert.deepEqual([ciaReads(mock, 0xdc00, from), ciaReads(mock, 0xdd00, from)], [6, 6]);
+      from = mock.memoryReads.length;
+      await client.exitMonitor();
+      await client.memGetBank(0xd000, 0xdfff, io);
+      assert.equal(ciaReads(mock, 0xdc00, from), 6, "read again after the CPU ran");
+      // With I/O banked out the CPU sees RAM there, which has no mirrors.
+      mock.poke(0x0001, 0x34, RAM);
+      assert.deepEqual([...(await client.memGet(0xdc10, 0xdc11))], [0x42, 0x43]);
+      assert.ok(Buffer.from(await client.memGet(0xdc02, 0xffff)).equals(Buffer.from(bank(mock, 0xdc02, 0x23fe, 0))), "RAM under I/O");
+      assert.deepEqual([...(await client.memGetBank(0xdc10, 0xdc11, RAM))], [0x42, 0x43]);
+    } finally {
+      client.close();
+    }
   });
 });
 

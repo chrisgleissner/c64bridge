@@ -82,6 +82,27 @@ test("c64_disk create_d64 and file_info reject dot-segment device paths", async 
   });
 });
 
+test("mount and load_rom refuse a device path with a dot segment, create_image refuses /Flash", async () => {
+  await withRecordingDevice(async (client, seen) => {
+    for (const [tool, args, message] of [
+      ["c64_disk", { op: "mount", drive: "8", image: "/USB0/../Flash/x.d64" }, /Disk image path must not contain a .*segment/],
+      ["c64_disk", { op: "mount", drive: "8", image: "/USB0/%2e%2e/x.d64" }, /segment/],
+      ["c64_drive", { op: "load_rom", drive: "8", path: "/USB0/../x.rom" }, /segment/],
+      ["c64_disk", { op: "create_image", format: "d64", path: "/Flash/x.d64" }, /Disk images on \/Flash are refused/],
+      ["c64_disk", { op: "create_image", format: "d71", path: "//flash/x.d71" }, /refused/],
+      ["c64_disk", { op: "create_image", format: "d81", path: "/FLASH/x.d81" }, /refused/],
+      ["c64_disk", { op: "create_image", format: "dnp", tracks: 2, path: "/Flash/x.dnp" }, /refused/],
+    ]) {
+      const result = await invoke(client, tool, args);
+      assert.equal(result.isError, true, JSON.stringify(args));
+      assert.ok(message.test(result.text), result.text);
+    }
+    assert.deepEqual(seen.filter((request) => !request.startsWith("GET /v1/drives")), []);
+    assert.equal((await client.driveMount("a", "//USB0//games/x.d64")).success, true, "repeated slashes are left to the firmware");
+    assert.equal((await invoke(client, "c64_disk", { op: "create_image", format: "d64", path: "/Temp/x.d64" })).isError, false);
+  });
+});
+
 test("ordinary firmware names and device paths still reach the device unchanged", async () => {
   await withRecordingDevice(async (client, seen) => {
     assert.equal((await client.configSet("C64 and Cartridge Settings", "Bus Sharing - I/O1", "Internal")).success, true);

@@ -28,6 +28,7 @@ import { ToolExecutionError, ToolUnsupportedPlatformError, ToolValidationError }
 import { cancelledResult } from "../types.js";
 import { textResult } from "../responses.js";
 import { uploadToDevice } from "../../deviceUpload.js";
+import { buildImage, buildImageArgsSchema, readImage, readImageArgsSchema } from "../diskFiles.js";
 
 const storageDescriptorIndex = buildDescriptorIndex(storageModule);
 const metaDescriptorIndex = buildDescriptorIndex(metaModule);
@@ -44,6 +45,7 @@ type DiskMountArgs = {
   attachmentMode?: string;
   location?: string;
   driveMode?: string;
+  waitForLoad?: boolean;
   verify: boolean;
   powerOnIfNeeded: boolean;
   resetAfterMount: boolean;
@@ -82,7 +84,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       minLength: 1,
     }),
     type: optionalSchema(stringSchema({
-      description: "Override the detected image type.",
+      description: "Override detected type.",
       enum: ["d64", "g64", "d71", "g71", "d81"],
     })),
     attachmentMode: optionalSchema(stringSchema({
@@ -90,23 +92,26 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["readwrite", "readonly", "unlinked"],
     })),
     location: optionalSchema(stringSchema({
-      description: "Ultimate path by default. host uploads with verify=false and infers type from extension.",
+      description: "Default device. host uploads (verify=false); type from extension.",
       enum: ["device", "host"],
     })),
     driveMode: optionalSchema(stringSchema({
-      description: "Drive type to set before mounting.",
+      description: "Drive type to set first.",
       enum: ["1541", "1571", "1581"],
     })),
+    waitForLoad: optionalSchema(booleanSchema({
+      description: "VICE: false returns during first LOAD.",
+    })),
     verify: booleanSchema({
-      description: "Power on, reset and verify via the reliability workflow.",
+      description: "Power on, mount, reset, verify.",
       default: false,
     }),
     powerOnIfNeeded: booleanSchema({
-      description: "Power on the drive before mounting (verify=true).",
+      description: "Power on first (verify=true).",
       default: true,
     }),
     resetAfterMount: booleanSchema({
-      description: "Reset the drive after mounting (verify=true).",
+      description: "Reset drive after (verify=true).",
       default: true,
     }),
     maxRetries: numberSchema({
@@ -117,7 +122,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       default: 2,
     }),
     retryDelayMs: numberSchema({
-      description: "Delay between mount retries (verify=true).",
+      description: "Delay between retries (verify=true).",
       integer: true,
       minimum: 0,
       maximum: 5000,
@@ -264,7 +269,7 @@ const diskOperations: GroupedOperationConfig[] = [
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
-      const { verify, type, attachmentMode, location, driveMode, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs, ...parsed } = diskMountArgsSchema.parse(rest);
+      const { verify, type, attachmentMode, location, driveMode, waitForLoad, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs, ...parsed } = diskMountArgsSchema.parse(rest);
       const typedType = type as DiskTypeOverride | undefined;
       const typedAttachment = attachmentMode as DiskAttachmentMode | undefined;
       const typedDriveMode = driveMode as DriveMode | undefined;
@@ -273,9 +278,9 @@ const diskOperations: GroupedOperationConfig[] = [
         if (location === "host") {
           throw new ToolValidationError("location host is not applied by the verified mount workflow; set verify to false to upload a host image", { path: "$.location" });
         }
-        if (typedType || typedAttachment) {
-          throw new ToolValidationError("type and attachmentMode are not applied by the verified mount workflow; set verify to false to use them", {
-            path: typedType ? "$.type" : "$.attachmentMode",
+        if (typedType || typedAttachment || waitForLoad !== undefined) {
+          throw new ToolValidationError("type, attachmentMode and waitForLoad are not applied by the verified mount workflow; set verify to false to use them", {
+            path: typedType ? "$.type" : typedAttachment ? "$.attachmentMode" : "$.waitForLoad",
           });
         }
         return metaModule.invoke("drive_mount_and_verify", {
@@ -302,6 +307,9 @@ const diskOperations: GroupedOperationConfig[] = [
       }
       if (location) {
         payload.location = location;
+      }
+      if (waitForLoad !== undefined) {
+        payload.waitForLoad = waitForLoad;
       }
 
       if (!typedDriveMode) return storageModule.invoke("drive_mount", payload, ctx);
@@ -378,6 +386,30 @@ const diskOperations: GroupedOperationConfig[] = [
             details: { format },
           });
       }
+    },
+  },
+  {
+    op: "build_image",
+    schema: extendSchemaWithOp(
+      "build_image",
+      buildImageArgsSchema.jsonSchema as JsonSchema,
+      { description: "Write a D64 on this host from PRG and data files, or a blank one." },
+    ),
+    handler: async (rawArgs, ctx) => {
+      const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
+      return buildImage(rest, ctx);
+    },
+  },
+  {
+    op: "read_image",
+    schema: extendSchemaWithOp(
+      "read_image",
+      readImageArgsSchema.jsonSchema as JsonSchema,
+      { description: "Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE." },
+    ),
+    handler: async (rawArgs, ctx) => {
+      const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
+      return readImage(rest, ctx);
     },
   },
   {
@@ -468,8 +500,9 @@ export const diskModuleGroup = defineToolModule({
       }),
       operationEffects: {
         list_drives: "read", mount: "write", unmount: "write", file_info: "read",
-        create_image: "destructive", upload: "destructive", find_and_run: "write", find_paths: "read",
+        create_image: "destructive", build_image: "write", read_image: "read", upload: "destructive", find_and_run: "write", find_paths: "read",
       },
+      effectOf: (op, args) => (op === "read_image" && (args as { outputPath?: unknown }).outputPath !== undefined ? "write" : undefined),
       tags: ["storage", "drive", "grouped"],
       // The VICE Binary Monitor has no command to detach a disk image, so unmount is Ultimate-only.
       operationPlatforms: { unmount: ["c64u", "u2"], file_info: ["c64u", "u2"], create_image: ["c64u", "u2"], upload: ["c64u", "u2"], find_and_run: ["c64u", "u2"], find_paths: ["c64u", "u2"] },

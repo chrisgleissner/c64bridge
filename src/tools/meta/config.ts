@@ -10,6 +10,7 @@ import { readHostFile, resolveHostPath } from "../../hostPaths.js";
 import { assertSafeConfigKeys, captureConfigSnapshot, countSnapshotItems, stripRedactedSecrets, validateSnapshotCategories } from "./configInventory.js";
 import { REDACTED_PLACEHOLDER } from "../../redact.js";
 import { normalizeErrorDetails } from "./util.js";
+import { machineResetInfo } from "../../vice/resourcePolicy.js";
 
 const configSnapshotAndRestoreArgsSchema = objectSchema({
   description: "Snapshot or restore full device configuration. Snapshot writes versioned JSON.",
@@ -311,10 +312,12 @@ export const tools: ToolDefinition[] = [
           const failedCategories: Array<{ category: string; status?: number; message: string }> = [];
           let restoredCategories: string[] = categories;
           const batch = await client.configBatchUpdate(changes);
+          const writes: unknown[] = [batch.details];
           if (!batch.success) {
             restoredCategories = [];
             for (const category of categories) {
               const single = await client.configBatchUpdate({ [category]: changes[category] });
+              writes.push(single.details);
               if (single.success) {
                 restoredCategories.push(category);
               } else {
@@ -325,7 +328,7 @@ export const tools: ToolDefinition[] = [
           if (failedCategories.length > 0) {
             throw new ToolExecutionError(
               `Configuration restore failed for ${failedCategories.length} of ${categories.length} categories`,
-              { details: { restoredCategories, failedCategories, changedItems, ...(notRestored.length > 0 ? { notRestored } : {}) } },
+              { details: { restoredCategories, failedCategories, changedItems, ...machineResetInfo(...writes), ...(notRestored.length > 0 ? { notRestored } : {}) } },
             );
           }
           if (parsed.applyToFlash) {
@@ -334,7 +337,7 @@ export const tools: ToolDefinition[] = [
               throw new ToolExecutionError("Configuration restored, but saving to flash failed", { details: normalizeErrorDetails(saved.details) });
             }
           }
-          return jsonResult({ ...outcome, changedItems, categories: categories.length, restoredCategories, ...(parsed.applyToFlash ? { savedToFlash: true } : {}) }, outcomeMetadata);
+          return jsonResult({ ...outcome, changedItems, categories: categories.length, restoredCategories, ...machineResetInfo(...writes), ...(parsed.applyToFlash ? { savedToFlash: true } : {}) }, outcomeMetadata);
         }
 
         const snapshot = await readSnapshotFile(path);

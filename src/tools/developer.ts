@@ -9,7 +9,9 @@ import {
 import { jsonResult, textResult } from "./responses.js";
 import { assertSafeConfigName } from "../devicePathSafety.js";
 import { redactConfigValue } from "../redact.js";
+import { partialBatch, refusedBatchItems } from "./configBatchCheck.js";
 import { isUnsafeConfigKey } from "./meta/configInventory.js";
+import { machineResetInfo } from "../vice/resourcePolicy.js";
 import {
   ToolError,
   ToolExecutionError,
@@ -294,7 +296,9 @@ export const developerModule = defineToolModule({
           const details = parsed.includeSecretValues === true
             ? raw
             : redactConfigValue(raw, parsed.category, parsed.item);
-          return withStructuredJson({ value: details }, {
+          // For an unknown item the firmware answers 200 with an empty category (and an empty list of errors).
+          const unmatched = parsed.item !== undefined && Object.values(toRecord(raw) ?? {}).every((entry) => typeof entry === "object" && entry !== null && Object.keys(entry).length === 0);
+          return withStructuredJson({ value: details, ...(unmatched ? { note: `No item matches "${parsed.item}". Read the category without item for its names.` } : {}) }, {
             success: true,
             category: parsed.category,
             item: parsed.item ?? null,
@@ -343,8 +347,10 @@ export const developerModule = defineToolModule({
             });
           }
 
-          return textResult(`Configuration ${parsed.category}/${parsed.item} updated.`, {
+          const reset = machineResetInfo(result.details);
+          return textResult([`Configuration ${parsed.category}/${parsed.item} updated.`, reset.note].filter(Boolean).join(" "), {
             success: true,
+            ...reset,
             category: parsed.category,
             item: parsed.item,
             value: parsed.value,
@@ -388,15 +394,29 @@ export const developerModule = defineToolModule({
             ]),
           );
 
-          const result = await ctx.client.configBatchUpdate(requestPayload);
-          if (!result.success) {
-            throw new ToolExecutionError("C64 backend reported failure during batch configuration update", {
-              details: toRecord(result.details),
+          // One item alone is applied or refused as a whole.
+          const items = Object.values(requestPayload).reduce((sum, entries) => sum + Object.keys(entries).length, 0);
+          const refused = items > 1 && ctx.platform?.id !== "vice" ? await refusedBatchItems(ctx.client, requestPayload) : [];
+          if (refused.length > 0) {
+            throw new ToolValidationError(`Nothing was changed, because the device would refuse a part of the batch: ${refused.map(({ item, reason }) => `${item}: ${reason}`).join("; ")}.`, {
+              path: "$.updates",
+              details: { rejected: refused },
             });
           }
 
-          return textResult("Configuration batch update applied.", {
+          const result = await ctx.client.configBatchUpdate(requestPayload);
+          if (!result.success) {
+            const partial = items > 1 ? await partialBatch(ctx.client, requestPayload, result.details) : undefined;
+            const reset = machineResetInfo(result.details);
+            throw new ToolExecutionError(["C64 backend reported failure during batch configuration update", partial?.sentence, reset.note].filter(Boolean).join(". "), {
+              details: { ...toRecord(result.details), ...partial?.items, ...reset },
+            });
+          }
+
+          const reset = machineResetInfo(result.details);
+          return textResult(["Configuration batch update applied.", reset.note].filter(Boolean).join(" "), {
             success: true,
+            ...reset,
             categoryCount: Object.keys(payload).length,
             details: toRecord(result.details) ?? null,
           });

@@ -445,6 +445,7 @@ async function startRawViceServer(t, respond) {
 test("memGet returns all 65536 bytes for a full $0000-$FFFF read whose 16-bit ML field wraps to 0", async (t) => {
   const memory = Buffer.alloc(0x10000);
   for (let i = 0; i < memory.length; i += 1) memory[i] = (i * 7) & 0xff;
+  memory[1] = 0x30; // RAM everywhere, so that the CIA mirrors are not left out
   const client = await startRawViceServer(t, (request) => {
     const start = request.body.readUInt16LE(1);
     const end = request.body.readUInt16LE(3);

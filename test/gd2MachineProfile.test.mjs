@@ -200,6 +200,33 @@ test("VICE mock: apply_profile writes resources, lists unsupported entries and t
   });
 });
 
+test("[A:TOOL-629b] VICE mock: a changed video standard says that the C64 was power-cycled, an unchanged one does not", async () => {
+  await withMocks("vice", async (client) => {
+    const note = /VICE power-cycles the C64 when the video standard changes: start the program again/;
+    const setTo = (value) => config(client, "vice", { op: "set", category: "VICE", item: "MachineVideoStandard", value });
+    const batch = (updates) => config(client, "vice", { op: "batch_update", updates: { VICE: updates } });
+    const text = (result) => JSON.stringify([result.content, result.structuredContent]);
+    for (const [name, run, reset] of [
+      ["set to another standard", () => setTo("2"), true],
+      ["set to the same one", () => setTo("2"), false],
+      ["batch with another standard", () => batch({ SoundVolume: 50, MachineVideoStandard: 1 }), true],
+      ["batch without the standard", () => batch({ SoundVolume: 60 }), false],
+    ]) {
+      const result = await run();
+      assert.ok(!result.isError, name);
+      assert.equal(note.test(text(result)), reset, name);
+      assert.equal(result.metadata.machineReset, reset ? true : undefined, name);
+    }
+    const applied = data(await config(client, "vice", { op: "apply_profile", machine: { videoStandard: "NTSC" } }));
+    assert.equal(applied.machineReset, true);
+    assert.match(applied.note, note);
+    const restored = data(await config(client, "vice", { op: "restore", path: applied.snapshotPath }));
+    assert.equal(restored.machineReset, true);
+    assert.equal(data(await config(client, "vice", { op: "restore", path: applied.snapshotPath })).machineReset, undefined, "nothing to restore");
+    assert.equal(data(await config(client, "vice", { op: "apply_profile", machine: { videoStandard: "PAL" } })).machineReset, undefined);
+  });
+});
+
 test("VICE mock: run_prg with machine keeps the resources until the handle is restored", async () => {
   const { dir, prg } = tempPrg();
   try {

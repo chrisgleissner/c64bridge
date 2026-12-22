@@ -522,6 +522,24 @@ test("drive_mount_and_verify fails after max retries", async () => {
   assert.equal(res.metadata?.error?.kind, "execution");
 });
 
+test("drive_mount_and_verify names the cause and does not repeat a request that the device refused", async () => {
+  for (const [details, attempts] of [
+    [{ message: "Request failed with status code 404: Cannot open file", status: 404 }, 1],
+    [{ message: "Request failed with status code 500: Drive busy", status: 500 }, 3],
+  ]) {
+    let mounts = 0;
+    const res = await metaModule.invoke("drive_mount_and_verify", { drive: "drive8", imagePath: "/USB0/x.d64", retryDelayMs: 1 }, {
+      client: {
+        async drivesList() { return [{ id: "drive8", power: "on", image: null }]; },
+        async driveMount() { mounts += 1; return { success: false, details }; },
+      },
+      logger: createLogger(),
+    });
+    assert.equal(mounts, attempts);
+    assert.equal(res.content[0].text, `Failed to mount /USB0/x.d64 after ${attempts} attempt${attempts === 1 ? "" : "s"}: ${details.message}`);
+  }
+});
+
 test("drive_mount_and_verify fails when drive not found", async () => {
   const ctx = {
     client: {
