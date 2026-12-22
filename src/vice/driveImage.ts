@@ -27,8 +27,6 @@ export interface SettledDriveImage {
   readonly state: "current" | "changed_on_host" | "unknown";
   /** The late write hit a file that the host had changed; the host's bytes were put back. */
   readonly discardedWrite: boolean;
-  /** The bytes of the host file now. */
-  readonly bytes: Buffer;
 }
 
 /** Image types that VICE keeps as GCR tracks in memory; a D81 is written sector by sector. */
@@ -160,14 +158,17 @@ async function flushedDisk(client: DriveImageClient): Promise<Map<number, Buffer
 
 /**
  * Makes VICE write a pending track of the attached image and tells whether the host file is the drive's disk.
- * `known` is the file as it was after the mount or the last settling. The CPU must be stopped (any monitor command
- * stops it), so the program cannot write in between.
+ * The CPU must be stopped (any monitor command stops it), so the program cannot write in between.
+ *
+ * A host image that differs from the drive's disk only in the pending track cannot be told apart from the drive's own
+ * earlier write of that track: the drive writes the directory track twice for a save, and a save with unchanged data
+ * leaves every other track as it was. The write of the drive then stays, because undoing it would destroy a save.
  */
-export async function settleDriveImage(client: DriveImageClient, imagePath: string, known?: Buffer): Promise<SettledDriveImage> {
+export async function settleDriveImage(client: DriveImageClient, imagePath: string): Promise<SettledDriveImage> {
   const before = await fs.readFile(imagePath);
   const disk = await flushedDisk(client);
   const after = await fs.readFile(imagePath);
-  if (!disk) return { state: "unknown", discardedWrite: false, bytes: after };
+  if (!disk) return { state: "unknown", discardedWrite: false };
 
   const layout = trackLayout(imagePath, before);
   const same = (a: Buffer, b: Buffer, entry: TrackLayout[number]) =>
@@ -179,17 +180,14 @@ export async function settleDriveImage(client: DriveImageClient, imagePath: stri
   const resized = before.length !== after.length && !isG64(imagePath);
 
   if (written.length === 0 && !resized) {
-    return { state: isDisk(before) ? "current" : "changed_on_host", discardedWrite: false, bytes: after };
+    return { state: isDisk(before) ? "current" : "changed_on_host", discardedWrite: false };
   }
-  // The drive wrote every other track earlier, so in its own file they all match. When they do and the drive changed no
-  // other track since `known`, the written track must have been the known one before; otherwise the host replaced it.
-  const hostChanged = resized || !isDisk(before)
-    || (known !== undefined && isDisk(known) && written.some((entry) => !same(before, known, entry)));
-  if (!hostChanged) return { state: "current", discardedWrite: false, bytes: after };
+  // The drive wrote every other track earlier, so in its own file they all match.
+  if (!resized && isDisk(before)) return { state: "current", discardedWrite: false };
   // Put back only the tracks that now hold the drive's disk. Another change came from a program on the host that is still
   // writing the image, and its bytes are newer than `before`.
   const late = resized ? [] : written.filter((entry) => trackMatches(imagePath, after, entry, disk));
-  if (late.length === 0) return { state: "changed_on_host", discardedWrite: false, bytes: after };
+  if (late.length === 0) return { state: "changed_on_host", discardedWrite: false };
   const handle = await fs.open(imagePath, "r+"); // in place: VICE keeps the file open
   try {
     for (const { start, length } of late) {
@@ -199,5 +197,5 @@ export async function settleDriveImage(client: DriveImageClient, imagePath: stri
   } finally {
     await handle.close();
   }
-  return { state: "changed_on_host", discardedWrite: true, bytes: await fs.readFile(imagePath) };
+  return { state: "changed_on_host", discardedWrite: true };
 }
