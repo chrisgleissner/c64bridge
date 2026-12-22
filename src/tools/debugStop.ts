@@ -1,6 +1,6 @@
 /** The report that every debugger operation returns about the CPU: where it is, why it stopped, what ran last. */
-import type { ToolExecutionContext } from "./types.js";
-import { analyzeFlow } from "../debugger/flow.js";
+import type { ToolExecutionContext, ToolRunResult } from "./types.js";
+import { analyzeFlow, place } from "../debugger/flow.js";
 import { describeCheckpointHit, describeMachine, readMachine, registersLine, cpuRegisters, type StopReport } from "../debugger/inspect.js";
 import { cachedRegisterMetadata } from "../device.js";
 import type { ViceMemspace, ViceRegisterMetadata } from "../vice/viceClient.js";
@@ -87,4 +87,32 @@ export async function reportCpu(ctx: ToolExecutionContext, options: { readonly l
   } catch {
     return state;
   }
+}
+
+/** Enabled checkpoints that can stop the CPU, as text. A program start keeps them, so its result names them. */
+export async function activeCheckpoints(ctx: ToolExecutionContext): Promise<string[]> {
+  try {
+    // Without a debug session no stopping checkpoint exists, and VICE is not asked.
+    if (!(await ctx.client.viceWaitForStop(0)).session) return [];
+    const symbols = getViceSymbols();
+    return (await ctx.client.viceCheckpointList()).filter((entry) => entry.enabled && entry.stopOnHit).map((entry) => {
+      const kinds = (["execute", "load", "store"] as const).filter((kind) => entry.operations[kind]).join("/");
+      const label = labelsOf(ctx.client).get(entry.id);
+      return `${entry.id} ${kinds} ${place(entry.start, symbols)}${entry.end === entry.start ? "" : `-$${entry.end.toString(16).toUpperCase().padStart(4, "0")}`}${label ? ` "${label}"` : ""}`;
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function withActiveCheckpoints(result: ToolRunResult, active: readonly string[]): ToolRunResult {
+  if (active.length === 0) return result;
+  const note = `Checkpoints from before are still active: ${active.join(", ")}. Remove them with c64_debug delete_checkpoint.`;
+  const { structuredContent } = result;
+  const data = structuredContent?.data;
+  return {
+    ...result,
+    content: [...result.content, { type: "text", text: note }],
+    ...(structuredContent && data && typeof data === "object" ? { structuredContent: { ...structuredContent, data: { ...data, activeCheckpoints: active } } } : {}),
+  };
 }

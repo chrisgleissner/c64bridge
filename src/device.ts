@@ -1333,6 +1333,11 @@ export class ViceBackend implements C64Facade {
     });
   }
 
+  /** VICE runs on this machine, so files that it writes can be read here. */
+  get runsHere(): boolean {
+    return this.manageProcess;
+  }
+
   /**
    * Runs `fn` with control of the CPU, for a trace or a trial run. `fn` sets and deletes its own checkpoints. Afterwards
    * the CPU runs or stays stopped as before, unless `fn` calls `leaveStopped`.

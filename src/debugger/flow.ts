@@ -311,7 +311,9 @@ export function hardwareName(address: number): string | undefined {
 /** The nearest label; for chips and ROM only a label on the address itself, because a program label below says nothing there. */
 export function symbolAt(address: number, symbols: ReadonlyMap<number, string>): string | undefined {
   const system = address < 2 || (address >= 0xd000 && address < 0xe000) || HARDWARE.has(address);
-  return system ? symbols.get(address) : nearestSymbol(address, symbols);
+  if (system) return symbols.get(address);
+  const near = nearestSymbol(address, symbols);
+  return near && Number(near.slice(near.lastIndexOf("+") + 1)) >= 1024 ? undefined : near;
 }
 
 /** `label+n ($C010)`, `$D012 raster` or `$C010`. */

@@ -744,6 +744,11 @@ export class C64Client {
     return this.withViceMonitor(fn);
   }
 
+  /** VICE runs on this machine, so a snapshot file that it writes can be read here. */
+  async viceRunsHere(): Promise<boolean> {
+    return (await this.requireViceBackend()).runsHere;
+  }
+
   /** Runs `fn` with control of the CPU (a trace or a trial run); see ViceBackend.controlCpu. */
   async viceControlCpu<T>(fn: (client: ViceClient, cpu: CpuControl) => Promise<T>): Promise<T> {
     return (await this.requireViceBackend()).controlCpu(fn);

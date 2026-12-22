@@ -4,6 +4,7 @@ import { readBasic, type BasicReport } from "./basic.js";
 import { codeWrites, findFaults, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
 import { describeVic } from "./vic.js";
+import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
 import { diagnoseCrash, type CrashInput, type CrashVerdict } from "../testing/crashDiagnosis.js";
 
 export type DiagnosisVerdict = CrashVerdict | "stopped_at_checkpoint" | "fault_found" | "not_running";
@@ -14,6 +15,8 @@ export interface DiagnosisInput {
   readonly ram: Uint8Array;
   /** The I/O area at $D000-$DFFF, also when $01 hides it from the CPU. */
   readonly io: Uint8Array;
+  /** Interrupt sources, when a snapshot could be read. */
+  readonly chips?: ChipState;
   readonly symbols: Symbols;
   readonly stopped: boolean;
   /** Text of the checkpoint hit that holds the CPU. */
@@ -67,7 +70,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   ];
   const stuck = loop !== undefined && loop.start === loop.end;
   if (stuck) faults.unshift({ kind: "stuck_pc", text: `The program jumps to itself at ${place(loop.start, symbols)}${registers.p & 4 ? " with interrupts disabled" : ""}.` });
-  if (loop?.hang && !stuck) faults.unshift({ kind: "hang", text: loop.hang });
+  const sources = input.chips ? interruptSources(input.chips) : undefined;
+  if (loop?.hang && !stuck) {
+    const silent = sources?.irq.length === 0 && sources.nmi.length === 0 ? " No interrupt source is enabled in the VIC or the CIAs." : "";
+    faults.unshift({ kind: "hang", text: loop.hang + silent });
+  }
+  if (input.chips && input.chips.vicMask & 1 && input.chips.rasterLine > 311) {
+    faults.push({ kind: "raster_line_unreachable", text: `The raster interrupt waits for line ${input.chips.rasterLine}, which does not exist ($D012 and bit 7 of $D011): it never comes.` });
+  }
   const counter = input.frameCounter;
   const counted = counter === undefined ? 0 : flow.steps.filter((step) => step.ea === counter && step.access !== "load").length;
   if (counter !== undefined && counted === 0 && cycles > FRAME_CYCLES * 1.2) {
@@ -89,7 +99,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(loop ? { loop: loop.text } : {}),
     ...where,
     ...(rom ? {} : { next, ...(calls ? { calls } : {}), ...(last ? { last } : {}) }),
-    irq: `${registers.p & 4 ? "disabled (I=1)" : "enabled"}, ${handlers} in the history; ${memory[1]! & 2 ? `$0314 ${place(word(0x0314), symbols)}` : `$FFFE ${place(word(0xfffe), symbols)}`}${word(0x0318) === 0xfe47 ? "" : `, NMI $0318 ${place(word(0x0318), symbols)}`}`,
+    irq: `${registers.p & 4 ? "disabled (I=1)" : "enabled"}, ${handlers} in the history${sources ? `; sources: ${[...sources.irq, ...sources.nmi.map((source) => `NMI ${source}`)].join(", ") || "none"}` : ""}${input.chips && registers.p & 4 && pendingInterrupts(input.chips).length ? `; waiting: ${pendingInterrupts(input.chips).join(", ")}` : ""}; ${memory[1]! & 2 ? `$0314 ${place(word(0x0314), symbols)}` : `$FFFE ${place(word(0xfffe), symbols)}`}${word(0x0318) === 0xfe47 ? "" : `, NMI $0318 ${place(word(0x0318), symbols)}`}`,
     vic: vic.summary.replace(/^VIC: /, ""),
     ...(basic ? { basic: { state: basic.state, ...(basic.line ? { line: basic.line } : {}), ...(basic.variables ? { variables: basic.variables } : {}) } } : {}),
     ...(counter === undefined ? {} : { frameCounter: `${place(counter, symbols)}=${word(counter)}, written ${counted}x in the history` }),

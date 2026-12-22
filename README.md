@@ -541,7 +541,7 @@ Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (U
 | `list_registers` | List available registers (metadata). | — | `memspace` |  |  | ✅ |
 | `nuclear_reset` | Kill and restart the VICE process (managed instances only). | — | — |  |  | ✅ |
 | `profile_border` | Raster lines per $D020 marker colour; cycles approximate. | `markers`, `idleColor` | `frames`, `column`, `standard` | ✅ |  | ✅ |
-| `profile_frame` | Cycles per routine per frame from VICE 3.10 CPU history. | `frameClock` | `frames`, `routines`, `mainLoop` |  |  | ✅ |
+| `profile_frame` | Raster timeline and cycles per routine; with frameClock statistics. | — | `frameClock`, `frames`, `routines`, `mainLoop` |  |  | ✅ |
 | `set_condition` | Attach a conditional expression to a checkpoint. | `id`, `expression` | — |  |  | ✅ |
 | `set_registers` | Write register values. | `writes` | `memspace` |  |  | ✅ |
 | `step` | Single-step CPU execution. | — | `count=1`, `mode` |  |  | ✅ |

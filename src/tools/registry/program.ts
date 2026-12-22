@@ -7,6 +7,7 @@ import { programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
+import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { lintOperation } from "./programLint.js";
 import {
   buildDescriptorIndex,
@@ -107,6 +108,8 @@ const programOperations: GroupedOperationConfig[] = [
 
 const programOperationHandlers = createOperationHandlers(programOperations);
 
+const dispatchProgramOperation = createOperationDispatcher<GenericOperationMap>("c64_program", programOperationHandlers);
+
 export const programModule = defineToolModule({
   domain: "programs",
   summary: "Grouped program upload, run, and orchestration workflows.",
@@ -157,10 +160,11 @@ export const programModule = defineToolModule({
           arguments: { op: "cross_platform_greeting" },
         },
       ],
-      execute: createOperationDispatcher<GenericOperationMap>(
-        "c64_program",
-        programOperationHandlers,
-      ),
+      execute: async (args, ctx) => {
+        const result = await dispatchProgramOperation(args, ctx);
+        const op = (args as { op?: unknown } | undefined)?.op;
+        return result.isError || op === "lint" || ctx.platform.id !== "vice" ? result : withActiveCheckpoints(result, await activeCheckpoints(ctx));
+      },
     },
   ],
 });

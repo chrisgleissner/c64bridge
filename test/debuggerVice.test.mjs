@@ -60,6 +60,11 @@ test("real VICE: faults are named by diagnose, trace and try_run, and the machin
     assert.match(early.by[0], /STA lives at start\+2 .*value \$03/);
     await start(STRAY);
 
+    const frame = await call("c64_debug", { op: "profile_frame" });
+    assert.match(frame.perFrame, /^PAL 19656 cycles: 9\d% waiting/);
+    assert.ok(frame.timeline.some((entry) => /^25[0-3](-25[0-4])? clear$/.test(entry)), JSON.stringify(frame));
+    assert.match(found.irq, /sources: CIA1 timer A every 16422 cycles/);
+
     const fixed = await call("c64_debug", { op: "try_run", address: "clear", set: { clear: "LDX #7", lives: "03" } });
     assert.equal(fixed.outcome, "returned");
     assert.ok(!fixed.changed.some((entry) => entry.startsWith("lives")) && fixed.faults === undefined, JSON.stringify(fixed));
@@ -81,7 +86,11 @@ test("real VICE: faults are named by diagnose, trace and try_run, and the machin
     await call("c64_debug", { op: "delete_checkpoint", id: hit.checkpoint.id });
     await call("c64_debug", { op: "continue_execution" });
 
-    await start(UNBALANCED);
+    const kept = await call("c64_debug", { op: "create_checkpoint", address: "$C800", label: "never" });
+    const started = await call("c64_program", { op: "upload_run_asm", program: UNBALANCED });
+    assert.deepEqual(started.activeCheckpoints, [`${kept.checkpoint.id} execute $C800 "never"`]);
+    await call("c64_debug", { op: "delete_checkpoint", id: kept.checkpoint.id });
+    await delay(800);
     assert.equal((await call("c64_debug", { op: "diagnose" })).cpu, "running");
     const crash = await call("c64_debug", { op: "try_run", address: "start" });
     assert.match(crash.faults[0], /RTS at early .* no JSR pushed.* PHA at step\+2/, JSON.stringify(crash));

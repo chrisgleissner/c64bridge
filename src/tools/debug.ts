@@ -27,13 +27,19 @@ import { clearViceSymbols, getProgramSegments, getSymbolAddress, getViceSymbolNa
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
 import { disassemble } from "./translation/disassembler.js";
-import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
+import type { ViceClient, ViceCpuHistoryEntry } from "../vice/viceClient.js";
 import { missingFrameNumbers, profileBorder, standardFromHeight, type BorderColumn, type VideoStandard } from "../testing/borderProfile.js";
 import { FrameProfileError, resolveAddress, resolveRoutines } from "../testing/frameProfile.js";
 import { profileFrames } from "../testing/frameProfileVice.js";
 import { resolveFrameClock } from "../testing/frameClock.js";
 import { ScenarioValidationError, type FrameClockSpec } from "../testing/scenario.js";
 import { frameClockSchema, type FrameClockArg } from "./registry/test.js";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseChipState, type ChipState } from "../debugger/chips.js";
+import { describeTimeline, NTSC, PAL } from "../debugger/timeline.js";
+import { HISTORY_RESOURCE } from "../testing/frameProfileVice.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { place } from "../debugger/flow.js";
@@ -362,10 +368,10 @@ const profileBorderArgsSchema = objectSchema({
 });
 
 const profileFrameArgsSchema = objectSchema({
-  description: "Cycles per routine per frame from VICE 3.10 CPU history.",
+  description: "Raster timeline and cycles per routine; with frameClock statistics.",
   properties: {
     op: literalSchema("profile_frame"),
-    frameClock: frameClockSchema,
+    frameClock: listed(optionalSchema(frameClockSchema), frameClockSchema.jsonSchema),
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
       properties: { entry: stringSchema({ minLength: 1, maxLength: 64 }), exit: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })) },
@@ -374,7 +380,7 @@ const profileFrameArgsSchema = objectSchema({
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
     mainLoop: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })), { type: "string" }),
   },
-  required: ["op", "frameClock"],
+  required: ["op"],
   additionalProperties: false,
 });
 
@@ -873,8 +879,12 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   profile_frame: async (args, ctx) => {
     try {
       const parsed = profileFrameArgsSchema.parse(args) as {
-        frameClock: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
+        frameClock?: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
       };
+      if (parsed.frameClock === undefined) {
+        if (parsed.routines !== undefined || parsed.mainLoop !== undefined) throw new ToolValidationError("routines and mainLoop need a frameClock.", { path: "$.frameClock" });
+        return jsonResult(await frameTimeline(ctx, Math.min(parsed.frames ?? 3, 6)), { success: true });
+      }
       const symbols = getViceSymbolNames();
       const given = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
       if (given.length !== 1) throw new ToolValidationError("frameClock needs exactly one of label and rasterLine.", { path: "$.frameClock" });
@@ -1082,9 +1092,48 @@ async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: 
   }
 }
 
+/** Runs `frames` frames with a history that holds them, and describes them. */
+async function frameTimeline(ctx: DebugCtx, frames: number) {
+  return await ctx.client.viceControlCpu(async (client, cpu) => {
+    const metadata = await cachedRegisterMetadata(client, 0);
+    const number = async (name: string) => Number((await client.resourceGet(name)).value);
+    const lines = await number(HISTORY_RESOURCE);
+    const timing = [2, 4].includes(await number("MachineVideoStandard").catch(() => 1)) ? NTSC : PAL;
+    // A frame holds at most 9,828 instructions of 2 cycles.
+    const wanted = (frames + 2) * 9828;
+    if (lines < wanted) await client.resourceSet(HISTORY_RESOURCE, wanted);
+    try {
+      const frameMs = 1000 * timing.lines * timing.cyclesPerLine / (timing === PAL ? 985_248 : 1_022_727);
+      const stop = await cpu.run(Math.ceil((frames + 1.5) * frameMs));
+      const view = await readMachine(client, metadata, { history: Math.min(65535, wanted) });
+      if (stop.stopped) cpu.leaveStopped(stop);
+      if (!view.history?.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
+      const { line = 0, cycle = 0 } = view.registers;
+      return { ...describeTimeline(view.history, view.memory, { line, cycle }, timing, getViceSymbols()), ...(stop.stopped ? { stoppedAt: stop.checkpointIds } : {}) };
+    } finally {
+      if (lines < wanted) await client.resourceSet(HISTORY_RESOURCE, lines);
+    }
+  });
+}
+
+/** Interrupt sources from a snapshot that VICE writes to a temporary directory; undefined when that does not work. */
+async function readChips(client: Pick<ViceClient, "dumpSnapshot">): Promise<ChipState | undefined> {
+  const directory = await mkdtemp(join(tmpdir(), "c64bridge-chips-"));
+  try {
+    const file = join(directory, "state.vsf");
+    await client.dumpSnapshot(file);
+    return parseChipState(await readFile(file));
+  } catch {
+    return undefined;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 /** Every fault of the last executed instructions, from one stop of the CPU. Undefined on a VICE without CPU history. */
 async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; frameCounter?: number; codeRange?: { start: number; end: number } }): Promise<(Diagnosis & CpuState) | undefined> {
   const state = await cpuStateOf(ctx);
+  const here = await ctx.client.viceRunsHere();
   const read = await ctx.client.viceInspect(async (client) => {
     const view = await readMachine(client, await cachedRegisterMetadata(client, 0), { history: 8192, ...(state.checkpointIds ? { checkpointIds: state.checkpointIds } : {}) });
     if (!view.history?.length) return undefined;
@@ -1093,8 +1142,8 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; fram
       const bank = banks.find((entry) => entry.name === name);
       return bank ? Uint8Array.from(await client.memGetBank(start, end, bank.id)) : view.memory.subarray(start, end + 1);
     };
-    const [ram, io] = await Promise.all([read("ram", 0, 0xffff), read("io", 0xd000, 0xdfff)]);
-    return { view, ram, io };
+    const [ram, io, chips] = await Promise.all([read("ram", 0, 0xffff), read("io", 0xd000, 0xdfff), here ? readChips(client) : undefined]);
+    return { view, ram, io, ...(chips ? { chips } : {}) };
   });
   if (!read) return undefined;
   const symbols = getViceSymbols();
