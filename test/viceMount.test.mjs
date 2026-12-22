@@ -243,7 +243,7 @@ viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the 
     const ctx = { client: backend, platform: { id: "vice" }, rag: {}, logger: createLogger() };
     const save = async () => {
       await backend.feedKeyboard(Buffer.from('10 OPEN15,8,15:INPUT#15,E:PRINT"STATUS";E:CLOSE15\rSAVE"PROBE",8\rRUN\r'));
-      const deadline = Date.now() + 8000;
+      const deadline = Date.now() + 60_000; // only for a hang: how long SAVE takes depends on the speed of the host
       let screen;
       do {
         screen = screenCodesToAscii((await backend.readScreenState()).bytes);
