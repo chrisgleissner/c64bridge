@@ -92,6 +92,23 @@ test("each preset builds into one PRG with a wrapper that calls the sfx entry, a
   }
 });
 
+test("[A:SWV-064] includeScore returns the preset as a score whose effect goes into a game build", async () => {
+  const { data } = await audition({ sfxPreset: "shot", includeScore: true });
+  const [shot] = parseSidwave(data.sidwave).effects;
+  assert.equal(shot.name, "shot");
+  // The effects entry of the returned score, copied into the score of a game.
+  const effects = data.sidwave.slice(data.sidwave.indexOf("\neffects:"));
+  const song = fs.readFileSync(path.join(root, "data/sound/examples/fuer_elise.yaml"), "utf8").replace(/^sidwave: .*$/m, "sidwave: 1.7");
+  const build = compileSidwave(parseSidwave(`${song.trimEnd()}\n${effects}`), { target: "game", origin: 0x3000, measure: false });
+  assert.deepEqual(build.contract.effects.map((effect) => effect.name), ["shot"]);
+  assert.equal((await audition({ sfxPreset: "shot" })).data.sidwave, undefined);
+  for (const skill of ["sid-music", "game-development"]) {
+    const text = fs.readFileSync(path.join(root, ".github/skills", skill, "SKILL.md"), "utf8");
+    assert.ok(!text.includes("data/sound/sfx"), `${skill} names files that no tool can read`);
+    assert.match(text, /audition_sfx[\s\S]*includeScore: true/);
+  }
+});
+
 test("a score of the other video standard gets a warning", async () => {
   const score = `sidwave: 1.7
 title: NTSC

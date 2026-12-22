@@ -3,6 +3,7 @@
 // so that the tests can also show that a wrong document text is reported.
 import test from "#test/runner";
 import assert from "#test/assert";
+import { basicToPrg } from "../../src/tools/translation/basicTokenizer.js";
 import fs from "node:fs";
 import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
@@ -342,4 +343,13 @@ knowledgeTest(["SID-117", "SID-116", "SID-118"], "the best practices document no
   const ops = (name) => list.find((t) => t.name === name).inputSchema.properties.op.enum;
   assert.ok(ops("c64_program").includes("upload_run_basic"));
   assert.ok(ops("c64_sound").includes("analyze"));
+});
+
+test("the melody example is a program that can be entered: numbered lines, one set of data per note, PAL pitches C4 D4 E4 F4 G4 G4", () => {
+  const listing = /```basic\n(\d+ REM ALLE MEINE ENTCHEN[\s\S]*?)```/.exec(practice)[1];
+  assert.ok(basicToPrg(listing).length > 100);
+  const data = [...listing.matchAll(/^\d+ DATA (.*)$/gm)].flatMap((match) => match[1].split(",").map(Number));
+  assert.equal(data.length, 6 * 4);
+  const pitches = Array.from({ length: 6 }, (_, i) => Math.round(69 + 12 * Math.log2(((data[4 * i] + 256 * data[4 * i + 1]) * 985248) / 2 ** 24 / 440)));
+  assert.deepEqual(pitches, [60, 62, 64, 65, 67, 67]);
 });
