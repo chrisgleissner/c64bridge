@@ -2,6 +2,7 @@
 
 The test hook lets a test runner drive a game's input frame by frame and read its frame counter. <!-- A:GDEV-579 -->
 It is a small include in the portable assembler subset (labels, `.byte`, `.word`; no segments), so the built-in assembler and 64tass both accept it. The include below is the reference implementation; copy it into the game, or include it, and export its labels in the label file. <!-- A:GDEV-580 -->
+`c64_project` `init` writes it as `src/testhook.asm` with the toolchains `builtin` and `64tass`. <!-- A:GDEV-580b -->
 
 ## Contract
 

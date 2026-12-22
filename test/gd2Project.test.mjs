@@ -243,7 +243,7 @@ test("T6: manifest defects name the JSON path", async () => {
 test("T6: init creates a project that builds, and status reports ledger and tools", async () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gd2-init-")), "game");
   const created = payload(await project({ op: "init", dir, name: "game" }));
-  assert.deepEqual(created.files, ["c64project.json", "src/main.asm", "project.json"]);
+  assert.deepEqual(created.files, ["c64project.json", "src/main.asm", "src/testhook.asm", "project.json"]);
   const built = payload(await project({ op: "build", dir, listing: true }));
   assert.equal(built.ok, true);
   assert.equal(built.tools[0].name, "builtin");
@@ -255,6 +255,20 @@ test("T6: init creates a project that builds, and status reports ledger and tool
   assert.ok(status.tools.some((t) => t.name === "builtin"));
   const again = await project({ op: "init", dir, name: "game" });
   assert.equal(again.isError, true);
+});
+
+test("[A:GDEV-580b] init writes the test hook, which main.asm includes as its comment says", async () => {
+  for (const toolchain of ["builtin", ...(HAVE_64TASS ? ["64tass"] : [])]) {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gd2-hook-")), "game");
+    payload(await project({ op: "init", dir, name: "game", toolchain }));
+    const main = path.join(dir, "src", "main.asm");
+    const source = fs.readFileSync(main, "utf8");
+    const [include] = /\.include "testhook\.asm"/.exec(source);
+    fs.writeFileSync(main, `${source}        ${include}\n`);
+    const built = payload(await project({ op: "build", dir }));
+    assert.equal(built.ok, true, JSON.stringify(built.diagnostics));
+    assert.match(fs.readFileSync(built.labelsPath, "utf8"), /\.th_tick\b/);
+  }
 });
 
 const have = (name, env) => resolveLauncher({ name, launcher: { kind: "executable", executable: name, env } }) !== undefined;

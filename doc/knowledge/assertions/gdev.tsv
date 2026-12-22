@@ -78,6 +78,7 @@ GDEV-577	test	bridge		2026-12-03	the fixture assembles with the built-in assembl
 GDEV-578	test	bridge		2026-12-03	label addresses of the fixture; test:test/knowledge/gdevCrashRecord.test.mjs; the fixture address $CFF0 is the fixture's own choice, not a template A address
 GDEV-579	design	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:1-30	2026-12-03	purpose of the hook
 GDEV-580	test	bridge		2026-12-03	the include assembles with the built-in assembler and with 64tass to the same bytes; starfall testhook.asm equals it (scripts/sync-exemplar-testhook.mjs --check); test:test/knowledge/gdevHook.test.mjs
+GDEV-580b	test	bridge	test:test/gd2Project.test.mjs	2026-12-22	
 GDEV-581	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:99-101	2026-12-03	th_frame 2 bytes, incremented by th_tick with carry; test:test/knowledge/gdevHook.test.mjs
 GDEV-582	test	bridge		2026-12-03	th_mode 1 byte, 0 live, 1 replay; test:test/knowledge/gdevHook.test.mjs
 GDEV-583	test	bridge		2026-12-03	th_tape 2 bytes, advanced by 3 per run read; test:test/knowledge/gdevHook.test.mjs

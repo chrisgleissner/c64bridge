@@ -160,6 +160,7 @@ export function resolveProjectFile(realDir: string, relative: string, jsonPath: 
 }
 
 export const INIT_SOURCE = `; Minimal project: sets the border colour and loops.
+; For c64_test, include the test hook behind the main loop: .include "testhook.asm" (c64://gamedev/test-hook).
 ; BASIC line 10 SYS 2061 starts the program with RUN; the code segment starts at $0801.
 ; Keep start directly behind the BASIC line, or change the SYS address (2061 = $080D).
 .segment code
