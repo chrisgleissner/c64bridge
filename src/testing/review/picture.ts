@@ -129,7 +129,7 @@ function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; not
   const flicker = [...screen.flicker.values()].filter(({ pc }) => !inSystem(pc, 7)).sort((left, right) => right.frames.size - left.frames.size)[0];
   if (flicker && flicker.frames.size >= 5) {
     // One or two characters are the counter or the cursor of a loop that does not wait.
-    (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${count(flicker.cells / flicker.frames.size)} characters each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
+    (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers or is missing: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${count(flicker.cells / flicker.frames.size)} characters each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
   }
   const steps = screen.steps.filter(({ frame }) => frame >= START);
   const byMove = new Map<string, number>();

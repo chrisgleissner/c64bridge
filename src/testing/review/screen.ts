@@ -24,8 +24,8 @@ export interface ScrollStep {
 
 const ROWS = 25;
 const COLUMNS = 40;
-/** A character that comes back after about a frame was shown for that frame: a moving object, no flicker. */
-const LONGEST_GAP = 0.9;
+/** A character that comes back later than this, in frames, was meant to be away: an object moved over it, or it blinks. */
+const LONGEST_GAP = 0.5;
 
 export class ScreenWatch {
   readonly flicker = new Map<number, FlickerRecord>();
@@ -78,8 +78,6 @@ export class ScreenWatch {
         record.frames.add(frame);
         record.cells += 1;
       }
-      this.since[cell] = -1;
-      return;
     }
     this.since[cell] = cycle;
     this.old[cell] = before;

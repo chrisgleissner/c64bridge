@@ -27,7 +27,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.",
-    searchHint: "run start launch load BASIC program listing, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
+    searchHint: "run start launch load BASIC program listing, test and check a game or demo after a change, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).",
@@ -37,6 +37,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run programs in turn and check assertions.",
       bundle_run: "Save screen, memory and debug registers to a folder.",
       cross_platform_greeting: "Show a greeting on each backend, with screenshots.",
+      run_and_check: "VICE: build (source, PRG or project folder), start, play script, run frames in warp; reports every fault found (crash, code, timing, raster, sprites, sound, memory, script expect) with label and line, and one image. Use it after each change instead of run, wait, read and screenshot.",
       lint: "Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
     },
     params: {
@@ -48,6 +49,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       program: "Source text.",
       autoFix: "With verify: close a missing quote or parenthesis and rerun; false if a rerun does harm.",
       listing: "Return address, bytes and cycles per line.",
+      frames: "Default 500 (10 s).",
+      script: {
+        type: "array", items: { type: "object" },
+        description: 'Steps in order: {at: frame | after: frames | waitFor: "text", joy1|joy2: "fire left", hold: frames, key: "Y", expect: {text: "GAME OVER", noText, lives: 2, "$D021": 6, score: ">=10"}}.',
+      },
+      bothStandards: "Also run on NTSC; adds what is wrong only there.",
       programs: {
         type: "array",
         items: {

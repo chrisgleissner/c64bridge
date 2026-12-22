@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "name": "starfall",
+  "passingTests": [],
+  "openDefects": [],
+  "lastBuild": {
+    "ok": true,
+    "tools": [
+      {
+        "name": "builtin",
+        "version": "0.10.0"
+      }
+    ],
+    "errors": 0,
+    "prgPath": "/home/chris/dev/c64/c64bridge-wt/x2-review/examples/starfall/build/starfall.prg",
+    "prgBytes": 8594,
+    "used": {
+      "stub": 15,
+      "sprites": 320,
+      "code": 3762,
+      "music": 4241,
+      "screen_b": 0,
+      "charset": 0
+    }
+  },
+  "baseline": {
+    "stub": 15,
+    "sprites": 320,
+    "code": 3762,
+    "music": 4241,
+    "screen_b": 0,
+    "charset": 0
+  }
+}

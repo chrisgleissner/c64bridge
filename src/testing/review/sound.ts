@@ -7,7 +7,7 @@ import { hex2, hex4 } from "../../debugger/flow.js";
 /** A frequency that a voice held with its gate open. */
 interface Note { readonly voice: number; readonly frequency: number; readonly from: number; readonly frames: number; readonly pc: number; readonly wave: number }
 
-interface Voice { frequency: number; control: number; attack: number; sustain: number; pulse: number; since: number; pc: number; onsets: number; audible: number; last: number; longest: number; lowest: number }
+interface Voice { frequency: number; control: number; attack: number; sustain: number; pulse: number; since: number; pc: number; onsets: number; audible: boolean; heard: boolean; last: number; }
 
 /** The CPU clock drives the SID. */
 const CLOCK = { pal: 985_248, ntsc: 1_022_727 };
@@ -23,7 +23,7 @@ const pitch = (frequency: number, clock: number) => 57 + 12 * Math.log2((frequen
 function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: number } {
   const { sid, io, frameCycles } = replay;
   const notes: Note[] = [];
-  const voices = [0, 1, 2].map((): Voice => ({ frequency: 0, control: 0, attack: 0, sustain: 0, pulse: 0, since: 0, pc: 0, onsets: 0, audible: 0, last: 0, longest: 0, lowest: 0 }));
+  const voices = [0, 1, 2].map((): Voice => ({ frequency: 0, control: 0, attack: 0, sustain: 0, pulse: 0, since: 0, pc: 0, onsets: 0, audible: false, heard: false, last: 0 }));
   let volume = 0;
   const close = (index: number, cycle: number) => {
     const voice = voices[index]!;
@@ -55,12 +55,16 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
         if (((value ^ voice.control) & 0xf9) !== 0) { close(index, cycle); voice.since = cycle; }
         if (value & 1 && !(voice.control & 1)) voice.onsets += 1;
         voice.control = value;
-        // The envelope and the wave decide whether the open gate is heard.
-        if (value & 1 && value >> 4 !== 0 && !(value >> 4 === 4 && voice.pulse === 0)) voice.audible += 1;
         break;
       }
       case 5: voice.attack = value; break;
       default: voice.sustain = value;
+    }
+    // The order of the writes differs from player to player: a voice is heard when wave and envelope fit at some moment.
+    if (voice.control & 1) {
+      const wave = voice.control >> 4;
+      if (wave !== 0 && !(wave === 4 && voice.pulse === 0)) voice.audible = true;
+      if (voice.attack !== 0 || voice.sustain !== 0) voice.heard = true;
     }
   }
   voices.forEach((_, index) => close(index, replay.last));
@@ -132,14 +136,14 @@ export function judgeSound(replay: Replay, symbols: Symbols): Judgement {
   for (const { voice, index } of volume === 0 ? [] : sounding) {
     const own = played.filter((note) => note.voice === index);
     const name = `Voice ${index + 1}`;
-    if (voice.audible === 0) fault(`${name} is silent: its gate opens ${times(voice.onsets, "time")}, but ${voice.control >> 4 === 4 || voice.pulse === 0 && voice.control >> 4 !== 0 ? "the pulse width in $D4" + hex2(index * 7 + 2) + "/" + hex2(index * 7 + 3) + " is 0" : "no waveform is chosen in $D4" + hex2(index * 7 + 4)}.`);
-    else if (voice.attack === 0 && voice.sustain === 0) fault(`${name} is only a click: attack, decay, sustain and release are all 0 ($D4${hex2(index * 7 + 5)}/$D4${hex2(index * 7 + 6)}).`);
+    if (!voice.audible) fault(`${name} is silent: its gate opens ${times(voice.onsets, "time")}, but ${voice.control >> 4 === 4 || voice.pulse === 0 && voice.control >> 4 !== 0 ? "the pulse width in $D4" + hex2(index * 7 + 2) + "/" + hex2(index * 7 + 3) + " is 0" : "no waveform is chosen in $D4" + hex2(index * 7 + 4)}.`);
+    else if (!voice.heard) fault(`${name} is only a click: attack, decay, sustain and release are all 0 ($D4${hex2(index * 7 + 5)}/$D4${hex2(index * 7 + 6)}).`);
     else if (voice.onsets === 1 && own.length >= 8) {
       const text = `${name} plays ${own.length} notes, but its gate (bit 0 of $D4${hex2(index * 7 + 4)}) is opened once and never closed, so the envelope starts only with the first one.`;
       if (voice.sustain >> 4 === 0) fault(`${text} With sustain 0 the others are silent.`); else notes.push({ rank: RANK.sound, text });
     }
     const quiet = (replay.last - voice.last) / replay.frameCycles;
-    if (voice.control & 1 && voice.sustain >> 4 > 0 && voice.audible > 0 && quiet > 200) {
+    if (voice.control & 1 && voice.sustain >> 4 > 0 && voice.audible && quiet > 200) {
       notes.push({ rank: RANK.sound, text: `${name} sounds without a change since frame ${replay.frameOf(voice.last)}: its gate is still open.` });
     }
   }

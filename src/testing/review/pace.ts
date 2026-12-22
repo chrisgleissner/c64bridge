@@ -15,6 +15,15 @@ export interface Loop { readonly wait: WaitRecord; readonly frames: number; read
 export function frameLoops(replay: Replay): Loop[] {
   const { frameCycles } = replay;
   const loops: Loop[] = [];
+  // A loop often waits twice, for the line and until it is over. A long pass goes past the second wait and is not late:
+  // then the program left another wait in the middle of the interval.
+  const all = [...replay.waits.values()].flatMap(({ left }) => left).sort((left, right) => left - right);
+  const elsewhere = (from: number, to: number) => {
+    let low = 0;
+    let high = all.length;
+    while (low < high) { const middle = (low + high) >> 1; if (all[middle]! < from + frameCycles / 2) low = middle + 1; else high = middle; }
+    return all[low] !== undefined && all[low]! < to - frameCycles / 2;
+  };
   for (const wait of replay.waits.values()) {
     const from = wait.left.filter((cycle) => frameAt(replay, cycle) >= START);
     const intervals = from.slice(1).map((cycle, index) => (cycle - from[index]!) / frameCycles).filter((interval) => interval < PAUSE);
@@ -24,7 +33,7 @@ export function frameLoops(replay: Replay): Loop[] {
     if (frames < 1 || Math.abs(typical - frames) > 0.12) continue;
     const late = from.slice(1).flatMap((cycle, index) => {
       const took = (cycle - from[index]!) / frameCycles;
-      return took > frames + 0.6 && took < PAUSE ? [{ frame: frameAt(replay, from[index]!), took }] : [];
+      return took > frames + 0.6 && took < PAUSE && !elsewhere(from[index]!, cycle) ? [{ frame: frameAt(replay, from[index]!), took }] : [];
     });
     loops.push({ wait, frames, late });
   }
