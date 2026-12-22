@@ -57,7 +57,8 @@ test("real VICE: program starts report what happened", async (t) => {
 
     // Machine code without RTS runs into BRK, which clears the screen; the same program with RTS prints DONE.
     const loader = (count, data) => `10 FOR I=0 TO ${count}:READ A:POKE 49152+I,A:NEXT\n20 SYS 49152\n30 PRINT "DONE"\n40 DATA ${data}`;
-    const crashed = await basic(loader(4, "169,1,141,32,208"));
+    // The BRK is part of the data: a start does not clear $C005, which still holds code of the programs above.
+    const crashed = await basic(loader(5, "169,1,141,32,208,0"));
     assert.deepEqual([crashed.verified, crashed.undecided], [false, true]);
     const returned = await basic(loader(5, "169,1,141,32,208,96"));
     assert.equal(returned.verified, true);
