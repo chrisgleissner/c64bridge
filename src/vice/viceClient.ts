@@ -242,6 +242,8 @@ export class ViceClient {
   private stepArmed = false;
   /** A checkpoint was hit since the last step was sent. */
   private interrupted = false;
+  /** The packets of the batch that is being put together. */
+  private batched: { readonly packets: Buffer[]; readonly timeoutMs: number } | null = null;
 
   /**
    * Makes every later checkpoint create fail locally without reaching VICE. Shutdown uses this
@@ -268,6 +270,30 @@ export class ViceClient {
    */
   get cpuRunning(): boolean {
     return this.cpuRunningState;
+  }
+
+  /**
+   * Whether VICE has the whole of a batch before it executes the first command of it: it runs on this machine, where a
+   * write reaches the other process at once.
+   */
+  get holdsBatch(): boolean {
+    return /^(::1$|(::ffff:)?127\.)/.test(this.socket?.remoteAddress ?? "");
+  }
+
+  /**
+   * Sends the commands that `fn` starts in one write. VICE executes them in order; after an exit it executes the next one
+   * at the next stop of the CPU, which is a checkpoint or the start of the next video frame. Each command may take up to
+   * `timeoutMs` to be answered, because it waits for the ones before it.
+   */
+  batch<T>(fn: () => T, timeoutMs: number): T {
+    const batched = { packets: [] as Buffer[], timeoutMs };
+    this.batched = batched;
+    try {
+      return fn();
+    } finally {
+      this.batched = null;
+      if (batched.packets.length > 0) this.socket.write(Buffer.concat(batched.packets));
+    }
   }
 
   async connect(port: number, host = "127.0.0.1", options: ViceConnectOptions = {}): Promise<void> {
@@ -500,7 +526,7 @@ export class ViceClient {
         reject,
         onFrame: options?.onFrame,
       };
-      const timeoutMs = options?.timeoutMs ?? viceRequestTimeoutMs(cmd);
+      const timeoutMs = options?.timeoutMs ?? this.batched?.timeoutMs ?? viceRequestTimeoutMs(cmd);
       pending.timer = setTimeout(() => {
         if (!this.pending.delete(reqId)) return;
         reject(new Error(`VICE monitor request 0x${cmd.toString(16)} timed out after ${timeoutMs}ms`));
@@ -511,7 +537,8 @@ export class ViceClient {
 
     this.cpuRunningState = cmd === 0xaa;
     if (!READ_ONLY_COMMANDS.has(cmd)) this.ciaRegisters.clear();
-    this.socket.write(packet);
+    if (this.batched) this.batched.packets.push(packet);
+    else this.socket.write(packet);
     return promise;
   }
 
@@ -940,6 +967,11 @@ export class ViceClient {
   /** Decodes a 0x11 checkpoint info frame, including unsolicited ones sent when a checkpoint is hit. */
   decodeCheckpoint(frame: Buffer): ViceCheckpoint {
     return this.parseCheckpoint(frame);
+  }
+
+  /** Decodes a 0x31 register frame, including the unsolicited one that VICE sends when the CPU stops. */
+  decodeRegisters(frame: Buffer): ViceRegisterValue[] {
+    return this.parseRegisterValues(frame);
   }
 
   private parseCheckpoint(frame: Buffer): ViceCheckpoint {
