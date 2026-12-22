@@ -29,6 +29,9 @@ export function judgeMemory(replay: Replay, symbols: Symbols): Judgement {
   for (const { address, stored, changed, loaded, cycle } of [...replay.shared.values()].slice(0, 2)) {
     faults.push({ rank: RANK.memory, text: `The KERNAL or BASIC changed $${hex2(address)} (at $${hex4(changed)}) between the program's store at ${at(stored, symbols)} and its read at ${at(loaded, symbols)}, first in frame ${frameAt(replay, cycle)}. Use an address that the ROM leaves alone, for example $02 or $FB-$FE.` });
   }
+  for (const { address, stored, loaded } of [...replay.keyed.values()].filter((byte) => !replay.shared.has(byte.address)).slice(0, 1)) {
+    notes.push({ rank: RANK.memory, text: `The keyboard scan of the KERNAL runs between the store at ${at(stored, symbols)} and the read at ${at(loaded, symbols)} of $${hex2(address)}: it changes $F5 and $F6 whenever a key is down. Use another address, for example $FB-$FE.` });
+  }
   const falling = fall(replay);
   if (falling && !replay.end) {
     faults.push({ rank: RANK.memory, text: `The stack grows: its pointer fell from $${hex2(replay.frames[falling.from]!.sp)} in frame ${falling.from} to $${hex2(replay.frames[falling.to]!.sp)} in frame ${falling.to} and never came back. A push without a pull, or a JSR that is left with JMP, runs again and again.` });

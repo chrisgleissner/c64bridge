@@ -3,6 +3,9 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { CORRECT } from "./fixtures/debugCorpus.mjs";
+import { PAL } from "../src/debugger/timeline.js";
+import { judgeMemory } from "../src/testing/review/memory.js";
+import { Replay } from "../src/testing/review/replay.js";
 import { judged } from "./helpers/replayModel.mjs";
 
 const differing = (left, right, from, to) => {
@@ -32,3 +35,15 @@ for (const [name, source] of Object.entries(CORRECT)) {
     assert.ok(replay.completed >= 59 && replay.completed <= 60, `${replay.completed} frames`);
   });
 }
+
+test("a pointer in $F5 that the keyboard scan can change is named, also while no key is down", () => {
+  const replay = new Replay({ ram: new Uint8Array(0x10000).fill(7, 1, 2), rom: new Uint8Array(0x10000), io: new Uint8Array(0x1000), line: 0, cycle: 0, timing: PAL });
+  const trace = (scan) => [[0xc000, 0x85, 0xf5], [0xc002, 0x85, 0xf6], ...(scan ? [[0xea87, 0xa9, 0x00]] : []), [0xc004, 0xb1, 0xf5], [0xc006, 0xea, 0]];
+  let cycle = 0;
+  const play = (steps) => { for (const [pc, ...bytes] of steps) replay.step(pc, 4, 0, 0, 0xf0, 0x20, cycle += 4, ...bytes, 0); };
+  play(trace(false));
+  assert.equal(replay.keyed.size, 0);
+  play(trace(true));
+  assert.deepEqual(replay.keyed.get(0xf5), { address: 0xf5, stored: 0xc000, loaded: 0xc004 });
+  assert.match(judgeMemory(replay, new Map([[0xc000, "main"]])).notes.map(({ text }) => text).join(), /store at main \(\$C000\) and the read at main\+4 \(\$C004\) of \$F5: it changes \$F5 and \$F6 whenever a key is down/);
+});

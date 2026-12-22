@@ -157,6 +157,8 @@ const PASSIVE = new Set(["LDA", "LDX", "LDY", "CMP", "CPX", "CPY", "BIT", "AND",
 /** KERNAL calls that read the keyboard: a loop around them waits for a key. */
 const KEY_CALLS = new Set([0xffe4, 0xff9f, 0xf13e, 0xea87]);
 const LONGEST_WAIT = 24;
+/** SCNKEY of the KERNAL. */
+const KEY_SCAN = 0xea87;
 const MASK_COLOURS = 0x0f;
 
 /**
@@ -190,6 +192,8 @@ export class Replay {
   readonly torn: TornSprite[] = [];
   readonly overruns = new Map<number, Overrun>();
   readonly shared = new Map<number, SharedByte>();
+  /** $F5 and $F6 between a store and a read of the program, while the KERNAL looked for a key: with a key down it changes them. */
+  readonly keyed = new Map<number, { readonly address: number; readonly stored: number; readonly loaded: number }>();
   readonly screen: ScreenWatch;
   /** Time between two waits of the main program: every unit's length, and the longest one with its places. */
   readonly units: Array<{ from: number; cycles: number }> = [];
@@ -237,6 +241,7 @@ export class Replay {
   /** By zero page address: the program's last store there, and the ROM's store after it; address of the instruction + 1. */
   private readonly owner = new Uint32Array(256);
   private readonly spoiled = new Uint32Array(256);
+  private scans = 0;
 
   constructor(start: ReplayStart) {
     this.ram = Uint8Array.from(start.ram);
@@ -362,6 +367,7 @@ export class Replay {
     else if (op === PHP) ram[0x100 | sp] = this.flags | 0x30;
     else if (op === BRK) this.executedBrk(nextPc);
 
+    if (pc === KEY_SCAN && system) this.scans |= (this.owner[0xf5] ? 1 : 0) | (this.owner[0xf6] ? 2 : 0);
     const kind = ACCESS[op]!;
     if (kind >= STORE) this.write(kind, nextFlags, nextCycle - (interrupted ? 8 : 1), system, port);
     if (!system) {
@@ -457,9 +463,13 @@ export class Replay {
     if (kind === RMW) this.readsShared(address);
     this.owner[address] = this.pc + 1;
     this.spoiled[address] = 0;
+    if (address === 0xf5 || address === 0xf6) this.scans &= ~(address - 0xf4);
   }
 
   private readsShared(address: number): void {
+    if (this.scans !== 0 && (address === 0xf5 || address === 0xf6) && (this.scans & (address - 0xf4)) !== 0 && !this.keyed.has(address)) {
+      this.keyed.set(address, { address, stored: this.owner[address]! - 1, loaded: this.pc });
+    }
     const changed = this.spoiled[address]!;
     if (changed === 0 || TALK[address] !== 0) return;
     this.spoiled[address] = 0;
