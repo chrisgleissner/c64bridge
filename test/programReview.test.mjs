@@ -21,6 +21,21 @@ for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   });
 }
 
+test("a sprite that repeats every sixth picture is a fault on PAL, and the speed of PAL on NTSC", () => {
+  // It moves in five of six frames. The model runs with the frame of PAL; the report gets the timing of each standard.
+  const { bad } = CHECKED.uneven_sprite;
+  const sixth = bad.replace(" inc tick\n lda tick\n and #15\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
+  assert.notEqual(sixth, bad);
+  const texts = (source, timing) => {
+    const { replay, input } = judged(source);
+    const report = reportRun({ replay: Object.create(replay, { timing: { value: timing } }), diagnoses: [], pictures: [], symbols: input.symbols });
+    return report.faults.join("\n");
+  };
+  assert.match(texts(sixth, PAL), /the motion is uneven/);
+  assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
+  assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
+});
+
 test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
   // Its loop takes one cycle more than a frame, with the screen off: the border changes one cycle later each time.
   const free = `*=$c000\n sei\n lda #$0b\n sta $d011\n ldx #0\nw1: dex\n bne w1\n ldx #128\nw2: dex\n bne w2\nmain: inc $d020\n ldy #177\nd2: ldx #21\nd1: dex\n bne d1\n dey\n bne d2\n jmp main`;

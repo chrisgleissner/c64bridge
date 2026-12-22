@@ -96,6 +96,7 @@ function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { 
     faults.push({ rank: RANK.picture, text: `Sprite ${sprites.join(", ")} ${sprites.length > 1 ? "are" : "is"} torn in ${times(worst.frames, "frame")}: ${at(first!.pc, symbols)} moves ${sprites.length > 1 ? "them" : "it"} sideways while the beam draws it (line ${first!.line}, x ${first!.from} to ${first!.to}, frame ${replay.frameOf(first!.cycle)}). Move sprites below the picture, from line 251 on.` });
   }
   const { frames } = replay;
+  let paced = false;
   for (let sprite = 0; sprite < 8; sprite += 1) {
     const bit = 1 << sprite;
     const shown = (index: number) => index >= START && index < frames.length && (frames[index]!.enabled & bit) !== 0 && (frames[index]!.reused & bit) === 0;
@@ -118,6 +119,12 @@ function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { 
       }
       if (groups(stops) < 3) continue;
       const speed = Math.abs(step(stops[0]! + 1, axis));
+      // Six pictures of NTSC take as long as five of PAL. A program with the same speed on both repeats every sixth one.
+      if (replay.timing.lines < 300 && stops.every((stop) => (stop - stops[0]!) % 6 === 0)) {
+        if (!paced) notes.push({ rank: RANK.picture, text: "Sprites stand still in every sixth picture, which gives an NTSC machine the speed of a PAL one." });
+        paced = true;
+        break;
+      }
       faults.push({ rank: RANK.picture, text: `Sprite ${sprite} moves ${speed} pixels per frame ${axis === "x" ? "sideways" : "vertically"}, but stands still for one frame ${times(stops.length, "time")}, first in frame ${stops[0]}: the motion is uneven.` });
       break;
     }
