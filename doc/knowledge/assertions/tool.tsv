@@ -261,8 +261,11 @@ TOOL-634	test	vice	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/t
 TOOL-635	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-636	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-637	test	vice	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
-TOOL-638	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
-TOOL-639	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-638	retired	vice		2026-12-22	behaviour changed; replaced by TOOL-638b
+TOOL-638b	test	bridge	test:test/gd2FrameProfile.test.mjs ; see:test/toolJourneysVice.test.mjs	2026-12-22	RoutineMeter in src/testing/frameProfile.ts; the VICE test compares with a counted loop of 1,001 cycles and its RTS
+TOOL-638c	test	bridge	test:test/gd2FrameProfile.test.mjs ; see:test/toolJourneysVice.test.mjs	2026-12-22	
+TOOL-639	retired	vice		2026-12-22	behaviour changed; replaced by TOOL-639b
+TOOL-639b	test	bridge	test:test/gd2FrameProfile.test.mjs	2026-12-22	
 TOOL-640	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-641	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-642	design	vice	src:BRIDGE:src/testing/fuzz.ts:32 ; see:test/gd2Fuzz.test.mjs ; see:test/gd2FuzzVice.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source

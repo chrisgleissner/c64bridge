@@ -31,3 +31,17 @@ viceTest("a temporary checkpoint with a condition in busy code stops when the co
   assert.equal(await byteAt(call, "$FB"), 7);
   assert.deepEqual((await call("c64_debug", { op: "list_checkpoints" })).checkpoints, []);
 });
+
+viceTest("profile_frame finds the end of a routine and names an exit that is not reached", async (call) => {
+  // LDX (2), 200 times DEX (2) and BNE (3, the last time 2): 1,001 cycles, and 6 for the RTS.
+  await call("c64_program", { op: "upload_run_asm", program: "* = $c000\nstart: sei\n lda #251\nframe: cmp $d012\n bne frame\n jsr work\nw2: cmp $d012\n beq w2\n jmp frame\nwork: ldx #200\nwloop: dex\n bne wloop\nlast: rts\nafter: rts" });
+  const { routines } = await call("c64_debug", {
+    op: "profile_frame", frameClock: { rasterLine: 100 }, frames: 10,
+    routines: [{ entry: "work" }, { entry: "work", exit: "last" }, { entry: "work", exit: "after" }],
+  });
+  assert.deepEqual(routines.map((routine) => routine.calls), [10, 10, 10], JSON.stringify(routines));
+  // The VIC takes no cycles below line 251, so the count is exact.
+  assert.deepEqual(routines.map((routine) => routine.cycles), [1007, 1001, 1007].map((cycles) => ({ min: cycles, mean: cycles, max: cycles })));
+  assert.match(routines[2].note, /exit \$[0-9A-F]{4} was not reached/);
+  assert.equal(routines[0].note, undefined);
+});

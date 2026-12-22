@@ -47,7 +47,7 @@ export async function profileFrames(monitor: ViceProfileMonitor, options: Profil
     }
     const metadata = await monitor.registersAvailable(0);
     await driver.start({} as ScenarioPlan);
-    profiler = new FrameProfiler(options.routines, options.mainLoop);
+    profiler = new FrameProfiler(options.routines, options.mainLoop, options.clock.kind === "address" ? options.clock.address : undefined);
     let previousCount = HISTORY_LINES;
     for (let stop = 0; stop <= options.frames + 1; stop += 1) {
       await driver.waitForFrame(stop);
