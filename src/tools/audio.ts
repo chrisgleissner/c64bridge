@@ -713,7 +713,10 @@ export const audioModule = defineToolModule({
 
           const detailRecord = toRecord(result.details) ?? {};
           const systemNote = `Using ${system} timing (${systemSource}).`;
-          const volumeSet = detailRecord.volumeSet === 15 ? " Master volume was set to 15 because it was muted." : "";
+          const volumeSet = detailRecord.volumeSet !== 15 ? ""
+            : detailRecord.volumeBefore === "unknown"
+              ? " Master volume was set to 15 and the filter modes to off, because $D418 is write-only and its value was not known."
+              : " Master volume was set to 15 because it was muted.";
 
           return textResult(`Started SID voice ${voice}${parsed.note ? ` with note ${parsed.note.toUpperCase()}` : ""}.${volumeSet} ${systemNote}`, {
             success: true,
