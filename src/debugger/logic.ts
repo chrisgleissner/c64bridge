@@ -1,5 +1,5 @@
 /** Mistakes in the program's logic: loops without a way out, lost flags, pointers that an interrupt changes. */
-import { branchTaken, hex2, hex4, isBranch, JSR, place, type Executed, type Flow } from "./flow.js";
+import { branchTaken, hex2, hex4, isBranch, JSR, place, type CallFrame, type Executed, type Flow } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { JMP_INDIRECT, type Code, type ProgramCode, isKernalInput } from "./code.js";
 
@@ -164,54 +164,78 @@ function endlessLoop(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[]
 }
 
 const INDIRECT = new Set(["indirectX", "indirectY"]);
-const STORES = new Set(["STA", "STX", "STY"]);
 
-/** An interrupt handler uses a zero-page pointer or temporary of the main program and does not put it back. */
-function handlerClash(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[] {
-  const pointers = new Map<number, Executed>();
-  const set = new Map<number, Executed>();
-  const read = new Set<number>();
-  for (const step of code.main.values()) {
-    if (INDIRECT.has(step.mode)) {
-      if (!pointers.has(step.operand)) pointers.set(step.operand, step);
-      if (!pointers.has((step.operand + 1) & 0xff)) pointers.set((step.operand + 1) & 0xff, step);
-    } else if (step.mode === "zeroPage" || step.mode === "absolute") {
-      if (STORES.has(step.mnemonic)) set.set(step.operand, step);
-      else if (step.access === "load") read.add(step.operand);
+interface Overwrite { readonly step: Executed; readonly from: number; readonly value: number | undefined; readonly handler: CallFrame }
+
+/** Zero-page bytes that an interrupt handler set for its own use, without having read them, and that it left changed. */
+function overwrites(flow: Flow, frame: CallFrame): Map<number, Overwrite> {
+  const loaded = new Set<number>();
+  const stored = new Map<number, Overwrite & { reused: boolean }>();
+  for (let index = frame.entry; index <= frame.exit!; index += 1) {
+    const step = flow.steps[index]!;
+    if (isSystemCode(step.pc, flow.port)) continue;
+    const uses = INDIRECT.has(step.mode) ? [step.operand, (step.operand + 1) & 0xff] : step.access !== "store" && step.ea !== undefined ? [step.ea] : [];
+    for (const address of uses) {
+      const known = stored.get(address);
+      if (known) known.reused = true;
+      else loaded.add(address);
     }
+    if (step.ea === undefined || step.access === "load" || step.access === undefined || step.ea < 2 || step.ea > 0xff) continue;
+    const known = stored.get(step.ea);
+    stored.set(step.ea, { step: known?.step ?? step, from: known?.from ?? index, reused: known?.reused ?? false, value: step.value, handler: frame });
   }
-  const findings = new Map<number, Finding>();
+  // A byte that the handler reads first is saved and restored, or shared with the main program on purpose.
+  return new Map([...stored].filter(([address, { reused }]) => reused && !loaded.has(address)));
+}
+
+/**
+ * An interrupt handler uses a zero-page pointer or temporary of the main program and does not put it back. It is a fault
+ * when the history shows that the main program set a pointer, the handler changed it and the main program used it. What
+ * the history only makes possible, and a plain byte, which may be a message from the handler, is a remark.
+ */
+function handlerClash(flow: Flow, symbols: Symbols): { readonly faults: Finding[]; readonly remarks: Finding[] } {
+  const byExit = new Map<number, Map<number, Overwrite>>();
+  const everywhere = new Map<number, Overwrite>();
   for (const frame of flow.frames) {
-    if ((frame.kind !== "irq" && frame.kind !== "nmi") || frame.exit === undefined) continue;
-    const loaded = new Map<number, number | undefined>();
-    const stored = new Map<number, { step: Executed; reused: boolean; value: number | undefined }>();
-    for (let index = frame.entry; index <= frame.exit; index += 1) {
-      const step = flow.steps[index]!;
-      if (isSystemCode(step.pc, flow.port)) continue;
-      const uses = INDIRECT.has(step.mode) ? [step.operand, (step.operand + 1) & 0xff] : step.access === "load" && step.ea !== undefined ? [step.ea] : [];
-      for (const address of uses) {
-        const known = stored.get(address);
-        if (known) known.reused = true;
-        else if (!loaded.has(address)) loaded.set(address, step.access === "load" && step.ea === address ? step.value : undefined);
-      }
-      if (step.ea === undefined || step.access !== "store" || step.ea < 2 || step.ea > 0xff) continue;
-      const known = stored.get(step.ea);
-      stored.set(step.ea, { step: known?.step ?? step, reused: known?.reused ?? false, value: step.value });
+    if ((frame.kind !== "irq" && frame.kind !== "nmi") || frame.entry < 0 || frame.exit === undefined) continue;
+    const changed = overwrites(flow, frame);
+    byExit.set(frame.exit, changed);
+    for (const [address, entry] of changed) if (!everywhere.has(address)) everywhere.set(address, entry);
+  }
+  if (everywhere.size === 0) return { faults: [], remarks: [] };
+
+  const faults = new Map<number, Finding>();
+  const remarks = new Map<number, Finding>();
+  /** Last store of the main program, how many there were, and what a handler has written over it since. */
+  const own = new Map<number, { setter: Executed; count: number; value: number | undefined; clash?: Overwrite }>();
+  const report = (into: Map<number, Finding>, base: number, text: string) => { if (!into.has(base)) into.set(base, { kind: "handler_changes_main_data", text }); };
+  for (const [index, step] of flow.steps.entries()) {
+    for (const [address, entry] of byExit.get(index) ?? []) {
+      const known = own.get(address);
+      if (known && entry.value !== undefined && known.value !== undefined && entry.value !== known.value) known.clash = entry;
+      else if (known) known.clash = undefined;
     }
-    for (const [address, { step, reused, value }] of stored) {
-      const setter = set.get(address);
-      const restored = loaded.get(address) !== undefined && loaded.get(address) === value;
-      const user = pointers.get(address);
-      if (!setter || restored || (!user && !(reused && read.has(address)))) continue;
-      const base = user ? user.operand : address;
-      if (findings.has(base)) continue;
-      findings.set(base, {
-        kind: "handler_changes_main_data",
-        text: `The ${handlerName(flow, frame, symbols)} overwrites ${place(address, symbols)} (${at(step, symbols)}), which the main program sets with ${at(setter, symbols)} and uses ${user ? `as a pointer in ${at(user, symbols)}` : "afterwards"}. After an interrupt the main program goes on with the handler's value. Use another address than $${hex2(base)} in the handler, or save and restore it.`,
-      });
+    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
+    const pointer = INDIRECT.has(step.mode);
+    for (const address of pointer ? [step.operand, (step.operand + 1) & 0xff] : step.access !== "store" && step.ea !== undefined ? [step.ea] : []) {
+      const known = own.get(address);
+      const entry = everywhere.get(address);
+      if (!known || !entry) continue;
+      const base = pointer ? step.operand : address;
+      const start = (by: Overwrite) => `The ${handlerName(flow, by.handler, symbols)} overwrites ${place(address, symbols)} (${at(by.step, symbols)}), which the main program sets with ${at(known.setter, symbols)}`;
+      const advice = `Use another address than $${hex2(base)} in the handler, or save and restore it.`;
+      if (pointer && known.clash) report(faults, base, `${start(known.clash)} and uses as a pointer in ${at(step, symbols)}. After an interrupt between the two the main program went on with the handler's value. ${advice}`);
+      else if (known.clash && known.count > 1) report(remarks, base, `${start(known.clash)} and reads again with ${at(step, symbols)}. After an interrupt between the two it got the handler's value. If that is not meant as a message to the main program: ${advice}`);
+      // The handler was already active, and the interrupt can come here.
+      else if (pointer && index > entry.from && (step.p & 4) === 0) report(remarks, base, `${start(entry)} and uses as a pointer in ${at(step, symbols)}. No interrupt came between the two in the history, but it can. ${advice}`);
+    }
+    if (step.ea !== undefined && step.ea < 0x100 && step.access !== "load" && step.access !== undefined) {
+      const known = own.get(step.ea);
+      own.set(step.ea, step.access === "store" || !known ? { setter: step, count: (known?.count ?? 0) + 1, value: step.value } : { ...known, value: step.value });
     }
   }
-  return [...findings.values()].slice(0, 2);
+  for (const base of faults.keys()) remarks.delete(base);
+  return { faults: [...faults.values()].slice(0, 2), remarks: [...remarks.values()].slice(0, 2) };
 }
 
 const COMPARE_ENDS = new Set(["BCC", "BCS", "BMI", "BPL", "BVC", "BVS"]);
@@ -275,13 +299,14 @@ export interface LogicFindings {
 
 export function findLogicFaults(flow: Flow, code: ProgramCode, symbols: Symbols, complete: boolean): LogicFindings {
   const executed = new Set(flow.steps.map((step) => step.pc));
+  const clash = handlerClash(flow, symbols);
   return {
     faults: [
       ...indirectWrap(flow, symbols),
-      ...handlerClash(flow, code, symbols),
+      ...clash.faults,
       ...endlessLoop(flow, code, symbols),
       ...lostCompare(new Map([...code.handlers, ...code.main]), executed, symbols),
     ],
-    remarks: [...strayCarry(flow, symbols, complete), ...pointerWrap(flow, symbols)],
+    remarks: [...clash.remarks, ...strayCarry(flow, symbols, complete), ...pointerWrap(flow, symbols)],
   };
 }

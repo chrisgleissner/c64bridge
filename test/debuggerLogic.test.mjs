@@ -118,17 +118,71 @@ ${body}
  tay
  pla
  rti`;
-const interrupts = (body, main) => {
+const clash = (body, main, options = {}) => {
   const probe = record(HANDLER(body, main), { instructions: 1 });
   const irq = probe.names.get("irq");
-  return logic(HANDLER(body, main), { irqEvery: 400, memory: { 0xfffe: [irq & 255, irq >> 8] } }).faults;
+  const { faults, remarks } = logic(HANDLER(body, main), { irqEvery: 400, memory: { 0xfffe: [irq & 255, irq >> 8] }, ...options });
+  return { faults, remarks: remarks.filter((text) => /handler/.test(text)) };
 };
+const interrupts = (body, main) => clash(body, main).faults;
 
 test("an interrupt handler that overwrites the main program's pointer or temporary is named", () => {
   const [pointer, ...rest] = interrupts(" lda #0\n sta $fb\n lda #$d8\n sta $fc\n ldy #1\n sta ($fb),y");
-  assert.match(pointer, /^The IRQ handler irq .* overwrites \$00FB \(STA \$FB at irq\+5 .*\), which the main program sets with STA \$FB at start\+2 .* uses as a pointer in LDA \(\$FB\),Y at main/);
+  assert.match(pointer, /^The IRQ handler irq .* overwrites \$00FC \(STA \$FC at irq\+9 .*\), which the main program sets with STA \$FC at start\+6 .* uses as a pointer in LDA \(\$FB\),Y at main.* went on with the handler's value\. Use another address than \$FB/);
   assert.equal(rest.length, 0, "both bytes of a pointer are one finding");
-  assert.match(interrupts(" lda #3\n sta $02\n ldy $02")[0], /overwrites \$0002 .* and uses afterwards/);
+});
+
+test("a byte that a handler may only pass on, and a clash that did not happen yet, are remarks and no faults", () => {
+  const temporary = clash(" lda #3\n sta $02\n ldy $02", " lda ($fb),y\n lda #7\n sta $02\n nop\n nop\n nop\n nop\n nop");
+  assert.deepEqual(temporary.faults, []);
+  assert.match(temporary.remarks[0], /overwrites \$0002 .* reads again with LDA \$02 .* If that is not meant as a message to the main program/);
+  // The handler reads the joystick into a byte that the main program has cleared once.
+  assert.deepEqual(clash(" lda $dc00\n eor #$1f\n sta $02\n lda $02").remarks, []);
+  // A counter that the main program has cleared once.
+  assert.deepEqual(clash(" lda $02\n clc\n adc #1\n sta $02\n ldy $02"), { faults: [], remarks: [] });
+  // The main program sets the pointer in every pass; whether the interrupt hits it is a matter of luck.
+  const work = `${" nop\n".repeat(60)} lda #0\n sta $fb\n lda #4\n sta $fc\n lda ($fb),y`;
+  const rare = clash(" lda #0\n sta $fb\n lda #$d8\n sta $fc\n ldy #1\n sta ($fb),y", ` ${work.trim()}`, { irqEvery: 401 });
+  const possible = [...rare.faults, ...rare.remarks];
+  assert.equal(possible.length, 1);
+  if (rare.faults.length === 0) assert.match(possible[0], /No interrupt came between the two in the history, but it can/);
+  // Protected with SEI it cannot.
+  assert.deepEqual(clash(" lda #0\n sta $fb\n lda #$d8\n sta $fc\n ldy #1\n sta ($fb),y", ` sei\n lda #0\n sta $fb\n lda #4\n sta $fc\n lda ($fb),y\n cli\n${" nop\n".repeat(20)}`).faults, []);
+});
+
+test("a history that starts in a handler counts these instructions as the handler's", () => {
+  const source = HANDLER(" lda #0\n sta $fd\n lda #$d8\n sta $fe\n ldy #1\n sta ($fd),y\n lda $fd\n clc\n adc #40\n sta $fd");
+  const probe = record(source, { instructions: 1 });
+  const irq = probe.names.get("irq");
+  const run = record(source, { instructions: 3000, irqEvery: 400, memory: { 0xfffe: [irq & 255, irq >> 8] } });
+  const inHandler = (pc) => pc >= irq;
+  let begun = 0;
+  for (let from = 380; from < 860; from += 1) {
+    const flow = analyzeFlow(run.entries.slice(from), run.memory);
+    const code = programCode(flow, run.memory);
+    assert.deepEqual([...code.main.keys()].filter(inHandler), [], `history from instruction ${from}`);
+    assert.deepEqual(findLogicFaults(flow, code, run.symbols, false), { faults: [], remarks: [] });
+    if (!inHandler(run.entries[from].pc)) continue;
+    begun += 1;
+    const frame = flow.frames[flow.steps[0].frame];
+    assert.deepEqual([frame.kind, frame.entry, frame.exit !== undefined], ["irq", -1, true]);
+  }
+  assert.ok(begun > 20);
+});
+
+test("a history that starts in an NMI within an IRQ gives each its own frame", () => {
+  // The IRQ handler is interrupted by an NMI, played by hand: pc, sp, opcode bytes.
+  const step = (pc, sp, bytes, flags = 0x24) => ({ pc, a: 0, x: 0, y: 0, sp, flags, bytes, cycle: 0n });
+  const entries = [
+    step(0xc200, 0xf0, [0xad, 0x0d, 0xdd]), step(0xc203, 0xf0, [0x40]),
+    step(0xc100, 0xf3, [0xee, 0x19, 0xd0]), step(0xc103, 0xf3, [0x40]),
+    step(0xc000, 0xf6, [0xea], 0x20), step(0xc001, 0xf6, [0xea], 0x20),
+  ].map((entry, index) => ({ ...entry, cycle: BigInt(index * 10) }));
+  const memory = new Uint8Array(0x10000);
+  memory.set([0x00, 0xc2, 0x00, 0x00, 0x00, 0xc1], 0xfffa);
+  const { frames, steps } = analyzeFlow(entries, memory);
+  assert.deepEqual(frames.map(({ kind, target, from }) => [kind, target, from]).slice(1), [["irq", 0xc100, 0xc000], ["nmi", 0xc200, 0xc100]]);
+  assert.deepEqual(steps.map(({ frame }) => frame), [2, 2, 1, 1, 0, 0]);
 });
 
 test("a handler that restores what it uses, or only sends a value, is no clash", () => {

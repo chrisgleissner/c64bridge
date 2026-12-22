@@ -353,3 +353,120 @@ test("x64sc: a LOAD works after a mount whose first program is machine code abov
     await call("c64_memory", { op: "wait_for_text", pattern: "SECOND RUNS", timeoutMs: 30_000 });
   }));
 });
+
+/** Saves $2000-$27FF, filled with a value, or loads it again; `done` counts the finished transfers and `status` is ST. */
+const TRANSFERS = `*=$c000
+start: jmp start
+savetrial: lda #$41
+ ldx #<trial
+ ldy #>trial
+ bne save
+saveown: lda #$42
+ ldx #<own
+ ldy #>own
+save: stx $fd
+ sty $fe
+ ldx #0
+fill: sta $2000,x
+ sta $2100,x
+ sta $2200,x
+ sta $2300,x
+ sta $2400,x
+ sta $2500,x
+ sta $2600,x
+ sta $2700,x
+ inx
+ bne fill
+ jsr name
+ lda #0
+ sta $fb
+ lda #$20
+ sta $fc
+ lda #$fb
+ ldx #0
+ ldy #$28
+ jsr $ffd8
+ jmp finish
+loadown: lda #0
+ sta $27ff
+ ldx #<own
+ ldy #>own
+ stx $fd
+ sty $fe
+ jsr name
+ lda #0
+ ldx #0
+ ldy #$20
+ jsr $ffd5
+ stx length
+ sty length+1
+finish: lda $90
+ sta status
+ inc done
+ rts
+name: lda #5
+ ldx $fd
+ ldy $fe
+ jsr $ffbd
+ lda #1
+ ldx #8
+ ldy #0
+ jmp $ffba
+trial: .text "TRIAL"
+own: .text "MYOWN"
+done: .byte 0
+status: .byte 0
+length: .word 0`;
+
+for (const format of ["d64", "d81"]) {
+  test(`[A:TOOL-962d A:TOOL-962e A:TOOL-962f] x64sc: a trial leaves no trace on a ${format}, and a transfer that it interrupts goes on`, async (t) => {
+    const vice = gateVice(t, { display: true, tools: ["c1541"] });
+    if (!vice) return;
+    if (format === "d81" && !fs.existsSync(path.join(vice.romDir, "DRIVES", "dos1581-318045-02.bin"))) return skipOrFail(t, "VICE has no ROM of the 1581");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-drive-image-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, `game.${format}`);
+    buildImage(dir, file, [["first", hello("FIRST")]], format);
+    const port = await freePort();
+    await withViceLock(() => realViceSession({ port, display: ":87", vice }, async (call) => {
+      await call("c64_disk", { op: "mount", drive: "drive8", image: file });
+      await call("c64_program", { op: "upload_run_asm", program: TRANSFERS });
+      const mounted = fs.readFileSync(file);
+      const tried = await call("c64_debug", { op: "try_run", address: "savetrial", frames: 1500 });
+      assert.equal(tried.outcome, "returned", "a drive that starts its motor is not a program that waits");
+      assert.match(tried.state, /^Restored: memory, registers, chips and drives, and the disk image .*, to which the trial had written\.$/);
+      assert.ok(fs.readFileSync(file).equals(mounted));
+
+      // Now the program saves for real. Its drive must know the disk as it is.
+      const kept = await call("c64_debug", { op: "try_run", address: "saveown", frames: 1500, keep: true });
+      assert.equal(kept.outcome, "returned");
+      const listed = await call("c64_disk", { op: "list_drives" });
+      assert.deepEqual(listed.drives.find(({ id }) => id === "drive8").hostImage, { state: "current" });
+      assert.match(listing(file), /9 +"myown" +prg /);
+      assert.ok(!listing(file).includes("trial"));
+      const read = path.join(dir, "own.prg");
+      c1541("-attach", file, "-read", "myown", read);
+      assert.ok(fs.readFileSync(read).equals(Buffer.concat([Buffer.from([0, 0x20]), Buffer.alloc(0x800, 0x42)])));
+      const free = /(\d+) blocks free/.exec(listing(file))[1];
+      c1541("-attach", file, "-validate");
+      assert.equal(/(\d+) blocks free/.exec(listing(file))[1], free, "the block map agrees with the files");
+
+      // Trials in every phase of real loads: search of the directory, sector reads, transfer of the bytes.
+      const byte = async (address) => Number.parseInt((await call("c64_memory", { op: "read", address, length: 1 })).hexData.replace(/^\$/, ""), 16);
+      let trials = 0;
+      for (const page of [0, 0x21, 0x25]) {
+        await call("c64_program", { op: "upload_run_asm", program: TRANSFERS.replace("start: jmp start", "start: jsr loadown\nhalt: jmp halt") });
+        const until = async (reached) => {
+          const deadline = Date.now() + 150_000; // a hang, also on a computer that is under load
+          while (await byte("done") === 0 && !await reached()) assert.ok(Date.now() < deadline, `the load with trials from page ${page} on hangs after ${trials} trials`);
+        };
+        await until(async () => await byte("$af") >= page);
+        for (let count = 0; count < 15 && await byte("done") === 0; count += 1, trials += 1) await call("c64_debug", { op: "try_run", frames: 1 + trials % 9 });
+        await until(() => false);
+        assert.deepEqual([await byte("status"), await byte("length"), await byte("length+1"), await byte("$27ff")], [0x40, 0, 0x28, 0x42], `trials from page ${page} on`);
+      }
+      t.diagnostic(`${trials} trials during 3 loads`);
+      assert.ok(trials >= 10);
+    }));
+  });
+}

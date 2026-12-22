@@ -10,11 +10,12 @@ interface Placed { readonly hit: TraceHit; readonly frame: number; readonly posi
 /**
  * What happens in a frame, in order of the raster position: `1x line 50 cycle 3-9: ...` is one hit per frame that came
  * between cycles 3 and 9 of line 50, over all frames. Cycles count from 0, as VICE counts them. An instruction with a
- * different number of hits in every frame gets one line for all of them.
+ * different number of hits in every frame gets one line for all of them. Frames after a place had its share of the hits
+ * and was no longer watched do not count for it.
  */
 export function describePerFrame(record: TraceRecord, options: TraceOptions, symbols: Symbols): string[] {
   const perLine = record.cyclesPerLine;
-  const placed = perLine === undefined ? [] : inFrames(record, options, perLine);
+  const { placed, frameAt } = inFrames(record, options, perLine ?? 0);
   if (perLine === undefined || placed.length === 0) return [];
   const last = placed[placed.length - 1]!.frame;
   // The first and the last frame are recorded in part only. Without a whole frame between them they are taken as one.
@@ -38,7 +39,15 @@ export function describePerFrame(record: TraceRecord, options: TraceOptions, sym
     const [from, to] = [Math.min(...positions), Math.max(...positions)];
     lines.push({ position: from, text: `${count}x ${rasterSpan(from, to, perLine)}: ${valueText(entries)}${name}` });
   };
-  for (const [name, hits] of names) {
+  /** Whole frames in which the places of these hits were all watched. */
+  const watchedFrames = (entries: readonly Placed[]) => {
+    const ends = entries.flatMap(({ hit }) => record.unwatched?.get(hit.place ?? 0) ?? []).map(frameAt);
+    return ends.length && whole.length ? whole.filter((frame) => frame < Math.min(...ends)).length : frames.length;
+  };
+  for (const [name, all] of names) {
+    const hits = all.slice(0, watchedFrames(all.flat()));
+    if (hits.length === 0) names.delete(name);
+    if (hits.length === 0) continue;
     const counts = hits.map((frame) => frame.length);
     const [fewest, most] = [Math.min(...counts), Math.max(...counts)];
     if (fewest === most && most <= single) for (let index = 0; index < most; index += 1) add("1", hits.map((frame) => frame[index]!), name);
@@ -55,16 +64,17 @@ export function describePerFrame(record: TraceRecord, options: TraceOptions, sym
 }
 
 /** The hits with their raster position and the number of their frame, counted from the first hit. */
-function inFrames(record: TraceRecord, options: TraceOptions, perLine: number): Placed[] {
+function inFrames(record: TraceRecord, options: TraceOptions, perLine: number): { readonly placed: Placed[]; readonly frameAt: (cycle: number) => number } {
   // A checkpoint on an access stops after the instruction; the access was in its last cycle.
   const late = options.access === "execute" ? 0 : 1;
   let top: number | undefined;
-  return record.hits.filter((hit) => hit.registers.line !== undefined).map((hit) => {
+  const placed = record.hits.filter((hit) => hit.registers.line !== undefined).map((hit) => {
     const position = hit.registers.line! * perLine + (hit.registers.cycle ?? 0) - late;
     const start = hit.cycle - position; // off by the length of one instruction at most
     top ??= start;
     return { hit, position: Math.max(0, position), frame: Math.round((start - top) / record.frameCycles) };
   });
+  return { placed, frameAt: (cycle) => Math.floor((cycle - (top ?? 0)) / record.frameCycles) };
 }
 
 function rasterSpan(from: number, to: number, perLine: number): string {

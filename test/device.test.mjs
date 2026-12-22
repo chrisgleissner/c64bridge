@@ -1190,6 +1190,7 @@ test("device: ViceBackend unit branches", async () => {
       async resetDrive(unit) {
         calls.push(["resetDrive", unit]);
       },
+      withCiaTimers: (_timers, fn) => fn(),
       async exitMonitor() {
         calls.push(["exitMonitor"]);
       },

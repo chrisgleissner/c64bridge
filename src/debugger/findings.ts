@@ -29,7 +29,7 @@ export const at = (step: Executed, symbols: Symbols) => `${instructionText(step,
 
 /** The entry point of a handler: the program's own code when the KERNAL entry at $FF48 or $FE43 jumps to it. */
 function handlerStart(flow: Flow, frame: CallFrame): number {
-  if (frame.target !== 0xff48 && frame.target !== 0xfe43) return frame.target;
+  if (frame.entry < 0 || (frame.target !== 0xff48 && frame.target !== 0xfe43)) return frame.target;
   for (let index = frame.entry; index < Math.min(frame.entry + 12, flow.steps.length); index += 1) {
     const step = flow.steps[index]!;
     if (step.op === 0x6c) return flow.steps[index + 1]?.pc ?? frame.target;
@@ -87,7 +87,7 @@ function ports(flow: Flow, memory: Uint8Array | undefined): Array<number | undef
 const ioVisible = (port: number) => (port & 4) !== 0 && (port & 3) !== 0;
 
 function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined, chips: ChipState | undefined): Finding[] {
-  const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
+  const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.entry >= 0 && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
   const immediate = interrupts.filter((frame) => {
     const next = flow.steps[frame.exit! + 1];
     const later = flow.steps[frame.exit! + 2];
@@ -368,7 +368,7 @@ function races(flow: Flow, symbols: Symbols): Finding[] {
         lost: between !== undefined,
         finding: {
           kind: between ? "lost_update" : "possible_race",
-          text: `${place(load.ea, symbols)} is changed by the main program in several steps (${at(load, symbols)} ... ${at(store, symbols)}) with interrupts enabled, and by ${at(handler, symbols)} in an interrupt. ${between ? "The history shows an interrupt between the load and the store: its change was overwritten." : "An interrupt between the two loses one change."} Protect it with SEI/CLI or use one INC/DEC.`,
+          text: `${place(load.ea, symbols)} is changed by the main program in several steps (${at(load, symbols)} ... ${at(store, symbols)}) with interrupts enabled, and by ${at(handler, symbols)} in an interrupt. ${between ? "The history shows an interrupt between the load and the store: its change was overwritten." : "That did not go wrong in the history, but an interrupt between the two would lose one change."} Protect it with SEI/CLI or use one INC/DEC.`,
         },
       });
       break;
@@ -439,7 +439,10 @@ export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Sy
   }];
 }
 
-/** All faults in the order in which they usually matter. */
+/** What can go wrong but did not in the history. */
+export const isPossibleOnly = ({ kind }: Finding) => kind === "possible_race";
+
+/** All faults in the order in which they usually matter; see isPossibleOnly for those that are only possible. */
 export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState } = {}): Finding[] {
   return [
     ...oddReturns(flow, symbols),

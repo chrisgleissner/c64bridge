@@ -240,14 +240,36 @@ function resumedAt(steps: readonly Executed[], first: number): number | undefine
 export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Uint8Array, initial?: Uint8Array, vector?: number): Flow {
   const steps = entries.map(decode);
   resolveMemory(steps, memory, initial);
+  const flow = follow(steps, memory, vector);
+  if (flow.openReturns.length === 0) return flow;
+  // The history starts inside of handlers whose entry it does not show. The first RTI leaves the innermost one.
+  const begun = flow.openReturns.map((index, inner): CallFrame => {
+    const { pc, sp } = steps[index]!;
+    const same = flow.frames.find((frame) => frame.exit !== undefined && (frame.kind === "irq" || frame.kind === "nmi" || frame.kind === "brk") && steps[frame.exit]!.pc === pc);
+    const kind = same?.kind ?? (steps.slice(inner ? flow.openReturns[inner - 1]! + 1 : 0, index).some((step) => step.ea === 0xdd0d && step.access === "load") ? "nmi" : "irq");
+    return { kind, entry: -1, target: handlerVector(kind, memory) ?? same?.target ?? steps[0]!.pc, from: steps[index + 1]!.pc, parent: 0, sp };
+  });
+  return follow(steps, memory, vector, begun.reverse());
+}
 
+/** The handler that the vector names: behind the KERNAL's entry while its ROM is switched on. */
+function handlerVector(kind: FrameKind, memory: Uint8Array | undefined): number | undefined {
+  if (!memory || kind === "brk") return undefined;
+  const address = (memory[1]! & 2) !== 0 ? (kind === "nmi" ? 0x0318 : 0x0314) : (kind === "nmi" ? 0xfffa : 0xfffe);
+  return memory[address]! | (memory[address + 1]! << 8);
+}
+
+/** `begun` are the interrupts in progress before the first instruction, the outermost first. `openReturns` are RTIs that leave one that is not among them. */
+function follow(steps: Executed[], memory: Uint8Array | undefined, vector: number | undefined, begun: readonly CallFrame[] = []): Flow & { readonly openReturns: number[] } {
   const frames: CallFrame[] = [{ kind: "main", entry: -1, target: steps[0]?.pc ?? 0, from: -1, parent: -1, sp: 0x1ff }];
+  begun.forEach((frame, index) => frames.push({ ...frame, parent: index }));
+  const openReturns: number[] = [];
   const oddReturns: OddReturn[] = [];
   const stackWriters: Array<number | undefined> = new Array(256).fill(undefined);
   const nmiVector = memory ? memory[0xfffa]! | (memory[0xfffb]! << 8) : vector;
   // Two vectors with the same target, in cleared RAM for example: an interrupt that I allowed is taken as an IRQ.
   const sameVector = memory !== undefined && nmiVector === (memory[0xfffe]! | (memory[0xffff]! << 8));
-  let current = 0;
+  let current = begun.length;
   const enter = (kind: FrameKind, entry: number, target: number, from: number, sp: number) => {
     frames.push({ kind, entry, target, from, parent: current, sp });
     current = frames.length - 1;
@@ -281,6 +303,9 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
     if (step.op === RTS || step.op === RTI) {
       const width = step.op === RTS ? 2 : 3;
       const frame = frames[current]!;
+      // Nobody in the history pushed what this RTI takes, and it leaves the stack higher than the RTI before did.
+      if (step.op === RTI && current === 0 && [1, 2, 3].every((offset) => stackWriters[(step.sp + offset) & 0xff] === undefined)
+        && openReturns.every((open) => steps[open]!.sp + 3 <= step.sp)) openReturns.push(index);
       const matches = current > 0 && (step.op === RTS) === (frame.kind === "jsr") && frame.sp === step.sp;
       const expected = matches && (step.op === RTI || target === undefined || target === ((frame.from + 3) & 0xffff));
       const writers = [stackWriters[(step.sp + width) & 0xff], stackWriters[(step.sp + width - 1) & 0xff]].filter((w): w is number => w !== undefined);
@@ -301,7 +326,7 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
     step.cycles = elapsed;
     step.stolen = Math.max(0, elapsed - ownCycles(step));
   }
-  return { steps, frames, oddReturns, stackWriters, port: memory?.[1] ?? 0x37 };
+  return { steps, frames, oddReturns, stackWriters, port: memory?.[1] ?? 0x37, openReturns };
 }
 
 function resolveMemory(steps: Executed[], memory: Uint8Array | undefined, initial: Uint8Array | undefined): void {
@@ -350,7 +375,9 @@ export function symbolAt(address: number, symbols: ReadonlyMap<number, string>):
   const system = address < 2 || (address >= 0xd000 && address < 0xe000) || HARDWARE.has(address);
   if (system) return symbols.get(address);
   const near = nearestSymbol(address, symbols);
-  return near && Number(near.slice(near.lastIndexOf("+") + 1)) >= 1024 ? undefined : near;
+  const offset = near && !symbols.has(address) ? Number(near.slice(near.lastIndexOf("+") + 1)) : 0;
+  // Nor does a zero page label name the pages above it.
+  return offset >= 1024 || (address > 0xff && address - offset <= 0xff) ? undefined : near;
 }
 
 /** `label+n ($C010)`, `$D012 raster` or `$C010`. */

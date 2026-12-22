@@ -41,6 +41,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
   const client = {
     calls: [],
     async registersAvailable() { return REGISTERS; },
+    withCiaTimers: (_timers, fn) => fn(),
     async checkpointCreate(options) {
       const id = next++;
       const checkpoint = { id, hitCount: 0, ignoreCount: 0, hasCondition: false, hit: false, ...options };

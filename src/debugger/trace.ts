@@ -39,6 +39,8 @@ export interface TraceHit {
   readonly value?: number;
   readonly from?: string;
   readonly cycle: number;
+  /** Which of the watched places it hit, from 0. */
+  readonly place?: number;
 }
 
 export interface TraceRecord {
@@ -49,6 +51,8 @@ export interface TraceRecord {
   readonly before: number;
   readonly after: number;
   readonly ended: "frames" | "hits" | "stopped" | "time";
+  /** The clock when a place had its share of the hits and was no longer watched, by place. */
+  readonly unwatched?: ReadonlyMap<number, number>;
   /** A stop that the trace did not cause: the user's own checkpoint or a JAM. The CPU stays stopped there. */
   readonly stop?: ControlledStop;
   /** The routine that was called first has not returned. */
@@ -61,6 +65,8 @@ const rangesOf = ({ start, end, starts = [start] }: TraceOptions) => starts.map(
 const watches = (options: TraceOptions, address: number) => rangesOf(options).some((range) => address >= range.start && address <= range.end);
 
 const HISTORY = 96;
+/** More instructions than the first run of a trace executes, also when the host is slow to stop VICE. */
+const FIRST_SLICE = 400_000;
 /** A trace reads the history at every hit, so it starts an empty one again before the buffer can be full. */
 const FRESH_CYCLES = 786_240;
 
@@ -68,13 +74,16 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   const { start, access } = options;
   const watched = await client.memGet(start, start);
   const [first] = await client.cpuHistoryGet(1, 0, metadata);
-  let startCycle: number | undefined = Number(first?.cycle ?? 0);
+  // Empty after a trial, which restores the machine without its history. The time then counts from the first instruction.
+  let startCycle: number | undefined = first ? Number(first.cycle) : undefined;
   const timing = await videoTiming(client);
   const frameCycles = cyclesPerFrame(timing);
   const budget = options.frames * frameCycles;
   const pace = paced(cpu, budget);
   /** Checkpoints with the number of their hits. */
   const watching = new Map<number, number>();
+  const placeOf = new Map<number, number>();
+  const unwatched = new Map<number, number>();
   const unwatch = async (ids: Iterable<number> = [...watching.keys()]) => { for (const id of ids) { await client.checkpointDelete(id); watching.delete(id); } };
   // A place that runs all the time must not use up the hits of the others.
   const each = Math.ceil(options.maxHits / rangesOf(options).length);
@@ -88,9 +97,10 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let freshAt = 0;
   let called: CalledRoutine | undefined;
   try {
-    for (const range of rangesOf(options)) {
+    for (const [index, range] of rangesOf(options).entries()) {
       const { id } = await client.checkpointCreate({ ...range, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations });
       watching.set(id, 0);
+      placeOf.set(id, index);
       if (options.condition) await client.checkpointSetCondition(id, options.condition);
     }
     // Before the history starts, because VICE resets the CPU for a moment to wake it.
@@ -109,8 +119,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       const [values, history, stack] = await Promise.all([client.registersGet(0), client.cpuHistoryGet(HISTORY, 0, metadata), client.memGet(0x100, 0x1ff)]);
       const registers = cpuRegisters(values, metadata);
       const newest = history[history.length - 1];
-      startCycle ??= Number(history[0]?.cycle ?? 0);
-      if (newest) cycles = Number(newest.cycle) - startCycle;
+      startCycle ??= history.length < HISTORY ? history[0] && Number(history[0].cycle) : await firstCycle(client, metadata);
+      if (newest && startCycle !== undefined) cycles = Number(newest.cycle) - startCycle;
       pace.reached(cycles);
       const returned = called !== undefined && stop.checkpointIds.includes(called.trap);
       const others = stop.checkpointIds.filter((id) => !watching.has(id) && !(returned && id === called?.trap));
@@ -120,9 +130,11 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       }
       if (stop.checkpointIds.some((id) => watching.has(id)) && ended !== "hits") {
         const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
-        if (hit) hits.push(hit);
+        if (hit) hits.push({ ...hit, place: placeOf.get(stop.checkpointIds.find((id) => watching.has(id))!)! });
         for (const id of stop.checkpointIds) if (hit && watching.has(id)) watching.set(id, watching.get(id)! + 1);
-        await unwatch([...watching].filter(([, count]) => count >= each).map(([id]) => id));
+        const done = [...watching].filter(([, count]) => count >= each).map(([id]) => id);
+        for (const id of done) unwatched.set(placeOf.get(id)!, hit?.cycle ?? 0);
+        await unwatch(done);
         if (watching.size === 0) ended = "hits";
       }
       if (returned) {
@@ -144,7 +156,13 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   }
   if (foreign) cpu.leaveStopped(foreign);
   const after = await client.memGet(start, start);
-  return { hits, cycles, frameCycles, cyclesPerLine: timing.cyclesPerLine, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
+  return { hits, cycles, frameCycles, cyclesPerLine: timing.cyclesPerLine, before: watched[0]!, after: after[0]!, ended, unwatched, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
+}
+
+/** The clock at the first instruction since the history was emptied. */
+async function firstCycle(client: TraceMonitor, metadata: readonly ViceRegisterMetadata[]): Promise<number | undefined> {
+  const [first] = await client.cpuHistoryGet(FIRST_SLICE, 0, metadata);
+  return first && Number(first.cycle);
 }
 
 export interface CalledRoutine {
@@ -255,6 +273,8 @@ export interface TraceReport {
   readonly by?: readonly string[];
   /** The raster position of each hit in a frame. */
   readonly perFrame?: readonly string[];
+  /** Where the raster positions are in a captured picture. */
+  readonly picture?: string;
   readonly first?: string;
   readonly note?: string;
 }
@@ -271,6 +291,10 @@ function within(range: { readonly start: number; readonly end: number }, hit: Tr
   return address !== undefined && address >= range.start && address <= range.end;
 }
 
+const PAL_FRAME = 312 * 63;
+/** Measured on x64sc 3.10 with a store to $D020 (test/debuggerVice.test.mjs). */
+const PICTURE = "capture_frame (PAL) shows a new colour from row = line - 1, column = 8 x cycle + 9; with area displayed: row = line - 16, column = 8 x cycle - 95";
+
 const isVicRegister = (address: number) => address >= 0xd000 && address <= 0xd02e;
 
 /**
@@ -281,6 +305,8 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const { hits } = record;
   const several = options.starts !== undefined && options.starts.length > 1;
   const effect = several || (isVicRegister(options.start) && isVicRegister(options.end));
+  // Only a register of the VIC shows in the picture at the moment of the access.
+  const colours = rangesOf(options).every((entry) => isVicRegister(entry.start));
   const perFrame = effect || options.access === "execute" ? describePerFrame(record, options, symbols) : [];
   const groups = new Map<string, TraceHit[]>();
   for (const hit of hits) {
@@ -320,6 +346,6 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   ].filter(Boolean).join(" ");
   return {
     watched: `${verb} ${range}${options.end === options.start && !several && options.access !== "execute" ? `, $${hex2(record.before)} -> $${hex2(record.after)}` : ""}`,
-    frames, hits: hits.length, ...(perFrame.length ? { perFrame } : {}), ...(effect && perFrame.length ? {} : { by }), ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
+    frames, hits: hits.length, ...(perFrame.length ? { perFrame } : {}), ...(colours && perFrame.length && record.frameCycles === PAL_FRAME ? { picture: PICTURE } : {}), ...(effect && perFrame.length ? {} : { by }), ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
   };
 }
