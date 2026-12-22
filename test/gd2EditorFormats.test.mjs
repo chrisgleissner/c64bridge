@@ -295,16 +295,16 @@ test("[A:TOOL-943] Tiled layers in hidden groups are not drawn, and layer and gr
   assert.deepEqual(await colors("offset", `<group offsetx="3">${tmxLayer([1, 0], 'offsetx="5"')}</group>`), [-1, 2]);
 });
 
-test("Tiled: the transparent colour of a tileset image, escaped file names and layer opacity are read as Tiled shows them", async () => {
+test("[A:TOOL-994] Tiled: the transparent colour of a tileset image, escaped file names and layer opacity are read as Tiled shows them", async () => {
   const dir = tmp();
   // Tile 1 is a square of colour 5 on magenta, tile 2 is solid colour 7.
   const image = new Jimp({ width: 16, height: 8, color: 0xff00ffff });
   for (let y = 0; y < 8; y += 1) for (let x = 0; x < 16; x += 1) if (x >= 8 || (x > 1 && x < 6 && y > 1 && y < 6)) image.setPixelColor(rgba(x >= 8 ? 7 : 5), x, y);
   await image.write(path.join(dir, "a & b.png"));
-  const map = (trans, opacity) => tmxMap(2, 1, `<tileset firstgid="1" tilewidth="8" tileheight="8" columns="2"><image source="a &amp; b.png" ${trans} width="16" height="8"/></tileset>`
+  const map = (trans, opacity, and = "&amp;") => tmxMap(2, 1, `<tileset firstgid="1" tilewidth="8" tileheight="8" columns="2"><image source="a ${and} b.png" ${trans} width="16" height="8"/></tileset>`
     + tmxLayer([2, 0]) + tmxLayer([1, 1], opacity) + tmxLayer([2, 2], 'opacity="0"'));
-  for (const [name, trans] of [["plain", 'trans="ff00ff"'], ["hash", 'trans="#FF00FF"']]) {
-    const { pixel, data } = await importedMap(dir, name, map(trans, 'opacity="0.5"'));
+  for (const [name, trans, and] of [["plain", 'trans="ff00ff"', "&amp;"], ["hash", 'trans="#FF00FF"', "&#38;"], ["hex", 'trans="ff00ff"', "&#x26;"]]) {
+    const { pixel, data } = await importedMap(dir, name, map(trans, 'opacity="0.5"', and));
     assert.deepEqual([pixel(0, 0), pixel(3, 3), pixel(8, 0), pixel(11, 3)], [7, 5, -1, 5], name);
     assert.ok(data.warnings.some((warning) => /opacity below 1/.test(warning)), JSON.stringify(data.warnings));
   }
