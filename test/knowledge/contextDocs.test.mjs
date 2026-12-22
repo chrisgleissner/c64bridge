@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { chunkMarkdownSections } from "../../src/rag/indexer.ts";
 import { resolveMusicPreset } from "../../src/tools/meta/audio.ts";
-import { shouldUseXvfb } from "../../src/vice/process.ts";
+import { shouldUseXvfb, usesConsole } from "../../src/vice/process.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
@@ -121,13 +121,18 @@ knowledgeTest(["MEM-114", "MEM-115"], "play_preset: the preset resolver returns 
   assert.throws(() => resolveMusicPreset("no_such_preset"), /Unknown music preset/);
 });
 
-knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=false and with no graphical session; DISABLE_XVFB=1 suppresses it in the last two cases but not with FORCE_XVFB=1", () => {
+knowledgeTest(["TOOL-995"], "VICE runs without a window with visible=false and with no graphical session, unless DISABLE_XVFB=1; with FORCE_XVFB=1 it has a window on Xvfb", () => {
   const keys = ["CI", "DISPLAY", "WAYLAND_DISPLAY", "DISABLE_XVFB", "FORCE_XVFB", "VICE_XVFB_DISPLAY"];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const reset = (env) => { for (const k of keys) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; } };
   try {
-    const use = (env, visible) => { reset(env); return shouldUseXvfb(visible).useXvfb; };
-    // with a graphical session (DISPLAY set): only FORCE_XVFB=1 or visible=false start Xvfb
+    const use = (env, visible) => {
+      reset(env);
+      const { useXvfb } = shouldUseXvfb(visible);
+      assert.equal(usesConsole(visible), useXvfb && env.FORCE_XVFB !== "1", "console mode replaces Xvfb unless FORCE_XVFB=1");
+      return useXvfb;
+    };
+    // with a graphical session (DISPLAY set): only FORCE_XVFB=1 or visible=false take the window off the display
     assert.equal(use({ DISPLAY: ":0" }, undefined), false);
     assert.equal(use({ DISPLAY: ":0" }, true), false);
     assert.equal(use({ DISPLAY: ":0" }, false), true);
@@ -135,7 +140,7 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
     // DISABLE_XVFB=1 suppresses the visible=false case, but not FORCE_XVFB=1
     assert.equal(use({ DISPLAY: ":0", DISABLE_XVFB: "1" }, false), false);
     assert.equal(use({ DISPLAY: ":0", DISABLE_XVFB: "1", FORCE_XVFB: "1" }, false), true);
-    // no graphical session: Xvfb unless DISABLE_XVFB=1
+    // no graphical session: the same, unless DISABLE_XVFB=1
     if (process.platform === "linux") { // other platforms always count as having a graphical session
       assert.equal(use({}, undefined), true);
       assert.equal(use({ DISABLE_XVFB: "1" }, undefined), false);
@@ -146,11 +151,11 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
   assert.match(read("src/device.ts"), /this\.visible = visibleEnv \?\? configuredBoolean\(config\.visible\) \?\? true;/); // VICE_VISIBLE, then the key `visible`
   assert.match(read("src/vice/process.ts"), /const useHeadless = options\.headless === true \|\| process\.env\.VICE_HEADLESS === "1";/);
   for (const file of ["data/context/bootstrap.md", "data/context/fast-paths.md"]) {
-    const display = read(file).split("\n").find((line) => line.includes("A:TOOL-099")) ?? "";
+    const display = read(file).split("\n").find((line) => line.includes("A:TOOL-995")) ?? "";
     assert.match(display, /`VICE_HEADLESS=1` bypasses the display choice/);
     assert.match(display, /`FORCE_XVFB=1` takes precedence, even over `DISABLE_XVFB=1`/);
     assert.match(display, /`VICE_VISIBLE` environment variable overrides the profile’s `visible` setting/);
-    assert.match(display, /effective visibility is false or there is no graphical session, VICE uses Xvfb unless `DISABLE_XVFB=1`/);
+    assert.match(display, /effective visibility is false or there is no graphical session, VICE runs without a window unless `DISABLE_XVFB=1`; with `FORCE_XVFB=1` it has a window on Xvfb/);
   }
 });
 

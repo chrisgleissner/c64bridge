@@ -169,7 +169,7 @@
       "default": "6502"
     },
     "VICE_VISIBLE": {
-      "description": "Launch VICE as a desktop window when true; use headless/Xvfb managed launch when false",
+      "description": "Launch VICE as a desktop window when true; without a window when false",
       "default": "true"
     },
     "VICE_WARP": {
@@ -189,7 +189,7 @@
       "default": "0"
     },
     "DISABLE_XVFB": {
-      "description": "Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb",
+      "description": "Set to 1 to use the current display also for VICE_VISIBLE=false and when no graphical session is detected, instead of a VICE without a window; `FORCE_XVFB=1` still starts Xvfb",
       "default": "0"
     },
     "VICE_HEADLESS": {

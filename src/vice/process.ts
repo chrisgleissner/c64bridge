@@ -244,8 +244,10 @@ export async function assertMonitorPortFree(host: string, port: number): Promise
  * there, this start and the later ones use a window on Xvfb.
  */
 export async function startViceProcess(options: ViceProcessOptions): Promise<ViceProcessHandle> {
-  const withoutWindow = options.console ?? (!consoleCrashed && options.headless !== true && process.env.VICE_HEADLESS !== "1" && usesConsole(options.visible));
+  const withoutWindow = options.console ?? (options.headless !== true && process.env.VICE_HEADLESS !== "1" && usesConsole(options.visible));
   if (!withoutWindow) return launch(options, false);
+  // Without Xvfb there is no other way than the console, whatever has crashed VICE.
+  if (consoleCrashed && options.console !== true) return launch(options, false).catch(() => launch(options, true));
   try {
     return await launch(options, true);
   } catch (error) {
