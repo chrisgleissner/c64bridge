@@ -3,6 +3,7 @@
  * `((A == 0) && X) >= 3`), reads bare numbers as hexadecimal and does not know the program's labels.
  * The expression is therefore parsed here and sent with full parentheses and `$` numbers.
  */
+import { parseNumericLiteral } from "../numericArg.js";
 import { ToolValidationError } from "../tools/errors.js";
 
 export const CONDITION_SYNTAX = "registers A X Y SP PC FL RL (raster line) CY (cycle in line); numbers $1F, 0x1F, %101, decimal; labels (their address); @label, @$D020 or @ram:label (the byte there; banks cpu ram rom io cart); + - * / & | == != < <= > >= && || and ( )";
@@ -52,8 +53,7 @@ export function translateCondition(source: string, resolve: (name: string) => nu
   const operand = (): string => {
     const token = tokens[position++]!;
     if (token.kind === "number") {
-      const { text } = token;
-      return hex(text.startsWith("$") ? parseInt(text.slice(1), 16) : /^0x/i.test(text) ? parseInt(text.slice(2), 16) : text.startsWith("%") ? parseInt(text.slice(1), 2) : parseInt(text, 10));
+      return hex(parseNumericLiteral(token.text, path)!);
     }
     if (token.kind === "memory") {
       if (!BANKS.has(token.text)) fail(`unknown bank "${token.text}"`);
