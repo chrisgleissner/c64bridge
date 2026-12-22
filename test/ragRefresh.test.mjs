@@ -49,10 +49,10 @@ async function snippets(retriever) {
 
 test("RAG startup refreshes curated Markdown, SIDWave YAML and extra docs and drops removed paths", async (t) => {
   await reset(t);
-  await put("data/sound/sample.md", "# Sound\n\nold sound body");
+  await put("data/sound/sid-spec.md", "# Sound\n\nold sound body");
   await put("data/sound/examples/score.yaml", "# old score body");
-  await put("doc/keep.md", "# Keep\n\nobsolete deleted body");
-  await put("doc/move.md", "# Move\n\nmove body");
+  await put("data/io/cia-spec.md", "# Keep\n\nobsolete deleted body");
+  await put("data/io/io-spec.md", "# Move\n\nmove body");
   await put("extra.txt", "old extra body");
   const first = await initRag();
   assert.match(await snippets(first), /old sound body/);
@@ -64,26 +64,26 @@ test("RAG startup refreshes curated Markdown, SIDWave YAML and extra docs and dr
     assert.match(await snippets(await initRag()), marker);
     assert.match((await readIndexes()).join("\n"), marker);
   }
-  await checkFileEdit("data/sound/sample.md", "# Sound\n\nnew sound body", /new sound body/);
+  await checkFileEdit("data/sound/sid-spec.md", "# Sound\n\nnew sound body", /new sound body/);
   await checkFileEdit("data/sound/examples/score.yaml", "# new score body", /new score body/);
   await checkFileEdit("extra.txt", "new extra body", /new extra body/);
-  await checkFileEdit("doc/added.md", "# Added\n\nnew added body", /new added body/);
+  await checkFileEdit("data/printer/printer-spec.md", "# Added\n\nnew added body", /new added body/);
 
-  await fs.rm(path.join(root, "doc/keep.md"));
+  await fs.rm(path.join(root, "data/io/cia-spec.md"));
   const deleted = await snippets(await initRag());
   assert.doesNotMatch(deleted, /old (?:sound|score|extra) body|obsolete deleted body/);
-  assert.doesNotMatch((await readIndexes()).join("\n"), /doc\/keep\.md/);
+  assert.doesNotMatch((await readIndexes()).join("\n"), /data\/io\/cia-spec\.md/);
 
-  await fs.rename(path.join(root, "doc/move.md"), path.join(root, "doc/renamed.md"));
+  await fs.rename(path.join(root, "data/io/io-spec.md"), path.join(root, "data/io/cia-spec.md"));
   await initRag();
   const renamed = (await readIndexes()).join("\n");
-  assert.match(renamed, /doc\/renamed\.md/);
-  assert.doesNotMatch(renamed, /doc\/move\.md/);
+  assert.match(renamed, /data\/io\/cia-spec\.md/);
+  assert.doesNotMatch(renamed, /data\/io\/io-spec\.md/);
 });
 
 test("RAG startup skips unchanged builds without rewriting unchanged index files", async (t) => {
   const embed = await reset(t);
-  await put("doc/test.md", "# Test\n\nfirst body");
+  await put("data/memory/memory-map.md", "# Test\n\nfirst body");
   await initRag();
   const firstBasicMtime = (await fs.stat(indexPath("basic"))).mtimeMs;
   let embeds = 0;
@@ -91,7 +91,7 @@ test("RAG startup skips unchanged builds without rewriting unchanged index files
     embeds++;
     return embed.call(this, text);
   };
-  await put("doc/test.md", "# Test\n\nsecond body");
+  await put("data/memory/memory-map.md", "# Test\n\nsecond body");
   await initRag();
   assert.ok(embeds > 0);
   assert.equal((await fs.stat(indexPath("basic"))).mtimeMs, firstBasicMtime);
@@ -105,7 +105,7 @@ test("RAG startup skips unchanged builds without rewriting unchanged index files
 
 test("RAG startup diagnoses corrupt categories, keeps good results and rebuilds only when enabled", async (t) => {
   await reset(t);
-  await put("doc/test.md", "# Test\n\nretained documentation");
+  await put("data/memory/memory-map.md", "# Test\n\nretained documentation");
   await put("data/basic/examples/sample.bas", "10 PRINT \"RESTORED BASIC\"");
   await initRag();
   const malformed = "{";
@@ -136,11 +136,11 @@ test("RAG startup diagnoses corrupt categories, keeps good results and rebuilds 
 test("RAG refresh restores disk indexes when a replacement fails partway through", async (t) => {
   await reset(t);
   await put("data/basic/examples/sample.bas", "10 PRINT \"original BASIC body\"");
-  await put("doc/test.md", "# Test\n\noriginal document body");
+  await put("data/memory/memory-map.md", "# Test\n\noriginal document body");
   await initRag();
   const before = await readIndexes();
   await put("data/basic/examples/sample.bas", "10 PRINT \"edited BASIC body\"");
-  await put("doc/test.md", "# Test\n\nedited document body");
+  await put("data/memory/memory-map.md", "# Test\n\nedited document body");
 
   const rename = fs.rename;
   let blocked = false;
@@ -168,7 +168,7 @@ async function until(condition) {
 
 test("RAG watcher serializes refreshes, catches up edits and keeps the last usable indexes after failure", async (t) => {
   const embed = await reset(t);
-  await put("doc/test.md", "# Test\n\noriginal watcher body");
+  await put("data/memory/memory-map.md", "# Test\n\noriginal watcher body");
   process.env.RAG_REINDEX_INTERVAL_MS = "25";
   const setInterval = globalThis.setInterval;
   let ticks = 0;
@@ -206,12 +206,12 @@ test("RAG watcher serializes refreshes, catches up edits and keeps the last usab
     }
   };
 
-  await put("doc/test.md", "# Test\n\nblocked watcher body");
+  await put("data/memory/memory-map.md", "# Test\n\nblocked watcher body");
   await until(() => running > 0);
   const firstTick = ticks;
   await until(() => ticks >= firstTick + 5);
   assert.equal(maxRunning, 1);
-  await put("doc/test.md", "# Test\n\nlatest watcher body");
+  await put("data/memory/memory-map.md", "# Test\n\nlatest watcher body");
   release.resolve();
   await until(() => failed);
   assert.match(await snippets(retriever), /original watcher body/);
@@ -224,7 +224,7 @@ test("RAG watcher serializes refreshes, catches up edits and keeps the last usab
 
 test("RAG publishers sharing an embeddings directory cannot overwrite a newer generation", async (t) => {
   await reset(t);
-  await put("doc/test.md", "# Test\n\nfirst publisher body");
+  await put("data/memory/memory-map.md", "# Test\n\nfirst publisher body");
   const entered = Promise.withResolvers();
   const release = Promise.withResolvers();
   const rename = fs.rename;
@@ -241,7 +241,7 @@ test("RAG publishers sharing an embeddings directory cannot overwrite a newer ge
   let second;
   try {
     await entered.promise;
-    await put("doc/test.md", "# Test\n\nsecond publisher body");
+    await put("data/memory/memory-map.md", "# Test\n\nsecond publisher body");
     let secondFinished = false;
     second = initRag().finally(() => { secondFinished = true; });
     const locks = path.join(root, "data", ".rag-freshness.lock");
