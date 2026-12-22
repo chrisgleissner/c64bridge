@@ -1177,8 +1177,8 @@ test("device: ViceBackend unit branches", async () => {
       async reset() {
         calls.push(["reset"]);
       },
-      async keyboardFeed(text) {
-        calls.push(["keyboardFeed", text]);
+      async keyboardFeedBytes(bytes) {
+        calls.push(["keyboardFeed", Buffer.from(bytes).toString("latin1")]);
       },
       async autostart(filename, options) {
         calls.push(["autostart", filename, options.run]);
@@ -1190,6 +1190,7 @@ test("device: ViceBackend unit branches", async () => {
       async resetDrive(unit) {
         calls.push(["resetDrive", unit]);
       },
+      async cpuHistoryGet() { throw new Error("VICE command 0x86 failed"); },
       async checkpointCreate() { return { id: 1 }; },
       async checkpointDelete() {},
       async stopWithin() {},

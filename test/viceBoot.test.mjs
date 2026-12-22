@@ -184,6 +184,21 @@ test("a checkpoint that stops the CPU before VICE types leaves the keys out", as
   });
 });
 
+test("the program start that has started VICE uses the machine as it has booted", async () => {
+  await withBackend(async (backend, server) => {
+    // As ensureProcess does it when it has started VICE within the operation.
+    const started = (inside) => { backend.mockMode = false; backend.ensureProcess = async () => { if (inside) backend.startedIn = backend.operation; }; };
+    started(true);
+    const program = Buffer.from([0x00, 0xc0, 0x60]);
+    assert.equal((await backend.runPrg(program)).success, true);
+    assert.deepEqual(server.resetTypes, [], "no second boot");
+    assert.equal(server.keyboardFeeds.at(-1).toString(), "SYS49152\r");
+    started(false);
+    await backend.runPrg(program);
+    assert.deepEqual(server.resetTypes, [0], "every later start resets the machine");
+  });
+});
+
 async function freePort() {
   return await new Promise((resolve) => {
     const server = net.createServer();

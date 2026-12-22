@@ -914,6 +914,9 @@ export class ViceBackend implements C64Facade {
   private startupPromise: Promise<void> | null = null;
   private monitorQueue: Promise<void> = Promise.resolve();
   private lastProcessStart = 0;
+  /** The number of the running operation, and of the one that has started VICE. */
+  private operation = 0;
+  private startedIn = 0;
   /**
    * The long-lived monitor session, or null. See ViceSession. Without one, every
    * operation connects, runs its commands, lets the CPU run (exit) and disconnects.
@@ -1044,6 +1047,8 @@ export class ViceBackend implements C64Facade {
   private async resetToBasicPrompt(client: ViceClient, timeoutMs: number): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
     await this.settleAttachedImage(client); // the reset moves the drive head, which writes a pending track
     await this.detachCartridge(client);
+    // The operation that has started VICE finds a machine that has just booted; a reset would only repeat that.
+    if (this.startedIn === this.operation) return this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs }));
     const s = this.session;
     const stopsBefore = s?.stopEvents ?? 0;
     return this.quickly(client, () => resetAndWaitForBasic(client, {
@@ -1115,6 +1120,7 @@ export class ViceBackend implements C64Facade {
       ViceBackend.supervisors.delete(key);
     });
     await this.waitForBootedMachine(20_000);
+    this.startedIn = this.operation;
   }
 
   private async ensureProcess(): Promise<void> {
@@ -1158,6 +1164,7 @@ export class ViceBackend implements C64Facade {
       releaseQueue = resolve;
     });
     await previous;
+    this.operation += 1;
     try {
       return await fn();
     } finally {
