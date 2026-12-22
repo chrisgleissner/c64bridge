@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { programRunnersModule } from "../src/tools/programRunners.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
-import { clearViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { clearViceSymbols, getSymbolAddress } from "../src/tools/translation/symbolRegistry.js";
 
 // HARD05-007: every label name is an own property of the symbols result.
 
@@ -13,8 +13,7 @@ test.afterEach(() => clearViceSymbols());
 // Short execution polling keeps the test fast.
 const POLL = { C64BRIDGE_POLL_MAX_MS: "100", C64BRIDGE_POLL_INTERVAL_MS: "20", C64BRIDGE_POLL_STABILIZE_MS: "0" };
 
-test("a label named __proto__ appears in the symbols of upload_run_asm", async () => {
-  const source = "* = $c000\n__proto__: rts\nconstructor: rts\nhasOwnProperty: rts\n";
+async function uploadedSymbols(source) {
   const body = assemblyToPrg(source).subarray(2);
   const platform = { id: "c64u", features: [], limitedFeatures: [] };
   const ctx = {
@@ -40,7 +39,20 @@ test("a label named __proto__ appears in the symbols of upload_run_asm", async (
     }
   }
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
-  const symbols = result.structuredContent.data.symbols;
+  return result.structuredContent.data;
+}
+
+test("upload_run_asm counts the labels of a large program instead of listing them", async () => {
+  const source = (count) => `* = $c000\n${Array.from({ length: count }, (_, i) => `label${i}: nop`).join("\n")}\n`;
+  assert.equal(Object.keys((await uploadedSymbols(source(40))).symbols).length, 40);
+  const data = await uploadedSymbols(source(41));
+  assert.equal(data.symbols, undefined);
+  assert.equal(data.symbolCount, 41);
+  assert.equal(getSymbolAddress("label40"), 0xc028, "every label is known by name");
+});
+
+test("a label named __proto__ appears in the symbols of upload_run_asm", async () => {
+  const { symbols } = await uploadedSymbols("* = $c000\n__proto__: rts\nconstructor: rts\nhasOwnProperty: rts\n");
   assert.deepEqual(Object.keys(symbols), ["__proto__", "constructor", "hasOwnProperty"]);
   assert.equal(Object.getOwnPropertyDescriptor(symbols, "__proto__").value, "$C000");
   assert.equal(Object.getPrototypeOf(symbols), Object.prototype, "the prototype is untouched");

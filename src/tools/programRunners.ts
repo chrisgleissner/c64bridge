@@ -30,6 +30,9 @@ import { cachedRegisterMetadata } from "../device.js";
 import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
 import { clearViceSymbols, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
+/** More labels than this are counted and not listed: the list costs kilobytes in every upload, and tools take the names. */
+const MAX_LISTED_SYMBOLS = 40;
+
 function extractFailureDetails(details: unknown): Record<string, unknown> | undefined {
   if (details === undefined || details === null) {
     return undefined;
@@ -958,13 +961,12 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     setViceSymbols(asmResult.symbols.entries());
     setProgramImage({ address: loadAddress, bytes: prg.subarray(2), entry: entryAddress });
     const symbolEntries = [...asmResult.symbols.entries()].sort((a, b) => a[1] - b[1]);
-    const symbolsTruncated = symbolEntries.length > 256;
     // fromEntries defines own properties, so a label named __proto__ is kept like any other.
     const symbolList: Record<string, string> = Object.fromEntries(
-      symbolEntries.slice(0, 256).map(([name, address]) => [name, `$${address.toString(16).toUpperCase().padStart(4, "0")}`]),
+      symbolEntries.map(([name, address]) => [name, `$${address.toString(16).toUpperCase().padStart(4, "0")}`]),
     );
     const symbolFields = symbolEntries.length > 0
-      ? { symbols: symbolList, ...(symbolsTruncated ? { symbolsTruncated: true } : {}) }
+      ? symbolEntries.length <= MAX_LISTED_SYMBOLS ? { symbols: symbolList } : { symbolCount: symbolEntries.length, symbolNote: "Too many labels to list. Every tool takes a label name in place of an address." }
       : {};
 
     // Read back the program bytes (load evidence). Only verify:true polls for signs of execution.

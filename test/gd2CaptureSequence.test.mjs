@@ -145,6 +145,13 @@ test("the GIF writer produces frames that an image decoder reads back, across di
 
 // --- capture_sequence
 
+test("capture_sequence takes the same area as capture_frame, the canvas by default", async () => {
+  const client = fakeClient(null);
+  await run({ op: "capture_sequence", frames: 1, outputDir: path.join(tmp(), "a") }, client);
+  await run({ op: "capture_sequence", frames: 1, outputDir: path.join(tmp(), "b"), area: "displayed" }, client);
+  assert.deepEqual(client.calls.map(({ area }) => area), ["canvas", "displayed"]);
+});
+
 test("capture_sequence writes numbered frames, manifest, contact sheet and GIF", async () => {
   const dir = path.join(tmp(), "out");
   const { data } = await run({ op: "capture_sequence", frames: 70, outputDir: dir, contactSheet: true, gif: true }, fakeClient(null));

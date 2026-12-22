@@ -26,6 +26,7 @@ const captureSequenceArgs = objectSchema({
     contactSheet: optionalSchema(booleanSchema()),
     gif: optionalSchema(booleanSchema()),
     overwrite: optionalSchema(booleanSchema()),
+    area: optionalSchema(stringSchema({ enum: ["canvas", "displayed"] })),
   },
   required: ["op", "frames", "outputDir"],
   additionalProperties: false,
@@ -76,7 +77,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         if (hardware) await client.prepareVideoCapture!({ keepAliveMs: 2_000 });
         if (ctx.signal?.aborted) return cancelled();
         // One continuous capture for the whole sequence, so that gaps in the frame numbers are real stream loss.
-        capture = await client.captureFrames({ count: total, includeBorder: true, sequence: true, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
+        capture = await client.captureFrames({ count: total, area: args.area === "displayed" ? "displayed" : "canvas", sequence: true, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
       } catch (error) {
         if (ctx.signal?.aborted) return cancelled();
         throw error;
