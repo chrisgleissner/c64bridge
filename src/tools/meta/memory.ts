@@ -1,6 +1,6 @@
 // Memory-related meta tools
 import { cancelledResult, type ToolDefinition } from "../types.js";
-import { objectSchema, stringSchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
+import { addressSchema, objectSchema, stringSchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { promises as fs } from "node:fs";
@@ -51,7 +51,7 @@ function formatAddressHex(address: number): string {
 const memoryDumpToFileArgsSchema = objectSchema({
   description: "Dump a memory range to a file in hex or binary, with optional pause/resume.",
   properties: {
-    address: stringSchema({ description: "Start ($HHHH or decimal)", minLength: 1 }),
+    address: addressSchema({ description: "Start ($HHHH or decimal)" }),
     length: numberSchema({ description: "Byte count", integer: true, minimum: 1, maximum: 65536 }),
     outputPath: stringSchema({ description: "Output file", minLength: 1 }),
     format: optionalSchema(stringSchema({ description: "Format", enum: ["hex", "binary"], default: "hex" as any }), "hex" as any),

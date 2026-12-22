@@ -153,7 +153,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 41 / 42 | LOAD_INTO_RAMDISK / SAVE_RAMDISK | | RAM disk image transfer (not for games) | <!-- A:UCI-101 -->
 | F0 | ECHO | any bytes | returns the command bytes: liveness and throughput test | <!-- A:UCI-102 -->
 
-Never send fewer than 4 bytes of WRITE_DATA: 3 bytes filled `/Temp` on C64U 1.2.1, and only a power cycle repaired it (not verified). The source before master `e74852635` has no length check. <!-- A:UCI-250 --> `machine:reboot` did not repair it (operator test, not verified). <!-- A:UCI-251 -->
+Never send fewer than 4 bytes of WRITE_DATA: 3 bytes filled `/Temp` on C64U 1.2.1, and only a power cycle repaired it (not verified). The source before master `e74852635` has no length check: the data length, command length minus 4, wraps to almost 4 GB. <!-- A:UCI-250 --> `machine:reboot` did not repair it (operator test, not verified). <!-- A:UCI-251 -->
 
 **WRITE_DATA corrupts whole sectors on USB (firmware defect).** `DOS_CMD_WRITE_DATA` passes a pointer into the command interface buffer (`CMD_IF_RAM_BASE`, I/O space) to `file->write`. <!-- A:UCI-103 -->
 When one write covers a complete 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
@@ -216,8 +216,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   Request at most 512 bytes so that older firmware answers in one block. <!-- A:UCI-146 -->
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
 - OPEN_TCP blocks until the connection is made or fails: open sockets before the game loop, behind a status screen. <!-- A:UCI-148 -->
-  Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`; RunStopRestored, issue 239, not verified: no 1.1.0 device). <!-- A:UCI-149 -->
-  C64U 1.2.1 accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with its REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 `00,OK`. <!-- A:UCI-150 -->
+  Connecting to the device's own address: C64U 1.2.1 accepts it: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with its REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 `00,OK`. <!-- A:UCI-150 -->
   U64 `ea0ec543`: the next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST`, then CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released). <!-- A:UCI-151 -->
   The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 54 ms median, 53 to 63 ms, on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK`, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
@@ -277,6 +276,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 
 **LOAD_CONFIG** (`04 50 <name>`, default `/temp/uci_config.cfg`) is the only way a C64 program changes settings. Write the `.cfg` with the DOS target, then send the command. <!-- A:UCI-189 -->
 - Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 39 (U64 `ea0ec543`, U2+L; C64U 1.2.1: `89` at 319). Only the listed items change. <!-- A:UCI-255 -->
+  Keep each line at 127 characters or fewer: release 3.15a cuts a longer line at 128 characters and reads the rest as a line of its own. <!-- A:UCI-263 -->
   Enum values compare case-insensitively with spaces before and after ignored; string values are taken exactly; number items are read with `%d`. <!-- A:UCI-191 -->
   Stores: `[C64 and Cartridge Settings]` (`Command Interface`, REU items), `[U64 Specific Settings]` (`Turbo Control`, `CPU Speed`, `Badline Timing`, `System Mode`, `Palette Definition`), `[Audio Mixer]`, `[SID Addressing]`. A `.cfg` saved from the menu is a correct template. <!-- A:UCI-192 -->
 - Status `00,OK`: every line applied and the changed stores effectuated. An unknown `[store]` or item is skipped, logged and still gives `00`. <!-- A:UCI-193 -->
@@ -301,7 +301,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 | 14 | CLOSE | `<sec> <unused>` | status `00,OK` | <!-- A:UCI-205 -->
 | 15 | CHKIN | `<sec> <unused>` | reply = bytes read from the channel (32 in the first block, then 256 per block); no status byte on the first block, then `$00` after each further block (`$03` without input channel: source only). | <!-- A:UCI-206 -->
 | 16 | CHKOUT | `<sec> <unused> <data>` | sends `<data>` to the channel; with `sec` = `$Fx` the data is a file name to open, with `$Ex` the channel is closed; status `00,OK` | <!-- A:UCI-207 -->
-| 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games) | <!-- A:UCI-208 -->
+| 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games); status `$06` for a command shorter than 6, 4 and 3 bytes (20, 22, 23) or not exactly 3 bytes (21) | <!-- A:UCI-208 A:UCI-264 -->
 
 U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; before any command it returned `00, OK,00,00`. <!-- A:UCI-209 -->
 Binary status: `00` OK, `01` not found, `02` save error, `03` no input channel, `04` unknown command, `05` IEC drive not available, `06` invalid params, `07` invalid name, `08` invalid partition, `09` invalid dir, `80` verify error. <!-- A:UCI-210 -->

@@ -654,11 +654,15 @@ test("R-05 log.txt is capped, only changed tasks are rewritten and no temporary 
     await fs.writeFile(`${dir}/tasks/background/0001_other/task.json`, "SENTINEL");
     const line = `[2026-03-26T09:00:00.000Z] ${"x".repeat(100)}\n`;
 
-    const ctx = { client: { async readScreen() { return "READY."; } }, logger: createLogger() };
+    // The iteration waits until the large log is in place, so the task cannot finish before that on a slow machine.
+    let logWritten;
+    const logInPlace = new Promise((resolve) => { logWritten = resolve; });
+    const ctx = { client: { async readScreen() { await logInPlace; return "READY."; } }, logger: createLogger() };
     const started = await tool("start_background_task").execute({ name: "big", operation: "read_screen", intervalMs: 100, maxIterations: 1 }, ctx);
     assert.equal(started.metadata?.success, true);
     const bigFolder = `${dir}/${started.structuredContent.data.task.folder}`;
     await fs.writeFile(`${bigFolder}/log.txt`, line.repeat(5000)); // about 520 KB
+    logWritten();
     await waitForTaskCompletion({ invoke: (name, args, c) => tool(name).execute(args, c) }, "big", ctx);
     // The task is marked completed before its final log line and its files are written.
     // persistTasks writes tasks.json, then task.json, then result.json (background.ts), so a

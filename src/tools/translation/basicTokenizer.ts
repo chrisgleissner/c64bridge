@@ -18,9 +18,11 @@ const PRINT_TOKEN = 0x99;
 const MAX_LINE_NUMBER = 63999;
 // BASIC text and variables live below the BASIC ROM at $A000.
 const BASIC_RAM_END = 0xa000;
-// The 80-character (two screen line) limit of the C64 line editor is not
-// enforced: basicToPrg builds a PRG that the firmware loads directly, and LIST
-// and RUN handle tokenised lines longer than the editor accepts.
+// The 80-character (two screen line) limit of the C64 line editor is not enforced, because basicToPrg builds a PRG that is
+// loaded directly. The ROM does limit the stored line: LINKPRG ($A533), which runs after every LOAD, looks for the end of a
+// line with an 8-bit index that also counts the link and the line number. With more than 250 bytes of text the index wraps,
+// and the ROM links the line to itself or into its middle. DATA, REM and a false IF ($A906) hang on longer lines as well.
+const MAX_LINE_TEXT_BYTES = 250;
 
 type TokenEntry = {
   text: string;
@@ -79,6 +81,12 @@ export function basicToPrgDetailed(source: string, options?: { startAddress?: nu
       continue;
     }
     const tokenised = tokenize(content, lineIndex + 1);
+    if (tokenised.length > MAX_LINE_TEXT_BYTES) {
+      throw new ToolValidationError(
+        `Line ${lineNumber} is ${tokenised.length} bytes after tokenizing; BASIC can link at most ${MAX_LINE_TEXT_BYTES} bytes of text per line and hangs on a longer one. Split it into several lines.`,
+        { path: "$.program" },
+      );
+    }
     if (programLines.has(lineNumber) && !replacedLines.includes(lineNumber)) replacedLines.push(lineNumber);
     programLines.set(lineNumber, tokenised);
   }

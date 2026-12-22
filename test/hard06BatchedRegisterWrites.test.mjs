@@ -10,7 +10,7 @@ function stubClient() {
   const client = new C64Client("http://127.0.0.1:1");
   client.facadePromise = Promise.resolve({
     type: "vice",
-    async readMemory(address, length) { calls.reads += 1; return address === 0x0314 ? Uint8Array.of(0x31, 0xEA) : new Uint8Array(length); },
+    async readMemory(address, length) { calls.reads += 1; return address === 0x00CC ? Uint8Array.of(1) : address === 0x0314 ? Uint8Array.of(0x31, 0xEA) : new Uint8Array(length); },
     async writeMemory() { calls.writes += 1; },
     async writeMemoryBlocks(list) { calls.blockCalls += 1; calls.blocks.push(...list.map((block) => block.address)); },
   });

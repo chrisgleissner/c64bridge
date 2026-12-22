@@ -425,6 +425,80 @@ test("run_prg that meets a checkpoint during the reset leaves the CPU stopped an
   });
 });
 
+const HELLO_PRG = Buffer.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, 0x22, 0x48, 0x49, 0x22, 0x00, 0x00, 0x00]);
+
+test("a program start after a breakpoint stop or a pause leaves the CPU running and keeps the checkpoints", async () => {
+  for (const stop of ["breakpoint", "pause"]) {
+    for (const start of ["runPrg", "loadPrg"]) {
+      await withBackend(async (backend, server) => {
+        const id = await armBreakpointAt(backend, 0xc000);
+        if (stop === "breakpoint") {
+          await hitWhenRunning(server, id);
+          await waitUntil(() => backend.isCpuStopped(), "the debugger stop is seen");
+        } else {
+          await backend.pause();
+        }
+        assert.equal(server.running, false);
+        await backend[start](HELLO_PRG);
+        assert.equal(server.running, true, `${start} after a ${stop}: the CPU runs`);
+        assert.equal(backend.isCpuStopped(), false);
+        assert.equal(server.stoppingCheckpoints, 1, "the checkpoint stays set");
+        // The kept checkpoint stops the new program, so a breakpoint before its first instruction works.
+        await hitWhenRunning(server, id);
+        await waitUntil(() => backend.isCpuStopped(), "the new program stops at the checkpoint");
+      });
+    }
+  }
+});
+
+test("run_prg reports a checkpoint that stops the new program and names the call that resumes it", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vice-run-")), "hello.prg");
+  fs.writeFileSync(file, HELLO_PRG);
+  await withClient(async (client, server) => {
+    const id = (await client.viceCheckpointCreate({ start: 0xc000 })).id;
+    const run = client.runPrgFile.bind(client);
+    client.runPrgFile = async (...args) => {
+      const result = await run(...args);
+      await hitWhenRunning(server, id);
+      assert.equal((await client.viceWaitForStop(2_000)).stopped, true);
+      return result;
+    };
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const previous = getPlatformStatus().id;
+    setPlatform("vice");
+    try {
+      for (const verify of [false, true]) {
+        const result = await toolRegistry.invoke("c64_program", { op: "run_prg", path: file, verify }, { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform });
+        assert.equal(result.isError, undefined, result.content[0].text);
+        assert.match(result.content[0].text, /checkpoint \d+ stopped the CPU.*continue_execution/);
+        assert.equal(result.structuredContent.data.stopped, true);
+        assert.notEqual(result.structuredContent.data.verified, true);
+      }
+    } finally {
+      setPlatform(previous);
+    }
+  });
+});
+
+test("run_prg fails when the reset before the load does not reach BASIC", async () => {
+  await withBackend(async (backend, server) => {
+    await assert.rejects(backend.runPrg(HELLO_PRG), /did not reach the BASIC prompt.*power_cycle/);
+    assert.equal(server.keyboardFeeds.length, 0, "RUN was not typed");
+    assert.equal(server.running, true);
+  }, { bootMs: 60_000 });
+});
+
+test("a cartridge signature left in RAM is removed before the reset of a program start", async () => {
+  await withBackend(async (backend) => {
+    await backend.writeMemory(0x8004, Buffer.from([0xc3, 0xc2, 0xcd, 0x38, 0x30]));
+    await backend.runPrg(HELLO_PRG);
+    assert.equal((await backend.readMemory(0x8004, 1))[0], 0);
+    await backend.writeMemory(0x8004, Buffer.from([1, 2, 3, 4, 5]));
+    await backend.runPrg(HELLO_PRG);
+    assert.deepEqual([...await backend.readMemory(0x8004, 5)], [1, 2, 3, 4, 5], "other data stays");
+  });
+});
+
 test("shutdown deletes stopping checkpoints even while a monitor operation is in flight", async () => {
   await withBackend(async (backend, server) => {
     await armBreakpointAt(backend, 0xc000);

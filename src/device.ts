@@ -6,6 +6,7 @@ import axios from "axios";
 import { Buffer } from "node:buffer";
 import fs from "node:fs";
 import { readHostFile, resolveHostPath, DISK_IMAGE_MAX_READ_BYTES } from "./hostPaths.js";
+import { sysEntryProblem } from "./prgRange.js";
 import path from "node:path";
 import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
@@ -764,6 +765,8 @@ class C64uBackend implements C64Facade {
 
 /** Start of BASIC program text on the C64 (TXTTAB after a reset). */
 const BASIC_START = 0x0801;
+/** "CBM80" at $8004, by which the KERNAL reset routine recognises a cartridge ($FD02). */
+const CARTRIDGE_SIGNATURE = Buffer.from([0xc3, 0xc2, 0xcd, 0x38, 0x30]);
 
 function formatViceAddress(address: number): string {
   return `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -902,6 +905,24 @@ export class ViceBackend implements C64Facade {
   /** How long a freshly reset machine is left alone before its first readiness check. */
   private bootFirstCheckMs(): number {
     return this.warp ? BOOT_FIRST_CHECK_WARP_MS : BOOT_FIRST_CHECK_MS;
+  }
+
+  /**
+   * Ends an explicit pause and a debugger stop on the session, because the reset that follows ends what they held. The
+   * CPU then runs when the operation is over. Checkpoints stay set, so one before the first instruction of the new
+   * program still stops it. Call inside an operation, directly before the reset.
+   */
+  private endStopForRestart(): void {
+    const s = this.session;
+    if (!s || s.cpu !== "stopped") return;
+    const hadExplicitPause = s.explicitPause;
+    s.explicitPause = false;
+    s.debugStop = false;
+    s.queuedKeyBytes = 0;
+    s.stopCheckpointIds.clear();
+    s.jammed = false;
+    s.cpu = "running";
+    if (hadExplicitPause) this.pauseClearedListener?.();
   }
 
   /** Resets and waits for READY. with few monitor reads; the CPU is left stopped on success. */
@@ -1469,11 +1490,20 @@ export class ViceBackend implements C64Facade {
       throw new Error(`PRG loads at ${formatViceAddress(loadAddress)} and is ${body.length} bytes long, which runs past $FFFF.`);
     }
     await this.withClient(async (client) => {
+      // The KERNAL starts a program with the cartridge signature at $8004 on every reset, also when it lies in RAM.
+      // An Ultimate loads through its own cartridge and is not affected by it.
+      const signature = await client.memGet(0x8004, 0x8008);
+      if (signature.equals(CARTRIDGE_SIGNATURE)) await client.memSet(0x8004, Buffer.alloc(1));
+      this.endStopForRestart();
       const readiness = await this.resetToBasicPrompt(client, 10_000);
       if (readiness.stopped) {
         // A checkpoint stopped the CPU during the boot. Leave it there: no load, no RUN, no exit.
         const pc = await readProgramCounter(client);
         throw new Error(`A checkpoint stopped the CPU${pc === undefined ? "" : ` at $${pc.toString(16).toUpperCase().padStart(4, "0")}`} during the reset; the program was not loaded. Resume to continue.`);
+      }
+      if (!readiness.promptOk) {
+        try { await client.exitMonitor(); } catch {}
+        throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again.");
       }
       if (body.length > 0) await loadIntoViceRam(client, loadAddress, body);
       await finish(client, loadAddress, loadAddress + body.length);
@@ -1498,6 +1528,8 @@ export class ViceBackend implements C64Facade {
   private async injectPrg(buffer: Buffer): Promise<RunResult> {
     let started = "RUN";
     let loadAddress = 0;
+    const problem = buffer.length > 2 ? sysEntryProblem(buffer.readUInt16LE(0)) : undefined;
+    if (problem) throw new Error(problem);
     await this.loadPrgAndFinish(buffer, async (client, address, programEnd) => {
       loadAddress = address;
       if (address === BASIC_START) {
@@ -1710,7 +1742,7 @@ export class ViceBackend implements C64Facade {
     const ready = Boolean(readiness?.pointersOk && readiness?.promptOk);
     return ViceBackend.withWarning(ready
       ? { success: true, details: readiness }
-      : { success: false, details: { readiness, message: "VICE reset completed but BASIC READY was not observed. Reset again or inspect the emulator monitor." } }, warning);
+      : { success: false, details: { readiness, message: "VICE reset completed but BASIC READY was not observed. A program in RAM can take over every reset; use power_cycle, which clears RAM." } }, warning);
   }
 
   async reboot(): Promise<RunResult> { return this.reset(); }

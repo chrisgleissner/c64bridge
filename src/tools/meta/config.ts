@@ -18,6 +18,7 @@ const configSnapshotAndRestoreArgsSchema = objectSchema({
     path: stringSchema({ description: "Snapshot file path", minLength: 1 }),
     includeSecretValues: optionalSchema(booleanSchema({ description: "Snapshot and diff only: store credential values (network password, FTP/Telnet passwords, Wi-Fi keys) in plain text in the snapshot file. Default false: they are written as ***, and restore skips them.", default: false }), false),
     applyToFlash: optionalSchema(booleanSchema({ description: "Save configuration to flash after restore (C64U/U64 and U2 only)", default: false }), false),
+    overwrite: optionalSchema(booleanSchema({ description: "Snapshot only: replace an existing file", default: false }), false),
   },
   required: ["action", "path"],
   additionalProperties: false,
@@ -62,6 +63,54 @@ function flattenCategory(category: string, value: unknown): Record<string, unkno
 
 const ERROR_ITEM = "_error";
 
+/** True for the `{ _error }` entry that stands for a failed read of one item. */
+function isFailedRead(value: unknown): boolean {
+  return isPlainObject(value) && ERROR_ITEM in value;
+}
+
+interface UnrestorableEntry { readonly category: string; readonly item?: string; readonly reason: string }
+
+/** Categories and items that the snapshot holds only as a failed read, so that no restore can write them. */
+function failedSnapshotReads(categories: Record<string, unknown>): UnrestorableEntry[] {
+  const entries: UnrestorableEntry[] = [];
+  for (const [category, value] of Object.entries(categories)) {
+    for (const [item, entry] of Object.entries(flattenCategory(category, value))) {
+      if (item === ERROR_ITEM) entries.push({ category, reason: String(entry) });
+      else if (isFailedRead(entry)) entries.push({ category, item, reason: String((entry as Record<string, unknown>)[ERROR_ITEM]) });
+    }
+  }
+  return entries;
+}
+
+/** Credentials that the snapshot holds only as `***`; a restore leaves them as they are on the device. */
+function redactedSnapshotItems(categories: Record<string, unknown>): string[] {
+  return Object.entries(categories).flatMap(([category, value]) =>
+    Object.entries(flattenCategory(category, value))
+      .filter(([, entry]) => entry === REDACTED_PLACEHOLDER)
+      .map(([item]) => `${category}/${item}`));
+}
+
+/** The items of `settings` whose value the snapshot does not hold, as `category/item: reason`. */
+export function itemsMissingFromSnapshot(
+  settings: Record<string, Record<string, unknown>>,
+  categories: Record<string, unknown>,
+): string[] {
+  const missing: string[] = [];
+  for (const [category, items] of Object.entries(settings)) {
+    const saved = flattenCategory(category, categories[category]);
+    if (ERROR_ITEM in saved) {
+      missing.push(`${category}: ${String(saved[ERROR_ITEM])}`);
+      continue;
+    }
+    for (const item of Object.keys(items)) {
+      const value = saved[item];
+      if (isFailedRead(value)) missing.push(`${category}/${item}: ${String((value as Record<string, unknown>)[ERROR_ITEM])}`);
+      else if (value === undefined || value === REDACTED_PLACEHOLDER) missing.push(`${category}/${item}: the backend reported no value`);
+    }
+  }
+  return missing;
+}
+
 function valuesEqual(wanted: unknown, actual: unknown): boolean {
   if (wanted !== null && typeof wanted === "object") return JSON.stringify(wanted) === JSON.stringify(actual);
   if (actual !== null && typeof actual === "object") return false;
@@ -81,7 +130,7 @@ function changedConfigItems(
     const originalItems = flattenCategory(category, original[category]);
     for (const [item, value] of Object.entries(wanted)) {
       // A failed read was stored as { _error }; it is not a device item and is never written.
-      if (item === ERROR_ITEM) continue;
+      if (item === ERROR_ITEM || isFailedRead(value)) continue;
       // A redacted credential was removed from the payload; it is never compared or written.
       if (JSON.stringify(originalItems[item]) !== JSON.stringify(value)) continue;
       if (value === undefined || value === REDACTED_PLACEHOLDER) continue;
@@ -118,13 +167,19 @@ function describeWriteFailure(details: unknown): { status?: number; message: str
 /**
  * Writes a versioned snapshot file (mode 0600; a new directory is private to the user, an existing
  * one keeps its mode). `categories` limits the snapshot to those categories. `c64_config restore`
- * and `diff` read the file.
+ * and `diff` read the file. An existing file is refused unless `overwrite` is set: it can be the
+ * only copy of the original settings.
  */
 export async function writeConfigSnapshot(
   client: unknown,
   path: string,
-  options: { includeSecretValues?: boolean; categories?: readonly string[] } = {},
+  options: { includeSecretValues?: boolean; categories?: readonly string[]; overwrite?: boolean } = {},
 ) {
+  const refuseExisting = () => {
+    throw new ToolValidationError(`${path} exists; pass overwrite: true to replace it, or use another path.`, { path: "$.overwrite" });
+  };
+  // Checked before the device is read; the exclusive write below decides.
+  if (!options.overwrite && await fs.lstat(path).then(() => true, () => false)) refuseExisting();
   await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const c = client as any;
   const [version, info, snapshotData] = await Promise.all([
@@ -143,7 +198,12 @@ export async function writeConfigSnapshot(
     categories: snapshotData.categories,
   };
   // The mode applies only when the file is created, so an existing file is tightened as well.
-  await fs.writeFile(path, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600 });
+  try {
+    await fs.writeFile(path, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600, flag: options.overwrite ? "w" : "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") refuseExisting();
+    throw error;
+  }
   await fs.chmod(path, 0o600);
   return snapshotData;
 }
@@ -166,7 +226,10 @@ export const tools: ToolDefinition[] = [
         const path = resolveHostPath(String(parsed.path), { purpose: action === "snapshot" ? "write" : "read" });
 
         if (action === "snapshot") {
-          const snapshotData = await writeConfigSnapshot(ctx.client, path, { includeSecretValues: parsed.includeSecretValues === true });
+          const snapshotData = await writeConfigSnapshot(ctx.client, path, {
+            includeSecretValues: parsed.includeSecretValues === true,
+            overwrite: parsed.overwrite === true,
+          });
           const failed = snapshotData.failed;
           return jsonResult({
             path,
@@ -176,7 +239,7 @@ export const tools: ToolDefinition[] = [
               ? {
                   partial: true,
                   failedReads: failed,
-                  warning: `${failed.length} configuration read(s) failed and are stored as _error; they are skipped by restore and diff. Run the snapshot again once the device answers.`,
+                  warning: `${failed.length} configuration read(s) failed and are stored as _error; restore and diff cannot use them. Run the snapshot again once the device answers.`,
                 }
               : {}),
           }, { success: true, ...(failed.length > 0 ? { partial: true } : {}) });
@@ -199,6 +262,20 @@ export const tools: ToolDefinition[] = [
           const changes = changedConfigItems(payload, current, validateSnapshotCategories(snapshot.categories));
           const changedItems = countItems(changes);
           const categories = Object.keys(changes);
+          const notRestored = failedSnapshotReads(snapshot.categories);
+          const credentialsNotRestored = redactedSnapshotItems(snapshot.categories);
+          const outcome = {
+            restored: notRestored.length === 0,
+            ...(notRestored.length > 0
+              ? {
+                  partial: true,
+                  notRestored,
+                  warning: `The snapshot holds no values for ${notRestored.map(({ category, item }) => item === undefined ? category : `${category}/${item}`).join(", ")}, because reading them failed when it was taken. They were not restored.`,
+                }
+              : {}),
+            ...(credentialsNotRestored.length > 0 ? { credentialsNotRestored } : {}),
+          };
+          const outcomeMetadata = { success: true, ...(notRestored.length > 0 ? { partial: true } : {}) };
           if (categories.length === 0) {
             // Device RAM already matches the snapshot, but flash can still hold older settings.
             if (parsed.applyToFlash) {
@@ -206,9 +283,9 @@ export const tools: ToolDefinition[] = [
               if (!saved.success) {
                 throw new ToolExecutionError("Configuration already matched the snapshot, but saving to flash failed", { details: normalizeErrorDetails(saved.details) });
               }
-              return jsonResult({ restored: true, changedItems: 0, categories: 0, savedToFlash: true }, { success: true });
+              return jsonResult({ ...outcome, changedItems: 0, categories: 0, savedToFlash: true }, outcomeMetadata);
             }
-            return jsonResult({ restored: true, changedItems: 0, categories: 0 }, { success: true });
+            return jsonResult({ ...outcome, changedItems: 0, categories: 0 }, outcomeMetadata);
           }
           const failedCategories: Array<{ category: string; status?: number; message: string }> = [];
           let restoredCategories: string[] = categories;
@@ -227,7 +304,7 @@ export const tools: ToolDefinition[] = [
           if (failedCategories.length > 0) {
             throw new ToolExecutionError(
               `Configuration restore failed for ${failedCategories.length} of ${categories.length} categories`,
-              { details: { restoredCategories, failedCategories, changedItems } },
+              { details: { restoredCategories, failedCategories, changedItems, ...(notRestored.length > 0 ? { notRestored } : {}) } },
             );
           }
           if (parsed.applyToFlash) {
@@ -236,7 +313,7 @@ export const tools: ToolDefinition[] = [
               throw new ToolExecutionError("Configuration restored, but saving to flash failed", { details: normalizeErrorDetails(saved.details) });
             }
           }
-          return jsonResult({ restored: true, changedItems, categories: categories.length, restoredCategories, ...(parsed.applyToFlash ? { savedToFlash: true } : {}) }, { success: true });
+          return jsonResult({ ...outcome, changedItems, categories: categories.length, restoredCategories, ...(parsed.applyToFlash ? { savedToFlash: true } : {}) }, outcomeMetadata);
         }
 
         const snapshot = await readSnapshotFile(path);
@@ -256,6 +333,7 @@ export const tools: ToolDefinition[] = [
           const changed: Record<string, { expected: unknown; actual: unknown }> = {};
           for (const item of new Set([...Object.keys(wanted), ...Object.keys(live)])) {
             if (item === ERROR_ITEM) continue;
+            if (isFailedRead(wanted[item]) || isFailedRead(live[item])) { unreadable.push(`${cat}/${item}`); continue; }
             const present = Object.prototype.hasOwnProperty.call(live, item);
             if (!Object.prototype.hasOwnProperty.call(wanted, item) || !present || !valuesEqual(wanted[item], live[item])) {
               changed[item] = { expected: wanted[item], actual: live[item] };

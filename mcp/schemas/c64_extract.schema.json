@@ -15,10 +15,10 @@
     "address": {
       "type": [
         "string",
+        "integer",
         "null"
       ],
-      "description": "Start address ($HHHH or decimal) Limits depend on op.",
-      "minLength": 1
+      "description": "Start address ($HHHH or decimal) Limits depend on op."
     },
     "length": {
       "type": "integer",

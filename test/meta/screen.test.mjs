@@ -1,6 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { metaModule } from "../../src/tools/meta/index.js";
+import { toolRegistry } from "../../src/tools/registry/index.js";
 import { createLogger, tmpPath } from "./helpers.mjs";
 import fs from "node:fs/promises";
 
@@ -34,6 +35,23 @@ test("wait_for_screen_text resolves when pattern appears", async () => {
   const body = res.structuredContent?.data;
   assert.equal(body?.matched, true);
   assert.ok(body?.elapsedMs >= 0);
+});
+
+test("a timeout names the text and shows the screen, directly and inside a batch", async () => {
+  const screen = ["", "?SYNTAX  ERROR   ", "READY.", ...Array(22).fill(" ".repeat(40))].join("\n");
+  const platform = { id: "c64u", features: [], limitedFeatures: [] };
+  const ctx = { client: { readScreen: async () => screen }, logger: createLogger(), rag: {}, platform, setPlatform: () => platform };
+  const args = { op: "wait_for_text", pattern: "NEVER", timeoutMs: 30, intervalMs: 20 };
+  const expected = 'Text "NEVER" did not appear within 30 ms. Screen (without blank rows):\n?SYNTAX  ERROR\nREADY.';
+  const direct = await toolRegistry.invoke("c64_memory", args, ctx);
+  assert.equal(direct.isError, true);
+  assert.equal(direct.content[0].text, expected);
+  assert.equal(direct.metadata.error.details.screen, screen);
+  const batch = await toolRegistry.invoke("c64_batch", { commands: [{ tool: "c64_memory", args }] }, ctx);
+  assert.equal(batch.structuredContent.data.results[0].error, expected);
+
+  const regex = await toolRegistry.invoke("c64_memory", { ...args, pattern: "a|b", isRegex: true }, { ...ctx, client: { readScreen: async () => " \n " } });
+  assert.equal(regex.content[0].text, "No match for /a|b/ appeared within 30 ms. The screen was blank.");
 });
 
 test("wait_for_screen_text fails on timeout", async () => {

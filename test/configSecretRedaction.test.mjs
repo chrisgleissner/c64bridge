@@ -135,7 +135,7 @@ test("config snapshot files are readable only by the owner, including a pre-exis
   const { file: existing } = tmpPath("config", "config-snapshot-mode-existing.json");
   await fs.writeFile(existing, "{}", { mode: 0o644 });
   await fs.chmod(existing, 0o644);
-  await metaModule.invoke("config_snapshot_and_restore", { action: "snapshot", path: existing }, ctx);
+  await metaModule.invoke("config_snapshot_and_restore", { action: "snapshot", path: existing, overwrite: true }, ctx);
   assert.equal((await fs.stat(existing)).mode & 0o777, 0o600);
 });
 
