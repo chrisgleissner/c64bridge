@@ -89,6 +89,7 @@ while [ $# -gt 0 ]; do
     -o) prg=$2; shift 2;;
     -m) map=$2; shift 2;;
     -Ln) lbl=$2; shift 2;;
+    --dbgfile) shift 2;;
     -*) echo "ld65: Error: Unknown option: $1" >&2; exit 1;;
     *) [ -f "$1" ] || { echo "ld65: Error: Cannot open '$1': No such file or directory" >&2; exit 1; }; shift;;
   esac
@@ -238,7 +239,7 @@ test("fake tools: ca65 and ld65 receive the arguments of the fixed argument tabl
     const unit = lines.find((l) => /^ca65 --cpu/.test(l));
     assert.match(unit, /^ca65 --cpu 6502X -g -D DEBUG=1 -D MODE=fast -o \S+\/u0\.o src\/main\.s$/);
     const link = lines.find((l) => /^ld65 -C/.test(l));
-    assert.match(link, /^ld65 -C \S+\/out\.cfg -o \S+\/out\.prg -m \S+\/out\.map -Ln \S+\/out\.lbl \S+\/u0\.o$/);
+    assert.match(link, /^ld65 -C \S+\/out\.cfg -o \S+\/out\.prg -m \S+\/out\.map -Ln \S+\/out\.lbl --dbgfile \S+\/out\.dbg \S+\/u0\.o$/);
   });
 });
 
