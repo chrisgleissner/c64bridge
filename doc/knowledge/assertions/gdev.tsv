@@ -123,8 +123,10 @@ GDEV-623	test	vice	src:BRIDGE:src/tools/registry/test.ts:600-650	2026-12-03	matr
 GDEV-624	design	bridge	src:BRIDGE:src/tools/registry/test.ts:99-114	2026-12-03	leaderboard server port required, bind loopback by default; covered by test/gd2Server*.test.mjs where present
 GDEV-625	test	bridge	src:BRIDGE:src/testing/scenario.ts:53	2026-12-03	step shape, MAX_FRAMES_LIMIT 200000, joy1/joy2 directions, key text; test:test/knowledge/gdevSkill.test.mjs
 GDEV-626	test	bridge	src:BRIDGE:src/testing/scenario.ts:127-210	2026-12-03	assert kinds memory (u8, u16, bcd 1-4 bytes), screenText, sprite, frameHash 8-64 hex; test:test/knowledge/gdevSkill.test.mjs
+GDEV-626b	test	bridge	test:test/gd2Scenario.test.mjs ; src:BRIDGE:src/testing/assertions.ts:75-130	2026-12-22	mask and case; the upper four bits of the VIC-II colour registers read as 1 and those of colour RAM are open bus
 GDEV-627	design	vice,c64u,u64	src:BRIDGE:src/testing/scenario.ts:196-206	2026-12-03	audio assertion semantics (voice active conditions, levelMin, clicksMax) are read from src/testing/assertions.ts and audio code; covered by test/gd2AudioAssert.test.mjs
 GDEV-628	design	bridge	src:BRIDGE:src/testing/scenario.ts:364-370	2026-12-03	result shape; covered by test/gd2Scenario.test.mjs
+GDEV-628b	design	vice	see:test/gd2Scenario.test.mjs ; see:test/gd2CrashVice.test.mjs ; src:BRIDGE:src/testing/scenarioRunnerVice.ts:300-355	2026-12-22	gd2CrashVice.test.mjs runs both crashes on x64sc 3.10
 GDEV-629	test	vice	src:BRIDGE:src/testing/recordReplay.ts:1-119	2026-12-03	record and replay arguments; test:test/knowledge/gdevSkill.test.mjs; behaviour covered by test/gd2Record*.test.mjs
 GDEV-630	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:137	2026-12-03	mode exact/tolerance; see GDEV-600 to GDEV-610; exact mode not run on a U64 or C64U (GDEV-682); the claim that assertions see the same state as on VICE is the design intent, and the turbo case is modelled only (GDEV-702)
 GDEV-631	test	bridge	src:BRIDGE:src/testing/unit.ts:1-60	2026-12-03	unit arguments; test:test/knowledge/gdevSkill.test.mjs

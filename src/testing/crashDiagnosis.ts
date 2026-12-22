@@ -3,7 +3,7 @@
  */
 import { disassemble } from "../tools/translation/disassembler.js";
 
-export type CrashVerdict = "running" | "jam" | "stuck_pc" | "pc_outside_code" | "stack_low" | "recorded_crash" | "no_record";
+export type CrashVerdict = "running" | "jam" | "brk" | "stuck_pc" | "pc_outside_code" | "stack_low" | "recorded_crash" | "no_record";
 
 export interface CpuSample {
   readonly pc: number;
@@ -86,6 +86,22 @@ export function jamText(jam: Jam, symbols?: ReadonlyMap<number, string>): string
   return `JAM opcode ${formatByte(jam.opcode)} at ${label(describe(jam.pc, symbols))}: the CPU is halted until a reset.`;
 }
 
+/** Where the KERNAL sends a BRK through its default vector $0316: a warm start that clears the screen and ends at READY. */
+export const KERNAL_BRK_HANDLER = 0xfe66;
+const KERNAL_BRK_CODE = [0x20, 0x15, 0xfd];
+
+/**
+ * Address of the BRK that led to `KERNAL_BRK_HANDLER`, for a CPU stopped there, or undefined when the program reached the
+ * address in another way: by a jump, by RESTORE, or in RAM of its own below the ROM. The interrupt entry at $FF48 leaves Y,
+ * X, A, the status with the B flag and the address after the BRK on the stack.
+ */
+export function brkOrigin(memory: Uint8Array, sp: number): number | undefined {
+  if (!KERNAL_BRK_CODE.every((byte, index) => memory[KERNAL_BRK_HANDLER + index] === byte)) return undefined;
+  const pulled = (offset: number) => memory[0x100 + ((sp + offset) & 0xff)]!;
+  const origin = ((pulled(5) | (pulled(6) << 8)) - 2) & 0xffff;
+  return (pulled(4) & 0x10) !== 0 && memory[origin] === 0x00 ? origin : undefined;
+}
+
 const JSR = 0x20;
 const STACK_LOW_LIMIT = 0x10;
 
@@ -137,6 +153,14 @@ export function returnAddresses(memory: Uint8Array, sp: number, depth: number): 
     }
   }
   return found;
+}
+
+/** Report for a CPU stopped at `KERNAL_BRK_HANDLER`; the PC is the address of the BRK. Undefined when no BRK led there. */
+export function diagnoseBrk(input: Omit<CrashInput, "samples" | "halted">, sp: number): CrashReport | undefined {
+  const origin = brkOrigin(input.memory, sp);
+  if (origin === undefined) return undefined;
+  const report = diagnoseCrash({ ...input, samples: [{ pc: origin, sp: (sp + 6) & 0xff }], halted: true });
+  return { ...report, verdict: "brk", notes: [`BRK at ${label(report.pc)}: the KERNAL cleared the screen and returned to BASIC.`] };
 }
 
 export function diagnoseCrash(input: CrashInput): CrashReport {

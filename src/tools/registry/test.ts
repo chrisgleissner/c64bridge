@@ -393,6 +393,13 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
+/** Labels by address, for reports; the first label of an address wins. */
+function labelsByAddress(symbols: ReadonlyMap<string, number>): Map<number, string> {
+  const labels = new Map<number, string>();
+  for (const [name, address] of symbols) if (!labels.has(address)) labels.set(address, name);
+  return labels;
+}
+
 /** The run starts a program: its labels and segments replace those of an earlier program. */
 function registerProgram(symbols: Map<string, number>, segments: readonly ProgramSegment[] = []): void {
   setViceSymbols(symbols);
@@ -503,6 +510,7 @@ async function execute(
       clock,
       bootToBasic: tools.bootToBasic,
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+      addressSymbols: labelsByAddress(symbols),
       ...(parsed.hardReset ? { hardReset: true } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
@@ -573,8 +581,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
       const prg = snapshotPath === undefined ? await readHostFile(program.prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
-      const addressSymbols = new Map<number, string>();
-      for (const [name, address] of symbols) if (!addressSymbols.has(address)) addressSymbols.set(address, name);
+      const addressSymbols = labelsByAddress(symbols);
       const codeRange = prg && prg.length >= 3
         ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
         : undefined;
@@ -774,6 +781,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           clock,
           bootToBasic: tools.bootToBasic,
           captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+          addressSymbols: labelsByAddress(symbols),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         return recordScenario(driver, {

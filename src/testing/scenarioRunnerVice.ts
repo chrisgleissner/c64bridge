@@ -27,14 +27,14 @@ import type {
   ViceRegisterValue,
   ViceResourceValue,
 } from "../vice/viceClient.js";
-import { diagnoseCrash, type CrashReport } from "./crashDiagnosis.js";
+import { diagnoseBrk, diagnoseCrash, jamAt, KERNAL_BRK_HANDLER, type CrashReport } from "./crashDiagnosis.js";
 import type { FuzzDriver } from "./fuzz.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
 import { loadIntoViceRam, readViceBank } from "../vice/memoryBanks.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
-import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
+import { FrameClockTimeoutError, ProgramCrashError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
 /** The Binary Monitor commands the driver uses; ViceClient implements it, tests pass a fake. */
 export interface ViceScenarioMonitor {
@@ -123,6 +123,14 @@ export function pictureHash(picture: BorderFrame): string {
   return createHash("sha256").update(size).update(picture.pixels).digest("hex");
 }
 
+/** The KERNAL loop that waits for a key: the BASIC prompt, INPUT, or a program that returned. */
+const isKeyWait = (address: string) => address >= "$E5CD" && address <= "$E5D6";
+
+function whereText({ pc }: CrashReport): string {
+  const place = pc.symbol ? `${pc.symbol} (${pc.address})` : pc.address;
+  return `the CPU was at ${place}${isKeyWait(pc.address) ? ", where the KERNAL waits for a key, as at the BASIC prompt after a program has returned" : ""}`;
+}
+
 export class ViceScenarioDriver implements FuzzDriver {
   readonly backend = "vice";
   readonly modes: readonly ResolvedMode[] = ["exact", "tolerance"];
@@ -133,6 +141,14 @@ export class ViceScenarioDriver implements FuzzDriver {
   private readonly checkpoints: number[] = [];
   private clockCheckpoint: number | undefined;
   private entryCheckpoint: number | undefined;
+  /** Stops the CPU where the KERNAL handles a BRK. */
+  private brkCheckpoint: number | undefined;
+  private brkHit = false;
+  /** A checkpoint other than the one for BRK was hit at the last stop. */
+  private otherHit = false;
+  /** PC of the last stop, and of the one before. */
+  private stopPc: number | undefined;
+  private lastFrame = Number.POSITIVE_INFINITY;
   private stops = 0;
   /** Frame the CPU is stopped at; -1 before the first frame-clock stop. */
   private frame = -1;
@@ -159,9 +175,14 @@ export class ViceScenarioDriver implements FuzzDriver {
     if (type === 0x11) {
       let checkpoint: ViceCheckpoint;
       try { checkpoint = this.monitor.decodeCheckpoint(frame); } catch { return; }
-      if (checkpoint.hit && this.checkpoints.includes(checkpoint.id)) this.hitPending = true;
+      if (!checkpoint.hit || !this.checkpoints.includes(checkpoint.id)) return;
+      this.hitPending = true;
+      if (checkpoint.id === this.brkCheckpoint) this.brkHit = true;
+      else this.otherHit = true;
     } else if (type === 0x62 && this.hitPending) {
       this.hitPending = false;
+      // Header of 12 bytes, then the PC.
+      this.stopPc = frame.length >= 14 ? frame.readUInt16LE(12) : undefined;
       this.stops += 1;
       this.wake?.();
     }
@@ -177,6 +198,7 @@ export class ViceScenarioDriver implements FuzzDriver {
       throw new ScenarioValidationError(`${where}: ${field} needs captured audio; VICE offers only SID register values.`, where);
     }));
     const { source, clock } = this.options;
+    this.lastFrame = plan.lastFrame ?? Number.POSITIVE_INFINITY;
     let entry: number | undefined;
     // Input held by c64_input or stored in the snapshot would steer the run; a running program ("running") keeps its input.
     if (source.kind === "snapshot") {
@@ -217,6 +239,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     } else {
       await this.armRasterClock(clock.line);
     }
+    if (source.kind !== "running") this.brkCheckpoint = await this.createCheckpoint({ start: KERNAL_BRK_HANDLER, end: KERNAL_BRK_HANDLER });
     if (source.kind === "prg") {
       const info = prgEntry(source.bytes);
       await this.monitor.keyboardFeed(info.load === BASIC_START ? "RUN\r" : `SYS${info.load}\r`);
@@ -229,7 +252,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     const { clock } = this.options;
     if (this.entryCheckpoint !== undefined && clock.kind === "raster") {
       // Run to the program's entry point, then arm the raster clock; not reaching the entry is a frame-0 clock failure.
-      await this.resumeUntilStop(this.firstFrameTimeoutMs(), 0, "the program's entry point was not reached");
+      await this.runToStop(this.firstFrameTimeoutMs(), 0, "the program's entry point was not reached");
       await this.monitor.checkpointDelete(this.entryCheckpoint);
       this.forget(this.entryCheckpoint);
       this.entryCheckpoint = undefined;
@@ -241,10 +264,13 @@ export class ViceScenarioDriver implements FuzzDriver {
       if (clock.kind === "raster") {
         // Wait for a raster above the line first, so the next stop is the line itself and, after a frame, the next one's.
         if (next > 0) await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "off-line"));
-        await this.resumeUntilStop(timeout, next);
+        await this.runToStop(timeout, next);
         await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "on-line"));
       }
-      await this.resumeUntilStop(timeout, next);
+      const previousPc = this.stopPc;
+      await this.runToStop(timeout, next);
+      // The raster clock goes on while the CPU stays at a JAM opcode. An unchanged PC is worth the read; the last frame has no successor that would show it.
+      if (clock.kind === "raster" && this.stopPc !== undefined && (this.stopPc === previousPc || next >= this.lastFrame)) await this.checkJam(next, this.stopPc);
       this.frame = next;
     }
   }
@@ -328,8 +354,48 @@ export class ViceScenarioDriver implements FuzzDriver {
     return (await this.monitor.cpuHistoryGet(count, 0, metadata)).map((entry) => entry.pc);
   }
 
-  /** Verdict for the machine after the frame clock stopped: PC, stack and memory as the CPU sees them. */
-  async diagnoseCrash(): Promise<CrashReport | undefined> {
+  /** Runs to the next stop of the clock or the entry point; throws when the program executed a BRK, or a JAM before a clock that never came. */
+  private async runToStop(timeoutMs: number, frame: number, reason?: string): Promise<void> {
+    for (;;) {
+      this.brkHit = false;
+      this.otherHit = false;
+      try {
+        await this.resumeUntilStop(timeoutMs, frame, reason);
+      } catch (error) {
+        if (!(error instanceof FrameClockTimeoutError) || this.options.source.kind === "running") throw error;
+        const report = await this.diagnoseCrash().catch(() => undefined);
+        if (report?.verdict === "jam") throw new ProgramCrashError(frame, report);
+        throw report ? new FrameClockTimeoutError(frame, timeoutMs, [reason ?? this.timeoutHint(), whereText(report)].filter(Boolean).join("; ")) : error;
+      }
+      if (!this.brkHit) return;
+      const state = await this.cpuState();
+      const report = state && diagnoseBrk({ memory: state.memory, ...this.crashContext() }, state.sp);
+      if (report) throw new ProgramCrashError(frame, report);
+      // The program came here in another way: it is not a crash, and the checkpoint would stop it again.
+      const id = this.brkCheckpoint!;
+      this.brkCheckpoint = undefined;
+      await this.monitor.checkpointDelete(id);
+      this.forget(id);
+      if (this.otherHit) return;
+    }
+  }
+
+  private async checkJam(frame: number, pc: number): Promise<void> {
+    if (this.options.source.kind === "running" || !await jamAt(this.monitor, pc)) return;
+    const report = await this.diagnoseCrash();
+    if (report?.verdict === "jam") throw new ProgramCrashError(frame, report);
+  }
+
+  private crashContext() {
+    return {
+      stackDepth: 16,
+      ...(this.options.codeRange ? { codeRange: this.options.codeRange } : {}),
+      ...(this.options.addressSymbols ? { symbols: this.options.addressSymbols } : {}),
+    };
+  }
+
+  /** PC, SP and the 64 KB the CPU sees. Every monitor command stops the CPU, so they belong to one stopped state. */
+  private async cpuState(): Promise<{ pc: number; sp: number; memory: Uint8Array } | undefined> {
     if (!this.monitor.registersGet) return undefined;
     const metadata = await this.registerMetadata();
     const values = await this.monitor.registersGet(0);
@@ -340,20 +406,18 @@ export class ViceScenarioDriver implements FuzzDriver {
     const pc = named("PC");
     const sp = named("SP");
     if (pc === undefined || sp === undefined) return undefined;
-    const memory = Uint8Array.from(await this.monitor.memGet(0, 0xffff));
-    // Every monitor command stops the CPU, so the registers above and the memory below are one stopped state.
-    const report = diagnoseCrash({
-      samples: [{ pc, sp: sp & 0xff }],
-      memory,
-      halted: true,
-      stackDepth: 16,
-      ...(this.options.codeRange ? { codeRange: this.options.codeRange } : {}),
-      ...(this.options.addressSymbols ? { symbols: this.options.addressSymbols } : {}),
-    });
+    return { pc, sp: sp & 0xff, memory: Uint8Array.from(await this.monitor.memGet(0, 0xffff)) };
+  }
+
+  /** Verdict for the machine after the frame clock stopped: PC, stack and memory as the CPU sees them. */
+  async diagnoseCrash(): Promise<CrashReport | undefined> {
+    const state = await this.cpuState();
+    if (!state) return undefined;
+    const report = diagnoseCrash({ samples: [{ pc: state.pc, sp: state.sp }], memory: state.memory, halted: true, ...this.crashContext() });
     // The single sample is the machine as the frame clock left it; the "not resumed" note says nothing about a crash.
     const notes = report.notes.filter((note) => !note.startsWith("The CPU was already stopped"));
     // The frame clock stopping says only that it was not reached; name a cause only when the opcode is a JAM.
-    // A JAM is decoded by diagnoseCrash. A BRK is not: the KERNAL handles it and the PC ends in ROM.
+    // A JAM is decoded by diagnoseCrash; a BRK through the default vector has stopped the run before (runToStop).
     if (report.verdict !== "jam") {
       const label = report.pc.symbol ? `${report.pc.symbol} (${report.pc.address})` : report.pc.address;
       notes.unshift(`frame clock not reached at PC=${label}; cause unknown.`);

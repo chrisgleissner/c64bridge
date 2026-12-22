@@ -153,6 +153,32 @@ function fakeDriver({ timeoutAt, finishError, failAt } = {}) {
 
 const counterAt = (frame, equals, extra = {}) => ({ frame, assert: [{ memory: { at: "$1000", type: "u8", equals }, ...extra }] });
 
+test("A:GDEV-626b a memory assertion compares only the bits of mask", async () => {
+  // Bits 4-7 of $D020 read as 1.
+  const obs = { readMemory: async (_address, length) => Uint8Array.of(0xf5, 0x12).subarray(0, length) };
+  const run = (memory) => evaluateAssert(parseTimeline([{ frame: 0, assert: [{ memory: { at: "$D020", ...memory } }] }], 1)[0].assert[0], obs, new Map());
+  assert.equal((await run({ type: "u8", equals: 5 })).passed, false);
+  assert.equal((await run({ type: "u8", equals: 5, mask: 0x0f })).passed, true);
+  const failed = await run({ type: "u16", equals: 0x0100, mask: 0x0f00 });
+  assert.deepEqual([failed.passed, failed.expected, failed.observed], [false, { equals: 0x0100, mask: 0x0f00 }, 0x0200]);
+  for (const [memory, message] of [
+    [{ type: "u8", equals: 0x15, mask: 0x0f }, /has a bit that mask clears/], [{ type: "bcd", equals: 1, mask: 1 }, /mask is only allowed with type u8 or u16|mask.*only allowed/], [{ type: "u8", equals: 0, mask: 256 }, /mask/],
+  ]) await assert.rejects(async () => run(memory), message);
+});
+
+test("A:GDEV-626b screenText ignores the case and names the closest row on a failure", async () => {
+  const obs = { readScreenText: async () => ["", "      GAME OVER", "SCORE 0100", ""].join("\n") };
+  const run = (text, present) => evaluateAssert({ screenText: { text, present } }, obs, new Map());
+  // A screen holds screen codes: whether "Game Over" shows as GAME OVER depends on the character set only.
+  const absent = await run("Game Over", false);
+  assert.equal(absent.passed, false);
+  assert.deepEqual(absent.observed, { present: true, row: 1, text: "GAME OVER" });
+  assert.equal((await run("Score", true)).passed, true);
+  assert.deepEqual((await run("Score 0200", true)).observed, { present: false, closestRow: 2, text: "SCORE 0100" });
+  assert.deepEqual((await run("zz", true)).observed, { present: false });
+  assert.equal((await run("zz", false)).passed, true);
+});
+
 test("input of a frame is applied before its assertions, which see the frames before it", async () => {
   const driver = fakeDriver();
   const steps = parseTimeline([{ frame: 2, input: { joy2: ["fire"] } }, counterAt(2, 0), counterAt(5, 3), { frame: 6, capture: { name: "x" } }], 10);
@@ -232,7 +258,16 @@ test("prgEntry reads the SYS target of a BASIC stub and the load address otherwi
  * A Binary Monitor fake: exit lets the CPU run to the next enabled stop-on-hit checkpoint (the
  * clock), which reports the hit and a stopped event like VICE does.
  */
-function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x0900, opcode = 0x00, history } = {}) {
+function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x0900, opcode = 0x00, history, sp = 0xf0, stopPc, brkAtExit } = {}) {
+  /** The stopped event of VICE: 12 header bytes and the PC; `stopPc` gives the PC of the n-th stop. */
+  let stops = 0;
+  let exits = 0;
+  const stopped = () => {
+    if (!stopPc) return Buffer.alloc(2);
+    const frame = Buffer.alloc(14);
+    frame.writeUInt16LE(pc = stopPc(stops++), 12);
+    return frame;
+  };
   const log = [];
   const checkpoints = new Map();
   const resources = new Map([["JoyPort2Device", 1], ["JoyPort1Device", 1]]);
@@ -258,7 +293,7 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x09
     async reset(type = 0) { log.push(`reset ${type}`); if (type === 1) ram.clear(); },
     async cpuHistoryGet(count) { return (history ?? [0x0810, 0x0812]).slice(-count).map((address) => ({ pc: address })); },
     async registersAvailable() { return [{ id: 3, name: "PC" }, { id: 4, name: "SP" }]; },
-    async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: 0xf0 }]; },
+    async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: sp }]; },
     async memGetBank(start, end) { return Buffer.alloc(end - start + 1); },
     async memSet(start, payload, bank = 0) { log.push(`memSet ${start.toString(16)} ${payload.length}`); monitor.writeBanks.push(bank); },
     writeBanks: [],
@@ -277,9 +312,12 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x09
       monitor.cpuRunning = true;
       if (started) { started = false; ram.set(0xc000, ((ram.get(0xc000) ?? 0) + 1) & 0xff); }
       log.push("exit");
-      const [id] = checkpoints.keys();
-      if (id !== undefined && !silent) {
-        setImmediate(() => { monitor.cpuRunning = false; handler(0x11, Buffer.from([id])); handler(0x62, Buffer.alloc(2)); });
+      exits += 1;
+      // The checkpoint at the KERNAL's BRK handler is hit only by the exit that `brkAtExit` names; $FE66 is then the PC.
+      const atBrk = exits === brkAtExit;
+      const id = [...checkpoints].find(([, options]) => (options.start === 0xfe66) === atBrk)?.[0];
+      if (id !== undefined && (!silent || atBrk)) {
+        setImmediate(() => { monitor.cpuRunning = false; handler(0x11, Buffer.from([id])); handler(0x62, stopped()); if (atBrk) pc = 0xfe66; });
       }
     },
     async joyportSet(port, value) { log.push(`joy ${port} ${value.toString(16)}`); },
@@ -307,11 +345,11 @@ test("VICE driver: label clock stops once per frame, attaches the joyport on fir
   assert.equal(result.passed, true, JSON.stringify(result.failed));
   const beforeCleanup = monitor.log.slice(0, monitor.log.indexOf("delete 1"));
   assert.equal(beforeCleanup.filter((entry) => entry === "exit").length, 4, "frames 0 to 3 each need one stop");
-  assert.deepEqual(monitor.log.slice(0, 5), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", 'keys "RUN\\r"']);
+  assert.deepEqual(monitor.log.slice(0, 6), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", "create 2 fe66-fe66", 'keys "RUN\\r"']);
   assert.equal(monitor.writeBanks[0], 1, "the program goes to the ram bank, so bytes under I/O do not reach the chips");
   const joy = monitor.log.indexOf(`set JoyPort2Device=${VICE_JOYPORT_IO_SIMULATION}`);
   assert.ok(joy > 0 && monitor.log[joy + 1] === "joy 2 ef");
-  assert.deepEqual(monitor.log.slice(-4), ["delete 1", "joy 2 ff", "set JoyPort2Device=1", "exit"]);
+  assert.deepEqual(monitor.log.slice(-5), ["delete 1", "delete 2", "joy 2 ff", "set JoyPort2Device=1", "exit"]);
   assert.equal(monitor.checkpoints.size, 0);
 });
 
@@ -326,9 +364,9 @@ test("VICE driver: a raster clock arms after the entry point and leaves the line
   await runScenario(parseTimeline([{ frame: 2, assert: [{ frameHash: "00000000" }] }], 10), driver, { maxFrames: 10 });
   const flow = monitor.log.filter((entry) => !entry.startsWith("memSet"));
   assert.deepEqual(flow, [
-    "create 1 80d-80d", 'keys "RUN\\r"', "exit", "delete 1", "create 2 0-ffff",
-    ...[0, 1, 2].flatMap(() => ["cond 2 RL < $00FB", "exit", "cond 2 RL >= $00FB", "exit"]), // frames 0, 1 and 2
-    "delete 2", "exit",
+    "create 1 80d-80d", "create 2 fe66-fe66", 'keys "RUN\\r"', "exit", "delete 1", "create 3 0-ffff",
+    ...[0, 1, 2].flatMap(() => ["cond 3 RL < $00FB", "exit", "cond 3 RL >= $00FB", "exit"]), // frames 0, 1 and 2
+    "delete 2", "delete 3", "exit",
   ]);
 });
 
@@ -452,9 +490,71 @@ test("VICE driver: a checkpoint hit that lands while finish deletes it leaves no
   });
   const result = await runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
   assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameClock"]);
-  assert.deepEqual(monitor.log.slice(-3), ["hit 1", "delete 1", "exit"]);
+  assert.deepEqual(monitor.log.slice(-4), ["hit 1", "delete 1", "delete 2", "exit"]);
   assert.equal(monitor.checkpoints.size, 0);
   assert.equal(monitor.cpuRunning, true, "the CPU stopped by the late hit runs again");
+});
+
+/** Runs a timeline of `frames` frames on the fake monitor with a raster or label clock and labels. */
+async function runOnFake(options, { clock = { kind: "raster", line: 251 }, frames = 5, ram = [], symbols } = {}) {
+  const monitor = fakeMonitor(options);
+  for (const [address, value] of ram) monitor.ram.set(address, value);
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg }, clock, bootToBasic: async () => ({ promptOk: true }), captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 60, frameTimeoutMs: 60, ...(symbols ? { addressSymbols: symbols } : {}),
+  });
+  const result = await runScenario(parseTimeline([{ frame: frames - 1, assert: [{ memory: { at: "$0002", type: "u8", equals: 0 } }] }], frames), driver, { maxFrames: frames });
+  assert.equal(monitor.checkpoints.size, 0);
+  return result;
+}
+const LABELS = new Map([[0x0840, "main"]]);
+/** A machine that executed BRK at $0850: KERNAL code at $FE66 and the frame that $FF48 pushed (Y, X, A, status, address + 2). */
+const BRK_RAM = [[0xfe66, 0x20], [0xfe67, 0x15], [0xfe68, 0xfd], [0x01f1, 3], [0x01f2, 2], [0x01f3, 1], [0x01f4, 0x30], [0x01f5, 0x52], [0x01f6, 0x08]];
+
+test("VICE driver: with a raster clock a program that stays at a JAM opcode fails with kind crash and the PC", async () => {
+  // Stops: the entry point, then two per frame. The program jams after frame 1.
+  const jammed = await runOnFake({ opcode: 0x02, stopPc: (stop) => (stop < 5 ? 0x0a00 + stop : 0x0843) }, { symbols: LABELS });
+  assert.equal(jammed.passed, false);
+  assert.equal(jammed.framesRun, 2);
+  const [crash] = jammed.failed;
+  assert.deepEqual([crash.kind, crash.frame], ["crash", 2]);
+  assert.deepEqual(crash.observed, { verdict: "jam", pc: "$0843", symbol: "main+3", note: "JAM opcode $02 at main+3 ($0843): the CPU is halted until a reset." });
+  // A JAM between the two stops of the last frame is read there, because no later stop shows it.
+  const last = await runOnFake({ opcode: 0x02, stopPc: (stop) => (stop < 10 ? 0x0a00 + stop : 0x0843) });
+  assert.deepEqual(last.failed.map((entry) => [entry.kind, entry.frame]), [["crash", 4], ["memory", 4]]);
+});
+
+test("VICE driver: a program that waits at one address, or returned to BASIC, passes with a raster clock", async () => {
+  for (const [name, pc, opcode] of [["jmp *", 0x0843, 0x4c], ["the BASIC prompt", 0xe5cd, 0xa5], ["the BASIC prompt", 0xe5d4, 0xf0]]) {
+    const result = await runOnFake({ opcode, stopPc: () => pc });
+    assert.equal(result.passed, true, `${name}: ${JSON.stringify(result.failed)}`);
+  }
+});
+
+test("VICE driver: a BRK that the KERNAL handles fails with kind crash and its address, with both clocks", async () => {
+  for (const clock of [{ kind: "raster", line: 251 }, { kind: "address", address: 0x0840, label: "main" }]) {
+    const result = await runOnFake({ brkAtExit: 4 }, { clock, ram: BRK_RAM, symbols: LABELS });
+    const [crash] = result.failed;
+    assert.equal(crash.kind, "crash", clock.kind);
+    assert.deepEqual(crash.observed, { verdict: "brk", pc: "$0850", symbol: "main+16", note: "BRK at main+16 ($0850): the KERNAL cleared the screen and returned to BASIC." });
+  }
+  // A jump to $FE66 leaves no BRK frame on the stack, and RAM of the program's own below the ROM holds other code.
+  for (const ram of [BRK_RAM.filter(([address]) => address !== 0x01f4), BRK_RAM.filter(([address]) => address < 0xfe00)]) {
+    const result = await runOnFake({ brkAtExit: 4 }, { ram });
+    assert.equal(result.passed, true, JSON.stringify(result.failed));
+  }
+});
+
+test("VICE driver: a label clock that stops names the JAM or where the CPU was", async () => {
+  const clock = { kind: "address", address: 0x0840, label: "main" };
+  const jam = await runOnFake({ silent: true, pc: 0x0843, opcode: 0x02 }, { clock, symbols: LABELS });
+  assert.deepEqual(jam.failed.map((entry) => entry.kind), ["crash", "memory"]);
+  assert.equal(jam.failed[0].observed.pc, "$0843");
+  const returned = await runOnFake({ silent: true, pc: 0xe5cd, opcode: 0xa5 }, { clock });
+  assert.equal(returned.failed[0].kind, "frameClock");
+  assert.match(returned.failed[0].observed, /main must execute once per frame; the CPU was at \$E5CD, where the KERNAL waits for a key/);
+  const elsewhere = await runOnFake({ silent: true, pc: 0x0850, opcode: 0x4c }, { clock, symbols: LABELS });
+  assert.match(elsewhere.failed[0].observed, /the CPU was at main\+16 \(\$0850\)\)\.$/);
 });
 
 // ------------------------------------------------------------------------------- tool
