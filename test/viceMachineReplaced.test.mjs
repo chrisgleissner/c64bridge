@@ -11,7 +11,9 @@ import { startViceMockServer } from "../src/vice/mockServer.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { clearViceSymbols, getViceSymbols, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
-setPlatform("vice");
+const originalPlatform = getPlatformStatus().id;
+test.before(() => setPlatform("vice"));
+test.after(() => setPlatform(originalPlatform));
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
 async function withVice(t, fn) {

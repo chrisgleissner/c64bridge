@@ -4,6 +4,8 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stopManagedViceProcessesSync } from "../src/device.js";
+import { startViceProcess } from "../src/vice/process.js";
 import { createConnectedClient } from "./helpers/mcpTestClient.mjs";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -56,4 +58,18 @@ test("a server that ends while Xvfb is starting stops it", { skip: process.platf
 test("a server that ends before the VICE monitor is ready stops the emulator", { skip: process.platform === "win32" }, async (t) => {
   const pid = await endServerDuringStart(t, "x64sc", { VICE_HEADLESS: "1", FORCE_XVFB: "" });
   await until("x64sc has gone", () => !alive(pid), 3_000);
+});
+
+test("the exit handler stops an emulator whose start has not finished", { skip: process.platform === "win32" }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-start-exit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const binary = path.join(dir, "x64sc");
+  const pidFile = path.join(dir, "pid");
+  fs.writeFileSync(binary, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 120\n`, { mode: 0o755 });
+  const starting = startViceProcess({ binary, host: "127.0.0.1", port: 1, headless: true, extraArgs: [] });
+  const ended = starting.then(() => "started", () => "failed");
+  const pid = Number(await until("the emulator was started", () => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()));
+  stopManagedViceProcessesSync();
+  await until("the emulator has gone", () => !alive(pid), 3_000);
+  assert.equal(await ended, "failed");
 });

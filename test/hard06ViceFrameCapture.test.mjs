@@ -3,6 +3,7 @@ import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
 import { ViceBackend } from "../src/device.js";
 import fs from "node:fs";
+import { startViceMockServer } from "../src/vice/mockServer.js";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 // Observed Display Get of x64sc 3.10 PAL (the READY screen): header values and the rectangles in the buffer.
@@ -203,4 +204,23 @@ knowledgeTest(["MON-137"], "area displayed on a canvas of another size returns t
   const { frames, warnings } = await client.captureFrames({ count: 1, area: "displayed" });
   assert.deepEqual([frames[0].width, frames[0].height], [10, 6]);
   assert.match(warnings[0], /displayed area is known only for a 504 x 312 canvas/);
+});
+
+test("a pause counts as an open debug session, and an exclusive connection can boot the machine", async () => {
+  const mock = await startViceMockServer();
+  const backend = new ViceBackend({ host: "127.0.0.1", port: mock.port });
+  backend.manageProcess = false;
+  try {
+    assert.equal(backend.debugSessionOpen(), false);
+    const ready = await backend.withExclusiveMonitor((_client, { bootToBasic }) => bootToBasic());
+    assert.equal(ready.promptOk, true);
+    await backend.pause();
+    assert.equal(backend.debugSessionOpen(), true);
+    await assert.rejects(() => backend.withExclusiveMonitor(async () => {}), /debug session is open/);
+    await backend.resume();
+    assert.equal(backend.debugSessionOpen(), false);
+  } finally {
+    await ViceBackend.endAllSessions();
+    await mock.stop();
+  }
 });

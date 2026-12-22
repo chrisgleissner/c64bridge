@@ -13,7 +13,9 @@ import { ViceBackend } from "../src/device.js";
 import { MOCK_ROM_BYTE, startViceMockServer } from "../src/vice/mockServer.js";
 import { setPlatform } from "../src/platform.js";
 
-setPlatform("vice");
+const originalPlatform = getPlatformStatus().id;
+test.before(() => setPlatform("vice"));
+test.after(() => setPlatform(originalPlatform));
 const RAM = 1, IO = 3;
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 const hex = (values) => Buffer.from(values).toString("hex").toUpperCase();
@@ -148,7 +150,7 @@ test("range operations read the RAM below ROM with bank ram, and say so when the
     assert.match(JSON.stringify(romDump.structuredContent), /KERNAL ROM/);
 
     mock.poke(0x0001, 0x35, RAM); // KERNAL and BASIC banked out: the CPU reads the RAM, so there is nothing to note
-    assert.doesNotMatch((await ok("c64_memory", save)).content[0].text, /ROM/);
+    assert.ok(!/ROM/.test((await ok("c64_memory", save)).content[0].text));
     assert.deepEqual([...fs.readFileSync(file)], data);
     const unknown = await call("c64_memory", { ...save, bank: "nope" });
     assert.match(JSON.stringify(unknown), /Unknown VICE memory bank/);

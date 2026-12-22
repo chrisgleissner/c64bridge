@@ -7,6 +7,8 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { C64Client } from "../src/c64Client.js";
+import { ViceBackend } from "../src/device.js";
 import { decodeTrack, settleDriveImage, snapshotDiskTracks } from "../src/vice/driveImage.js";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
@@ -121,6 +123,122 @@ test("a rebuild that differs only in the pending track is recognised by the byte
   fs.writeFileSync(file, mounted);
   assert.equal((await settleDriveImage(fakeDrive(file, scratched, [18]), file, mounted)).discardedWrite, false);
   assert.ok(fs.readFileSync(file).equals(scratched));
+});
+
+/** A G64 whose tracks are the raw bytes that the snapshot of `image` holds. */
+function g64Of(disk) {
+  const header = Buffer.alloc(12 + 84 * 8);
+  header.write("GCR-1541", "latin1");
+  header[9] = 84;
+  const tracks = [];
+  let offset = header.length;
+  for (let track = 1; track <= 35; track += 1) {
+    const raw = encodeTrack(disk, track, 2 * track - 2);
+    const size = Buffer.alloc(2);
+    size.writeUInt16LE(raw.length);
+    header.writeUInt32LE(offset, 12 + (2 * track - 2) * 4);
+    tracks.push(size, raw);
+    offset += 2 + raw.length;
+  }
+  return Buffer.concat([header, ...tracks]);
+}
+
+test("a G64 is compared by its raw tracks", async (t) => {
+  const disk = image([18, 0, 2], [17, 0, 3]);
+  const g64 = path.join(path.dirname(workFile(t, disk)), "work.g64");
+  const idle = { dumpSnapshot: async (target) => fs.writeFileSync(target, snapshotOf(disk)) };
+  fs.writeFileSync(g64, g64Of(disk));
+  assert.equal((await settleDriveImage(idle, g64)).state, "current");
+  fs.writeFileSync(g64, g64Of(image([18, 0, 9])));
+  assert.equal((await settleDriveImage(idle, g64)).state, "changed_on_host");
+});
+
+test("a VICE that writes no snapshot of the disk leaves the state unknown", async (t) => {
+  const file = workFile(t, image());
+  const settled = await settleDriveImage({ dumpSnapshot: async (target) => fs.writeFileSync(target, "") }, file);
+  assert.deepEqual([settled.state, settled.discardedWrite], ["unknown", false]);
+});
+
+/** A client on a VICE whose drive 8 holds `disk` with track 18 pending; every command that moves the head writes it. */
+function attachedDrive(file, disk, known) {
+  const pending = [18];
+  const drive = { portB: 0, pcr: 0xee };
+  const write = () => {
+    const handle = fs.openSync(file, "r+");
+    for (const track of pending.splice(0)) fs.writeSync(handle, disk, START[track], SECTORS(track) * 256, START[track]);
+    fs.closeSync(handle);
+  };
+  const monitor = {
+    async dumpSnapshot(target) { write(); fs.writeFileSync(target, snapshotOf(disk)); },
+    async undumpSnapshot() { write(); return 0xe5cd; },
+    async resetDrive() { write(); },
+    async resourceSet() { write(); },
+    async resourceGet() { return { type: "int", value: 1541 }; },
+    async memGetBank(start) { return Buffer.from([start === 0x1c00 ? drive.portB : drive.pcr]); },
+    async exitMonitor() { drive.onResume?.(); },
+  };
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  backend.manageProcess = false;
+  backend.withClient = async (fn) => fn(monitor);
+  backend.withMonitor = async (fn) => fn(monitor);
+  backend.attachedImages.set(8, file);
+  backend.attachedImageBytes.set(8, known);
+  const client = new C64Client("http://127.0.0.1:1");
+  client.facadePromise = Promise.resolve(backend);
+  return { backend, client, drive };
+}
+
+test("no operation lets the drive write a pending track into an image that the host rebuilt", async (t) => {
+  const mounted = image([18, 0, 1]);
+  const saved = image([18, 0, 2], [17, 0, 3]);
+  const rebuilt = image([18, 0, 7], [17, 0, 8]);
+  const operations = {
+    "drive reset": ({ backend }) => backend.driveReset("drive8"),
+    "drive off": ({ backend }) => backend.driveOff("drive8"),
+    "drive mode": ({ backend }) => backend.driveSetMode("drive8", "1571"),
+    "config set": ({ backend }) => backend.configSet("Drives", "Drive8Type", "1571"),
+    "config batch": ({ backend }) => backend.configBatchUpdate({ Drives: { Drive8Type: 1571 } }),
+    "resource set": ({ client }) => client.viceResourceSet("Drive8Type", 1571),
+    "snapshot save": ({ client }) => client.viceSnapshotSave(path.join(os.tmpdir(), `drive-image-${process.pid}.vsf`), { saveDisks: true }),
+    "snapshot restore": ({ client }) => client.viceSnapshotRestore("game.vsf"),
+  };
+  for (const [name, run] of Object.entries(operations)) {
+    const file = workFile(t, rebuilt);
+    await run(attachedDrive(file, saved, mounted));
+    assert.ok(fs.readFileSync(file).equals(rebuilt), `${name} changed the rebuilt image`);
+    const own = workFile(t, image([18, 0, 1], [17, 0, 3]));
+    await run(attachedDrive(own, saved, mounted));
+    assert.ok(fs.readFileSync(own).equals(saved), `${name} lost the drive's own write`);
+  }
+  fs.rmSync(path.join(os.tmpdir(), `drive-image-${process.pid}.vsf`), { force: true });
+});
+
+test("list_drives waits for the drive, has it write the track and reports the host file", async (t) => {
+  const saved = image([18, 0, 2], [17, 0, 3]);
+  const hostImage = async ({ backend }) => (await backend.drivesList()).find((entry) => entry.id === "drive8")?.hostImage;
+  const open = (bytes = image([18, 0, 1], [17, 0, 3])) => {
+    const file = workFile(t, bytes);
+    return { file, ...attachedDrive(file, saved, image([18, 0, 1])) };
+  };
+
+  const closing = open();
+  closing.drive.portB = 0x08; // the light is on until the program closes its file
+  closing.drive.onResume = () => { closing.drive.portB = 0; };
+  assert.deepEqual(await hostImage(closing), { state: "current" });
+  assert.ok(fs.readFileSync(closing.file).equals(saved));
+
+  const stopped = open();
+  stopped.backend.isCpuStopped = () => true; // the drive cannot go on, so there is no wait
+  stopped.drive.portB = 0x08;
+  assert.equal((await hostImage(stopped)).state, "open");
+  stopped.drive.pcr = 0xce; // CB2 low: the head writes
+  assert.equal((await hostImage(stopped)).state, "writing");
+
+  assert.equal((await hostImage(open(image([18, 0, 7], [17, 0, 8])))).state, "changed_on_host");
+
+  const unreadable = open();
+  fs.rmSync(unreadable.file);
+  assert.equal(await hostImage(unreadable), undefined);
 });
 
 // ------------------------------------------------------------------------------------------------------- real x64sc
