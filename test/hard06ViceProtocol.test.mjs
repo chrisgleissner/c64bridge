@@ -227,6 +227,56 @@ test("VICE-4 the first operation after the emulator was replaced reports it once
   }
 });
 
+test("a VICE that ends during a call is named with what is lost, and the first result of the new one repeats it once", async () => {
+  const { ViceBackend, ViceSessionLostError } = await import("../src/device.js");
+  const { reportCpu } = await import("../src/tools/debugStop.js");
+  const saved = { VICE_TEST_TARGET: process.env.VICE_TEST_TARGET, VICE_BINARY: process.env.VICE_BINARY };
+  delete process.env.VICE_TEST_TARGET;
+  process.env.VICE_BINARY = "/nonexistent/dir/x64sc";
+  let server = await startViceMockServer();
+  const { port } = server;
+  /** Ends the emulator while it still owes the answer to a command. */
+  const endDuring = async (call) => {
+    await call(async (client) => {
+      server.hang = true;
+      const pending = client.info();
+      pending.catch(() => {});
+      await server.stop();
+      return await pending;
+    });
+  };
+  try {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    const warnings = [];
+    const ctx = { logger: { warn: (text) => warnings.push(text) }, client: {
+      viceWaitForStop: (ms) => backend.waitForStop(ms), viceInspect: (fn) => backend.withMonitor(fn),
+      viceRegistersAvailable: () => backend.withMonitor((client) => client.registersAvailable()), viceRegistersGet: () => backend.withMonitor((client) => client.registersGet()),
+    } };
+    for (const [name, call] of [["one connection", (fn) => backend.withMonitor(fn)], ["the session", (fn) => backend.controlCpu(fn)]]) {
+      await backend.readMemory(0x0400, 1);
+      await assert.rejects(endDuring(call), (error) => error instanceof ViceSessionLostError
+        && /^VICE has ended during this call \(.+\)\. Its memory, the loaded program, attached disk images and checkpoints are gone\. The next call starts a new, empty machine\.$/.test(error.message), name);
+      server = await startViceMockServer({ port });
+      // A report about the CPU leaves out what it cannot read, but not this.
+      await assert.rejects(reportCpu(ctx), /VICE was started again: the machine was reset/, name);
+      assert.equal((await backend.readMemory(0x0400, 4)).length, 4, name);
+    }
+    assert.deepEqual(warnings, []);
+    // A broken connection to an emulator that still runs is something else.
+    await assert.rejects(backend.withMonitor(async (client) => {
+      server.hang = true;
+      const pending = client.info();
+      pending.catch(() => {});
+      server.dropConnections();
+      try { return await pending; } finally { server.hang = false; }
+    }), (error) => !(error instanceof ViceSessionLostError));
+    assert.equal((await backend.readMemory(0x0400, 4)).length, 4);
+  } finally {
+    await server.stop();
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
 test("VICE-7 a cold start waits for the emulator's own boot: no reset, no fixed 1 s sleep", async () => {
   const { ViceBackend } = await import("../src/device.js");
   const fs = await import("node:fs");

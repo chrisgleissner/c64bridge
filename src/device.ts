@@ -1174,6 +1174,35 @@ export class ViceBackend implements C64Facade {
     if (s.explicitPause) this.pauseClearedListener?.();
   }
 
+  /**
+   * The error to report when the connection broke during a call. When nothing listens on the port any more, VICE has
+   * ended with everything it held, and the error says so instead of only naming the socket. The next call reports the
+   * restart once, so the notice of the lost session is not needed as well.
+   */
+  private async explainBreak(client: ViceClient, error: unknown): Promise<unknown> {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (client.isOpen || !/ECONNRESET|EPIPE|connection closed/i.test(reason) || await this.portAnswers()) return error;
+    this.lostNotice = null;
+    this.externalVerified = false;
+    this.noteRestart("VICE had ended during an earlier call.");
+    return new ViceSessionLostError(`VICE has ended during this call (${reason}). Its memory, the loaded program, attached disk images and checkpoints are gone.`
+      + (this.manageProcess ? " The next call starts a new, empty machine." : ""));
+  }
+
+  /** Whether something still listens on the monitor port. A process that is ending gets a moment to close it. */
+  private async portAnswers(): Promise<boolean> {
+    await delay(50);
+    const probe = new ViceClient();
+    try {
+      await probe.connect(this.port, this.host, { connectTimeoutMs: 1_000 });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      probe.close();
+    }
+  }
+
   private takeLostNotice(): string | null {
     const notice = this.lostNotice;
     this.lostNotice = null;
@@ -1377,7 +1406,7 @@ export class ViceBackend implements C64Facade {
         if (!s.client.isOpen) this.markLost(s, error instanceof Error ? error.message : String(error));
         else await this.settle(s).catch(() => {});
       }
-      throw error;
+      throw await this.explainBreak(s.client, error);
     } finally {
       s.checkpointMutationPending = false;
       s.busy = false;
@@ -1597,6 +1626,8 @@ export class ViceBackend implements C64Facade {
     try {
       if (this.debugEnabled) console.error("[vice-backend] connected to VICE monitor");
       return await fn(client);
+    } catch (error) {
+      throw launch ? await this.explainBreak(client, error) : error;
     } finally {
       if (options?.resumeOnClose !== false) {
         await resumeViceMonitor(client);
@@ -1994,7 +2025,7 @@ export class ViceBackend implements C64Facade {
           if (!session.client.isOpen) this.markLost(session, error instanceof Error ? error.message : String(error));
           else if (!this.sessionNeeded(session)) this.endSession(session);
         }
-        throw error;
+        throw await this.explainBreak(session.client, error);
       } finally {
         session.busy = false;
       }
