@@ -10,9 +10,9 @@ export const realVice = process.env.VICE_TEST_TARGET === "vice" && process.env.V
 /**
  * Runs `fn(call)` against a managed VICE; `call` returns the data of a successful tool result. `vice` (optional, from
  * test/helpers/knowledgeVice.mjs) names the emulator and the environment that finds its ROM images; `viceArgs` are
- * further options for it.
+ * further options for it, and `env` further variables for the server.
  */
-export async function realViceSession({ port, display, vice, viceArgs = "" }, fn) {
+export async function realViceSession({ port, display, vice, viceArgs = "", env = {} }, fn) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd1-"));
   const config = path.join(directory, "config.json");
   // Only VICE is configured, so the run cannot contact a hardware backend.
@@ -21,7 +21,7 @@ export async function realViceSession({ port, display, vice, viceArgs = "" }, fn
     env: {
       ...(vice ? { VICE_BINARY: vice.binary, ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) } : {}),
       C64_MODE: "vice", C64BRIDGE_CONFIG: config, VICE_PORT: String(port), VICE_XVFB_DISPLAY: display,
-      FORCE_XVFB: "1", VICE_VISIBLE: "false", VICE_WARP: "true", VICE_TEST_TARGET: "", VICE_ARGS: `-sounddev dummy${vice ? " -drive8type 1541" : ""} ${viceArgs}`.trim(),
+      FORCE_XVFB: "1", VICE_VISIBLE: "false", VICE_WARP: "true", VICE_TEST_TARGET: "", VICE_ARGS: `-sounddev dummy${vice ? " -drive8type 1541" : ""} ${viceArgs}`.trim(), ...env,
     },
   });
   const request = async (name, args) => {

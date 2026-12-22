@@ -229,6 +229,49 @@ test("run_scenario takes machine: an invalid profile is a validation error and n
   });
 });
 
+// ------------------------------------------------------------------------------------ several starts
+
+test("the last handle restores the original configuration after several starts, and keeps a setting that was changed in between", async () => {
+  const { dir, prg } = tempPrg();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const run = async (machine) => data(await program(client, "c64u", { op: "run_prg", path: prg, location: "host", machine })).machine.restoreHandle;
+      const before = clone(c64u.state.configs);
+      const first = await run(profile);
+      const second = await run(profile);
+      // A third start with another profile: the REU of the earlier ones is still on and has to go as well.
+      const third = await run({ turbo: 8 });
+      assert.equal(new Set([first, second, third]).size, 3);
+      await config(client, "c64u", { op: "restore", path: third });
+      assert.deepEqual(c64u.state.configs, before);
+
+      // After a restore, a value that the user sets is the original one for the next start, even where the earlier profile named the item.
+      c64u.state.configs["U64 Specific Settings"]["CPU Speed"] = " 4";
+      const changed = clone(c64u.state.configs);
+      await config(client, "c64u", { op: "restore", path: await run(profile) });
+      assert.deepEqual(c64u.state.configs, changed);
+      // The same with apply_profile, whose handle is the snapshot path; a deleted earlier snapshot does not stop the start.
+      const applied = data(await config(client, "c64u", { op: "apply_profile", machine: profile }));
+      await config(client, "c64u", { op: "restore", path: data(await config(client, "c64u", { op: "apply_profile", machine: profile })).snapshotPath });
+      assert.deepEqual(c64u.state.configs, changed);
+      fs.rmSync(applied.snapshotPath, { force: true });
+      assert.ok(await run(profile));
+    });
+    await withMocks("vice", async (client) => {
+      const value = async () => (await client.viceResourceGet("MachineVideoStandard")).value;
+      const before = await value();
+      const run = async () => data(await program(client, "vice", { op: "run_prg", path: prg, machine: { videoStandard: "NTSC" } })).machine.restoreHandle;
+      await run();
+      const second = await run();
+      assert.equal(await value(), 2);
+      await config(client, "vice", { op: "restore", path: second });
+      assert.equal(await value(), before);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ------------------------------------------------------------------------------------ real VICE (roadmap T4 b)
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -43,7 +43,7 @@ import { stereoToCenteredMono } from "../../audio/record_and_analyze_audio.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
-import { runUnitCases, hex4, type UnitCase } from "../../testing/unit.js";
+import { runUnitCases, hex4, type UnitCase, type UnitExpect, type UnitInput } from "../../testing/unit.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
 import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
 import {
@@ -58,6 +58,7 @@ import {
   type StateRange,
 } from "../../testing/fuzz.js";
 import { resolveAddress } from "../../testing/assertions.js";
+import { stripHexByteSeparators } from "../hex.js";
 import { JOY_DIRECTIONS } from "../../testing/scenario.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
@@ -99,6 +100,24 @@ export const frameClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
+type ScenarioClockArg = FrameClockArg & { counter?: string };
+
+/** The clock of a run that visits only the frames of its steps. */
+const scenarioClockSchema = listed(
+  objectSchema<ScenarioClockArg>({
+    properties: {
+      label: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
+      rasterLine: optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 311 })),
+      counter: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
+    },
+    additionalProperties: false,
+  }),
+  { type: "object", properties: { label: {}, rasterLine: {}, counter: {} } },
+);
+
+/** The clock of an operation that needs every frame; published like the other, because all operations of the tool share one listing. */
+const everyFrameClockSchema = listed(frameClockSchema, scenarioClockSchema.jsonSchema);
+
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
 const serverSchema = listed(
@@ -120,7 +139,7 @@ const runScenarioArgsSchema = objectSchema({
   properties: {
     op: literalSchema("run_scenario"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: scenarioClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
@@ -144,10 +163,29 @@ const flagsSchema = objectSchema({
   properties: Object.fromEntries(["c", "z", "n", "v", "d", "i"].map((key) => [key, optionalSchema(booleanSchema())])),
   additionalProperties: false,
 });
-const memoryEntrySchema = objectSchema<{ at: number; bytes: readonly number[] }>({
+/** A label, "$C000", "0xC000" or a decimal address; a number is an address. */
+const entrySchema: Schema<string | number> = {
+  jsonSchema: {},
+  parse(value, path = "$.entry") {
+    if (typeof value === "number") return numberSchema({ integer: true, minimum: 0, maximum: 0xffff }).parse(value, path);
+    return stringSchema({ minLength: 1, maxLength: 256 }).parse(value, path);
+  },
+};
+/** An array of byte values, or hex digits such as "$01 0A" or "010A". */
+const unitBytesSchema: Schema<readonly number[]> = {
+  jsonSchema: {},
+  parse(value, path = "$.bytes") {
+    if (typeof value !== "string") return arraySchema(byteSchema, { minItems: 1, maxItems: 0x10000 }).parse(value, path);
+    const digits = stripHexByteSeparators(value);
+    if (!/^(?:[0-9a-f]{2})+$/i.test(digits)) validation('bytes must be an array of byte values or pairs of hex digits such as "$01 0A".', path);
+    return Array.from(Buffer.from(digits, "hex"));
+  },
+};
+type UnitMemoryArg = { at: string | number; bytes: readonly number[] };
+const memoryEntrySchema = objectSchema<UnitMemoryArg>({
   properties: {
-    at: numberSchema({ integer: true, minimum: 0, maximum: 0xffff }),
-    bytes: arraySchema(byteSchema, { minItems: 1, maxItems: 0x10000 }),
+    at: entrySchema,
+    bytes: unitBytesSchema,
   },
   required: ["at", "bytes"],
   additionalProperties: false,
@@ -169,14 +207,6 @@ const unitCaseSchema = objectSchema({
   },
   additionalProperties: false,
 });
-/** A label, "$C000", "0xC000" or a decimal address; a number is an address. */
-const entrySchema: Schema<string | number> = {
-  jsonSchema: {},
-  parse(value, path = "$.entry") {
-    if (typeof value === "number") return numberSchema({ integer: true, minimum: 0, maximum: 0xffff }).parse(value, path);
-    return stringSchema({ minLength: 1, maxLength: 256 }).parse(value, path);
-  },
-};
 
 const unitArgsSchema = objectSchema({
   description: "Headless subroutine test",
@@ -198,7 +228,7 @@ const replayArgsSchema = objectSchema({
   properties: {
     op: literalSchema("replay"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: scenarioClockSchema,
     timelinePath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     verbose: listed(optionalSchema(booleanSchema()), {}),
@@ -212,7 +242,7 @@ const recordArgsSchema = objectSchema({
   properties: {
     op: literalSchema("record"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: everyFrameClockSchema,
     frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
     overwrite: listed(optionalSchema(booleanSchema()), {}),
@@ -240,7 +270,7 @@ const fuzzArgsSchema = objectSchema({
   properties: {
     op: literalSchema("fuzz"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: everyFrameClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     seed: listed(numberSchema({ integer: true, minimum: 0, maximum: 0xffffffff }), { type: "integer" }),
     runs: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_RUNS }), { type: "integer" }),
@@ -292,7 +322,7 @@ interface TestOperationMap extends OperationMap {
   readonly fuzz: Record<string, unknown>;
 }
 
-function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>): number {
+function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>, path = "$.entry"): number {
   if (typeof entry === "number") return entry;
   const numeric = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(entry);
   if (numeric) return parseInt(numeric[1]!, 16);
@@ -303,9 +333,26 @@ function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, numbe
   const address = symbols.get(entry) ?? symbols.get(entry.replace(/^\./, ""));
   if (address === undefined) {
     const known = [...symbols.keys()].slice(0, 20).join(", ");
-    validation(`entry ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, "$.entry");
+    validation(`${path.endsWith(".at") ? "at" : "entry"} ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, path);
   }
   return address;
+}
+
+type UnitCaseArg = Omit<UnitCase, "in" | "expect"> & {
+  in?: Omit<UnitInput, "memory"> & { memory?: readonly UnitMemoryArg[] };
+  expect?: Omit<UnitExpect, "memory"> & { memory?: readonly UnitMemoryArg[] };
+};
+
+/** The cases with the labels of `memory[].at` resolved. */
+function resolveCases(cases: readonly UnitCaseArg[], symbols: ReadonlyMap<string, number>): UnitCase[] {
+  return cases.map((testCase, index) => {
+    const state = <T extends { memory?: readonly UnitMemoryArg[] }>(side: "in" | "expect", value: T | undefined) => value && {
+      ...value,
+      ...(value.memory ? { memory: value.memory.map(({ at, bytes }, entry) => ({ at: resolveEntry(at, symbols, `$.cases[${index}].${side}.memory[${entry}].at`), bytes })) } : {}),
+    };
+    const { in: input, expect, ...rest } = testCase;
+    return { ...rest, ...(input ? { in: state("in", input) } : {}), ...(expect ? { expect: state("expect", expect) } : {}) } as UnitCase;
+  });
 }
 
 function validation(message: string, path: string): never {
@@ -328,7 +375,7 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
 }
 
 interface ScenarioRequest {
-  program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
+  program: ProgramArg; frameClock: ScenarioClockArg; snapshot?: string; maxFrames: number;
   timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg; hardReset?: boolean;
 }
 
@@ -360,10 +407,11 @@ function checkServerBind(spec: ServerArg | undefined): void {
   }
 }
 
-function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
+function clockSpecOf(frameClock: ScenarioClockArg): FrameClockSpec {
   const clockKeys = [frameClock.label, frameClock.rasterLine].filter((value) => value !== undefined);
   if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
-  return frameClock.label !== undefined ? { label: frameClock.label } : { rasterLine: frameClock.rasterLine! };
+  if (frameClock.counter !== undefined && frameClock.label === undefined) validation("frameClock.counter needs a label clock.", "$.frameClock.counter");
+  return frameClock.label !== undefined ? { label: frameClock.label, ...(frameClock.counter !== undefined ? { counter: frameClock.counter } : {}) } : { rasterLine: frameClock.rasterLine! };
 }
 
 /**
@@ -385,12 +433,19 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
     segments = manifestSegments(manifest);
     if (manifest.segments.length > 0) reservedEnd = Math.max(...manifest.segments.map((segment) => segment.end));
   }
-  if (prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
+  if (prgPath === undefined && needPrg) validation("program needs prgPath.", "$.program.prgPath");
   const symbols = symbolsFile !== undefined
     ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
   const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
   return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
+}
+
+/** Labels by address, for reports; the first label of an address wins. */
+function labelsByAddress(symbols: ReadonlyMap<string, number>): Map<number, string> {
+  const labels = new Map<number, string>();
+  for (const [name, address] of symbols) if (!labels.has(address)) labels.set(address, name);
+  return labels;
 }
 
 /** The run starts a program: its labels and segments replace those of an earlier program. */
@@ -504,6 +559,7 @@ async function execute(
       bootToBasic: tools.bootToBasic,
       loadSnapshot: tools.loadSnapshot,
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+      addressSymbols: labelsByAddress(symbols),
       ...(parsed.hardReset ? { hardReset: true } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
@@ -549,21 +605,11 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
         maxFailures?: number; frameTimeoutMs?: number;
       };
       const { program } = parsed;
-      if (program.project !== undefined) {
-        validation("fuzz does not take program.project; pass prgPath (and symbolsFile).", "$.program.project");
-      }
-      if (program.prgPath === undefined && parsed.snapshot === undefined) validation("program needs prgPath.", "$.program.prgPath");
       if (parsed.softlockFrames > parsed.framesPerRun) validation("softlockFrames cannot exceed framesPerRun.", "$.softlockFrames");
       if (parsed.runs * parsed.framesPerRun > MAX_FUZZ_TOTAL_FRAMES) validation(`runs x framesPerRun is ${parsed.runs * parsed.framesPerRun}; the limit is ${MAX_FUZZ_TOTAL_FRAMES}.`, "$.runs");
       if (parsed.policy !== undefined && parsed.policy !== "random" && parsed.runs > 1) validation("a script policy gives every run the same input; use runs 1 or the random policy.", "$.runs");
-      const clockKeys = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
-      if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
-      const clockSpec: FrameClockSpec = parsed.frameClock.label !== undefined
-        ? { label: parsed.frameClock.label }
-        : { rasterLine: parsed.frameClock.rasterLine! };
-      const symbols = program.symbolsFile !== undefined
-        ? parseSymbolFile((await readHostFile(program.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
-        : new Map<string, number>();
+      const clockSpec = clockSpecOf(parsed.frameClock);
+      const { symbols, prg, segments } = await loadProgram(program, parsed.snapshot === undefined);
       const clock = resolveFrameClock(clockSpec, symbols);
       parsed.stateHash.forEach((range, index) => {
         try { resolveAddress(range.at, symbols); } catch (error) {
@@ -573,15 +619,13 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       const outputDir = resolveHostPath(parsed.outputDir, { purpose: "write" });
       const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
-      const prg = snapshotPath === undefined ? await readHostFile(program.prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
-      const addressSymbols = new Map<number, string>();
-      for (const [name, address] of symbols) if (!addressSymbols.has(address)) addressSymbols.set(address, name);
+      const addressSymbols = labelsByAddress(symbols);
       const codeRange = prg && prg.length >= 3
         ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
         : undefined;
 
       const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
-        registerProgram(symbols);
+        registerProgram(symbols, segments);
         return runFuzz({
           createDriver: () => new ViceScenarioDriver(client, {
             source: prg ? { kind: "prg", bytes: prg } : { kind: "snapshot", path: snapshotPath! },
@@ -635,7 +679,7 @@ const matrixArgsSchema = objectSchema({
     op: literalSchema("matrix"),
     scenarioPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), { type: "string" }),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: scenarioClockSchema,
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }),
     diffEvery: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 1000 })), { type: "integer" }),
@@ -684,7 +728,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
   unit: async (args, ctx) => {
     try {
       const parsed = unitArgsSchema.parse(args) as {
-        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCase[]; defaultMaxCycles?: number;
+        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCaseArg[]; defaultMaxCycles?: number;
       };
       if ((parsed.source === undefined) === (parsed.prgPath === undefined)) validation("Pass exactly one of source and prgPath.", "$.source");
       let prg: Uint8Array;
@@ -704,10 +748,11 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           : new Map<string, number>();
       }
       const entry = resolveEntry(parsed.entry, symbols);
+      const cases = resolveCases(parsed.cases, symbols);
       let result;
       try {
         result = runUnitCases({
-          prg, entry, cases: parsed.cases, defaultMaxCycles: parsed.defaultMaxCycles ?? 100_000,
+          prg, entry, cases, defaultMaxCycles: parsed.defaultMaxCycles ?? 100_000,
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
       } catch (error) {
@@ -776,6 +821,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           clock,
           bootToBasic: tools.bootToBasic,
           captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+          addressSymbols: labelsByAddress(symbols),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         return recordScenario(driver, {
@@ -814,7 +860,7 @@ export const testModuleGroup = defineToolModule({
       description: "Test scenarios; mode: auto|exact|tolerance.",
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
-        description: "Scenario format: skill game-development.",
+        description: "Scenarios: skill game-development.",
         variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, matrixArgsSchema.jsonSchema, fuzzArgsSchema.jsonSchema],
       }),
       operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", matrix: "write", fuzz: "write" },

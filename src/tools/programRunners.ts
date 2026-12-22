@@ -23,10 +23,12 @@ import {
 import { checkAsmProgramLoaded, pollForProgramOutcome, ONLY_READY, prepareStart, wasRestarted, type AsmPollResult, type BasicPollResult, type StartProbe } from "./pollValidator.js";
 import { withStartLock } from "./startLock.js";
 import { getPlatformStatus } from "../platform.js";
-import { ioLoadProblem } from "../prgRange.js";
+import { rangeWarnings } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
 import { projectOfPrg } from "../project/build.js";
-import { clearViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
+import { cachedRegisterMetadata } from "../device.js";
+import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
+import { clearViceSymbols, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
 function extractFailureDetails(details: unknown): Record<string, unknown> | undefined {
   if (details === undefined || details === null) {
@@ -345,20 +347,34 @@ function asmVerificationError(subject: string, outcome: AsmPollResult, ctx: Tool
 
 interface CpuHalt { jammed: boolean; note: string; fields: Record<string, unknown> }
 
-/** VICE: whether the CPU is stopped after a start, by a checkpoint that stayed set or by a JAM opcode. No memory is read. */
+/**
+ * VICE: whether the CPU is held after a start, by a checkpoint that stayed set or by a JAM opcode. The JAM is read from the
+ * opcode at the PC, because VICE reports it only when the user has set the resource JAMAction to 0.
+ */
 async function cpuHalt(ctx: ToolExecutionContext): Promise<CpuHalt | undefined> {
   if (ctx.platform?.id !== "vice" || typeof ctx.client.viceWaitForStop !== "function") return undefined;
   try {
     const state = await ctx.client.viceWaitForStop(0);
-    if (!state.stopped) return undefined;
     const ids = state.checkpointIds ?? [];
-    const jammed = state.jammed === true;
-    const why = jammed ? "the CPU executed a JAM opcode and is stopped"
-      : ids.length > 0 ? `checkpoint ${ids.join(", ")} stopped the CPU` : "the debugger stopped the CPU";
+    if (!state.stopped || state.jammed) {
+      const jam = typeof ctx.client.viceInspect !== "function" ? undefined
+        : await ctx.client.viceInspect(async (monitor) => readJam(monitor, await cachedRegisterMetadata(monitor, 0)));
+      if (jam || state.jammed) {
+        const symbols = getViceSymbols();
+        const symbol = jam && nearestSymbol(jam.pc, symbols);
+        return {
+          jammed: true,
+          note: `it crashed: ${jam ? jamText(jam, symbols) : "the CPU executed a JAM opcode."} c64_debug diagnose shows the instructions before it`,
+          fields: { jammed: true, ...(jam ? { pc: hexAddress(jam.pc) } : {}), ...(symbol ? { symbol } : {}) },
+        };
+      }
+      if (!state.stopped) return undefined;
+    }
+    const why = ids.length > 0 ? `checkpoint ${ids.join(", ")} stopped the CPU` : "the debugger stopped the CPU";
     return {
-      jammed,
-      note: jammed ? `${why}. Use c64_debug diagnose to find the address` : `${why}, so the program does not go on by itself. Inspect it with c64_debug and resume it with c64_debug continue_execution`,
-      fields: { stopped: true, ...(jammed ? { jammed } : {}), ...(ids.length > 0 ? { checkpointIds: ids } : {}) },
+      jammed: false,
+      note: `${why}, so the program does not go on by itself. Inspect it with c64_debug and resume it with c64_debug continue_execution`,
+      fields: { stopped: true, ...(ids.length > 0 ? { checkpointIds: ids } : {}) },
     };
   } catch (error) {
     ctx.logger.debug("Unable to read the CPU state", toRecord(error));
@@ -379,10 +395,11 @@ function modifiedNote(outcome: Pick<AsmPollResult, "modified"> | undefined): str
 const uploadBasicArgsSchema = objectSchema({
   description: "Arguments for uploading and running a BASIC program.",
   properties: {
-    program: stringSchema({
+    program: optionalSchema(stringSchema({
       description: "Commodore BASIC v2 program source to upload and run.",
       minLength: 1,
-    }),
+    })),
+    path: optionalSchema(stringSchema({ description: "Instead of program: source text file on the host.", minLength: 1 })),
     verify: booleanSchema({
       description: "Poll the screen until the program ends, shows a BASIC error (with its line) or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. Without verify nothing is observed.",
       default: false,
@@ -392,24 +409,23 @@ const uploadBasicArgsSchema = objectSchema({
       default: true,
     })),
   },
-  required: ["program"],
   additionalProperties: false,
 });
 
 const uploadAsmArgsSchema = objectSchema({
   description: "Arguments for uploading and running a 6502/6510 assembly program.",
   properties: {
-    program: stringSchema({
+    program: optionalSchema(stringSchema({
       description: "Assembly source that will be assembled to a PRG and executed.",
       minLength: 1,
-    }),
+    })),
+    path: optionalSchema(stringSchema({ description: "Instead of program: source text file on the host.", minLength: 1 })),
     verify: booleanSchema({
       description: "Poll the screen for evidence of execution (up to C64BRIDGE_POLL_MAX_MS, default 2 s); a program that changes nothing on screen and does not return to BASIC is an error. Without verify nothing is polled and execution is reported as \"unconfirmed\". The bytes at the load address must match the assembled program either way.",
       default: false,
     }),
     listing: optionalSchema(booleanSchema({ description: "Return the listing: address, bytes and cycles per source line." })),
   },
-  required: ["program"],
   additionalProperties: false,
 });
 
@@ -474,22 +490,49 @@ const locked = (run: (rawArgs: unknown, ctx: ToolExecutionContext) => Promise<To
     }
   };
 
+/** Remarks on a BASIC source that runs, but not as its text reads. */
+function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly number[]): { note: string; fields: Record<string, unknown> } {
+  const mixed = mixedCaseLines.length > 0
+    ? `Line(s) ${mixedCaseLines.join(", ")}: a string has letters in both cases, but both are stored as unshifted PETSCII and look the same. For a capital in the lower-case character set write its code, for example {$c8} for H.`
+    : undefined;
+  return {
+    note: (replacedLines.length > 0
+      ? ` Line number(s) ${replacedLines.join(", ")} appear more than once in the source; the later text replaced the earlier text, as when typing a line again.`
+      : "") + (mixed ? ` Warning: ${mixed}` : ""),
+    fields: { ...(replacedLines.length > 0 ? { replacedLines } : {}), ...(mixed ? { warnings: [mixed] } : {}) },
+  };
+}
+
+/** The source of upload_run_basic and upload_run_asm: the text itself, or the text of a host file with the file's real path. */
+async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
+  if ((parsed.program === undefined) === (parsed.path === undefined)) {
+    throw new ToolValidationError("Pass exactly one of program (source text) and path (source file on the host).", { path: "$.program" });
+  }
+  if (parsed.program !== undefined) return { text: parsed.program };
+  const fileName = resolveHostPath(parsed.path!, { purpose: "read", maxBytes: MAX_ASM_INCLUDE_BYTES });
+  const text = (await readHostFile(fileName, { maxBytes: MAX_ASM_INCLUDE_BYTES })).toString("utf8").replace(/^\uFEFF/, "");
+  if (text.includes("\0")) throw new ToolValidationError(`${parsed.path} is a binary file, not source text; start a PRG with run_prg.`, { path: "$.path" });
+  if (text.trim() === "") throw new ToolValidationError(`${parsed.path} is empty.`, { path: "$.path" });
+  return { text, fileName };
+}
+
 const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = uploadBasicArgsSchema.parse(rawArgs ?? {});
     const shouldVerify = parsed.verify === true;
+    const originalProgram = (await readProgramSource(parsed)).text;
     ctx.logger.info("Uploading BASIC program", {
-      sourceLength: parsed.program.length,
+      sourceLength: originalProgram.length,
       ...(shouldVerify ? { verify: true } : {}),
     });
-
-    const originalProgram = parsed.program;
 
     // Compute PRG locally to expose structured metadata
     let activeProgram = originalProgram;
     const tokenized = basicToPrgDetailed(activeProgram);
     let prg = tokenized.prg;
     let replacedLines = tokenized.replacedLines;
+    let machineCode = tokenized.callsMachineCode;
+    let mixedCaseLines = tokenized.mixedCaseLines;
     let entryAddress = prg.readUInt16LE(0);
 
     let probe: StartProbe = {};
@@ -511,11 +554,14 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
 
     // Polls the outcome of one run. The screen before the run is used only when it is not known whether the machine
     // was restarted.
-    const pollRun = async (programPrg: Buffer, before: string | undefined, startDetails: unknown) =>
-      await pollForProgramOutcome(
+    const pollRun = async (programPrg: Buffer, before: string | undefined, startDetails: unknown): Promise<BasicPollResult> => {
+      const polled = await pollForProgramOutcome(
         "BASIC", ctx.client, ctx.logger, undefined, { address: programPrg.readUInt16LE(0), bytes: programPrg.subarray(2) }, before,
-        { restarted: await wasRestarted(ctx.client, ctx.logger, probe, startDetails) },
+        { restarted: await wasRestarted(ctx.client, ctx.logger, probe, startDetails), machineCode },
       ) as BasicPollResult;
+      // The program ran, and a BASIC program may end like this on purpose, so this is no failure but an open question.
+      return polled.undecided && polled.message === ONLY_READY ? { ...polled, status: "ok", finished: true } : polled;
+    };
 
     const verifyError = (error: unknown) => {
       ctx.logger.warn("BASIC verification failed", toRecord(error));
@@ -531,14 +577,12 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
         });
       }
       const addresses = prgAddresses(prg);
-      const unverifiedReplacedNote = replacedLines.length > 0
-        ? ` Line number(s) ${replacedLines.join(", ")} appear more than once in the source; the later text replaced the earlier text, as when typing a line again.`
-        : "";
+      const source = sourceNotes(replacedLines, mixedCaseLines);
       const halt = await cpuHalt(ctx);
       if (halt?.jammed) return jamError("BASIC program", halt);
       const observation = halt ? `But ${halt.note}` : "Its outcome was not observed; pass verify:true to poll the screen for BASIC errors (auto-fix applies there)";
-      const message = `BASIC program uploaded and started (RUN typed); it occupies ${addresses.load}-${addresses.end}. ${observation}.${unverifiedReplacedNote}`;
-      const fields = { entryAddress, addresses, prgSize: prg.length, ...(replacedLines.length > 0 ? { replacedLines } : {}), ...halt?.fields };
+      const message = `BASIC program uploaded and started (RUN typed); it occupies ${addresses.load}-${addresses.end}. ${observation}.${source.note}`;
+      const fields = { entryAddress, addresses, prgSize: prg.length, ...source.fields, ...halt?.fields };
       const base = textResult(message, { success: true, ...fields, details: result.details ?? null });
       return { ...base, structuredContent: { type: "json", data: { kind: "upload_run_basic" as const, format: "prg" as const, ...fields, resources: ["c64://basic/spec", "c64://guide/bootstrap"] } } };
     }
@@ -558,12 +602,12 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       return verifyError(pollError);
     }
 
-    /** A stopped CPU explains why a program neither ended nor showed anything; that is not a fault of the program. */
+    /** A stopped CPU explains why a program neither ended nor showed anything; only a JAM is a fault of the program. */
     const haltedResult = async (o: BasicPollResult): Promise<ToolRunResult | undefined> => {
-      if (o.line !== undefined || (o.status === "ok" && o.finished !== false)) return undefined;
+      if (o.line !== undefined) return undefined;
       const halt = await cpuHalt(ctx);
-      if (!halt) return undefined;
-      if (halt.jammed) return jamError("BASIC program", halt);
+      if (halt?.jammed) return jamError("BASIC program", halt);
+      if (!halt || (o.status === "ok" && o.finished !== false && !o.undecided)) return undefined;
       const addresses = prgAddresses(prg);
       const fields = { entryAddress, addresses, prgSize: prg.length, ...halt.fields, verified: false };
       const base = textResult(`BASIC program uploaded and started; ${halt.note}. Program at ${addresses.load}-${addresses.end}.`, { success: true, ...fields, details: result.details ?? null });
@@ -581,6 +625,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
     let screenOutput = outcome.screen;
     // No BASIC error, but no READY. prompt either: the program was still running when the poll ended (D3).
     let runningAfterMs = outcome.status === "ok" && outcome.finished === false ? outcome.observedMs ?? 0 : undefined;
+    let openQuestion = outcome.status === "ok" && outcome.undecided === true;
     let autoFixInfo:
       | {
           readonly changes: readonly BasicAutoFixChange[];
@@ -645,6 +690,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
 
       const retryTokenized = basicToPrgDetailed(fixAttempt.program);
       const retryPrg = retryTokenized.prg;
+      machineCode = retryTokenized.callsMachineCode;
       let retryOutcome: BasicPollResult;
       try {
         retryOutcome = await pollRun(retryPrg, retryBefore, retryResult.details);
@@ -669,11 +715,15 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
         };
         return structuredExecutionError(`BASIC program still reports errors after auto-fix attempt (${remainingErrors[0]!.raw}).`, data);
       }
+      const retryHalt = await cpuHalt(ctx);
+      if (retryHalt?.jammed) return jamError("BASIC program", retryHalt);
       if (retryOutcome.status === "error") return verificationFailed(retryOutcome);
 
       activeProgram = fixAttempt.program;
       prg = retryPrg;
       replacedLines = retryTokenized.replacedLines;
+      mixedCaseLines = retryTokenized.mixedCaseLines;
+      openQuestion = retryOutcome.undecided === true;
       entryAddress = prg.readUInt16LE(0);
       screenOutput = retryOutcome.screen;
       runningAfterMs = retryOutcome.finished === false ? retryOutcome.observedMs ?? 0 : undefined;
@@ -685,13 +735,16 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       : "";
     const stillRunning = runningAfterMs !== undefined;
     const runningNote = `no BASIC error appeared, but no READY. prompt was observed within ${runningAfterMs} ms, so the program was still running when the check ended`;
+    const openNote = `${ONLY_READY}. The machine code that the program calls must end with RTS; print a line after SYS to tell the two apart`;
     const message = autoFixInfo
       ? `Detected BASIC errors on execution; applied auto-fix and ran the program a second time (changed lines: ${changedLines}). `
-        + (stillRunning ? `In the second run ${runningNote}.` : "The second run was verified without a BASIC error.")
+        + (stillRunning ? `In the second run ${runningNote}.` : openQuestion ? `The second run was not verified: ${openNote}.` : "The second run was verified without a BASIC error.")
       : stillRunning
         ? `BASIC program uploaded and started; ${runningNote}.`
+        : openQuestion
+        ? `BASIC program uploaded and started, but not verified: ${openNote}.`
         : "BASIC program uploaded and executed successfully (verified).";
-    const runningFields = stillRunning ? { running: true, observedMs: runningAfterMs } : {};
+    const runningFields = stillRunning ? { running: true, observedMs: runningAfterMs } : openQuestion ? { undecided: true } : {};
     const addresses = prgAddresses(prg);
 
     const autoFixFields = autoFixInfo
@@ -704,10 +757,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
           },
         }
       : {};
-    const replacedFields = replacedLines.length > 0 ? { replacedLines } : {};
-    const replacedNote = replacedLines.length > 0
-      ? ` Line number(s) ${replacedLines.join(", ")} appear more than once in the source; the later text replaced the earlier text, as when typing a line again.`
-      : "";
+    const source = sourceNotes(replacedLines, mixedCaseLines);
     const metadata = {
       success: true,
       entryAddress,
@@ -716,9 +766,9 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       details: result.details ?? null,
       ...(screenOutput ? { screen: screenOutput } : {}),
       ...autoFixFields,
-      ...replacedFields,
+      ...source.fields,
       ...runningFields,
-      verified: !stillRunning,
+      verified: !stillRunning && !openQuestion,
     };
 
     const data = {
@@ -730,12 +780,12 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       resources: ["c64://basic/spec", "c64://guide/bootstrap"],
       ...(screenOutput ? { screen: screenOutput } : {}),
       ...autoFixFields,
-      ...replacedFields,
+      ...source.fields,
       ...runningFields,
-      verified: !stillRunning,
+      verified: !stillRunning && !openQuestion,
     };
 
-    const base = textResult(`${message} Program at ${addresses.load}-${addresses.end}.${replacedNote}`, metadata);
+    const base = textResult(`${message} Program at ${addresses.load}-${addresses.end}.${source.note}`, metadata);
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
     if (error instanceof ToolError) {
@@ -820,22 +870,24 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
   try {
     const parsed = uploadAsmArgsSchema.parse(rawArgs ?? {});
     const shouldVerify = parsed.verify === true;
+    const { text: program, fileName } = await readProgramSource(parsed);
+    const assembly = { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) };
     ctx.logger.info("Uploading assembly program", {
-      sourceLength: parsed.program.length,
+      sourceLength: program.length,
       ...(shouldVerify ? { verify: true } : {}),
     });
 
     // Assemble locally to expose structured metadata and capture symbols
     // The collecting pass reports every error, with suggestions, and the listing; the throwing pass builds the result.
-    const diagnosed = assembleWithDiagnostics(parsed.program, assemblerHostResolvers);
+    const diagnosed = assembleWithDiagnostics(program, assembly);
     if (!diagnosed.ok) {
       // Keep the message and location of the first error as the throwing assembler reports them.
       let first: { file: string; line: number; message: string } | undefined;
-      try { assemblyToPrgDetailed(parsed.program, assemblerHostResolvers); }
+      try { assemblyToPrgDetailed(program, assembly); }
       catch (error) { if (error instanceof AssemblyError) first = { file: error.location.file, line: error.location.line, message: error.message }; }
       return toolErrorResult(new ToolValidationError("Assembly failed", { details: { ...diagnosticsDetails(diagnosed), ...(first ?? {}) } }));
     }
-    const asmResult = assemblyToPrgDetailed(parsed.program, assemblerHostResolvers);
+    const asmResult = assemblyToPrgDetailed(program, assembly);
     const prg = Buffer.from(asmResult.prg);
     const entryAddress = asmResult.entryAddress;
 
@@ -847,7 +899,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       catch (error) { ctx.logger.debug("Unable to capture pre-run ASM screen baseline", { error }); }
     }
     const probe = shouldVerify ? await prepareStart(ctx.client, ctx.logger, ctx.platform?.id) : {};
-    const result = await ctx.client.uploadAndRunAsm(parsed.program, asmResult);
+    const result = await ctx.client.uploadAndRunAsm(program, asmResult);
     const keyboardFeed = toRecord(result.details)?.keyboard as { status?: string; pending?: number; stoppedAt?: number } | undefined;
     // A checkpoint that stops the CPU inside the loaded program means SYS reached the program: it
     // started and is held at the checkpoint. A stop anywhere else (BASIC or KERNAL while SYS was
@@ -908,8 +960,9 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
           : { status: "ok", type: "ASM", ...check };
       }
       const failure = asmVerificationError("Assembly program", outcome, ctx);
-      halt = failure ? await cpuHalt(ctx) : undefined;
+      halt = await cpuHalt(ctx);
       if (halt?.jammed) return jamError("Assembly program", halt);
+      if (!failure) halt = undefined; // the program was seen to run before a checkpoint stopped it
       if (failure && (!halt || outcome.status === "not_loaded")) return failure;
       loadCheck = outcome.loadCheck;
       loadNote = modifiedNote(outcome);
@@ -933,8 +986,10 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     const where = ` Program at ${addresses.load}-${addresses.end}, entry ${addresses.entry} (SYS ${entryAddress}).`;
     const stopFields = stoppedInProgram ? { stopped: true, stoppedAt: fmt(stoppedAt!), ...(stopLabel ? { stoppedAtLabel: stopLabel } : {}) } : { ...halt?.fields };
     const asmWarnings = asmResult.warnings;
-    const warningFields = asmWarnings.length > 0 ? { warnings: asmWarnings } : {};
-    const warningNote = asmWarnings.length > 0 ? ` Assembler warnings: ${asmWarnings.join(" | ")}` : "";
+    const placement = programEnd > loadAddress ? rangeWarnings(loadAddress, programEnd - 1) : [];
+    const warningFields = asmWarnings.length + placement.length > 0 ? { warnings: [...placement, ...asmWarnings] } : {};
+    const warningNote = (placement.length > 0 ? ` Warning: ${placement.join(" ")}` : "")
+      + (asmWarnings.length > 0 ? ` Assembler warnings: ${asmWarnings.join(" | ")}` : "");
     const data = {
       kind: "upload_run_asm" as const,
       format: "prg" as const,
@@ -1058,13 +1113,13 @@ async function peekHostPrg(file: string): Promise<Buffer | undefined> {
   }
 }
 
-/** Adds the warning about a PRG that covers the I/O registers to the report on its labels. */
+/** Adds the warnings about a PRG that covers the I/O registers or lies under a ROM to the report on its labels. */
 function withRangeWarning<T extends { note: string; fields: Record<string, unknown> }>(report: T, source: PrgSource): T {
   const { header, loadAddress } = source;
-  const warning = header && loadAddress !== undefined && header.length > 2 ? ioLoadProblem(loadAddress, loadAddress + header.length - 3) : undefined;
-  if (!warning) return report;
+  const warnings = header && loadAddress !== undefined && header.length > 2 ? rangeWarnings(loadAddress, loadAddress + header.length - 3) : [];
+  if (warnings.length === 0) return report;
   const others = Array.isArray(report.fields.warnings) ? report.fields.warnings as string[] : [];
-  return { ...report, note: `${report.note} Warning: ${warning}`, fields: { ...report.fields, warnings: [...others, warning] } };
+  return { ...report, note: `${report.note} Warning: ${warnings.join(" ")}`, fields: { ...report.fields, warnings: [...others, ...warnings] } };
 }
 
 type PrgSource = { location: "host" | "device"; bytes?: Buffer; loadAddress?: number; header?: Buffer };
@@ -1270,7 +1325,8 @@ const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
     if (parsed.verify === true && !halt) {
       const outcome = await observePrg(source, probe, result.details, ctx);
       const decided = !("failure" in outcome) && outcome.fields.verified === true;
-      if (!decided) halt = await cpuHalt(ctx); // a stopped program shows no progress
+      halt = await cpuHalt(ctx); // a stopped program shows no progress
+      if (decided && !halt?.jammed) halt = undefined;
       if (!halt && "failure" in outcome) return outcome.failure;
       if (!("failure" in outcome)) observed = outcome;
     }

@@ -242,7 +242,7 @@ function runFrameLoop(source, { seen, frame, passes, onFrameRead = () => {} }) {
   return { updates: mem[UPDATES], renders: mem[RENDERS], seen: mem[SEEN], steps: mem[STEPS], idle: mem[RENDERS] < passes };
 }
 
-knowledgeTest(["GDEV-502", "GDEV-504"], "the frame loop runs one update per elapsed frame, at most 4, across the 8-bit wrap, and idles when no frame elapsed", () => {
+knowledgeTest(["GDEV-502b", "GDEV-504"], "the frame loop runs one update per elapsed frame, at most 4, across the 8-bit wrap, and idles when no frame elapsed", () => {
   const source = frameLoopSource(architecture);
   for (const [seen, frame] of [[10, 11], [10, 13], [10, 14], [10, 20], [250, 3], [255, 0], [0, 255]]) {
     const elapsed = (frame - seen) & 0xff;
@@ -287,7 +287,7 @@ knowledgeTest(["GDEV-503"], "reading frame once loses no frame when the IRQ incr
   assert.match(source, /sta now/);
 });
 
-knowledgeTest(["GDEV-502"], "the frame loop listing assembles with 64tass to the same bytes as the built-in assembler (named labels)", (t) => {
+knowledgeTest(["GDEV-502b"], "the frame loop listing assembles with 64tass to the same bytes as the built-in assembler", (t) => {
   const probe = spawnSync("64tass", ["--version"], { encoding: "utf8" });
   if (probe.error) return skipOrFail(t, "64tass is not installed");
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "gdev-loop-"));
@@ -299,6 +299,7 @@ knowledgeTest(["GDEV-502"], "the frame loop listing assembles with 64tass to the
     const tass = fs.readFileSync(path.join(dir, "a.prg"));
     const builtin = assemblyToPrgDetailed(LOOP_HEADER + frameLoopSource(architecture) + LOOP_FOOTER).prg;
     assert.equal(Buffer.compare(tass, Buffer.from(builtin)), 0);
+    assert.equal(Buffer.compare(tass, Buffer.from(assemblyToPrgDetailed(anonymous).prg)), 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

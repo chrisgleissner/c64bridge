@@ -34,7 +34,7 @@ Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_projec
 2. Consult `c64://assembly/6510-spec`, `c64://memory/map`, and any hardware-specific resource that applies. For Ultimate-only features (Ultimate Command Interface, REU, turbo, sampler) also read `c64://ultimate/hardware` and the matching `c64://ultimate/*` resource first; `c64_program` `run_prg` takes a `machine` profile (turbo, REU, Command Interface, SIDs, video standard) that sets them for the run on an Ultimate backend. <!-- A:TOOL-105 -->
 3. Use `c64_rag` with `op: "asm"` when targeted timing tables or code examples are needed.
 4. Generate assembly source with explicit labels and memory usage.
-5. Execute with `c64_program` using `op: "upload_run_asm"`. `upload_run_asm` takes no `machine` profile: to run with one, assemble to a PRG file and start it with `run_prg` and `machine`.
+5. Execute with `c64_program` using `op: "upload_run_asm"`. For a source that you will change and run again, write it to a file and pass `path` instead of `program`. <!-- A:TOOL-712b --> `upload_run_asm` takes no `machine` profile: to run with one, assemble to a PRG file and start it with `run_prg` and `machine`.
    With `verify: true` a program that shows nothing on the screen and does not return ends in an error with `undecided: true`. That is not a sign of a crash: read one of its variables or take a screenshot. <!-- A:TOOL-714c --> Code cannot start under a ROM: begin below `$A000` or at `$C000-$CFFF`, change `$01`, then jump. <!-- A:TOOL-714e -->
 
 6. When the program crashes, hangs or gives a wrong result on VICE: `c64_debug` with `op: "diagnose"`; next steps in `c64://skills/memory-debug`, step 5. <!-- A:TOOL-960 -->

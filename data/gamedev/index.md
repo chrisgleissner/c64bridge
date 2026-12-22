@@ -70,7 +70,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
 | `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.4 |
-| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 13.0 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 14.5 |
 | `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 14.5 |
 | `c64://gamedev/genres` | genre entry: stock and modern tracks, 1 MHz timing under turbo, budget terms, genre router | 8.9 |
 | `c64://gamedev/genres-action` | arcade, platformer, shoot-'em-up, run-and-gun, fighting, sports, racing, rhythm | 18.9 |

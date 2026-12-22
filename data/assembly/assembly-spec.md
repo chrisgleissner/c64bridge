@@ -14,7 +14,7 @@ The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 - **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`; symbol names are case‑sensitive (`loop` and `Loop` differ), mnemonics are not. <!-- A:CPU-006 -->
 - **Labels:** an identifier defines the current address, with or without a trailing `:`. Reference with the bare identifier (optionally signed offsets in expressions). <!-- A:CPU-007 -->
 - **Comments:** `;` to end of line. Whitespace is insignificant except as separator.
-- **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 -->
+- **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 --> In a `.byte` or `.word` list `*` is the address of the item, not of the statement. <!-- A:CPU-021b --> `==`, `!=` (also written `<>`), `<`, `<=`, `>` and `>=` between two values give 1 or 0. <!-- A:CPU-021c -->
 
 ## Addressing Modes (names and syntax) <!-- A:CPU-019 -->
 

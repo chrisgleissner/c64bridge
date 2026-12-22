@@ -193,3 +193,35 @@ test("c64_test unit counts a case that jams as run", async () => {
   const data = result.structuredContent.data;
   assert.deepEqual([data.total, data.ran, data.failedCount], [2, 2, 2], JSON.stringify(data));
 });
+
+test("unit takes labels, hex addresses and hex bytes in memory, and names an unknown label", async () => {
+  const source = "*=$c000\ncopy: lda board\n sta $0400\n rts\nboard: .byte 0,0";
+  const run = async (memory, expected) => (await unit({ source, entry: "copy", cases: [{ in: { memory: [memory] }, expect: { memory: [expected] } }] }));
+  for (const [memory, expected] of [
+    [{ at: "board", bytes: "2a01" }, { at: "$0400", bytes: "$2A" }],
+    [{ at: "$C007", bytes: [42] }, { at: 1024, bytes: [42] }],
+    [{ at: "0xC007", bytes: "$2A $01" }, { at: "1024", bytes: [42] }],
+  ]) {
+    const result = JSON.parse((await run(memory, expected)).content[0].text);
+    assert.equal(result.passed, true, JSON.stringify(result));
+    // The same values are compared, so a wrong expectation still fails.
+    assert.equal(JSON.parse((await run(memory, { ...expected, bytes: "2b" })).content[0].text).passed, false);
+  }
+  const unknown = await run({ at: "bord", bytes: [1] }, { at: 0, bytes: [0] });
+  assert.equal(unknown.isError, true);
+  assert.match(JSON.stringify(unknown), /at bord is not a label of the program \(labels: .*board.*cases\[0\]\.in\.memory\[0\]\.at/);
+  await assert.rejects(async () => { const r = await run({ at: 0, bytes: "123" }, { at: 0, bytes: [0] }); if (r.isError) throw new Error(JSON.stringify(r)); }, /pairs of hex digits/);
+});
+
+test("unit says where a case was stopped and that a ROM routine is missing", async () => {
+  const run = async (source, extra = {}) => JSON.parse((await unit({ source, entry: "s", defaultMaxCycles: 5000, cases: [{ ...extra }] })).content[0].text);
+  const endless = await run("*=$c000\ns: nop\nl: jmp l");
+  assert.match(endless.failures[0].message, /more than 5000 cycles without returning; the CPU was at \$C001\.$/);
+  assert.equal(endless.failures[0].pc, "$C001");
+  const rom = await run("*=$c000\ns: lda #65\n jsr $ffd2\n rts");
+  assert.match(rom.failures[0].message, /went to \$FFD2 from \$C002, and there is no ROM in unit/);
+  // A stand-in for the ROM routine, and code of the program under the ROM, run as before.
+  assert.equal((await run("*=$c000\ns: lda #65\n jsr $ffd2\n rts", { in: { memory: [{ at: "$FFD2", bytes: "60" }] } })).passed, true);
+  const own = await run("*=$a000\ns: jsr t\n rts\nt: jmp t");
+  assert.equal(/ROM/.test(own.failures[0].message), false);
+});

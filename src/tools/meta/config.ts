@@ -164,6 +164,26 @@ function describeWriteFailure(details: unknown): { status?: number; message: str
   return status === undefined ? { message } : { status, message };
 }
 
+/** Settings that an earlier machine profile wrote and that were not restored, with the snapshot from before that profile. */
+export interface KeptProfile { readonly path: string; readonly applied: Record<string, Record<string, unknown>> }
+
+/**
+ * Puts the values from before `kept` into the snapshot for every item that still has the value of that profile, so that a
+ * restore of this snapshot does not bring the earlier profile back. An item that was changed or restored since keeps its value.
+ */
+async function carryOriginals(categories: Record<string, unknown>, kept: KeptProfile): Promise<void> {
+  const earlier = await readSnapshotFile(kept.path).catch(() => undefined);
+  if (!isPlainObject(earlier?.categories)) return;
+  for (const [category, items] of Object.entries(kept.applied)) {
+    const saved = { ...flattenCategory(category, categories[category]) };
+    const originals = flattenCategory(category, earlier.categories[category]);
+    for (const [item, value] of Object.entries(items)) {
+      if (originals[item] !== undefined && valuesEqual(value, saved[item])) saved[item] = originals[item];
+    }
+    categories[category] = saved;
+  }
+}
+
 /**
  * Writes a versioned snapshot file (mode 0600; a new directory is private to the user, an existing
  * one keeps its mode). `categories` limits the snapshot to those categories. `c64_config restore`
@@ -173,7 +193,7 @@ function describeWriteFailure(details: unknown): { status?: number; message: str
 export async function writeConfigSnapshot(
   client: unknown,
   path: string,
-  options: { includeSecretValues?: boolean; categories?: readonly string[]; overwrite?: boolean } = {},
+  options: { includeSecretValues?: boolean; categories?: readonly string[]; overwrite?: boolean; kept?: KeptProfile } = {},
 ) {
   const refuseExisting = () => {
     throw new ToolValidationError(`${path} exists; pass overwrite: true to replace it, or use another path.`, { path: "$.overwrite" });
@@ -190,6 +210,7 @@ export async function writeConfigSnapshot(
       ...(options.categories ? { categories: options.categories } : {}),
     }),
   ]);
+  if (options.kept) await carryOriginals(snapshotData.categories, options.kept);
   const snapshot = {
     createdAt: new Date().toISOString(),
     version,

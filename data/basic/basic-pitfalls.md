@@ -231,6 +231,8 @@ While held, only the cursor, INST/DEL and space keys repeat; `POKE 650,128` make
 
 ## Screen Codes vs. PETSCII
 
+**Letters in both cases:** `upload_run_basic` stores `A`-`Z` and `a`-`z` of the source as the same unshifted codes `$41`-`$5A`, so `PRINT "Hello"` shows `HELLO`, or `hello` after `PRINT CHR$(14)`. For a capital in the lower-case character set write its shifted code, `$C1`-`$DA`: `PRINT CHR$(14)"{$c8}ello"` shows `Hello`. <!-- A:BAS-077 -->
+
 **Problem:** `PRINT` uses PETSCII codes, but `POKE` to screen memory requires screen codes (different mappings). <!-- A:BAS-044 -->
 
 **Solution:** Use conversion routines or lookup tables when directly writing to screen RAM ($0400-$07E7).

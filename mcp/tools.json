@@ -23,7 +23,10 @@
             "description": "Selects the operation."
           },
           "path": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE. Limits depend on op."
           },
           "location": {
@@ -58,7 +61,10 @@
             "description": "turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC"
           },
           "program": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Commodore BASIC v2 program source to upload and run.",
             "minLength": 1
           },
@@ -309,7 +315,7 @@
         "required": [
           "op"
         ],
-        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, verify, machine.\n- run_crt [write]: Run a CRT cartridge image (Ultimate path; host path on VICE or with location host). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
+        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, verify, machine.\n- run_crt [write]: Run a CRT cartridge image (Ultimate path; host path on VICE or with location host). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line. Optional: program, path, verify, autoFix.\n- upload_run_asm [write]: Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files). Optional: program, path, verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
         "additionalProperties": false
       },
       "annotations": {
@@ -472,7 +478,7 @@
           },
           "condition": {
             "type": "object",
-            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}"
+            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4"
           },
           "pollIntervalMs": {
             "type": "integer",
@@ -589,7 +595,7 @@
         "required": [
           "op"
         ],
-        "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory as 6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount, bank.\n- copy_memory [write]: Copy memory to another address. Required: source, dest, length. Optional: includeIo, bank.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search memory for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo, bank.\n- compare_memory: Compare two regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo, bank.\n- save_memory [write]: Save memory to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo, bank.\n- find_variable: Find where a program keeps a value: start, let it change, then narrow the candidates down round by round. Required: test. Optional: startAddress, endAddress.",
+        "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout/maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory as 6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount, bank.\n- copy_memory [write]: Copy memory to another address. Required: source, dest, length. Optional: includeIo, bank.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search memory for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo, bank.\n- compare_memory: Compare two regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo, bank.\n- save_memory [write]: Save memory to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo, bank.\n- find_variable: Find where a program keeps a value: start, let it change, then narrow the candidates down round by round. Required: test. Optional: startAddress, endAddress.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4469,7 +4475,8 @@
             "type": "object",
             "properties": {
               "label": {},
-              "rasterLine": {}
+              "rasterLine": {},
+              "counter": {}
             }
           },
           "snapshot": {},
@@ -4543,7 +4550,7 @@
         "required": [
           "op"
         ],
-        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, hardReset, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- matrix [vice] [write]: Scenario across machine configurations Required: scenarioPath, program, frameClock, maxFrames, axes. Optional: diffEvery, mode.\n- fuzz [vice] [write]: Automated playtest Required: program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir. Optional: snapshot, policy, maxFailures, frameTimeoutMs.",
+        "description": "Scenarios: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, hardReset, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- matrix [vice] [write]: Scenario across machine configurations Required: scenarioPath, program, frameClock, maxFrames, axes. Optional: diffEvery, mode.\n- fuzz [vice] [write]: Automated playtest Required: program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir. Optional: snapshot, policy, maxFailures, frameTimeoutMs.",
         "additionalProperties": false
       },
       "annotations": {

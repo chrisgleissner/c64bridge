@@ -45,7 +45,8 @@ const invalid = [
   ["mask missing", { type: "masked", address: "$C000", value: 0 }, "$.condition.mask"],
   ["value outside mask", { type: "masked", address: "$C000", mask: 0x0f, value: 0x10 }, "$.condition.value"],
   ["value above 255", { type: "masked", address: "$C000", mask: 255, value: 256 }, "$.condition.value"],
-  ["width missing", { type: "range", address: "$C000", min: 0, max: 1 }, "$.condition.width"],
+  ["comparison named like an object member", num("threshold", { comparison: "constructor", value: 1 }), "$.condition.comparison"],
+  ["value above the default width", { type: "range", address: "$C000", min: 0, max: 256 }, "$.condition.max"],
   ["width 3", num("range", { width: 3, min: 0, max: 1 }), "$.condition.width"],
   ["width 8", num("threshold", { width: 8, comparison: "gt", value: 1 }), "$.condition.width"],
   ["width as string", num("range", { width: "2", min: 0, max: 1 }), "$.condition.width"],
@@ -235,6 +236,13 @@ for (const [name, condition, observation, met, observed] of [...evaluations, ...
     assert.ok(result.expected.length > 0);
   });
 }
+
+test("the width is one byte by default and the comparison signs are accepted", () => {
+  for (const [sign, name] of [[">", "gt"], [">=", "gte"], ["<", "lt"], ["<=", "lte"]]) {
+    assert.deepEqual(parse({ type: "threshold", address: "$C000", comparison: sign, value: 100 }), parse({ type: "threshold", address: "$C000", comparison: name, value: 100, width: 1 }));
+  }
+  assert.equal(parse({ type: "range", address: "$C000", min: 0, max: 1 }).width, 1);
+});
 
 test("decodeInteger: all widths, endians and signs at the limits", () => {
   const cases = [

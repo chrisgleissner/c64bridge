@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
-import type { PlacedRange } from "../memoryMap.js";
+import type { PlacedRange, WrittenStatement } from "../memoryMap.js";
 import { ToolValidationError } from "../../tools/errors.js";
 import { checkProjectInputs, type InputDirective } from "./inputScan.js";
 import {
@@ -57,12 +57,47 @@ export function parseTassMap(text: string): PlacedRange[] {
   return placed;
 }
 
+/**
+ * Output per statement from the 64tass listing. A row begins with `.` (instruction) or `>` (data) and the address in the
+ * output file; a source with `.logical` or `.virtual` has the address at which the code runs as a second column. Rows without bytes reserve space
+ * or belong to `.virtual`. Rows without source text continue the statement above; a run of equal rows is shortened to
+ * `;  ...repeated 6 times (96 bytes)...`.
+ */
+export function parseTassListing(text: string): WrittenStatement[] {
+  const written: WrittenStatement[] = [];
+  let current: WrittenStatement | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const repeated = /^;\s*\.\.\.repeated \d+ times? \((\d+) bytes?\)\.\.\./.exec(line);
+    if (repeated) {
+      if (current) current.end += Number(repeated[1]);
+      continue;
+    }
+    const row = /^([.>])([0-9a-f]{4,6})(?:\t(?:[0-9a-f]{4,6})?)?\t([0-9a-f]{2}(?: [0-9a-f]{2})*)(\t.*)?$/i.exec(line);
+    if (!row) {
+      current = undefined;
+      continue;
+    }
+    const start = parseInt(row[2]!, 16);
+    const bytes = row[3]!.split(" ").length;
+    const source = row[4]?.trim() ?? "";
+    if (current && source === "" && start === current.end + 1) {
+      current.end += bytes;
+      continue;
+    }
+    // An instruction row has the disassembly in front of the source text.
+    const instruction = row[1] === ".";
+    current = { start, end: start + bytes - 1, instruction, text: instruction ? source.replace(/^[^\t]*\t+/, "") : source };
+    written.push(current);
+  }
+  return written;
+}
+
 const SAFE_DEFINE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const SAFE_DEFINE_VALUE = /^[A-Za-z0-9_$.+-]{1,64}$/;
 
 /**
  * The argument list comes from this fixed table. Manifest options are limited to `caseSensitive` (default true),
- * `warnings` (default true: `-Wall`) and `defines` (name to number or identifier); everything else is rejected.
+ * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources) and `defines` (name to number or identifier); everything else is rejected.
  */
 export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; map: string; listing?: string }): string[] {
   const options = request.manifest.toolchain.options ?? {};
@@ -71,7 +106,7 @@ export function tassArguments(request: BuildRequest, files: { prg: string; label
   }
   const args = ["-q", "--no-caret-diag", "--vice-labels"];
   if (options.caseSensitive !== false) args.push("-C");
-  if (options.warnings !== false) args.push("-Wall");
+  if (options.warnings !== false) args.push("-Wall", "-Wno-implied-reg");
   const defines = options.defines;
   if (defines !== undefined) {
     if (typeof defines !== "object" || defines === null || Array.isArray(defines)) throw new ToolValidationError("64tass option defines must be an object.", { path: "$.toolchain.options.defines" });
@@ -117,8 +152,7 @@ export const tass64Adapter: ToolchainAdapter = {
     const work = fs.mkdtempSync(path.join(request.outDir, ".64tass-"));
     try {
       const files = {
-        prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), map: path.join(work, "out.map"),
-        ...(request.listing ? { listing: path.join(work, "out.lst") } : {}),
+        prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst"),
       };
       const run = await runProgram(tool, tassArguments(request, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
       const text = `${run.stderr}\n${run.stdout}`;
@@ -127,13 +161,15 @@ export const tass64Adapter: ToolchainAdapter = {
       const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file) : undefined);
       const prg = run.code === 0 && !hasError ? readIf(files.prg) : undefined;
       const unexplained = !prg && !hasError;
+      const listing = prg ? readIf(files.listing)?.toString("utf8") ?? "" : "";
       return {
         ok: prg !== undefined,
         diagnostics,
         ...(prg ? { prg: new Uint8Array(prg) } : {}),
         labels: tass64Adapter.parseLabels(readIf(files.labels)?.toString("utf8") ?? ""),
         placed: parseTassMap(readIf(files.map)?.toString("utf8") ?? ""),
-        ...(files.listing && prg ? { listing: readIf(files.listing)?.toString("utf8") ?? "" } : {}),
+        written: parseTassListing(listing),
+        ...(request.listing && prg ? { listing } : {}),
         ...((unexplained || (unparsed.length > 0 && !prg)) ? { rawOutput: (run.timedOut ? "64tass timed out.\n" : "") + text.trim() } : {}),
       };
     } finally {

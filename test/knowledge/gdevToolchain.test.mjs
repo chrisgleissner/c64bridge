@@ -185,13 +185,14 @@ knowledgeTest(["GDEV-129"], "the REU image builder of the document: 256-byte hea
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-knowledgeTest(["TCH-019", "TCH-020"], "upload_run_asm: the built-in assembler (6502-toolkit) takes .fill, .align, .if, .macro, .repeat and .segment, and refuses anonymous + and - labels", () => {
+knowledgeTest(["TCH-019", "TCH-020b"], "upload_run_asm: the built-in assembler (6502-toolkit) takes .fill, .align, .if, .macro, .repeat and .segment, and anonymous + and - labels outside macros", () => {
   const ok = (src) => { const r = assembleWithDiagnostics(src, {}); assert.ok(!r.diagnostics?.some((d) => d.severity === "error"), JSON.stringify(r.diagnostics)); return r; };
   ok("* = $c000\n.fill 4, $ea\n.align 16\n.if 1\n nop\n.endif\n.macro m\n nop\n.endmacro\n m\n.repeat 2\n nop\n.endrepeat\n.segment \"data\"\n .byte 1\n");
-  const bad = assembleWithDiagnostics("* = $c000\n nop\n bne -\n", {});
-  assert.ok(bad.diagnostics?.some((d) => /Anonymous labels/.test(d.message ?? "")));
+  assert.equal(Buffer.from(ok("* = $c000\n- nop\n bne -\n").prg).toString("hex"), "00c0ead0fd");
+  const bad = assembleWithDiagnostics("* = $c000\n.macro m\n- nop\n bne -\n.endmacro\n m\n", {});
+  assert.ok(bad.diagnostics?.some((d) => /outside macro and repeat bodies/.test(d.message ?? "")));
   assert.ok(doc.includes("`.segment` is accepted"));
-  assert.ok(doc.includes("anonymous `+` and `-` labels are refused"));
+  assert.ok(doc.includes("anonymous `+` and `-` labels work outside macro and repeat bodies"));
 });
 
 knowledgeTest(["TCH-021"], "run_prg and load_prg upload a host PRG of 2 to 65,538 bytes (src constant checked by test/hard04PrgLocation.test.mjs)", () => {
