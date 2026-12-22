@@ -80,6 +80,8 @@ export interface ViceScenarioOptions {
   readonly clock: ResolvedFrameClock;
   /** Resets the machine and waits for READY with the CPU left stopped; resetAndWaitForBasic in production. */
   readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  /** Types keys instead of VICE's own keyboard feed. */
+  readonly typeKeys?: (text: string) => Promise<void>;
   /** Loads a snapshot without harm to an attached disk image; ViceBackend.loadSnapshot in production. */
   readonly loadSnapshot?: (file: string) => Promise<number>;
   /** Directory for captures, created on first use. */
@@ -280,7 +282,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     if (source.kind !== "running") this.brkCheckpoint = await this.createCheckpoint({ start: KERNAL_BRK_HANDLER, end: KERNAL_BRK_HANDLER });
     if (source.kind === "prg") {
       const info = prgEntry(source.bytes);
-      await this.monitor.keyboardFeed(info.load === BASIC_START ? "RUN\r" : `SYS${info.load}\r`);
+      await this.typeKeys(info.load === BASIC_START ? "RUN\r" : `SYS${info.load}\r`);
     }
   }
 
@@ -453,7 +455,7 @@ export class ViceScenarioDriver implements FuzzDriver {
   }
 
   async typeKeys(text: string): Promise<void> {
-    await this.monitor.keyboardFeed(text);
+    await (this.options.typeKeys ? this.options.typeKeys(text) : this.monitor.keyboardFeed(text));
   }
 
   async capture(name: string, frame: number): Promise<string> {

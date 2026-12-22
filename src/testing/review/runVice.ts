@@ -76,6 +76,22 @@ const SETTLE = 14;
 /** The scaler of VICE's window costs three quarters of the time of a frame without a GPU, and nobody watches the run. */
 const FILTER = "VICIIFilter";
 
+/** The buffer of the KERNAL for keys, and its length. */
+const KEY_BUFFER = 0x0277;
+const KEY_COUNT = 0x00c6;
+export const KEYS_AT_ONCE = 10;
+
+/**
+ * Puts keys where the KERNAL keeps them until the program asks. VICE does the same, but only from the clock of a complete
+ * boot on, so it is asked only for what does not fit.
+ */
+async function typeInto(client: ReviewMonitor, text: string): Promise<void> {
+  const waiting = (await client.memGet(KEY_COUNT, KEY_COUNT))[0]!;
+  if (waiting + text.length > KEYS_AT_ONCE) return await client.keyboardFeed(text);
+  await client.memSet(KEY_BUFFER + waiting, Buffer.from(text, "ascii"));
+  await client.memSet(KEY_COUNT, Buffer.of(waiting + text.length));
+}
+
 /** The last `count` entries of a history answer, as an answer of their own. */
 function tail(frame: Buffer, count: number): Buffer {
   const all = frame.readUInt32LE(12);
@@ -96,7 +112,7 @@ export async function runForReview(client: ReviewMonitor, options: RunOptions): 
   const driver = new ViceScenarioDriver(client, {
     source: { kind: "prg", bytes: prg }, clock: { kind: "address", address: entry, label: "the program's entry point" },
     bootToBasic: options.bootToBasic, captureDirectory: async () => { throw new Error("The check writes no files."); },
-    addressSymbols: symbols, ...(options.signal ? { signal: options.signal } : {}),
+    addressSymbols: symbols, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
   });
   const filter = await client.resourceGet(FILTER).then(({ value }) => Number(value), () => undefined);
   let depth: number | undefined;
@@ -251,7 +267,10 @@ class Runner {
     }
     for (const key of keys) await driver.typeKeys(key);
     for (const label of shots) if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label }); }
-    this.ended ||= end;
+    if (!end) return;
+    this.ended = true;
+    // Over the start of the next frame, so that the values at the end of this one are seen.
+    if (!replay.end) await this.step(20);
   }
 
   /** The replay of one frame. An answer that begins too late is read again with all that VICE gives. */

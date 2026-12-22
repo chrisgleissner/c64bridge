@@ -335,3 +335,30 @@ setInterval(() => {}, 1000);
   const consoles = starts().map(({ args }) => args.includes("-console"));
   assert.deepEqual(consoles, [true, false, false], "the second start does not try the console again");
 });
+
+test("a second VICE runs beside the first with its settings and ends after the call", linux, async (t) => {
+  const { binary, starts } = fakeEmulator(t);
+  const names = ["VICE_TEST_TARGET", "VICE_BINARY", "VICE_HOST", "VICE_PORT", "VICE_ARGS"];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  t.after(() => { for (const name of names) if (saved[name] !== undefined) process.env[name] = saved[name]; });
+  const backend = new ViceBackend({ exe: binary, host: "127.0.0.1", port: await freePort() });
+  const processes = () => [...ViceBackend.supervisors.keys()];
+  const before = processes();
+  // The fake answers no command, so nothing waits for its boot.
+  const waitForBootedMachine = ViceBackend.prototype.waitForBootedMachine;
+  const withNewClient = ViceBackend.prototype.withNewClient;
+  t.after(() => { Object.assign(ViceBackend.prototype, { waitForBootedMachine, withNewClient }); });
+  ViceBackend.prototype.waitForBootedMachine = async () => {};
+  ViceBackend.prototype.withNewClient = async function (fn) { await this.ensureProcess(); return fn({ port: this.port }); };
+  const inside = await backend.withSecondEmulator({ args: ["-ntsc"] }, async (client) => ({ port: client.port, processes: processes() }));
+  assert.notEqual(inside.port, backend.port);
+  assert.deepEqual(inside.processes.filter((key) => !before.includes(key)), [`127.0.0.1:${inside.port}`]);
+  assert.deepEqual(processes(), before);
+  assert.ok(starts()[0].args.includes("-ntsc"));
+  await assert.rejects(() => backend.withSecondEmulator({}, async () => { throw new Error("no"); }), /no/);
+  assert.deepEqual(processes(), before);
+  process.env.VICE_TEST_TARGET = "mock";
+  await assert.rejects(() => new ViceBackend({ host: "127.0.0.1", port: 6502 }).withSecondEmulator({}, async () => {}), /only be started where this server starts VICE/);
+  delete process.env.VICE_TEST_TARGET;
+});

@@ -1,3 +1,4 @@
+import { EXPRESSION_SYNTAX } from "../testing/review/expression.js";
 import type { JsonSchema } from "./types.js";
 
 /**
@@ -51,7 +52,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run PRG and CRT files in turn, with checks.",
       bundle_run: "Save screen and memory to a folder.",
       cross_platform_greeting: "Show a greeting; without platforms on each backend.",
-      run_and_check: "Check a program in one call: build, start, play script; gives each fault with its source line, and an image.",
+      run_and_check: "Build, play and check: each fault with line; image. bothStandards: PAL+NTSC.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -62,19 +63,27 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       machine: "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}.",
       program: "Source text.",
       listing: { type: "string", description: "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing." },
-      frames: "",
       script: {
         type: "array", items: { type: "object" },
-        description: '{at|after|waitFor, joy2: "fire left", hold, key, expect: {text, lives: 2, "$D021": ">5"}}',
+        description: '{at|after|waitFor, joy2: "fire", key, expect: {text, lives: 2}}',
       },
-      bothStandards: "",
+      pilot: {
+        type: "array", items: { type: "object" },
+        description: 'Per frame: {if: "x < flowerx", joy2: "right"}',
+      },
       ...bare("source", "cycles"),
     },
     unlisted: [
-      "platforms", "messageTemplate",
+      "platforms", "messageTemplate", "watch", "bothStandards", "frames", "run_and_check.symbolsFile",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
+      script: "Inputs and expectations in their order. A step begins at frame `at`, `after` so many frames or when the text of waitFor is on the screen; joy1 and joy2 are held for `hold` frames (6); key is typed; expect names a text or noText on the screen, or memory with its value or relation.",
+      pilot: "Rules that are evaluated at the start of every frame, when script is over. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire), else it is released. "
+        + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}, before the next frame) or ends the run (`end`: true). Without `if` a rule always holds. "
+        + `\`if\` is an expression: ${EXPRESSION_SYNTAX}. The report counts for each rule how often it was used.`,
+      watch: "Expressions as in pilot; the report gives their value at the end and their range.",
+      bothStandards: "Also runs on the other video standard, at the same time where the computer has the processors for it, and reports what differs.",
       programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
     },
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],

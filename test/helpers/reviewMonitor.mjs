@@ -30,16 +30,24 @@ export function historyFrame(entries) {
   return frame;
 }
 
-/** `log` collects the inputs; `draw(machine)` gives the 384x272 pixels of a picture, by default one of two colours. */
-export function reviewMonitor(source, { resources = {}, draw } = {}) {
+/**
+ * `log` collects the inputs; `late(batch)` says when VICE has run one more frame before it takes the commands;
+ * `draw(machine)` gives the 384x272 pixels of a picture, by default one of two colours.
+ */
+export function reviewMonitor(source, { resources = {}, draw, late } = {}) {
   const machine = createC64(source, { instructions: 200_000 });
   const values = new Map(Object.entries({ MonitorChisLines: 8192, VICIIFilter: 1, MachineVideoStandard: 1, JoyPort2Device: 1, JoyPort1Device: 1, ...resources }));
   const log = [];
   let handler = () => {};
   let checkpoints = 0;
   let known = 0;
+  let started = false;
   const { history } = machine;
   const io = () => machine.read().io;
+  const frameNumber = () => Math.floor(machine.cpu.cycles / 19656);
+  const toNextFrame = () => { const frame = frameNumber(); while (frameNumber() === frame && !machine.cpu.jammed) machine.step(); };
+  let batches = 0;
+  let inBatch = false;
   const monitor = {
     cpuRunning: false,
     machine, log, values,
@@ -53,13 +61,17 @@ export function reviewMonitor(source, { resources = {}, draw } = {}) {
       ram.fill(0, 0, 2);
       return Buffer.from(ram.subarray(from, to + 1));
     },
-    memSet: async () => {},
+    memSet: async (address, bytes) => { log.push(`write ${address.toString(16)} ${Buffer.from(bytes).toString("hex")}`); if (started) machine.poke(address, bytes); },
+    /** VICE takes the commands behind an exit when the next frame begins. */
+    batch(fn) { inBatch = true; batches += 1; try { return fn(); } finally { inBatch = false; } },
     banksAvailable: async () => [{ id: 0, name: "cpu" }, { id: 0, name: "default" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }],
     checkpointCreate: async ({ start }) => { checkpoints += 1; log.push(`checkpoint ${start.toString(16)}`); return { id: checkpoints }; },
     checkpointDelete: async (id) => { log.push(`delete ${id}`); },
     checkpointSetCondition: async () => {},
     // The program is typed in and runs to its first instruction, where the model stands already.
     async exitMonitor() {
+      if (inBatch) { toNextFrame(); if (late?.(batches)) toNextFrame(); return; }
+      started = true;
       const stop = Buffer.alloc(14);
       stop.writeUInt16LE(machine.cpu.pc, 12);
       setImmediate(() => { handler(0x11, Buffer.from([1])); handler(0x62, stop); });

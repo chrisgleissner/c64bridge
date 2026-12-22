@@ -50,6 +50,21 @@ const schema = objectSchema({
   additionalProperties: false,
 });
 
+/** Plays test/fixtures/pilot/bee.asm: a title, a bee on joystick 2, flowers for 10 points and a wasp. */
+export const PILOT_EXAMPLE = {
+  op: "run_and_check", path: "bee.asm", bothStandards: true,
+  pilot: [
+    { if: "state == 0 && frame % 20 < 5", joy2: "fire" },
+    { if: "abs(waspx-beex) < 24 && abs(waspy-beey) < 30", joy2: "up" },
+    { if: "beex < flowerx-2", joy2: "right" }, { if: "beex > flowerx+2", joy2: "left" },
+    { if: "beey < flowery-2", joy2: "down" }, { if: "beey > flowery+2", joy2: "up" },
+    { if: "word(score) >= 30", shot: "30 points" },
+    { if: "state == 2", shot: "level 2", set: { lives: 1 } },
+    { if: "state == 3", end: true },
+  ],
+  watch: ["word(score)", "lives", "xs[flower & 7]"],
+};
+
 export const runAndCheckOperation: GroupedOperationConfig = {
   op: "run_and_check",
   schema: schema.jsonSchema,

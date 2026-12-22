@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, symbolsFile?, frames?, script?, bothStandards?) [vice]: Check a program in one call: build, start, play script; gives each fault with its source line, and an image.",
+      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, pilot?, ...) [vice]: Build, play and check: each fault with line; image. bothStandards: PAL+NTSC.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -61,18 +61,19 @@
           "cycles": {
             "type": "boolean"
           },
-          "frames": {
-            "type": "integer"
-          },
           "script": {
             "type": "array",
             "items": {
               "type": "object"
             },
-            "description": "{at|after|waitFor, joy2: \"fire left\", hold, key, expect: {text, lives: 2, \"$D021\": \">5\"}}"
+            "description": "{at|after|waitFor, joy2: \"fire\", key, expect: {text, lives: 2}}"
           },
-          "bothStandards": {
-            "type": "boolean"
+          "pilot": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Per frame: {if: \"x < flowerx\", joy2: \"right\"}"
           }
         },
         "required": [

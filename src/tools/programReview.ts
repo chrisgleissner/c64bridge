@@ -6,9 +6,10 @@ import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
 import { MANIFEST_FILE } from "../project/manifest.js";
+import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { reportRun, reportText, type RunReport } from "../testing/review/report.js";
-import { runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { KEYS_AT_ONCE, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
@@ -125,7 +126,7 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
 }
 
 /** What the rules and the watched values show differently on the other standard. */
-function otherPlay(first: Checked, second: Checked, name: string): string[] {
+export function otherPlay(first: Pick<Checked, "pilot" | "watch">, second: Pick<Checked, "pilot" | "watch">, name: string): string[] {
   const watched = second.watch?.summary();
   const unused = second.pilot?.unused;
   return [
@@ -149,7 +150,6 @@ const STANDARD = "MachineVideoStandard";
 /** With fewer processors two emulators at once take longer than one after the other. */
 const CORES_FOR_TWO = 4;
 
-type Boot = () => Promise<{ promptOk: boolean; stopped?: boolean }>;
 interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch }
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
@@ -162,7 +162,10 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const here = await ctx.client.viceRunsHere();
   const progress = [0, 0];
   const runs = args.bothStandards ? 2 : 1;
-  const run = async (client: ViceClient, bootToBasic: Boot, index = 0): Promise<Checked> => {
+  // After a short boot VICE does not type yet, and the keys must fit into the buffer of the KERNAL.
+  const shortBoot = [...args.script ?? [], ...args.pilot ?? []].every(({ key = "" }) => key.length <= KEYS_AT_ONCE);
+  const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0, reuse = true } = {}): Promise<Checked> => {
+    const bootToBasic = () => tools.bootToBasic({ shortBoot, reuse });
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
     const watch = watched.length > 0 ? new Watch(watched) : undefined;
@@ -175,35 +178,37 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     return { result, report: judge(result, player, names, built.lines), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
-  const { first, second } = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
+  const { first, second, missing } = await ctx.client.viceExclusiveMonitor(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
     setViceSymbols(built.symbols.entries());
     setProgramSegments(built.segments);
-    if (!args.bothStandards) return { first: await run(client, tools.bootToBasic), second: undefined };
+    if (!args.bothStandards) return { first: await run(client, tools), second: undefined };
     const standard = Number((await client.resourceGet(STANDARD)).value);
     const other = standard === 2 ? 1 : 2;
     const name = other === 2 ? "NTSC" : "PAL";
     if (parallel) {
-      const beside = ctx.client.viceSecondEmulator({ args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its.bootToBasic, 1));
-      const [first, second] = await Promise.allSettled([run(client, tools.bootToBasic), beside]);
+      const beside = ctx.client.viceSecondEmulator({ args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
+      const [first, second] = await Promise.allSettled([run(client, tools), beside]);
       if (first.status === "rejected") throw first.reason;
-      if (second.status === "rejected") throw second.reason;
+      ctx.signal?.throwIfAborted();
+      if (second.status === "rejected") return { first: first.value, second: undefined, missing: `${name}: not checked: ${second.reason instanceof Error ? second.reason.message : String(second.reason)}` };
       return { first: first.value, second: { ...second.value, name } };
     }
     // The other standard comes first, so that the program goes on in the machine that was set up.
     let second;
     try {
       await client.resourceSet(STANDARD, other);
-      second = { ...await run(client, tools.bootToBasic, 1), name };
+      second = { ...await run(client, tools, { index: 1, reuse: false }), name };
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
-    return { first: await run(client, tools.bootToBasic), second };
+    return { first: await run(client, tools, { reuse: false }), second };
   });
   setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
   const extra = [
     ...(first.pilot ? [first.pilot.summary()] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
+    ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
     ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
   ];

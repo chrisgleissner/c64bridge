@@ -10,7 +10,7 @@ import { MACHINE_ARG_SCHEMA } from "./config.js";
 import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
-import { runAndCheckOperation } from "./programCheck.js";
+import { PILOT_EXAMPLE, runAndCheckOperation } from "./programCheck.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -162,6 +162,11 @@ export const programModule = defineToolModule({
           name: "Show greeting on both backends",
           description: "Render a platform-specific greeting on VICE and C64U with screenshot verification",
           arguments: { op: "cross_platform_greeting" },
+        },
+        {
+          name: "Play a game with rules",
+          description: "Fly to the flowers, avoid the wasp, and take pictures of two moments, on PAL and NTSC",
+          arguments: PILOT_EXAMPLE,
         },
       ],
       execute: async (args, ctx) => {

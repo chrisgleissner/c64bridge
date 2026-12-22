@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
-import { buildForCheck, looksLikeBasic, otherStandard, sourceLines } from "../src/tools/programReview.js";
+import { toolHelp } from "../src/tools/toolHelp.js";
+import { buildForCheck, looksLikeBasic, otherPlay, otherStandard, sourceLines } from "../src/tools/programReview.js";
 import { publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { getProgramImage, getSymbolAddress } from "../src/tools/translation/symbolRegistry.js";
@@ -15,10 +16,11 @@ import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
 /** Calls the operation as the server does; the machine is the model with `source` in it. */
-async function check(source, args, { platform = "vice" } = {}) {
+async function check(source, args, { platform = "vice", second } = {}) {
   const monitors = [];
   const client = {
-    viceRunsHere: async () => false,
+    viceRunsHere: async () => second !== undefined,
+    ...(second ? { viceSecondEmulator: (options, fn) => second(options, (monitor) => { monitors.push(monitor); return fn(monitor, { bootToBasic: async () => ({ promptOk: true }) }); }) } : {}),
     viceBreakpoints: async () => [],
     async viceExclusiveMonitor(fn) {
       const monitor = reviewMonitor(source);
@@ -35,7 +37,7 @@ async function check(source, args, { platform = "vice" } = {}) {
 test("a model finds run_and_check in the tool list, with its parameters", () => {
   const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
   assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
-  for (const name of ["program", "path", "frames", "script", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
+  for (const name of ["program", "path", "frames", "script", "pilot", "watch", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
   assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*each fault/);
 });
 
@@ -62,6 +64,44 @@ test("run_and_check compares both video standards and leaves the machine as it w
   assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
 });
 
+const twoAtOnce = { skip: os.availableParallelism() < 4 };
+
+test("two emulators check both video standards at once, and the machine of the user keeps its own", twoAtOnce, async () => {
+  const { good } = CHECKED.late_loop;
+  const started = [];
+  const ntsc = await check(good, { program: good, frames: 50, bothStandards: true, watch: ["frame"] }, { second: (options, run) => { started.push(options); return run(reviewMonitor(good, { resources: { MachineVideoStandard: 2 } })); } });
+  assert.equal(ntsc.result.isError ?? false, false, ntsc.text);
+  assert.deepEqual(started, [{ args: ["-ntsc"] }]);
+  assert.match(ntsc.text, /NTSC/);
+  assert.equal(ntsc.monitors.length, 2);
+  assert.equal(ntsc.monitors[0].values.get("MachineVideoStandard"), 1);
+  // Without a second VICE the first result is not lost.
+  const alone = await check(good, { program: good, frames: 50, bothStandards: true }, { second: async () => { throw new Error("VICE did not start"); } });
+  assert.match(alone.text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(alone.text, /NTSC: not checked: VICE did not start/);
+});
+
+test("the values and rules that differ on the other standard are named", () => {
+  const checked = (watched, unused) => ({ watch: { summary: () => watched }, pilot: { unused } });
+  assert.deepEqual(otherPlay(checked("score 1", undefined), checked("score 1", undefined), "NTSC"), []);
+  assert.deepEqual(otherPlay(checked("score 1", '1 "x"'), checked("score 2", undefined), "NTSC"), ["Watched on NTSC: score 2.", "Pilot rules never used on NTSC: none."]);
+  assert.deepEqual(otherPlay({}, {}, "NTSC"), []);
+});
+
+test("[A:TOOL-107] the example of a pilot in the help plays its game", async () => {
+  const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
+  const example = tool.metadata.examples.map(({ arguments: args }) => args).find(({ op }) => op === "run_and_check");
+  const help = toolHelp(tool, "run_and_check");
+  assert.ok(help.includes(`Example: ${JSON.stringify(example)}`));
+  for (const word of [/`set`/, /`shot`/, /word\(label\)/, /label\[index\]/]) assert.match(help, word);
+  const bee = fs.readFileSync(new URL("./fixtures/pilot/bee.asm", import.meta.url), "utf8").replace(/^\*=\$0801[^]*?(?=\*=\$0810)/m, "");
+  const { path: _file, bothStandards: _both, ...args } = example;
+  const { result, text } = await check(bee, { ...args, program: bee, frames: 200 });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /Pilot, frames or times that each rule was used: 1, /);
+  assert.match(text, /Watched: word\(score\) [1-9]0 \(0 to [1-9]0\), lives \d \(0 to 3\), xs\[flower & 7\]/);
+});
+
 test("run_and_check refuses what it cannot use before the machine is touched", async () => {
   const refused = async (args, message) => {
     const { result, text, monitors } = await check("*=$c000\n rts", args);
@@ -74,6 +114,8 @@ test("run_and_check refuses what it cannot use before the machine is touched", a
   await refused({ program: "*=$c000\n rts", script: [{ joy2: "jump" }] }, /script\[0\]\.joy2/);
   await refused({ program: "*=$c000\n rts", script: [{ expect: { nolabel: 1 } }] }, /nolabel/);
   await refused({ program: "*=$c000\n rts", frames: 3 }, /frames/);
+  await refused({ program: "*=$c000\n rts", pilot: [{ if: "nolabel", joy2: "up" }] }, /pilot\[0\]\.if.*nolabel/);
+  await refused({ program: "*=$c000\n rts", watch: ["1 +"] }, /watch\[0\]/);
 });
 
 test("run_and_check builds source, BASIC, a PRG with its labels, and a project", async () => {

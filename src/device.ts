@@ -123,7 +123,11 @@ async function whenAnswered<T>(timeoutMs: number, fn: (answered: () => void) => 
 
 /** What withExclusiveMonitor offers besides the monitor connection. */
 export interface ExclusiveMonitorTools {
-  readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  /**
+   * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine. With `reuse` a
+   * machine that has just booted, because this operation has started VICE, is not reset; ask for it only before the first use.
+   */
+  readonly bootToBasic: (options?: { readonly shortBoot?: boolean; readonly reuse?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
   readonly loadSnapshot: (file: string) => Promise<number>;
 }
 
@@ -1733,10 +1737,11 @@ export class ViceBackend implements C64Facade {
       if (session) this.endSession(session);
       return await this.withNewClient((client) => fn(client, {
         loadSnapshot: (file) => this.loadSnapshot(client, file),
-        bootToBasic: async () => {
+        bootToBasic: async (options = {}) => {
           await this.settleAttachedImage(client);
           await this.detachCartridge(client);
-          return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() }));
+          if (options.reuse && this.startedIn === this.operation) return this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs: 20_000 }));
+          return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs(), ...(options.shortBoot ? { shortBoot: true } : {}) }));
         },
       }));
     });
@@ -1744,8 +1749,7 @@ export class ViceBackend implements C64Facade {
 
   /**
    * Starts a second emulator with the settings of this one, in warp mode and without a window, and stops it after `fn`.
-   * Two runs that do not depend on each other then take the time of one. Its first `bootToBasic` finds a machine that has
-   * just booted and resets nothing.
+   * Two runs that do not depend on each other then take the time of one.
    */
   async withSecondEmulator<T>(options: { readonly args?: readonly string[] }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
     if (!this.manageProcess) throw new Error("A second VICE can only be started where this server starts VICE itself.");
@@ -1755,14 +1759,7 @@ export class ViceBackend implements C64Facade {
       warp: true, visible: false, extraArgs: [...this.extraArgs, ...options.args ?? []],
     });
     try {
-      return await second.withExclusiveMonitor((client, tools) => {
-        let fresh = true;
-        return fn(client, { ...tools, bootToBasic: () => {
-          if (!fresh) return tools.bootToBasic();
-          fresh = false;
-          return waitForBootedPrompt(client, { timeoutMs: 20_000 });
-        } });
-      });
+      return await second.withExclusiveMonitor(fn);
     } finally {
       ViceBackend.instances.delete(second);
       const handle = ViceBackend.supervisors.get(second.supervisorKey());

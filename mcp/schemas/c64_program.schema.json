@@ -55,18 +55,19 @@
     "cycles": {
       "type": "boolean"
     },
-    "frames": {
-      "type": "integer"
-    },
     "script": {
       "type": "array",
       "items": {
         "type": "object"
       },
-      "description": "{at|after|waitFor, joy2: \"fire left\", hold, key, expect: {text, lives: 2, \"$D021\": \">5\"}}"
+      "description": "{at|after|waitFor, joy2: \"fire\", key, expect: {text, lives: 2}}"
     },
-    "bothStandards": {
-      "type": "boolean"
+    "pilot": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Per frame: {if: \"x < flowerx\", joy2: \"right\"}"
     }
   },
   "required": [

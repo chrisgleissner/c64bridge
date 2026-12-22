@@ -190,7 +190,9 @@ export function createC64(source, { instructions = 8192 } = {}) {
       image, symbols: symbolMap, stopped: false, complete: executed <= instructions, lines: 0, frameCycles: FRAME, start,
     };
   };
-  return Object.assign(machine, { cpu, step, read, history, prg, symbols, executed: () => executed, beam: () => ({ line: rasterLine, cycle: cpu.cycles % PER_LINE }) });
+  /** A write from outside, as a monitor does it. */
+  const poke = (address, bytes) => { ram.set(bytes, address); if (visible(address) === "ram") mem.set(bytes, address); };
+  return Object.assign(machine, { cpu, step, read, poke, history, prg, symbols, executed: () => executed, beam: () => ({ line: rasterLine, cycle: cpu.cycles % PER_LINE }) });
 }
 
 /**
