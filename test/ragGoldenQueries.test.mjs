@@ -121,7 +121,7 @@ test("RAGGOLD-005 every hit in a document or skill links a resource, and its tex
     for (const hit of await retriever.retrieve(query, 5, scope === "docs" ? undefined : scope)) {
       if (!/\.md$/.test(hit.sourcePath ?? "")) continue;
       assert.match(hit.uri ?? "", /^c64:\/\//, `${query}: ${hit.sourcePath}`);
-      assert.doesNotMatch(hit.snippet, /(?<![\w./:-])(?:\.\.\/|data\/)[\w./-]*(?:-map|-spec|rom-routines)\.md/, `${query}: ${hit.uri}`);
+      assert.ok(!/(?<![\w./:-])(?:\.\.\/|data\/)[\w./-]*(?:-map|-spec|rom-routines)\.md/.test(hit.snippet), `${query}: ${hit.uri}`);
     }
   }
 });
