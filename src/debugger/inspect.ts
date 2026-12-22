@@ -1,6 +1,7 @@
 /** Reads the state of a stopped CPU in one round trip and describes it the way a monitor user reads it. */
 import type { ViceCheckpoint, ViceClient, ViceCpuHistoryEntry, ViceMemspace, ViceRegisterMetadata, ViceRegisterValue } from "../vice/viceClient.js";
 import { endsRun } from "./code.js";
+import { isSystemCode } from "./findings.js";
 import { analyzeFlow, effectText, hex2, hex4, instructionAt, instructionText, isIndexed, JSR, place, registerText, type Executed } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
@@ -97,6 +98,12 @@ export function foldedHistory(steps: readonly Executed[], symbols: Symbols, limi
       if (count >= 3 && count * length > period * passes) { period = length; passes = count; }
     }
     if (period === 0) {
+      const entry = interruptEntry(steps, end);
+      if (entry > 0) {
+        lines.unshift(`-- the KERNAL's interrupt entry, ${entry} instructions at $FF48-$FF58`);
+        end -= entry;
+        continue;
+      }
       end -= 1;
       lines.unshift(stepLine(steps[end]!, symbols, registers));
       continue;
@@ -108,6 +115,14 @@ export function foldedHistory(steps: readonly Executed[], symbols: Symbols, limi
     end -= period * passes;
   }
   return lines;
+}
+
+/** The number of instructions before `end` that are the KERNAL's way from $FF48 to JMP ($0314), which is always the same. */
+function interruptEntry(steps: readonly Executed[], end: number): number {
+  if (end === steps.length || steps[end - 1]!.pc !== 0xff58 || !isSystemCode(0xff58, steps[end - 1]!.port)) return 0;
+  let start = end - 1;
+  while (start > 0 && steps[start]!.pc > 0xff48 && steps[start - 1]!.pc >= 0xff48 && steps[start - 1]!.pc < steps[start]!.pc) start -= 1;
+  return steps[start]!.pc === 0xff48 ? end - start : 0;
 }
 
 function samePath(steps: readonly Executed[], first: number, second: number, length: number): boolean {

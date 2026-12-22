@@ -294,9 +294,14 @@ function describeChanges(before: Image, after: Image, symbols: Symbols, options:
     if (run && entry.address - run[run.length - 1]!.address === 1 && !symbols.has(entry.address)) run.push(entry);
     else runs.push([entry]);
   }
-  const lines = runs.slice(0, 16).map((run) => {
+  // After disk or screen calls many of the KERNAL's own variables differ. They share one line.
+  const system = runs.filter((run) => run[0]!.address >= 0x90 && run[run.length - 1]!.address < 0xf7 && !run.some(({ address }) => symbols.has(address))).flat();
+  const others = system.length < 4 ? runs : runs.filter((run) => !system.includes(run[0]!));
+  const lines = others.slice(0, 16).map((run) => {
     const bytes = (values: number[]) => `${values.slice(0, 6).map(hex2).join(" ")}${values.length > 6 ? " .." : ""}`;
     return `${place(run[0]!.address, symbols)}${run.length > 1 ? ` ${run.length} bytes` : ""}: ${bytes(run.map((entry) => entry.old))} -> ${bytes(run.map((entry) => entry.now))}`;
   });
-  return runs.length > 16 ? [...lines, `... and ${runs.length - 16} more places`] : lines;
+  if (others.length > 16) lines.push(`... and ${others.length - 16} more places`);
+  if (others !== runs) lines.push(`KERNAL variables: ${system.map(({ address, old, now }) => `$${hex2(address)} ${hex2(old)}->${hex2(now)}`).join(", ")}`);
+  return lines;
 }

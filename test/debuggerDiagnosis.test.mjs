@@ -10,6 +10,7 @@ import { describeVic } from "../src/debugger/vic.js";
 import { basicToPrg } from "../src/tools/translation/basicTokenizer.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { record } from "./helpers/cpuHistory.mjs";
+import { KERNAL } from "./helpers/randomProgram.mjs";
 
 /** I/O area as after power-on: bank 0, screen $0400, characters from ROM. */
 function chips(values = {}) {
@@ -83,6 +84,18 @@ test("repeated loops are folded, and a loop longer than the limit shows its end"
   const long = foldedHistory(steps, run.symbols, 4);
   assert.match(long[0], /a loop of 6 instruction\(s\), \d+ passes; the end of the last pass/);
   assert.equal(long.length, 5);
+});
+
+test("the KERNAL's interrupt entry takes one line, unless the CPU is in it", () => {
+  const run = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: lda #1\n sta $d019\n jmp $ea81", { instructions: 60, irqEvery: 40, memory: { ...KERNAL, 0x0314: [0x07, 0xc0] } });
+  const { steps } = analyzeFlow(run.entries, run.memory);
+  const first = steps.findIndex((step) => step.pc === 0xff48);
+  const inside = steps.findIndex((step) => step.pc === 0xff58);
+  assert.ok(first > 0 && inside > first);
+  const after = foldedHistory(steps.slice(0, inside + 3), run.symbols, 4);
+  assert.match(after[0], new RegExp(`^-- the KERNAL's interrupt entry, ${inside - first + 1} instructions at \\$FF48-\\$FF58$`));
+  assert.match(after[1], /irq .*LDA #\$01/);
+  assert.doesNotMatch(foldedHistory(steps.slice(0, inside + 1), run.symbols, 4).join(), /entry/);
 });
 
 test("the call chain lists real JSRs only and leaves the ROM callers of SYS out", () => {

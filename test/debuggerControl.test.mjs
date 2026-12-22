@@ -442,6 +442,19 @@ test("a trial of more than 65,535 instructions counts every store and names only
   assert.match(writes[0], /^STA \(\$FB\),Y at c1: 24576x to \$2000-\$7FFF, value \$55$/);
 });
 
+test("the KERNAL's own variables that a trial changed share one line, and labelled ones are named", async () => {
+  // A ROM routine that changes $94, $A3, $A5, $C9 and $D3.
+  const rom = [0x94, 0xa3, 0xa5, 0xc9, 0xd3].flatMap((address) => [0xe6, address]);
+  const options = { idle: true, memory: { 0xf000: [...rom, 0x60] } };
+  const vice = fakeVice("*=$c000\nstart: jsr $f000\n rts", options);
+  const { changed } = await trial(vice, { address: 0xc000 });
+  assert.deepEqual(changed, ["KERNAL variables: $94 00->01, $A3 00->01, $A5 00->01, $C9 00->01, $D3 00->01"]);
+  const named = fakeVice("*=$c000\nmine=$a3\nstart: jsr $f000\n lda mine\n rts", options);
+  const report = await trial(named, { address: 0xc000 });
+  assert.match(report.changed[0], /^mine .*: 00 -> 01$/);
+  assert.match(report.changed[1], /^KERNAL variables: \$94 00->01, \$A5 /);
+});
+
 test("[A:TOOL-970c] a trial beyond the instructions that are kept says that its beginning is missing, and gives no older values", async () => {
   const source = "*=$c000\nstart: inc lives\n lda #1\n sta $3000\nagain: ldy #0\n lda #$55\n sta ($fb),y\n inc $fb\n ldx #0\nd: nop\n nop\n nop\n dex\n bne d\n inc lives\n jmp again\nlives: .byte $88";
   for (const address of [undefined, 0xc000]) {
