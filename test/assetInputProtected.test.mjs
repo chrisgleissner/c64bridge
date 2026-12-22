@@ -44,13 +44,14 @@ const TMX = `<map version="1.10" orientation="orthogonal" width="2" height="1" t
  <tileset firstgid="1" name="t" tilewidth="8" tileheight="8" columns="2"><image source="tiles.png" width="16" height="8"/></tileset>
  <layer id="1" name="l" width="2" height="1"><data encoding="csv">1,2</data></layer></map>`;
 
-/** A refused call leaves the directory as it was. */
-async function refused(call, dir) {
+/** A refused call names the parameter with the output name and leaves the directory as it was. */
+async function refused(call, dir, argument = "$.name") {
   const before = fs.readdirSync(dir).sort().map((name) => [name, fs.readFileSync(path.join(dir, name)).toString("hex")]);
   for (const overwrite of [undefined, true]) {
     const result = await call(overwrite === undefined ? {} : { overwrite });
     assert.equal(result.isError, true, `overwrite ${overwrite} must be refused`);
     assert.match(result.content[0].text, /would replace the input file/);
+    assert.equal(result.metadata.error.path, argument);
     assert.deepEqual(fs.readdirSync(dir).sort().map((name) => [name, fs.readFileSync(path.join(dir, name)).toString("hex")]), before);
   }
 }
@@ -103,7 +104,7 @@ test("[A:TOOL-985] render_bitmap never writes over the picture it reads, and acc
   const dir = tmp();
   const inputPath = path.join(dir, "a.png");
   await writeImage(inputPath, 32, 20, drawing);
-  await refused((more) => graphics({ op: "render_bitmap", imagePath: inputPath, format: "hires", display: false, outputPath: inputPath, ...more }), dir);
+  await refused((more) => graphics({ op: "render_bitmap", imagePath: inputPath, format: "hires", display: false, outputPath: inputPath, ...more }), dir, "$.outputPath");
   fs.mkdirSync(path.join(dir, ".c64bridge"));
   process.env.HOME = dir;
   try {

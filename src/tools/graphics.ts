@@ -646,7 +646,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
 
     // Validate the format and encode before any display, but write the file only after the display succeeded.
     let pendingFile: { fileFormat: BitmapFileFormat; data: Uint8Array; dir: string; name: string } | undefined;
-    const outputOptions = { overwrite: parsed.overwrite, inputs: [parsed.imagePath] };
+    const outputOptions = { overwrite: parsed.overwrite, inputs: [parsed.imagePath], argument: "$.outputPath" };
     if (parsed.outputPath !== undefined) {
       const fileFormat: BitmapFileFormat = parsed.fileFormat === "koala" || parsed.fileFormat === "artstudio" ? parsed.fileFormat : parsed.format === "multicolor" ? "koala" : "artstudio";
       const target = resolveHostPath(parsed.outputPath, { purpose: "write" });
