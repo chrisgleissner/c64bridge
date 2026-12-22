@@ -18,6 +18,11 @@ for (const [name, source] of Object.entries(CORRECT)) {
   });
 }
 
+test("a crash through an interrupt names the interrupt and not the instruction before it", () => {
+  const [input] = runProgram("*=$c000\nstart: lda #$35\n sta $01\nmain: inc $0400\n jmp main", { frames: [1], instructions: 100_000 });
+  assert.match(describe(diagnose(input)), /; an IRQ after (INC \$0400|JMP main) at main\S* \(\$C00\d\) led to \$0000\D.* through its vector\./);
+});
+
 for (const [name, { source, named, options }] of Object.entries(FAULTY)) {
   test(`the mistake in the program ${name} is named`, () => {
     for (const input of runProgram(source, options ?? { frames: MOMENTS.slice(0, 3) })) assert.match(describe(diagnose(input)), named);

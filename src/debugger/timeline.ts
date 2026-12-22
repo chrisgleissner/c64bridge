@@ -84,7 +84,8 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
     if (frame.kind === "jsr") {
       if (isSystemCode(frame.from, flow.port)) return;
       const known = calls.get(frame.target) ?? { count: 0, cycles: 0, longest: 0, waits: waiting.has(frame.target) };
-      calls.set(frame.target, { ...known, count: known.count + 1, cycles: known.cycles + total[index]!, longest: Math.max(known.longest, total[index]!) });
+      // A routine that calls itself has its inner calls in its own time already.
+      calls.set(frame.target, { ...known, count: known.count + 1, cycles: known.cycles + (callsItself(flow, frame) ? 0 : total[index]!), longest: Math.max(known.longest, total[index]!) });
       return;
     }
     const name = handlerName(flow, frame, symbols);
@@ -114,6 +115,12 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
     ].filter((entry) => entry.cycles > 0).sort((x, y) => y.cycles - x.cycles).slice(0, 12).map((entry) => entry.text),
     timeline: segments(flow, steps.filter((step) => frameOf(step.cycle) === -1), waiting, lineOf, symbols),
   };
+}
+
+/** The routine of `frame` is also one of its callers. */
+function callsItself(flow: Flow, frame: Flow["frames"][number]): boolean {
+  for (let index = frame.parent; index > 0 && flow.frames[index]!.kind === "jsr"; index = flow.frames[index]!.parent) if (flow.frames[index]!.target === frame.target) return true;
+  return false;
 }
 
 /** Name of the routine around an address: local labels such as `loop1` stay with the code above them. */
@@ -157,6 +164,7 @@ function segments(flow: Flow, steps: readonly Executed[], waiting: ReadonlySet<n
     const previous = list[list.length - 1];
     if (previous?.name === name) { previous.to = step.cycle; previous.cycles += step.cycles ?? 0; } else list.push({ name, from: step.cycle, to: step.cycle, cycles: step.cycles ?? 0 });
   }
+  const base = (segment: Segment) => segment.name.replace(/ \.\.\.$/, "");
   // The shortest pieces join their predecessor until the list is short enough to read.
   while (list.length > MAX_SEGMENTS) {
     let shortest = 1;
@@ -167,7 +175,7 @@ function segments(flow: Flow, steps: readonly Executed[], waiting: ReadonlySet<n
     previous.cycles += removed!.cycles;
     if (!previous.name.endsWith(" ...")) previous.name += " ...";
     const next = list[shortest];
-    if (next && next.name === previous.name) { previous.to = next.to; previous.cycles += next.cycles; list.splice(shortest, 1); }
+    if (next && base(next) === base(previous)) { previous.to = next.to; previous.cycles += next.cycles; list.splice(shortest, 1); }
   }
   return list.map((segment) => {
     const [from, to] = [lineOf(segment.from), lineOf(segment.to)];

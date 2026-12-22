@@ -85,6 +85,20 @@ test("a trace from the program's entry loads the program again, so it sees the s
   assert.match(report.by[0], /STA lives at start\+2/);
 });
 
+test("a trace that runs out of time before its frames says so", async () => {
+  const vice = fakeVice(GAME);
+  const now = Date.now;
+  let clock = now();
+  Date.now = () => (clock += 400);
+  try {
+    const { record, report } = await trace(vice, { start: vice.names.get("fill"), end: vice.names.get("fill"), access: "execute", frames: 3 });
+    assert.equal(record.ended, "time");
+    assert.match(report.note, /^Ended after [\d.]+ of 3 frames, because the many hits took too long/);
+  } finally {
+    Date.now = now;
+  }
+});
+
 test("a trace watches several places in one call and removes all of its checkpoints", async () => {
   const vice = fakeVice(GAME);
   const [clear, fill, loop] = ["clear", "fill", "loop"].map((name) => vice.names.get(name));

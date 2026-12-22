@@ -48,7 +48,7 @@ export interface TraceRecord {
   readonly cyclesPerLine?: number;
   readonly before: number;
   readonly after: number;
-  readonly ended: "frames" | "hits" | "stopped";
+  readonly ended: "frames" | "hits" | "stopped" | "time";
   /** A stop that the trace did not cause: the user's own checkpoint or a JAM. The CPU stays stopped there. */
   readonly stop?: ControlledStop;
   /** The routine that was called first has not returned. */
@@ -132,6 +132,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
         freshAt = cycles;
       }
     }
+    if (ended === "frames" && cycles < budget) ended = "time";
   } finally {
     if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
     await unwatch();
@@ -301,6 +302,7 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const order = groups.size > 1 && perFrame.length === 0 ? hits.slice(0, 8).map((hit) => `${hit.who.replace(/ \(\$[0-9A-F]{4}\)/, "")}${hit.value === undefined ? "" : `=$${hex2(hit.value)}`}`).join(", ") : undefined;
   const notes = [
     record.ended === "hits" ? `Ended at maxHits=${options.maxHits} after ${frames} frames.` : "",
+    record.ended === "time" ? `Ended after ${frames} of ${options.frames} frames, because the many hits took too long. Watch fewer places or give maxHits.` : "",
     record.ended === "stopped" ? "Ended early: the CPU stopped at another checkpoint or a JAM and stays stopped." : "",
     record.unreturned ? "The called routine had not returned; the program goes on with the registers that it returns with." : "",
     missed.length ? `Without a hit: ${missed.map((entry) => nameOf(entry.start, entry.end)).join(", ")}.` : "",

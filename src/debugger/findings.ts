@@ -216,6 +216,8 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
     const before = flow.steps[index - 1]!;
+    const interrupt = flow.frames.find((frame) => frame.entry === transfer.index + 1 && isInterrupt(frame));
+    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${place(start, symbols)} through its vector.` }];
     // Several instructions in a row from a labelled place: the code itself is right and lacks its end.
     if (symbols.has(start) && index - transfer.index > 3) parts.push(`the program ran straight on from ${at(before, symbols)}: an RTS or JMP is missing there`);
     else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);

@@ -245,6 +245,8 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
   const oddReturns: OddReturn[] = [];
   const stackWriters: Array<number | undefined> = new Array(256).fill(undefined);
   const nmiVector = memory ? memory[0xfffa]! | (memory[0xfffb]! << 8) : vector;
+  // Two vectors with the same target, in cleared RAM for example: an interrupt that I allowed is taken as an IRQ.
+  const sameVector = memory !== undefined && nmiVector === (memory[0xfffe]! | (memory[0xffff]! << 8));
   let current = 0;
   const enter = (kind: FrameKind, entry: number, target: number, from: number, sp: number) => {
     frames.push({ kind, entry, target, from, parent: current, sp });
@@ -293,7 +295,7 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
     else if (step.op === BRK && !interrupted) enter("brk", index + 1, next.pc, step.pc, next.sp);
     if (interrupted) {
       for (let at = after; at !== next.sp; at = (at - 1) & 0xff) stackWriters[at] = index;
-      enter(next.pc === nmiVector ? "nmi" : "irq", index + 1, next.pc, successor(step) ?? step.pc, next.sp);
+      enter(next.pc === nmiVector && !(sameVector && (step.p & 4) === 0) ? "nmi" : "irq", index + 1, next.pc, successor(step) ?? step.pc, next.sp);
     }
     const elapsed = next.cycle - step.cycle - (interrupted ? 7 : 0);
     step.cycles = elapsed;
