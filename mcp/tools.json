@@ -178,7 +178,7 @@
     {
       "name": "c64_memory",
       "title": "Reads or writes RAM, captures the screen, or waits for text matches in one tool.",
-      "description": "Read, write, search and disassemble memory; read the text screen; wait for a text or state.\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- write(address, bytes, verify?, expected?, mask?): Write hex bytes; with expected only if the old bytes match.\n- read_screen: The 40x25 text screen.\n- wait_for_text(pattern, isRegex?, caseInsensitive?, timeoutMs?): Wait for text on the screen.\n- wait_until(condition, timeoutMs, includeIo?): Wait until a condition on memory, screen or a VICE checkpoint holds. A timeout is no error: met false.\n- list_basic: The BASIC program in memory.\n- disassemble(address, length?, instructionCount?, bank?): 6510 code with loaded labels.\n- copy_memory(source, dest, length, includeIo?, bank?)\n- fill_memory(address, length, pattern): Repeat a byte pattern.\n- search_memory(startAddress, endAddress, pattern, maxResults?, includeIo?, bank?): Find a byte pattern.\n- compare_memory(address1, address2, length, maxDiffs?, includeIo?, bank?): Differences of two regions.\n- save_memory(startAddress, endAddress, filePath, asPrg?, includeIo?, bank?): Save to a host file.\n- find_variable(test, startAddress?, endAddress?): Find where a program keeps a value: start, change it, then narrow down round by round.",
+      "description": "Read, write, search and disassemble memory; read the text screen; wait for a text or state.\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- write(address, bytes, verify?, expected?, mask?): Write hex bytes; with expected only if the old bytes match.\n- read_screen: The 40x25 text screen.\n- wait_for_text(pattern, isRegex?, caseInsensitive?, timeoutMs?): Wait for text on the screen.\n- wait_until(condition, timeoutMs, includeIo?): Wait until a condition on memory, screen or a VICE checkpoint holds. A timeout is no error: met false.\n- list_basic: The BASIC program in memory.\n- disassemble(address, length?, instructionCount?, bank?): 6510 code with loaded labels.\n- copy_memory(source, dest, length, includeIo?, bank?)\n- fill_memory(address, length, pattern): Repeat a byte pattern.\n- search_memory(startAddress, endAddress, pattern, maxResults?, includeIo?, bank?): Find a byte pattern.\n- compare_memory(address1, address2, length, maxDiffs?, includeIo?, bank?): Differences of two regions.\n- save_memory(startAddress, endAddress, filePath, overwrite?, asPrg?, includeIo?, bank?): Save to a host file.\n- find_variable(test, startAddress?, endAddress?): Find where a program keeps a value: start, change it, then narrow down round by round.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -310,6 +310,9 @@
           "filePath": {
             "type": "string"
           },
+          "overwrite": {
+            "type": "boolean"
+          },
           "asPrg": {
             "type": "boolean",
             "default": true,
@@ -359,7 +362,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files and presets, and runs verification captures.",
-      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): Host WAV to sampler PCM.",
+      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?, overwrite?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): Host WAV to sampler PCM.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -536,6 +539,9 @@
           "outputPath": {
             "type": "string"
           },
+          "overwrite": {
+            "type": "boolean"
+          },
           "preset": {
             "type": "string",
             "enum": [
@@ -594,9 +600,6 @@
           },
           "name": {
             "type": "string"
-          },
-          "overwrite": {
-            "type": "boolean"
           },
           "sampleRate": {
             "type": "integer"
@@ -2163,7 +2166,7 @@
     {
       "name": "c64_extract",
       "title": "Export sprites or charsets, dump RAM, compute filesystem stats, or run firmware health checks.",
-      "description": "Find sprites and character sets in memory, dump memory, file statistics, firmware check.\n- sprites(address, length, stride?, maxSprites?, minNonZeroRows?, includeBase64?, includeRows?, outputDir?, pauseDuringRead?): Find sprites in RAM.\n- charset(address?, scanRange?, outputPath?, pauseDuringRead?, minNonEmptyChars?): Find 2 KB character sets in RAM.\n- memory_dump(address, length, outputPath, format?, pauseDuringRead?, bank?): Memory to a file with a manifest.\n- fs_stats(root?, extensions?, includeContainers?) [c64u, u2]: Sizes per extension in one folder; at most one file per extension.\n- firmware_health: Readiness checks.",
+      "description": "Find sprites and character sets in memory, dump memory, file statistics, firmware check.\n- sprites(address, length, stride?, maxSprites?, minNonZeroRows?, includeBase64?, includeRows?, outputDir?, overwrite?, pauseDuringRead?): Find sprites in RAM.\n- charset(address?, scanRange?, outputPath?, overwrite?, pauseDuringRead?, minNonEmptyChars?): Find 2 KB character sets in RAM.\n- memory_dump(address, length, outputPath, overwrite?, format?, pauseDuringRead?, bank?): Memory to a file with a manifest.\n- fs_stats(root?, extensions?, includeContainers?) [c64u, u2]: Sizes per extension in one folder; at most one file per extension.\n- firmware_health: Readiness checks.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2204,6 +2207,9 @@
           "outputDir": {
             "type": "string",
             "description": "For .spr files."
+          },
+          "overwrite": {
+            "type": "boolean"
           },
           "pauseDuringRead": {
             "type": "boolean",

@@ -587,11 +587,11 @@ Grouped entry point for sprite/charset extraction, memory dumps, filesystem stat
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `charset` | Locate and extract 2KB character sets from RAM. | — | `address`, `scanRange="common"`, `outputPath`, `pauseDuringRead=true`, `minNonEmptyChars=32`, `minEntropy=0.3` | ✅ | ✅ | ✅ |
+| `charset` | Locate and extract 2KB character sets from RAM. | — | `address`, `scanRange="common"`, `outputPath`, `overwrite=false`, `pauseDuringRead=true`, `minNonEmptyChars=32`, `minEntropy=0.3` | ✅ | ✅ | ✅ |
 | `firmware_health` | Run firmware readiness checks and report status metrics. | — | — | ✅ | ✅ | ✅ |
 | `fs_stats` | Per-extension size statistics for one directory (no recursion; at most one file per extension). | — | `root="/"`, `extensions`, `includeContainers=true`, `maxSamplesPerExtension=3` | ✅ | ✅ |  |
-| `memory_dump` | Dump memory to a file with a manifest. | `address`, `length`, `outputPath` | `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1`, `bank` | ✅ | ✅ | ✅ |
-| `sprites` | Scan RAM for sprites, optionally exporting .spr files. | `address`, `length` | `stride=64`, `maxSprites=16`, `minNonZeroRows=4`, `minSetBits=12`, `includeBase64=false`, `includeRows=false`, `outputDir`, `pauseDuringRead=true` | ✅ | ✅ | ✅ |
+| `memory_dump` | Dump memory to a file with a manifest. | `address`, `length`, `outputPath` | `overwrite=false`, `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1`, `bank` | ✅ | ✅ | ✅ |
+| `sprites` | Scan RAM for sprites, optionally exporting .spr files. | `address`, `length` | `stride=64`, `maxSprites=16`, `minNonZeroRows=4`, `minSetBits=12`, `includeBase64=false`, `includeRows=false`, `outputDir`, `overwrite=false`, `pauseDuringRead=true` | ✅ | ✅ | ✅ |
 
 #### c64_graphics
 
@@ -643,7 +643,7 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 | `list_basic` | List the BASIC program in memory as text. | — | — | ✅ | ✅ | ✅ |
 | `read` | Read a range of bytes with address metadata. | `address` | `length=256`, `format="hex"`, `bank` | ✅ | ✅ | ✅ |
 | `read_screen` | Return the 40x25 text screen as ASCII. | — | — | ✅ | ✅ | ✅ |
-| `save_memory` | Save memory to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `save_memory` | Save memory to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `overwrite=false`, `asPrg=true`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `search_memory` | Search memory for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `wait_for_text` | Poll the screen for a substring or regex. | `pattern` | `isRegex=false`, `caseInsensitive=true`, `timeoutMs=3000`, `intervalMs=100` | ✅ | ✅ | ✅ |
 | `wait_until` | Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout/maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
@@ -739,7 +739,7 @@ Play supported music files (op play, host file in inputPath). SID control, sound
 | `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
 | `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
 | `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"` | ✅ |  |  |
-| `compile_play` | Compile and optionally play SIDWAVE. | — | `configure`, `sidwave`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath` | ✅ | ✅ | ✅ |
+| `compile_play` | Compile and optionally play SIDWAVE. | — | `configure`, `sidwave`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `convert_sample` | WAV to sampler PCM. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `sampleRate`, `bits`, `channels`, `reuOffset`, `platform` | ✅ | ✅ | ✅ |
 | `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
 | `note_off` | Release a SID voice. | `voice` | — | ✅ | ✅ | ✅ |

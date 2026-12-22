@@ -129,6 +129,9 @@
     "filePath": {
       "type": "string"
     },
+    "overwrite": {
+      "type": "boolean"
+    },
     "asPrg": {
       "type": "boolean",
       "default": true,

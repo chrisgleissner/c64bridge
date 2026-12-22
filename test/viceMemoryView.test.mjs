@@ -222,7 +222,7 @@ test("range operations read the RAM below ROM with bank ram, and say so when the
     const save = { op: "save_memory", startAddress: "$E500", endAddress: "$E503", filePath: file, asPrg: false };
     await ok("c64_memory", { ...save, bank: "ram" });
     assert.deepEqual([...fs.readFileSync(file)], data);
-    const rom = await ok("c64_memory", save);
+    const rom = await ok("c64_memory", { ...save, overwrite: true });
     assert.deepEqual([...fs.readFileSync(file)], new Array(4).fill(MOCK_ROM_BYTE));
     assert.match(rom.content[0].text, /KERNAL ROM \(\$E000-\$FFFF\).*bank: "ram"/);
 

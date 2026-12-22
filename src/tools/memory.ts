@@ -24,6 +24,7 @@ import { getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translat
 import { resolveAddressSymbol } from "../knowledge.js";
 import { stripHexByteSeparators } from "./hex.js";
 import { resolveHostPath } from "../hostPaths.js";
+import { refuseExistingFiles, storeArtifact } from "./hostOutput.js";
 import { petsciiToAscii } from "../petscii.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { listBasicProgram } from "./translation/basicDetokenizer.js";
@@ -1059,6 +1060,7 @@ const saveMemoryArgsSchema = objectSchema({
     startAddress: addressSchema({ description: "Start address of the region to save, in the same forms as address." }),
     endAddress: addressSchema({ description: "End address (inclusive), in the same forms as startAddress." }),
     filePath: stringSchema({ description: "Output file path.", minLength: 1 }),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file.", default: false })),
     asPrg: optionalSchema(booleanSchema({ description: "Prepend a 2-byte load address (PRG). Default true.", default: true })),
     includeIo: includeIoSchema,
     bank: bankSchema,
@@ -1077,12 +1079,12 @@ async function executeSaveMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     const len = end - start + 1;
     refuseIoRange(ctx, parsed.includeIo, start, len, "$.startAddress");
     const resolvedPath = resolveHostPath(parsed.filePath, { purpose: "write" });
+    refuseExistingFiles([resolvedPath], parsed.overwrite === true, "$.filePath");
     ctx.logger.info("Saving memory to file", { start: fmtAddr(start), end: fmtAddr(end), filePath: resolvedPath, asPrg });
     const { regions: [region], view } = await readForRangeOperation(ctx, [[start, len]], parsed.bank);
     const bytes = region!;
     const header = asPrg ? Buffer.from([start & 0xff, (start >> 8) & 0xff]) : Buffer.alloc(0);
-    await fs.promises.mkdir(path.dirname(resolvedPath), { recursive: true });
-    await fs.promises.writeFile(resolvedPath, Buffer.concat([header, Buffer.from(bytes)]));
+    await storeArtifact(resolvedPath, Buffer.concat([header, Buffer.from(bytes)]), parsed.overwrite === true, "$.filePath");
     const fileSize = bytes.length + header.length;
     return textResult(
       `Saved ${bytes.length} bytes (${fmtAddr(start)}–${fmtAddr(end)}) to ${resolvedPath}${asPrg ? " (PRG, with load address header)" : ""}.${noteText(view)}`,
@@ -1108,7 +1110,7 @@ export interface MemoryOperationMap extends OperationMap {
   readonly fill_memory: { readonly address: string; readonly length: number; readonly pattern: string };
   readonly search_memory: { readonly startAddress: string; readonly endAddress: string; readonly pattern: string; readonly maxResults?: number; readonly includeIo?: boolean; readonly bank?: string };
   readonly compare_memory: { readonly address1: string; readonly address2: string; readonly length: number; readonly maxDiffs?: number; readonly includeIo?: boolean; readonly bank?: string };
-  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly asPrg?: boolean; readonly includeIo?: boolean; readonly bank?: string };
+  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly overwrite?: boolean; readonly asPrg?: boolean; readonly includeIo?: boolean; readonly bank?: string };
 }
 
 export const memoryOperationHandlers: OperationHandlerMap<MemoryOperationMap> = {

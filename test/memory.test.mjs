@@ -1238,7 +1238,7 @@ test("save_memory rejects reversed ranges", async () => {
 });
 
 test("save_memory surfaces filesystem write failures", async () => {
-  const originalWriteFile = fs.promises.writeFile;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-memory-"));
   const ctx = {
     client: createMockClient({
       async readMemoryRaw() {
@@ -1247,23 +1247,19 @@ test("save_memory surfaces filesystem write failures", async () => {
     }),
     logger: createLogger(),
   };
-
-  fs.promises.writeFile = async () => {
-    throw new Error("disk full");
-  };
-
   try {
+    fs.writeFileSync(path.join(dir, "file"), "");
     const res = await toolRegistry.invoke("c64_memory", {
       op: "save_memory",
       startAddress: "$2000",
       endAddress: "$2001",
-      filePath: "/tmp/c64bridge-save-memory-error.bin",
+      filePath: path.join(dir, "file", "below-a-file.bin"),
     }, ctx);
 
     assert.equal(res.isError, true);
-    assert.equal(res.metadata.error.kind, "unknown");
+    assert.match(res.content[0].text, /ENOTDIR|EEXIST|not a directory/i);
   } finally {
-    fs.promises.writeFile = originalWriteFile;
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

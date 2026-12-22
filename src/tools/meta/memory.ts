@@ -3,10 +3,9 @@ import { cancelledResult, type ToolDefinition } from "../types.js";
 import { addressSchema, objectSchema, stringSchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
-import { promises as fs } from "node:fs";
-import { dirname } from "node:path";
 import { resolveHostPath } from "../../hostPaths.js";
 import { createHash } from "node:crypto";
+import { refuseExistingFiles, storeArtifact } from "../hostOutput.js";
 import { normalizeErrorDetails } from "./util.js";
 import { parseNumericLiteral, assertNotBareHex, assertAddressRange } from "../../numericArg.js";
 import { stripHexByteSeparators } from "../hex.js";
@@ -54,6 +53,7 @@ const memoryDumpToFileArgsSchema = objectSchema({
     address: addressSchema({ description: "Start ($HHHH or decimal)" }),
     length: numberSchema({ description: "Byte count", integer: true, minimum: 1, maximum: 65536 }),
     outputPath: stringSchema({ description: "Output file", minLength: 1 }),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file and its manifest", default: false }), false),
     format: optionalSchema(stringSchema({ description: "Format", enum: ["hex", "binary"], default: "hex" as any }), "hex" as any),
     chunkSize: optionalSchema(numberSchema({ description: "Read size (default: all)", integer: true, minimum: 1, maximum: 65536 })),
     pauseDuringRead: optionalSchema(booleanSchema({ description: "Pause while reading", default: true }), true),
@@ -86,8 +86,9 @@ export const tools: ToolDefinition[] = [
         const chunk = Math.min(Math.max(1, parsed.chunkSize ?? length), 65536);
         const pause = parsed.pauseDuringRead !== false;
         const outputPath = resolveHostPath(String(parsed.outputPath), { purpose: "write" });
-        const outDir = dirname(outputPath);
-        await fs.mkdir(outDir, { recursive: true });
+        const manifestPath = resolveHostPath(`${outputPath}.json`, { purpose: "write" });
+        const overwrite = parsed.overwrite === true;
+        refuseExistingFiles([outputPath, manifestPath], overwrite, "$.outputPath");
 
         const canPause = pause && supportsMachinePause(ctx as any);
         const owned = await acquireOwnedPause(ctx.client, canPause);
@@ -147,12 +148,7 @@ export const tools: ToolDefinition[] = [
             offset += take;
           }
 
-          if (String(parsed.format).toLowerCase() === "binary") {
-            await fs.writeFile(outputPath, buf);
-          } else {
-            const hex = Buffer.from(buf).toString("hex").toUpperCase();
-            await fs.writeFile(outputPath, hex, "utf8");
-          }
+          await storeArtifact(outputPath, parsed.format === "binary" ? buf : buf.toString("hex").toUpperCase(), overwrite);
 
           const checksum = createHash("sha256").update(buf).digest("hex").toUpperCase();
           const manifest = {
@@ -166,7 +162,7 @@ export const tools: ToolDefinition[] = [
             ...(parsed.bank !== undefined ? { bank: parsed.bank } : {}),
             createdAt: new Date().toISOString(),
           };
-          await fs.writeFile(resolveHostPath(`${outputPath}.json`, { purpose: "write" }), JSON.stringify(manifest, null, 2), "utf8");
+          await storeArtifact(manifestPath, JSON.stringify(manifest, null, 2), overwrite);
           const romNote = parsed.bank === undefined ? await visibleRomNote(ctx, [[startAddr, length]]) : undefined;
           let warnings: string[] | undefined = romNote ? [romNote] : undefined;
           if (canPause) {
