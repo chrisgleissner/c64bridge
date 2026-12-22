@@ -39,6 +39,9 @@
       "type": "string",
       "description": "For .spr files."
     },
+    "overwrite": {
+      "type": "boolean"
+    },
     "pauseDuringRead": {
       "type": "boolean",
       "default": true

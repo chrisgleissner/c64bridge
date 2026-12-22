@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildD64, directoryLines, type NewDiskFile, readDirectory, readDiskFile } from "../disk/cbmDisk.js";
-import { buildCartridge, type CartridgeRom } from "../disk/cartridgeImage.js";
+import { buildCartridge, checkCartridgeName, type CartridgeRom } from "../disk/cartridgeImage.js";
 import { DISK_IMAGE_MAX_READ_BYTES, readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { assertDiskImageFile } from "../vice/diskImageCheck.js";
 import { ToolValidationError } from "./errors.js";
@@ -83,13 +83,25 @@ function valid<T>(argument: string, read: () => T): T {
   }
 }
 
+async function readInput(file: string, maxBytes: number, argument: string): Promise<Buffer> {
+  try {
+    return await readHostFile(file, { maxBytes });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw new ToolValidationError(`Host file not found: ${file}`, { path: argument, cause: error });
+  }
+}
+
 async function buildCartridgeImage(args: ReturnType<typeof buildImageArgsSchema.parse>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  // Without a name the header gets that of the file.
+  const [title, titleArgument] = args.diskname === "DISK" ? [path.basename(args.path, path.extname(args.path)).slice(0, 32), "$.path"] : [args.diskname, "$.diskname"];
+  valid(titleArgument, () => checkCartridgeName(title));
   const files: CartridgeRom[] = [];
   for (const [index, { path: source, name, type }] of (args.files ?? []).entries()) {
     if (name !== undefined || type !== undefined) throw new ToolValidationError("A cartridge has no file names or types: give the path only", { path: `$.files[${index}]` });
-    files.push({ name: path.basename(source), bytes: await readHostFile(source, { maxBytes: MAX_ROM_BYTES }) });
+    files.push({ name: path.basename(source), bytes: await readInput(source, MAX_ROM_BYTES, `$.files[${index}].path`) });
   }
-  const { bytes, type, banks, startsItself } = valid("$.files", () => buildCartridge(args.diskname === "DISK" ? path.basename(args.path, path.extname(args.path)).slice(0, 32) : args.diskname, files));
+  const { bytes, type, banks, startsItself } = valid("$.files", () => buildCartridge(title, files));
   return jsonResult({
     path: await writeOutput(args.path, bytes, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path)),
     type,
@@ -104,12 +116,12 @@ export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExec
   if (/\.crt$/i.test(args.path)) return buildCartridgeImage(args, ctx);
   if (!/\.d64$/i.test(args.path)) throw new ToolValidationError("build_image writes D64 and CRT images; give a path that ends in .d64 or .crt", { path: "$.path" });
   const files: NewDiskFile[] = [];
-  for (const { path: source, name, type } of args.files ?? []) {
+  for (const [index, { path: source, name, type }] of (args.files ?? []).entries()) {
     const extension = path.extname(source).toLowerCase();
     files.push({
       name: name ?? path.basename(source, path.extname(source)),
       type: (type ?? (extension === ".prg" ? "prg" : extension === ".usr" ? "usr" : "seq")).toUpperCase() as NewDiskFile["type"],
-      bytes: await readHostFile(source, { maxBytes: MAX_FILE_BYTES }),
+      bytes: await readInput(source, MAX_FILE_BYTES, `$.files[${index}].path`),
     });
   }
   valid("$.diskname", () => buildD64({ title: args.diskname, files: [] }));
@@ -137,7 +149,7 @@ export async function readImage(rawArgs: Record<string, unknown>, ctx: ToolExecu
     const drives = await ctx.client.drivesList() as ReadonlyArray<{ id: string; hostImage?: typeof hostImage }>;
     hostImage = drives.find(({ id }) => id === "drive8")?.hostImage;
   }
-  const bytes = await readHostFile(image, { maxBytes: DISK_IMAGE_MAX_READ_BYTES });
+  const bytes = await readInput(image, DISK_IMAGE_MAX_READ_BYTES, "$.path");
   if (!/\.(d64|d71|d81|g64|g71)$/i.test(image)) throw new ToolValidationError("read_image reads D64, D71, D81, G64 and G71 images", { path: "$.path" });
   await assertDiskImageFile(image);
   const state = hostImage && hostImage.state !== "current" ? { hostImage } : {};

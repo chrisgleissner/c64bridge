@@ -383,6 +383,8 @@ export interface ScenarioFailure {
   readonly frame: number;
   readonly kind: AssertKind | "frameClock" | "crash";
   readonly step?: number;
+  /** The address that a memory assertion read. */
+  readonly at?: string;
   readonly expected: unknown;
   readonly observed: unknown;
 }
@@ -458,7 +460,7 @@ export async function runScenario(steps: readonly Step[], driver: ScenarioDriver
     list.push({ index: scheduled.index, kind: outcome.kind, passed: outcome.passed, frame, expected: outcome.expected, observed: outcome.observed });
     outcomes.set(scheduled.step, list);
     if (!outcome.passed) {
-      failed.push({ frame: scheduled.frame, kind: outcome.kind, step: scheduled.step, expected: outcome.expected, observed: outcome.observed });
+      failed.push({ frame: scheduled.frame, kind: outcome.kind, step: scheduled.step, ...(outcome.at === undefined ? {} : { at: outcome.at }), expected: outcome.expected, observed: outcome.observed });
     }
   };
 
@@ -538,10 +540,11 @@ export async function runScenario(steps: readonly Step[], driver: ScenarioDriver
 export function checkAddresses(steps: readonly Step[], symbols: ReadonlyMap<string, number>, path = "$.timeline"): void {
   steps.forEach((step, index) => step.assert?.forEach((assert, assertIndex) => {
     if (!("memory" in assert)) return;
+    const where = `${path}[${index}].assert[${assertIndex}].memory.at`;
     try {
-      resolveAddress(assert.memory.at, symbols);
+      resolveAddress(assert.memory.at, symbols, where);
     } catch (error) {
-      if (error instanceof UnknownLabelError) fail(`${path}[${index}].assert[${assertIndex}].memory.at`, error.message);
+      if (error instanceof UnknownLabelError) fail(where, error.message);
       throw error;
     }
   }));

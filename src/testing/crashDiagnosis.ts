@@ -2,6 +2,7 @@
  * Crash diagnosis from register samples and a 64 KB memory image as the CPU sees it.
  */
 import { disassemble } from "../tools/translation/disassembler.js";
+import type { AddressNames } from "../tools/translation/symbolRegistry.js";
 
 export type CrashVerdict = "running" | "jam" | "brk" | "stuck_pc" | "pc_outside_code" | "stack_low" | "recorded_crash" | "no_record";
 
@@ -30,7 +31,7 @@ export interface CrashInput {
   readonly segments?: ReadonlyArray<{ readonly name: string; readonly start: number; readonly end: number }>;
   /** Stack bytes to scan for return addresses. */
   readonly stackDepth: number;
-  readonly symbols?: ReadonlyMap<number, string>;
+  readonly symbols?: AddressNames;
 }
 
 export interface SymbolisedAddress {
@@ -116,11 +117,11 @@ function formatByte(value: number): string {
 /** A label further below an address than this says nothing about it (for example a ROM address after a program label). */
 const MAX_SYMBOL_OFFSET = 0x1000;
 
-/** `label` or `label+offset` of the nearest label at or below the address. */
-export function nearestSymbol(address: number, symbols: ReadonlyMap<number, string> | undefined): string | undefined {
+/** `label` or `label+offset` of the nearest label at or below the address. A constant names only its own address. */
+export function nearestSymbol(address: number, symbols: AddressNames | undefined): string | undefined {
   let best = -1;
   for (const candidate of symbols?.keys() ?? []) {
-    if (candidate <= address && candidate > best) best = candidate;
+    if (candidate <= address && candidate > best && (candidate === address || !symbols!.exactOnly?.has(candidate))) best = candidate;
   }
   if (best < 0 || address - best >= MAX_SYMBOL_OFFSET) return undefined;
   const name = symbols!.get(best)!;

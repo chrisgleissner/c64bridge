@@ -108,7 +108,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       endAddress: "Inclusive.",
       asPrg: "Prepend the load address.",
       test: "start; then per round equal, changed, higher, lower (against the last round) or the value (3, $03).",
-      ...bare("length", "isRegex", "caseInsensitive", "timeoutMs", "source", "dest", "startAddress", "maxResults", "address1", "address2", "maxDiffs", "filePath"),
+      ...bare("length", "isRegex", "caseInsensitive", "timeoutMs", "source", "dest", "startAddress", "maxResults", "address1", "address2", "maxDiffs", "filePath", "overwrite"),
     },
     unlisted: ["abortOnMismatch", "intervalMs", "pollIntervalMs", "maxIterations"],
   },
@@ -295,7 +295,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       firmware_health: "Readiness checks.",
     },
     params: {
-      ...bare("address", "length", "stride", "maxSprites", "minNonZeroRows", "includeBase64", "includeRows", "outputPath", "format", "root", "minNonEmptyChars"),
+      ...bare("address", "length", "stride", "maxSprites", "minNonZeroRows", "includeBase64", "includeRows", "outputPath", "overwrite", "format", "root", "minNonEmptyChars"),
       outputDir: "For .spr files.",
       pauseDuringRead: "",
       scanRange: "Without address.",

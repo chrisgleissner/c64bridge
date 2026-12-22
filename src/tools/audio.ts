@@ -31,8 +31,7 @@ import { getPlatformStatus } from "../platform.js";
 import { readPcmFile } from "sidwave/pcm";
 import { hostSidwaveFileReader, hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
 import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { storeArtifact } from "./hostOutput.js";
 
 export const NOTE_PATTERN = /^([A-Ga-g])([#b]?)(-?\d+)$/;
 
@@ -307,6 +306,7 @@ const musicCompileArgsSchema = objectSchema({
       description: "Host PRG or SID file. Works with dryRun.",
       minLength: 1,
     })),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file.", default: false }), false),
   },
   additionalProperties: false,
 });
@@ -1102,8 +1102,7 @@ export const audioModule = defineToolModule({
           if (parsed.outputPath) {
             outputFile = resolveHostPath(parsed.outputPath, { purpose: "write" });
             refuseInputAsOutput([outputFile], reads, "$.outputPath");
-            await mkdir(dirname(outputFile), { recursive: true });
-            await writeFile(outputFile, sidFile ? sidFile.sid : compiled.prg);
+            await storeArtifact(outputFile, sidFile ? sidFile.sid : compiled.prg, parsed.overwrite === true);
           }
 
           let ranOnC64 = false;

@@ -419,7 +419,8 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
       };
       child.once("exit", onExit);
       child.once("error", onError);
-      waitForPort(options.host, options.port)
+      // On a busy computer the start takes much longer than usual; an emulator that ends early ends the wait.
+      waitForPort(options.host, options.port, 20_000)
         .then(async () => {
           await sendResumeMonitorCommand(options.host, options.port);
           if (debugEnabled) {

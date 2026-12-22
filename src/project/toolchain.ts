@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ToolExecutionError, ToolValidationError } from "../tools/errors.js";
+import { CONSTANTS_HEADING, LABELS_HEADING } from "../tools/translation/symbolRegistry.js";
 import type { ManifestSegment, ProjectManifest } from "./manifest.js";
 import type { PlacedRange, WrittenStatement } from "./memoryMap.js";
 
@@ -93,14 +94,15 @@ export interface ToolchainAdapter {
 }
 
 /**
- * `al C:0810 .name` lines in address then name order, so that equal label sets give equal files. At one address the
- * constants come before the labels: whoever loads the file shows the last name of an address, and a label is a place in
- * the program for certain.
+ * `al C:0810 .name` lines in address then name order, so that equal label sets give equal files. The constants have a
+ * heading of their own, by which `parseSymbolFile` knows them. They come first, because VICE shows the last name of an address.
  */
 export function viceLabelText(labels: ReadonlyMap<string, number>, constants: ReadonlyMap<string, number> = new Map()): string {
-  const rows = [...[...constants].filter(([name]) => !labels.has(name)).map(([name, address]) => ({ name, address, label: 0 })), ...[...labels].map(([name, address]) => ({ name, address, label: 1 }))]
-    .sort((a, b) => a.address - b.address || a.label - b.label || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return rows.map(({ name, address }) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n") + (rows.length ? "\n" : "");
+  const lines = (symbols: Array<[string, number]>) => symbols
+    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([name, address]) => `al C:${address.toString(16).padStart(4, "0")} .${name}\n`).join("");
+  const numbers = lines([...constants].filter(([name]) => !labels.has(name)));
+  return `${numbers ? `${CONSTANTS_HEADING}\n${numbers}${LABELS_HEADING}\n` : ""}${lines([...labels])}`;
 }
 
 function isExecutable(file: string): boolean {

@@ -1044,8 +1044,7 @@ export class ViceBackend implements C64Facade {
     const key = `${this.host}:${this.port}`;
     const existing = ViceBackend.supervisors.get(key);
     if (existing) {
-      const running = existing.process.exitCode === null && existing.process.signalCode === null;
-      if (running) return;
+      if (this.runningSupervisor()) return;
       try { await existing.stop(); } catch {}
       ViceBackend.supervisors.delete(key);
       this.noteRestart("The VICE process had exited.");
@@ -1297,6 +1296,12 @@ export class ViceBackend implements C64Facade {
     }
   }
 
+  /** The emulator that this process has started for the address, while it runs. */
+  private runningSupervisor(): ViceProcessHandle | undefined {
+    const handle = this.manageProcess ? ViceBackend.supervisors.get(this.supervisorKey()) : undefined;
+    return handle && handle.process.exitCode === null && handle.process.signalCode === null ? handle : undefined;
+  }
+
   private noteRestart(reason: string): void {
     this.recoverStopping = false;
     this.restartNotice = `${reason} VICE was started again: the machine was reset, and RAM, loaded programs, attached disk images, checkpoints and a pause are gone. The call was not run; repeat it.`;
@@ -1312,7 +1317,7 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * Connects a client. When the emulator that an earlier probe found has gone away, the probe is repeated
+   * Connects a client. When the emulator that was in use has gone away, the probe for one is repeated
    * (which starts a managed emulator when allowed) and the connection is tried once more. With `allowLaunch`
    * false (poweroff) a failed connection is only reported: nothing is started.
    */
@@ -1321,9 +1326,13 @@ export class ViceBackend implements C64Facade {
     try {
       await client.connect(this.port, this.host);
     } catch (error) {
-      if (!this.externalVerified || this.mockMode) throw error;
+      const deaf = this.runningSupervisor();
+      if ((!this.externalVerified && !(deaf && (error as NodeJS.ErrnoException).code === "ECONNREFUSED")) || this.mockMode) throw error;
       this.externalVerified = false;
       if (!allowLaunch) throw error;
+      // The own emulator runs, but nothing listens on the port: another server had started its emulator on it at the same
+      // moment, both servers have used that one, and it has ended.
+      if (deaf) await ViceBackend.stopSupervisor(this.supervisorKey(), deaf, this.quitExitGraceMs);
       this.noteRestart("The VICE emulator that was in use is gone.");
       await this.ensureProcess();
       connected = new ViceClient();

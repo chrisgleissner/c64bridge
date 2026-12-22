@@ -70,7 +70,7 @@ test("a scenario that fails only on NTSC is reported for NTSC only", async () =>
   assert.equal(report.passed, false);
   assert.deepEqual(report.configurations.filter((entry) => entry.status === "failed").map((entry) => entry.configuration), ["NTSC/6581/vice", "NTSC/8580/vice"]);
   assert.deepEqual(report.failsOnlyOn, [{ axis: "videoStandard", value: "NTSC" }]);
-  assert.deepEqual(report.configurations[2].failed[0], { frame: 40, kind: "memory", step: 0, expected: { equals: 40 }, observed: 80 });
+  assert.deepEqual(report.configurations[2].failed[0], { frame: 40, kind: "memory", step: 0, at: "$1000", expected: { equals: 40 }, observed: 80 });
 });
 
 test("a failure in every configuration names no single axis value", async () => {

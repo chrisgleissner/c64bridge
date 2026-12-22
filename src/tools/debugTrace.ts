@@ -4,13 +4,14 @@ import { describeTrace, recordTrace, type TraceAccess, type TraceOptions } from 
 import { runTrial, type TrialOptions } from "../debugger/trial.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { resolveAddressSymbol } from "../knowledge.js";
+import { parseNumericLiteral } from "../numericArg.js";
 import { cpuStateOf, reportCpu } from "./debugStop.js";
 import { ToolValidationError } from "./errors.js";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
 import { addressSchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
 import { assemblyToPrgDetailed } from "./translation/assembler.js";
-import { getProgramImage, getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
+import { getProgramImage, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext } from "./types.js";
 
 /** Publishes a short JSON schema; the full checks and their messages stay in the parser. */
@@ -88,8 +89,7 @@ export async function executeTrace(args: unknown, ctx: ToolExecutionContext) {
 }
 
 const byte = (value: unknown, path: string): number => {
-  const number = typeof value === "number" ? value : typeof value === "string" && /^(\$|0x)[0-9a-f]+$/i.test(value) ? parseInt(value.replace(/^(\$|0x)/i, ""), 16)
-    : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
+  const number = typeof value === "number" ? value : typeof value === "string" ? parseNumericLiteral(value, path) ?? NaN : NaN;
   if (!Number.isInteger(number) || number < 0 || number > 255) throw new ToolValidationError(`${path} must be a byte such as 5 or "$05"`, { path });
   return number;
 };
@@ -101,7 +101,7 @@ function patchBytes(address: number, text: unknown, path: string): { bytes: Uint
   const hex = text.trim().replace(/^\$/, "").replace(/\s+/g, "");
   if (/^([0-9a-f]{2})+$/i.test(hex)) return { bytes: Uint8Array.from(Buffer.from(hex, "hex")) };
   const names = new Set(text.match(/[A-Za-z_][\w]*/g) ?? []);
-  const labels = [...getViceSymbols()].filter(([, name]) => names.has(name)).map(([value, name]) => `${name} = $${value.toString(16)}`);
+  const labels = [...getViceSymbolNames()].filter(([name]) => names.has(name)).map(([name, value]) => `${name} = $${value.toString(16)}`);
   const source = [...labels, `*=$${address.toString(16)}`, ...text.split(/\n/).map((line) => (/^\s/.test(line) || /^\S+:/.test(line) ? line : ` ${line}`))].join("\n");
   return { bytes: assemblyToPrgDetailed(source).prg.slice(2), code: true };
 }

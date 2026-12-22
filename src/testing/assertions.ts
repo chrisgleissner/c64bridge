@@ -3,6 +3,7 @@
  * Backend-neutral; the observer hides how memory, VIC registers, the screen and the picture are read.
  */
 import { analyzeCapturedAudio, judgeAudio, observeRegisters, SID_REGISTER_COUNT, type CapturedAudio } from "../audio/audioAssertion.js";
+import { assertAddressRange, assertNotBareHex, parseNumericLiteral } from "../numericArg.js";
 import type { Assert, AssertKind } from "./scenario.js";
 
 export interface MachineObserver {
@@ -23,19 +24,24 @@ export interface AssertOutcome {
   readonly passed: boolean;
   readonly expected: unknown;
   readonly observed: unknown;
+  /** The address that a memory assertion read, with its label. */
+  readonly at?: string;
 }
 
-/** Resolves `$HHHH`, `0xHHHH`, a decimal number or a label of the program's label file. */
-export function resolveAddress(text: string, symbols: ReadonlyMap<string, number>): number {
-  const hex = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(text);
-  if (hex) return parseInt(hex[1]!, 16);
-  if (/^\d{1,5}$/.test(text)) {
-    const value = Number(text);
-    if (value <= 0xffff) return value;
+/**
+ * Resolves a label of the program's label file, or a number in the forms of `parseNumericLiteral`. A text that could be
+ * hexadecimal or decimal, such as `0400`, is refused with `path` as the place of the error.
+ */
+export function resolveAddress(text: string, symbols: ReadonlyMap<string, number>, path?: string): number {
+  const label = symbols.get(text) ?? symbols.get(text.replace(/^\./, ""));
+  if (label !== undefined) return label;
+  const address = parseNumericLiteral(text, path);
+  if (address !== undefined) {
+    assertAddressRange(address, undefined, path);
+    return address;
   }
-  const address = symbols.get(text);
-  if (address === undefined) throw new UnknownLabelError(text);
-  return address;
+  assertNotBareHex(text, path);
+  throw new UnknownLabelError(text);
 }
 
 export class UnknownLabelError extends Error {
@@ -94,15 +100,17 @@ export async function evaluateAssert(assert: Assert, observer: MachineObserver, 
     };
     const address = resolveAddress(at, symbols);
     const length = type === "u8" ? 1 : type === "u16" ? 2 : (bytes ?? 1);
+    const where = hex(address, 4);
+    const named = { at: symbols.has(at) ? `${at} (${where})` : where };
     if (address + length > 0x10000) {
-      return { kind: "memory", passed: false, expected: limits, observed: `${at} (${hex(address, 4)}) plus ${length} bytes runs past $FFFF` };
+      return { kind: "memory", passed: false, expected: limits, ...named, observed: `${at} (${where}) plus ${length} bytes runs past $FFFF` };
     }
     const data = await observer.readMemory(address, length);
     const value = type === "u8" ? data[0]! & (mask ?? 0xff) : type === "u16" ? (data[0]! | (data[1]! << 8)) & (mask ?? 0xffff) : decodeBcd(data);
     if (value === null) {
-      return { kind: "memory", passed: false, expected: limits, observed: `not BCD: ${[...data].map((byte) => hex(byte, 2)).join(" ")}` };
+      return { kind: "memory", passed: false, expected: limits, ...named, observed: `not BCD: ${[...data].map((byte) => hex(byte, 2)).join(" ")}` };
     }
-    return { kind: "memory", passed: withinLimits(value, limits), expected: limits, observed: value };
+    return { kind: "memory", passed: withinLimits(value, limits), expected: limits, ...named, observed: value };
   }
   if ("screenText" in assert) {
     const { text, present } = assert.screenText;

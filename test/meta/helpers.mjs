@@ -12,8 +12,8 @@ export function createLogger() {
 export function tmpPath(subdir, name) {
   const dir = path.join(ROOT, subdir);
   const file = path.join(dir, name);
-  // A file that an earlier run left would be refused as an existing snapshot.
-  rmSync(file, { recursive: true, force: true });
+  // A file that an earlier run left would be refused as an existing file; a memory dump has its manifest beside it.
+  for (const left of [file, `${file}.json`]) rmSync(left, { recursive: true, force: true });
   return { dir, file };
 }
 

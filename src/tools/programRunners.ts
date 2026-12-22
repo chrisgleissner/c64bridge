@@ -29,7 +29,7 @@ import { cancelGeneratedSidPlayback } from "./audio.js";
 import { projectOfPrg } from "../project/build.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { jamText, nearestSymbol, readJam } from "../testing/crashDiagnosis.js";
-import { clearViceSymbols, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, constantsOf, getViceSymbols, setProgramImage, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
 /** More labels than this are counted and not listed: the list costs kilobytes in every upload, and tools take the names. */
 const MAX_LISTED_SYMBOLS = 40;
@@ -970,7 +970,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     }
     // Replace the registered symbols only once the program has started, so a
     // failed run keeps the previous table.
-    setViceSymbols(asmResult.symbols.entries());
+    setViceSymbols(asmResult.symbols);
     setProgramImage({ address: loadAddress, bytes: prg.subarray(2), entry: entryAddress });
     const symbolEntries = [...asmResult.symbols.entries()].sort((a, b) => a[1] - b[1]);
     // fromEntries defines own properties, so a label named __proto__ is kept like any other.
@@ -1126,15 +1126,16 @@ function applySymbols(newSymbols: Map<string, number> | undefined, ctx: ToolExec
     return { loaded: 0, note: "", fields: {} as Record<string, unknown> };
   }
   clearViceSymbols();
-  setViceSymbols(newSymbols.entries());
+  setViceSymbols(newSymbols);
   const loaded = newSymbols.size;
   ctx.logger.info("Loaded symbols from file", { count: loaded });
   if (loaded === 0) {
     const warning = `symbolsFile contained no recognisable labels; accepted formats: ${SYMBOL_FILE_FORMATS}.`;
     return { loaded, note: ` Warning: ${warning}`, fields: { symbolsLoaded: 0, warnings: [warning] } as Record<string, unknown> };
   }
-  // A bounded sample, lowest addresses first, so the next call can use a label without guessing.
-  const sample = [...newSymbols.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).slice(0, LABEL_SAMPLE_SIZE);
+  // A bounded sample, places before numbers and lowest addresses first, so the next call can use a label without guessing.
+  const constants = constantsOf(newSymbols);
+  const sample = [...newSymbols.entries()].sort((a, b) => Number(constants.has(a[0])) - Number(constants.has(b[0])) || a[1] - b[1] || a[0].localeCompare(b[0])).slice(0, LABEL_SAMPLE_SIZE);
   const labels: Record<string, string> = Object.fromEntries(sample.map(([name, address]) => [name, hex4(address)]));
   const shown = sample.map(([name, address]) => `${name}=${hex4(address)}`).join(", ");
   return {

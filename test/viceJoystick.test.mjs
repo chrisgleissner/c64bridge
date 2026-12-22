@@ -112,6 +112,30 @@ test("[A:GDEV-619b] a joystick tap on VICE is held for whole frames of the C64 a
   assert.deepEqual(await client.viceCheckpointList(), []);
 });
 
+test("a tap and a second press on VICE keep the controls that are held, and a release ends only its own", async (t) => {
+  const { client, server } = await createViceClient(t);
+  const RIGHT = 0xf7, FIRE = 0xef;
+  const port = async () => (await client.viceMemGet(0xdc00, 1))[0] & 0x1f;
+  const sent = [];
+  const hit = server.hitCheckpoint.bind(server);
+  server.hitCheckpoint = (raster) => { sent.push(server.joyportLines(2) & 0x1f); return hit(raster); };
+  await client.viceJoystickPress(2, RIGHT);
+  assert.deepEqual(await client.viceJoystickTap(2, FIRE, 40), { frames: 2, heldMs: 40, standard: "PAL", held: RIGHT });
+  assert.ok(sent.length > 0 && sent.every((lines) => lines === 0x07), `right and fire during the tap: ${sent}`);
+  assert.equal(await port(), 0x17, "right is held after the tap");
+  assert.equal(await client.viceJoystickPress(2, FIRE), RIGHT & FIRE);
+  assert.equal(await port(), 0x07);
+  assert.equal(await client.viceJoystickRelease(2, FIRE), RIGHT);
+  assert.equal(await port(), 0x17);
+  assert.equal(await client.viceJoystickRelease(2), 0xff);
+  assert.deepEqual(await client.viceResourceGet("JoyPort2Device"), { type: "int", value: 1 });
+
+  // After a restart of VICE nothing is held.
+  await client.viceJoystickPress(2, RIGHT);
+  await client.viceResourceSet("JoyPort2Device", 1);
+  assert.equal(await client.viceJoystickPress(2, FIRE), FIRE);
+});
+
 test("a checkpoint or a JAM ends a joystick tap early, and the result says so", async (t) => {
   const { client, server } = await createViceClient(t);
   const { id } = await client.viceCheckpointCreate({ start: 0xc000, end: 0xc000, stopOnHit: true, enabled: true, temporary: false, operations: { execute: true } });

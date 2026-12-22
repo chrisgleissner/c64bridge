@@ -14,6 +14,8 @@ import {
   type DiagnosticsResult,
 } from "6502-toolkit/assembler";
 
+import { SymbolTable } from "./symbolRegistry.js";
+
 export * from "6502-toolkit/assembler";
 
 type SourceLocation = AssemblyError["location"];
@@ -24,6 +26,10 @@ const INCLUDE = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*(?:\.?include\b|!source\b|!src\b)/
 const LOCAL_LABEL = /^\s*\.[\w.]+:/m;
 const DEFINITION = /^(\s*)(\++|-+)(?=\s|$)/;
 const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\++|-+)(\s*)$/;
+/** `name = value`, `name .equ value` and `.equ name, value`. */
+const EQUATE = /^\s*(?:([A-Za-z_][\w.]*)\s*(?:=|\.equ\b)|\.equ\s+([A-Za-z_][\w.]*)\s*,)(.+)$/i;
+/** `*` where a value stands is the program counter; behind a value it multiplies. */
+const PROGRAM_COUNTER = /(?:^|[-+*\/%(<>&|^~,=!])\s*\*/;
 const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
 
 /** Answer to the screen-code directives of 64tass and ca65. */
@@ -62,6 +68,9 @@ class SourceRewriter {
   /** Changed lines by `file:line`; a file that is included twice has two versions of a line. */
   private readonly changed = new Map<string, Array<{ from: string; to: string }>>();
 
+  /** Names defined with `=`, with the text of their value. */
+  private readonly equates = new Map<string, string>();
+
   rewrite(source: string, file: string): string {
     const lines = source.replace(/\r\n?/g, "\n").split("\n");
     const result = this.anonymousLabels(lines).map((line, index) => {
@@ -77,6 +86,8 @@ class SourceRewriter {
 
   private rewriteLine(line: string): string {
     const { code, bare, comment } = splitLine(line);
+    const equate = EQUATE.exec(bare);
+    if (equate) this.equates.set((equate[1] ?? equate[2])!, equate[3]!);
     let text = code;
     for (const match of bare.matchAll(/<>|></g)) text = `${text.slice(0, match.index)}!=${text.slice(match.index + 2)}`;
     const terminated = /\.null\b/i.test(bare) ? NULL_TEXT.exec(text) : null;
@@ -159,8 +170,22 @@ class SourceRewriter {
     return result;
   }
 
-  symbols(symbols: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
-    return new Map([...symbols].filter(([name]) => !this.isGenerated(name)));
+  /** A value made of numbers and other constants only; one that contains a label or `*` is a place in the program. */
+  private isConstant(name: string, seen: readonly string[] = []): boolean {
+    const value = this.equates.get(name);
+    if (value === undefined || seen.includes(name) || PROGRAM_COUNTER.test(value)) return false;
+    const names = value.replace(/\$[0-9a-f]+|\b0x[0-9a-f]+/gi, "0").match(/[A-Za-z_][\w.]*/g) ?? [];
+    return names.every((part) => /^_+$/.test(part) || this.isConstant(part, [...seen, name]));
+  }
+
+  symbols(symbols: ReadonlyMap<string, number>): SymbolTable {
+    const table = new SymbolTable();
+    for (const [name, address] of symbols) {
+      if (this.isGenerated(name)) continue;
+      table.set(name, address);
+      if (this.isConstant(name)) table.constants.add(name);
+    }
+    return table;
   }
 }
 

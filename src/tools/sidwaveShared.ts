@@ -2,9 +2,8 @@
  * Arguments, confined host input and output, engines and error mapping shared by the SIDWave operations of
  * `c64_sound` and `c64_sidwave`.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import YAML from "yaml";
 import { classifyError, parseSidwave, SIDWAVE_ASSEMBLERS, SIDWAVE_SYMBOL_FORMATS, MUSIC_STYLES, type ConvertResult, type SidwaveReadOptions } from "sidwave";
@@ -17,6 +16,7 @@ import { hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHos
 import { getPlatformStatus } from "../platform.js";
 import { convertOnGrid } from "./sidwaveGrid.js";
 import { NOTE_PATTERN, resolveSidSystem } from "./audio.js";
+import { existsError, storeArtifact, type Artifact } from "./hostOutput.js";
 import { cancelledResult, type ToolExecutionContext, type ToolRunResult } from "./types.js";
 import {
   addressNumberSchema, arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema,
@@ -182,10 +182,7 @@ export const scoreText = (input: Input) => input.bytes.toString("utf8");
 export const parseScore = (input: Input) => parseSidwave(scoreText(input), input.read);
 export const isSid = (bytes: Uint8Array) => bytes.length >= 4 && /^[PR]SID$/.test(String.fromCharCode(...bytes.subarray(0, 4)));
 
-export interface Artifact { outputPath: string; bytes: number; sha256: string }
-
-export const existsError = (path: string, argument: string) =>
-  new ToolValidationError(`${path} exists; pass overwrite: true to replace it`, { path: argument });
+export { existsError, type Artifact };
 
 /** Refuses to replace a file that the operation read, also with `overwrite`. */
 export function refuseInputs(paths: readonly string[], inputs: Iterable<string | undefined>, argument: string): void {
@@ -230,41 +227,6 @@ export async function writeArtifacts(
   const written: Artifact[] = [];
   for (const { path, content } of files) written.push(await storeArtifact(path, typeof content === "function" ? content() : content, overwrite));
   return written;
-}
-
-/** A replaced file is written next to the target and renamed over it, so it never holds a part of the new content. */
-async function replaceFile(path: string, bytes: Uint8Array): Promise<void> {
-  const temporary = join(dirname(path), `.c64bridge-${randomUUID()}.tmp`);
-  const previous = await stat(path).catch(() => undefined);
-  try {
-    await writeFile(temporary, bytes, { flag: "wx" });
-    if (previous) await chmod(temporary, previous.mode & 0o777);
-    await rename(temporary, path);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
-}
-
-async function storeArtifact(path: string, content: Uint8Array | string, overwrite: boolean): Promise<Artifact> {
-  const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
-  await mkdir(dirname(path), { recursive: true });
-  // The path was checked before the work started, which can take minutes. A directory or symbolic link replaced since
-  // then would redirect the write, so the path is checked again and must still resolve to itself.
-  if (resolveHostPath(path, { purpose: "write" }) !== path) {
-    throw new ToolValidationError(`The output path changed while the operation ran: ${path}`, { path: "$.outputPath" });
-  }
-  if (overwrite) {
-    await replaceFile(path, bytes);
-  } else {
-    try {
-      await writeFile(path, bytes, { flag: "wx" });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw existsError(path, "$.outputPath");
-      throw error;
-    }
-  }
-  return { outputPath: path, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
 /**

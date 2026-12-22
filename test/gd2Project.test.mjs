@@ -7,7 +7,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { parseTassListing, parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
 import { resolveLauncher, viceLabelText } from "../src/project/toolchain.js";
 import { buildMemoryMap } from "../src/project/memoryMap.js";
-import { setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { CONSTANTS_HEADING, LABELS_HEADING, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { parseManifest } from "../src/project/manifest.js";
 import { diagnoseCrash } from "../src/testing/crashDiagnosis.js";
 import { getProgramSegments, getSymbolAddress, clearViceSymbols, setProgramSegments } from "../src/tools/translation/symbolRegistry.js";
@@ -325,15 +325,15 @@ for (const [toolchain, [entry, source]] of Object.entries(VARIABLE_SOURCES)) {
     const dir = makeProject({ toolchain: { kind: toolchain }, entry, segments: [{ name: "code", start: 0x080d, end: 0x0fff, kind: "code" }] }, { [entry]: source });
     const built = payload(await project({ op: "build", dir }));
     assert.equal(built.ok, true, JSON.stringify(built));
-    // The label `l` is at the address that `limit` holds as a number; the last name of an address is the one that is shown.
-    const labels = fs.readFileSync(built.labelsPath, "utf8");
-    if (toolchain === "builtin") assert.match(labels, /^al C:0002 \.lives$/m);
-    else assert.equal(labels, "al C:0002 .lives\nal C:080d .start\nal C:080f .limit\nal C:080f .l\n");
+    // The label `l` is at the address that `limit` holds as a number.
+    assert.equal(fs.readFileSync(built.labelsPath, "utf8"), `${CONSTANTS_HEADING}\nal C:0002 .lives\nal C:080f .limit\n${LABELS_HEADING}\nal C:080d .start\nal C:080f .l\n`);
   });
 }
 
-test("the label file lists constants before labels at one address, and a label once", () => {
-  assert.equal(viceLabelText(new Map([["a", 5], ["loop", 0x0810]]), new Map([["a", 5], ["z", 5], ["limit", 0x0810]])), "al C:0005 .z\nal C:0005 .a\nal C:0810 .limit\nal C:0810 .loop\n");
+test("the label file lists constants below a heading of their own, and a label once", () => {
+  assert.equal(viceLabelText(new Map([["a", 5], ["loop", 0x0810]]), new Map([["a", 5], ["z", 5], ["limit", 0x0810]])),
+    `${CONSTANTS_HEADING}\nal C:0005 .z\nal C:0810 .limit\n${LABELS_HEADING}\nal C:0005 .a\nal C:0810 .loop\n`);
+  assert.equal(viceLabelText(new Map([["a", 5]])), "al C:0005 .a\n");
 });
 
 const tassRequest = (dir) => ({ projectDir: fs.realpathSync(dir), entry: "src/main.asm" });
