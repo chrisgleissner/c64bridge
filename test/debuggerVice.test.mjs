@@ -411,6 +411,7 @@ test("real VICE: a LOAD of a file that is not on the disk is named by try_run, a
   const image = path.join(directory, "empty.d64");
   execFileSync("c1541", ["-format", "test,id", "d64", image]);
   const program = (rest) => `*=$c000
+main: jmp main
 start: lda #name_end-name
  ldx #<name
  ldy #>name
@@ -431,6 +432,12 @@ name_end: .byte 0`;
       await call("c64_disk", { op: "mount", drive: "drive8", image });
       for (const rest of [" ldx #0\nq: lda $2000,x\n sta $0400,x\n inx\n bne q\nend: jmp end", " jmp $2000"]) {
         await call("c64_program", { op: "upload_run_asm", program: program(rest) });
+        // The program start resets the drive as well. Until its own start is over it answers as a device that is not present;
+        // after that it goes round in its idle loop at $EC00.
+        const { hit, checkpoint } = await call("c64_debug", { op: "create_checkpoint", address: "$EC00", memspace: 1, waitMs: 60_000 });
+        assert.ok(hit, "the drive is ready");
+        await call("c64_debug", { op: "delete_checkpoint", id: checkpoint.id });
+        await call("c64_system", { op: "resume" });
         const result = await call("c64_debug", { op: "try_run", address: "start", frames: 600 });
         assert.match(JSON.stringify(result), /LOAD at load .* failed with error 4 \(file not found\)/, JSON.stringify(result));
       }
