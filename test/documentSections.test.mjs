@@ -9,6 +9,8 @@ import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowle
 import { listedDescription, RESOURCE_LISTING_TEXT } from "../src/rag/resourceListing.js";
 import { listSkillResources, readSkillResource } from "../src/mcp/skills.js";
 import { PLATFORM_RESOURCE_URI } from "../src/rag/resourceUris.js";
+import { HELP_URI_PREFIX, toolHelp } from "../src/tools/toolHelp.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOC = [
@@ -154,6 +156,11 @@ test("every section that a served document or a skill names exists", () => {
   assert.ok(links.length > 25, `${links.length} links`);
   for (const { file, uri } of links) {
     const [document, name] = uri.split("#");
+    if (document.startsWith(HELP_URI_PREFIX)) { // the help of an operation
+      const tool = toolRegistry.list().find((entry) => entry.name === document.slice(HELP_URI_PREFIX.length));
+      assert.ok(tool && toolHelp(tool, name).includes(`\n## ${name}\n`), `${file}: ${uri}`);
+      continue;
+    }
     assert.ok(readDocumentSections(served(document).text, name).found, `${file}: ${uri}`);
   }
 });
