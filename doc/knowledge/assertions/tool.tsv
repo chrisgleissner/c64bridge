@@ -298,6 +298,7 @@ TOOL-668	design	bridge	src:BRIDGE:src/tools/access.ts:139 ; see:test/publishedMe
 TOOL-669	retired	bridge		2026-12-22	replaced by TOOL-669b (a fragment reads a section) and TOOL-669c (template list and unknown URI)
 TOOL-669b	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:52 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-669c	design	bridge	src:BRIDGE:src/mcp-server.ts:360 ; see:test/hard06McpResourceReads.test.mjs	2026-12-22	not tested by ID: the listed test file covers the template list; behaviour read from the cited source
+TOOL-669d	test	bridge	test:test/hard06McpResourceReads.test.mjs ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-670	design	bridge	src:BRIDGE:src/mcp/skills.ts:17 ; see:test/hard06McpSkillResources.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-671	retired	bridge		2026-12-22	replaced by TOOL-671b (the instructions state the backends and the access mode instead of naming c64://platform/status)
 TOOL-671b	test	bridge	test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/mcp-server.ts:118 ; see:test/hard06McpSkillResources.test.mjs	2026-12-22	implementation under test against the text of the document (not circular)

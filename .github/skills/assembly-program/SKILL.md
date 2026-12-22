@@ -14,11 +14,11 @@ Read the row of the request before writing code; the documents hold tested code.
 | Program | Read first |
 |---|---|
 | Tool, text input or output, text adventure | `c64://assembly/recipes`; for a text adventure also `c64://gamedev/genres-world#4` |
-| Program that loads, saves or lists files, disk utility | `c64://drive/spec` |
+| Program that loads, saves or lists files, disk utility | `c64://drive/spec#files-in-a-program`; to rename, copy or delete files also `#dos-2-6-commands` |
 | Demo, intro, raster effect, scroller, music in the background | `c64://gamedev/techniques#1,3,6` |
 | Terminal, network client | `c64://ultimate/networking`, then `c64://ultimate/uci`; it runs only on an Ultimate, VICE has no UCI | <!-- A:TCH-034 -->
-| Program in C | `c64://gamedev/toolchain#1` |
-| Cartridge, D64 with several files or parts | `c64://gamedev/toolchain#4`; code to load the next part: `c64://drive/spec` |
+| Program in C | `c64://gamedev/toolchain#complete-c-program`; `#1` for compiler options, memory regions or another compiler |
+| Cartridge, D64 with several files or parts | `c64://gamedev/toolchain#4`; code to load the next part: `c64://drive/spec#load-the-next-part` |
 
 Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_project` for several source files, binary data, C, or a PRG file to hand over or to package as D64 or CRT: `op: "init"` (`dir`, `name`, `toolchain`: `"64tass"`, or `"oscar64"` for C), `op: "build"`, then `c64_program` `op: "run_prg"` with the returned `prgPath`, `location: "host"` and `symbolsFile`. <!-- A:GDEV-612 -->
 
@@ -26,6 +26,7 @@ Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_projec
 
 1. Read more only when the program needs it: `c64://memory/map` or `c64://memory/zero-page-and-workspace` to place code and data, `c64://assembly/6510-spec#cycle-and-opcode-tables` for exact cycles, the `c64://ultimate/*` document of a feature that only an Ultimate has. `c64_rag` with `op: "asm"` finds a single passage.
 2. Write the source with labels and one place for all addresses, then call `c64_program` `op: "upload_run_asm"`. It lists every assembly error with its line. For a source that you will change and run again, write it to a file and pass `path` instead of `program`. <!-- A:TOOL-712b -->
+   Text that the program writes to screen RAM: `!scr "hello"` in lower case; the other directives are in `c64://assembly/6510-spec#minimal-directives`. <!-- A:CPU-046 --> In a 64tass project: capitals after `.enc "screen"`. <!-- A:TCH-002b -->
    With `verify: true` a program that shows nothing on the screen and does not return ends in an error with `undecided: true`. That is not a sign of a crash: read one of its variables or take a screenshot. <!-- A:TOOL-714c --> Code cannot start under a ROM: begin below `$A000` or at `$C000-$CFFF`, change `$01`, then jump. <!-- A:TOOL-714e -->
 3. To run with turbo, REU, Command Interface, more SIDs or a video standard on an Ultimate, pass a `machine` profile to `c64_program` `run_prg`. `upload_run_asm` takes no `machine` profile: assemble to a PRG file and start that. <!-- A:TOOL-105 -->
 4. When the program crashes, hangs or gives a wrong result on VICE: `c64_debug` with `op: "diagnose"`; next steps in `c64://skills/memory-debug`, step 5. <!-- A:TOOL-960 -->

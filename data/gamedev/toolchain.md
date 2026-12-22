@@ -131,7 +131,7 @@ In a build script, this line writes the same files:
 ```sh
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
 ```
-Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec`, "Load the next part". <!-- A:TCH-108 -->
+Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec#load-the-next-part`. <!-- A:TCH-108 -->
 
 ### Cartridge image (CRT) that starts by itself, 8 KB
 

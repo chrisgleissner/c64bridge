@@ -587,7 +587,9 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
       assert.ok(Array.isArray(result.content));
       const textContent = getTextContent(result);
       assert.ok(textContent, "Expected text response content");
-      assert.match(textContent.text, /Primary knowledge resources/i);
+      // The first address of a search result is the section it found, not a whole document.
+      assert.match(textContent.text, /^1\. c64:\/\/\S+#/);
+      assert.match(/c64:\/\/.*/.exec(textContent.text)[0], /^c64:\/\/\S+#/);
 
       assert.ok(wireMeta(result)?.success, "metadata should flag success");
       assert.ok(result.structuredContent?.data?.refs, "should return structured refs");

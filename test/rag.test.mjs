@@ -196,6 +196,11 @@ LOOP    STA $D020
       assert.equal(provRefs[0].uri, 'c64://docs/example#Section');
       assert.equal(provRefs[0].snippet, '10 PRINT "PROVENANCE"');
 
+      // the text before the first heading is no section: its address is the document
+      const opening = { ...provenanceRecord, origin: 'c64://skills/sid-music#Preamble' };
+      const [first] = await new LocalRagRetriever(model, { ...indexes, basic: { ...indexes.basic, records: [opening] } }).retrieve('provenance', 1, 'basic');
+      assert.equal(first.uri, 'c64://skills/sid-music');
+
       const asmRefs = await localRag.retrieve('border', 1, 'asm');
       assert.equal(asmRefs[0].origin, undefined);
       assert.equal(asmRefs[0].uri, 'https://repo.local/asm/external.asm');

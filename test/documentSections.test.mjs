@@ -4,7 +4,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readDocumentSections } from "../src/rag/documentSections.js";
+import { readDocumentSections, WHOLE_DOCUMENT_CHARS } from "../src/rag/documentSections.js";
 import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 import { listedDescription, RESOURCE_LISTING_TEXT } from "../src/rag/resourceListing.js";
 import { listSkillResources, readSkillResource } from "../src/mcp/skills.js";
@@ -44,6 +44,17 @@ test("the document title names its opening, and an unknown name returns the whol
     assert.equal(result.found, false, name);
     assert.ok(result.text.startsWith("> This document has no section ") && result.text.endsWith(DOC));
   }
+});
+
+test("an unknown name in a large document returns its opening and the names of its sections", () => {
+  const large = `${DOC}\n${"x".repeat(WHOLE_DOCUMENT_CHARS)}`;
+  const { text, found } = readDocumentSections(large, "nope");
+  assert.equal(found, false);
+  assert.equal(text, "> This document has no section \"nope\". It has 16 KB, so here are its opening and its sections (read one with #name, all without #): 1. First part; 2. Second part (long name); Third.\n\n# Title\n\nOpening line.\n\nMore opening.");
+  assert.ok(readDocumentSections(large, "2").found);
+  // without sections to choose from the whole text is the answer
+  const plain = "word ".repeat(WHOLE_DOCUMENT_CHARS / 4);
+  assert.ok(readDocumentSections(plain, "nope").text.endsWith(plain));
 });
 
 test("every section link that c64_rag returns for a served document resolves", () => {
