@@ -770,6 +770,9 @@ export function parseAddressArg(raw: string, fieldPath: string): number {
         throw new ToolValidationError(`Invalid offset in ${trimmed}: write a number such as 3, $10 or 0x10 after the ${expression[2]}`, { path: fieldPath });
       }
       name = expression[1]!.trim();
+      if (expression[2] === "-" && parseNumericLiteral(name, fieldPath) !== undefined) {
+        throw new ToolValidationError(`${trimmed} looks like a range. Pass its start here, and its size as length or its end as endAddress.`, { path: fieldPath });
+      }
       offset = expression[2] === "-" ? -literal : literal;
     }
     // Bare hex stays an error, so a label cannot shadow a numeric form. Then
