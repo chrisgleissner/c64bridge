@@ -2363,6 +2363,7 @@ export class ViceBackend implements C64Facade {
     try {
       await this.withClient(async (client) => {
         await this.settleAttachedImage(client);
+        managedHandle?.expectExit?.();
         try {
           await client.quit();
         } catch {
