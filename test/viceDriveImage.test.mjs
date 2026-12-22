@@ -119,6 +119,41 @@ test("an image rebuilt on the host keeps its bytes when the drive writes late", 
   assert.equal((await settleDriveImage(fakeDrive(file, saved, []), file, mounted)).state, "changed_on_host");
 });
 
+test("a rebuild that ends while the snapshot is saved is kept; only the drive's own track is put back", async (t) => {
+  const mounted = image([18, 0, 1]);
+  const saved = image([18, 0, 2], [17, 0, 3]);
+  const partial = image([18, 0, 7], [20, 3, 9]);
+  const finished = image([18, 0, 7], [20, 3, 9], [25, 1, 4]);
+  for (const [pending, discarded] of [[[18], true], [[], false]]) {
+    const file = workFile(t, partial);
+    const drive = fakeDrive(file, saved, pending);
+    const settled = await settleDriveImage({
+      async dumpSnapshot(target) {
+        const handle = fs.openSync(file, "r+"); // the build tool on the host writes its last track
+        fs.writeSync(handle, finished, START[25], SECTORS(25) * 256, START[25]);
+        fs.closeSync(handle);
+        await drive.dumpSnapshot(target);
+      },
+    }, file, mounted);
+    assert.deepEqual([settled.state, settled.discardedWrite], ["changed_on_host", discarded]);
+    assert.ok(fs.readFileSync(file).equals(finished), "the host's late bytes stay");
+    assert.ok(settled.bytes.equals(finished));
+  }
+});
+
+test("a file that grows while the snapshot is saved was written by the host and is not touched", async (t) => {
+  const finished = image([1, 0, 5], [18, 0, 7]);
+  const file = workFile(t, finished.subarray(0, START[10]));
+  const settled = await settleDriveImage({
+    async dumpSnapshot(target) {
+      fs.writeFileSync(file, finished);
+      fs.writeFileSync(target, snapshotOf(image([18, 0, 2])));
+    },
+  }, file, image([18, 0, 1]));
+  assert.deepEqual([settled.state, settled.discardedWrite], ["changed_on_host", false]);
+  assert.ok(fs.readFileSync(file).equals(finished));
+});
+
 test("a rebuild that differs only in the pending track is recognised by the bytes known before", async (t) => {
   const mounted = image([18, 0, 1]);
   const scratched = image([18, 0, 2]);

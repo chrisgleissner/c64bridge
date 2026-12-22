@@ -7,7 +7,7 @@
  * - when the host replaced the content of the file in the meantime, that late write destroys the new image.
  *
  * settleDriveImage makes VICE write the track now, by saving a snapshot, which does not disturb the running program,
- * and puts the host's bytes back when they were not the drive's own earlier writes.
+ * and puts the host's bytes back in that track when the image was replaced.
  */
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -33,6 +33,8 @@ export interface SettledDriveImage {
 
 /** Image types that VICE keeps as GCR tracks in memory; a D81 is written sector by sector. */
 const GCR_IMAGE = /\.(d64|d71|g64|g71)$/i;
+
+const isG64 = (imagePath: string) => /\.g(64|71)$/i.test(imagePath);
 
 export function hasTrackBuffer(imagePath: string): boolean {
   return GCR_IMAGE.test(imagePath);
@@ -113,7 +115,7 @@ type TrackLayout = ReadonlyArray<{ readonly track: number; readonly start: numbe
 
 function trackLayout(imagePath: string, file: Buffer): TrackLayout {
   const layout: Array<{ track: number; start: number; length: number }> = [];
-  if (/\.g(64|71)$/i.test(imagePath)) {
+  if (isG64(imagePath)) {
     // G64: signature (8), version, number of half tracks, maximum track size, then one offset per half track.
     for (let half = 0; file.length >= 12 && half < file[9]! && 16 + half * 4 <= file.length; half += 2) {
       const offset = file.readUInt32LE(12 + half * 4);
@@ -137,7 +139,7 @@ function trackMatches(imagePath: string, file: Buffer, entry: TrackLayout[number
   const raw = disk.get(entry.track);
   if (!raw) return true;
   const stored = file.subarray(entry.start, entry.start + entry.length);
-  if (/\.g(64|71)$/i.test(imagePath)) return stored.equals(raw.subarray(0, stored.length));
+  if (isG64(imagePath)) return stored.equals(raw.subarray(0, stored.length));
   for (const [sector, data] of decodeTrack(raw)) {
     if (sector * 256 < entry.length && !stored.subarray(sector * 256, sector * 256 + 256).equals(data)) return false;
   }
@@ -173,15 +175,29 @@ export async function settleDriveImage(client: DriveImageClient, imagePath: stri
   const written = layout.filter((entry) => !same(before, after, entry));
   const others = layout.filter((entry) => !written.includes(entry));
   const isDisk = (file: Buffer) => others.every((entry) => trackMatches(imagePath, file, entry, disk));
+  // The drive changes tracks inside a D64 or D71, never its size.
+  const resized = before.length !== after.length && !isG64(imagePath);
 
-  if (written.length === 0 && before.length === after.length) {
+  if (written.length === 0 && !resized) {
     return { state: isDisk(before) ? "current" : "changed_on_host", discardedWrite: false, bytes: after };
   }
   // The drive wrote every other track earlier, so in its own file they all match. When they do and the drive changed no
   // other track since `known`, the written track must have been the known one before; otherwise the host replaced it.
-  const hostChanged = !isDisk(before)
+  const hostChanged = resized || !isDisk(before)
     || (known !== undefined && isDisk(known) && written.some((entry) => !same(before, known, entry)));
   if (!hostChanged) return { state: "current", discardedWrite: false, bytes: after };
-  await fs.writeFile(imagePath, before); // in place: VICE keeps the file open
-  return { state: "changed_on_host", discardedWrite: true, bytes: before };
+  // Put back only the tracks that now hold the drive's disk. Another change came from a program on the host that is still
+  // writing the image, and its bytes are newer than `before`.
+  const late = resized ? [] : written.filter((entry) => trackMatches(imagePath, after, entry, disk));
+  if (late.length === 0) return { state: "changed_on_host", discardedWrite: false, bytes: after };
+  const handle = await fs.open(imagePath, "r+"); // in place: VICE keeps the file open
+  try {
+    for (const { start, length } of late) {
+      const from = isG64(imagePath) ? start - 2 : start; // a G64 track begins with its length
+      await handle.write(before, from, start + length - from, from);
+    }
+  } finally {
+    await handle.close();
+  }
+  return { state: "changed_on_host", discardedWrite: true, bytes: await fs.readFile(imagePath) };
 }
