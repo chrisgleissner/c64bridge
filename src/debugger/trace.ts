@@ -20,6 +20,8 @@ export interface TraceOptions {
   readonly condition?: string;
   /** Routine to call first, for accesses that happen only at the start of the program. */
   readonly entry?: number;
+  /** The loaded program, which is loaded again when `entry` is its entry. */
+  readonly image?: { readonly address: number; readonly bytes: Uint8Array; readonly entry: number };
   readonly frames: number;
   readonly maxHits: number;
   readonly signal?: AbortSignal;
@@ -64,7 +66,10 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let ended: TraceRecord["ended"] = "frames";
   let foreign: ControlledStop | undefined;
   try {
-    if (options.entry !== undefined) await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata);
+    if (options.entry !== undefined) {
+      if (options.image?.entry === options.entry) await client.memSet(options.image.address, Buffer.from(options.image.bytes));
+      await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata);
+    }
     if (options.condition) await client.checkpointSetCondition(checkpoint.id, options.condition);
     const deadline = Date.now() + 2_000 + options.frames * 80;
     while (cycles < budget && Date.now() < deadline) {
@@ -78,7 +83,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
         ended = "stopped";
       }
       if (stop.checkpointIds.includes(checkpoint.id)) {
-        hits.push(await describeHit(client, registers, history, stack, options, symbols, cache));
+        const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
+        if (hit) hits.push(hit);
         if (hits.length >= options.maxHits) ended = "hits";
       }
       if (ended !== "frames") break;
@@ -106,7 +112,7 @@ export async function callRoutine(
 
 async function describeHit(
   client: TraceMonitor, registers: CpuRegisters, history: Parameters<typeof analyzeFlow>[0], stack: Uint8Array, options: TraceOptions, symbols: Symbols, cache: CallerCache,
-): Promise<TraceHit> {
+): Promise<TraceHit | undefined> {
   // An execute checkpoint stops before the instruction, which the history does not hold yet.
   const { a, x, y, sp, p, pc } = registers;
   const cycleNow = (history[history.length - 1]?.cycle ?? 0n) + 1n;
@@ -121,6 +127,8 @@ async function describeHit(
     return { registers, who: `${instructionAt(code, registers.pc, registers.pc, symbols).text} at ${place(registers.pc, symbols)}`, ...(context ? { from: context } : {}), cycle };
   }
   if (!step) return { registers, who: "unknown", cycle };
+  // STA table,X reads its target before it writes; that is not a use of the value.
+  if (options.access === "load" && step.access === "store") return undefined;
   const address = step.ea ?? await pointedAddress(client, step);
   const inside = address !== undefined && address >= options.start && address <= options.end;
   const value = step.value ?? (inside && step.access !== "load" ? (await client.memGet(address, address))[0] : step.access === "load" ? loaded(step, registers) : undefined);

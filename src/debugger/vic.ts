@@ -7,9 +7,16 @@ export interface VicReport {
   readonly findings: readonly Finding[];
 }
 
-/** RAM at power-on holds runs of $00 and $FF with a few random bits; both also mean "nothing was put here". */
-function untouched(bytes: Uint8Array): boolean {
-  return bytes.filter((byte) => byte !== 0 && byte !== 0xff).length <= bytes.length * 0.03;
+/**
+ * RAM that nothing was written to: only zeros, or the pattern after power-on (VICE: four bytes $00, four bytes $FF,
+ * shifted by two and inverted every 16 KB). A few bytes may differ, because VICE flips random bits in the pattern.
+ */
+function untouched(ram: Uint8Array, start: number, length: number): boolean {
+  const bytes = ram.subarray(start, start + length);
+  if (bytes.every((byte) => byte === 0)) return true;
+  const high = bytes.filter((byte, index) => byte === ((start + index + 2) & 4 ? 0xff : 0)).length;
+  const low = bytes.filter((byte, index) => byte === ((start + index + 2) & 4 ? 0 : 0xff)).length;
+  return Math.max(high, low) >= length * 0.97;
 }
 
 /** `ram` is the 64 KB of RAM; `io` the 4 KB at $D000 as the chips read. */
@@ -33,11 +40,10 @@ export function describeVic(io: Uint8Array, ram: Uint8Array): VicReport {
   if (extended) parts.push("extended colour");
   if (extended && (bitmap || multicolour)) findings.push({ kind: "vic_mode_invalid", text: `ECM is set together with ${bitmap ? "BMM" : "MCM"} ($D011=$${hex2(d011)} $D016=$${hex2(d016)}): the VIC shows black.` });
   if (!(d011 & 0x10)) parts.push("display off (DEN=0)");
-  if (!bitmap && !charRom && untouched(ram.subarray(charset, charset + 0x800))) {
-    findings.push({ kind: "vic_empty_charset", text: `The VIC reads characters from RAM at $${hex4(charset)} ($DD00 selects bank $${hex4(bank)}, $D018=$${hex2(d018)}), and no character data is there (only $00 and $FF). The character ROM is visible only in banks $0000 and $8000. It reads the screen from $${hex4(screen)}.` });
+  if (!bitmap && !charRom && untouched(ram, charset, 0x800)) {
+    findings.push({ kind: "vic_empty_charset", text: `The VIC reads characters from RAM at $${hex4(charset)} ($DD00 selects bank $${hex4(bank)}, $D018=$${hex2(d018)}), and no character data is there (all $00, or the pattern of RAM after power-on). The character ROM is visible only in banks $0000 and $8000. It reads the screen from $${hex4(screen)}.` });
   }
-  const written = ram.subarray(0x0400, 0x07e8);
-  if (screen !== 0x0400 && untouched(ram.subarray(screen, screen + 1000)) && !untouched(written)) {
+  if (screen !== 0x0400 && untouched(ram, screen, 1000) && !untouched(ram, 0x0400, 1000)) {
     findings.push({ kind: "vic_empty_screen", text: `The VIC shows the screen at $${hex4(screen)} ($DD00 bank $${hex4(bank)}, $D018=$${hex2(d018)}), which holds no text; $0400 does. Write to $${hex4(screen)} or select the bank and screen that the program fills.` });
   }
   const enabled = io[0x015]!;
@@ -45,9 +51,9 @@ export function describeVic(io: Uint8Array, ram: Uint8Array): VicReport {
     const pointers = Array.from({ length: 8 }, (_, n) => n).filter((n) => enabled & (1 << n)).map((n) => ({ n, data: bank + ram[screen + 0x3f8 + n]! * 64 }));
     parts.push(`sprites ${pointers.map(({ n, data }) => `${n}:$${hex4(data)}`).join(" ")}`);
     const rom = (data: number) => (bank === 0 || bank === 0x8000) && (data & 0x3fff) >= 0x1000 && (data & 0x3fff) < 0x2000;
-    const blank = pointers.filter(({ data }) => !rom(data) && ram.subarray(data, data + 63).every((byte) => byte === 0));
+    const blank = pointers.filter(({ data }) => !rom(data) && untouched(ram, data, 63));
     const inRom = pointers.filter(({ data }) => rom(data));
-    if (blank.length) findings.push({ kind: "vic_empty_sprite", text: `Sprite ${blank.map(({ n }) => n).join(", ")} is enabled, but its data at $${hex4(blank[0]!.data)} is all zero. The pointers are read from $${hex4(screen + 0x3f8)}.` });
+    if (blank.length) findings.push({ kind: "vic_empty_sprite", text: `Sprite ${blank.map(({ n }) => n).join(", ")} is enabled, but its data at $${hex4(blank[0]!.data)} holds no picture (all $00, or the pattern of RAM after power-on). The pointers are read from $${hex4(screen + 0x3f8)}.` });
     if (inRom.length) findings.push({ kind: "vic_sprite_in_rom", text: `Sprite ${inRom.map(({ n }) => n).join(", ")} points to $${hex4(inRom[0]!.data)}, where the VIC sees the character ROM and not RAM.` });
   }
   return { summary: `VIC: ${parts.join(", ")}`, findings };

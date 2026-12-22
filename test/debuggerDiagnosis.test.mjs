@@ -2,11 +2,13 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { basicFloat, readBasic } from "../src/debugger/basic.js";
 import { diagnose } from "../src/debugger/diagnosis.js";
+import { damagedCode } from "../src/debugger/findings.js";
 import { callChain, foldedHistory } from "../src/debugger/inspect.js";
 import { analyzeFlow } from "../src/debugger/flow.js";
 import { describeTrace } from "../src/debugger/trace.js";
 import { describeVic } from "../src/debugger/vic.js";
 import { basicToPrg } from "../src/tools/translation/basicTokenizer.js";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { record } from "./helpers/cpuHistory.mjs";
 
 /** I/O area as after power-on: bank 0, screen $0400, characters from ROM. */
@@ -139,6 +141,13 @@ test("the VIC report names an empty character set, an empty sprite and a sprite 
   assert.deepEqual(texts(chips({ 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
   ram[0x0340] = 1;
   assert.deepEqual(texts(chips({ 0x15: 2 })), []);
+  // The pattern of RAM after power-on is no picture, also with a flipped bit; a hollow box of $FF and $00 is one.
+  for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = (n + 2) & 4 ? 0xff : 0;
+  ram[0x2007] = 0x80;
+  ram[0x07f8] = 0x80;
+  assert.deepEqual(texts(chips({ 0x15: 1 })), ["vic_empty_sprite"]);
+  for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = n < 3 || n >= 60 || n % 3 !== 1 ? 0xff : 0;
+  assert.deepEqual(texts(chips({ 0x15: 1 })), []);
 });
 
 test("a trace groups its hits by instruction and caller, with values and raster lines", () => {
@@ -151,4 +160,57 @@ test("a trace groups its hits by instruction and caller, with values and raster 
   assert.equal(result.first, "STA lives at a=$03, DEC lives at b=$02, DEC lives at b=$01");
   const none = describeTrace({ hits: [], cycles: 19656 * 50, before: 3, after: 3, ended: "frames" }, options, symbols);
   assert.match(none.note, /No stores to lives \(\$C042\) in 50 frames/);
+});
+
+test("code that no longer holds its opcodes is found by following the program from its entry; data and operands do not count", () => {
+  const { prg, symbols } = assemblyToPrgDetailed(`*=$c000
+start: jsr init
+loop: lda count
+ bne skip
+ inc value
+skip: jmp loop
+data: .byte 1,2,3
+init: lda #0
+ rts
+count: .byte 0
+value: .byte 0`);
+  const names = new Map([...symbols].map(([name, address]) => [address, name]));
+  const image = { address: 0xc000, bytes: prg.subarray(2), entry: 0xc000 };
+  const memory = new Uint8Array(0x10000);
+  memory.set(image.bytes, 0xc000);
+  memory[symbols.get("data")] = 99;
+  memory[symbols.get("init") + 1] = 7; // a self-modified operand
+  memory[symbols.get("value")] = 5;
+  assert.deepEqual(damagedCode(image, memory, names), []);
+  memory[symbols.get("skip")] = 0;
+  memory[symbols.get("init") + 2] = 0;
+  const [finding] = damagedCode(image, memory, names);
+  assert.equal(finding.kind, "code_overwritten");
+  assert.match(finding.text, /2 of its instructions .* first at skip \(\$C00B\) \(\$4C -> \$00\), the last at init\+2/);
+});
+
+test("overwritten opcodes are a fault of a program that fails, and a remark about one that runs on", () => {
+  const source = "*=$c000\nstart: cli\n inc $0400\npatch: nop\n jmp start";
+  const run = record(source, { instructions: 400 });
+  const image = { address: 0xc000, bytes: run.memory.slice(0xc000, 0xc010), entry: 0xc000 };
+  run.memory[run.names.get("patch")] = 0xe8;
+  const running = report(run, { image });
+  assert.equal(running.verdict, "running");
+  assert.ok(running.notes.some((note) => /code was overwritten: 1 of its instructions/.test(note)));
+  const dead = record("*=$c000\nstart: lda flag\n beq start\nflag: .byte 0", { instructions: 400 });
+  const loaded = { address: 0xc000, bytes: dead.memory.slice(0xc000, 0xc005), entry: 0xc000 };
+  loaded.bytes[3] = 0xd0;
+  const failed = report(dead, { image: loaded });
+  assert.equal(failed.verdict, "fault_found");
+  assert.match(failed.faults[0], /code was overwritten/);
+});
+
+test("a main loop that jumps to itself is no fault when the program's interrupt does the work; a dark display is mentioned", () => {
+  const source = "*=$c000\nstart: cli\nmain: jmp main\nirq: inc $0400\n rti";
+  const run = record(source, { instructions: 2000, irqEvery: 500, memory: { 0xfffe: [0x04, 0xc0] } });
+  const driven = report(run, { io: chips({ 0x11: 0x0b }) });
+  assert.equal(driven.verdict, "running");
+  assert.equal(driven.faults, undefined);
+  assert.match(driven.notes[0], /display is switched off/);
+  assert.equal(report(record(source, { instructions: 2000 })).verdict, "stuck_pc");
 });

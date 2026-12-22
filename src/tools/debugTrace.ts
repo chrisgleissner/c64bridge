@@ -10,7 +10,7 @@ import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
 import { booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
 import { assemblyToPrgDetailed } from "./translation/assembler.js";
-import { getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
+import { getProgramImage, getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext } from "./types.js";
 
 /** Publishes a short JSON schema; the full checks and their messages stay in the parser. */
@@ -68,7 +68,8 @@ export async function executeTrace(args: unknown, ctx: ToolExecutionContext) {
     ...(ctx.signal ? { signal: ctx.signal } : {}),
   };
   const symbols = getViceSymbols();
-  const record = await ctx.client.viceControlCpu(async (client, cpu) => recordTrace(client, cpu, await cachedRegisterMetadata(client, 0), symbols, options));
+  const image = getProgramImage();
+  const record = await ctx.client.viceControlCpu(async (client, cpu) => recordTrace(client, cpu, await cachedRegisterMetadata(client, 0), symbols, { ...options, ...(image ? { image } : {}) }));
   const state = await cpuStateOf(ctx);
   return jsonResult(
     { ...describeTrace(record, options, symbols), ...(record.stop ? await reportCpu(ctx, { state }) : { cpu: state.cpu }) },
@@ -114,7 +115,8 @@ export async function executeTryRun(args: unknown, ctx: ToolExecutionContext) {
     registers, writes, frames: parsed.frames ?? 50, keep: parsed.keep ?? false, ...(ctx.signal ? { signal: ctx.signal } : {}),
   };
   const symbols = getViceSymbols();
-  const report = await ctx.client.viceControlCpu(async (client, cpu) => runTrial(client, cpu, await cachedRegisterMetadata(client, 0), symbols, options));
+  const image = getProgramImage();
+  const report = await ctx.client.viceControlCpu(async (client, cpu) => runTrial(client, cpu, await cachedRegisterMetadata(client, 0), symbols, { ...options, ...(image ? { image } : {}) }));
   const { cpu } = await cpuStateOf(ctx);
   return jsonResult({ ...report, cpu }, { success: true, outcome: report.outcome });
 }

@@ -14,6 +14,8 @@ export interface TrialOptions {
   readonly writes: ReadonlyArray<{ readonly address: number; readonly bytes: Uint8Array }>;
   readonly frames: number;
   readonly keep: boolean;
+  /** The loaded program. A trial of its entry starts from these bytes, as the first start did. */
+  readonly image?: { readonly address: number; readonly bytes: Uint8Array; readonly entry: number };
   readonly signal?: AbortSignal;
 }
 
@@ -36,6 +38,9 @@ type TrialMonitor = Pick<ViceClient,
 const ENDS: ReadonlyMap<number, string> = new Map([
   [0xfe66, "crashed: BRK executed"], [0xa437, "ended with a BASIC error"], [0xa474, "ended at the BASIC prompt"],
 ]);
+
+/** Instructions that VICE keeps by default. */
+const HISTORY = 8192;
 
 /** Bytes that the KERNAL interrupt changes all the time: clock, key matrix and cursor. */
 const HOUSEKEEPING = new Set([0xa0, 0xa1, 0xa2, 0xc5, 0xc6, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0x91, 0x028d, 0x028e, 0x0287]);
@@ -70,6 +75,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
   const ends = new Map<number, string>();
   let restored = false;
   try {
+    if (options.image && options.address === options.image.entry) await client.memSet(options.image.address, Buffer.from(options.image.bytes), bank("ram"));
     for (const write of options.writes) await client.memSet(write.address, Buffer.from(write.bytes));
     const set = new Map<string, number>([...options.registers].map(([name, value]) => [name === "P" ? "FL" : name, value]));
     if (options.address !== undefined) {
@@ -96,7 +102,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       else if (returnTrap !== undefined && stop.checkpointIds.includes(returnTrap)) { outcome = "returned"; returned = true; }
       else for (const id of stop.checkpointIds) outcome ??= ends.get(id) ?? `stopped at checkpoint ${id}`;
     }
-    const after = await read(8192);
+    const after = await read(HISTORY);
     const crashed = outcome?.startsWith("crashed") ?? false;
     const history = after.view.history ?? [];
     // Only what the trial executed counts, not the program before it.
@@ -111,7 +117,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     return {
       outcome: outcome ?? `still running after ${(cycles / FRAME_CYCLES).toFixed(1)} frames`,
       ...(options.address === undefined ? {} : { returned }),
-      ...(returned && own.length < history.length ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
+      ...(returned && own.length < HISTORY ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
       regs: outcome === ENDS.get(0xfe66) && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
       changed,
       ...(report.faults ? { faults: report.faults } : {}),

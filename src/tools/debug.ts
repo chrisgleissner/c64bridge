@@ -23,7 +23,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { clearViceSymbols, getProgramSegments, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, getProgramImage, getProgramSegments, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
 import { disassemble } from "./translation/disassembler.js";
@@ -1151,7 +1151,7 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; fram
   const executed = analyzeFlow(read.view.history!.slice(-1), read.view.memory).steps[0];
   const reason = read.view.checkpoints.map((checkpoint) => describeCheckpointHit(checkpoint, labels.get(checkpoint.id), executed, symbols)).join("; ");
   const { verdict, ...rest } = diagnose({
-    ...read, symbols, stopped: state.cpu === "stopped", lines: options.lines, segments: getProgramSegments(),
+    ...read, symbols, stopped: state.cpu === "stopped", lines: options.lines, segments: getProgramSegments(), ...(getProgramImage() ? { image: getProgramImage()! } : {}),
     ...(reason ? { reason } : {}), ...(options.codeRange ? { codeRange: options.codeRange } : {}),
     ...(options.frameCounter === undefined ? {} : { frameCounter: options.frameCounter }),
   });

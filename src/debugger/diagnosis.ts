@@ -1,7 +1,7 @@
 /** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
 import { analyzeFlow, place } from "./flow.js";
 import { readBasic, type BasicReport } from "./basic.js";
-import { codeWrites, findFaults, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
+import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
 import { describeVic } from "./vic.js";
 import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
@@ -17,6 +17,8 @@ export interface DiagnosisInput {
   readonly io: Uint8Array;
   /** Interrupt sources, when a snapshot could be read. */
   readonly chips?: ChipState;
+  /** The program as it was loaded. */
+  readonly image?: Parameters<typeof damagedCode>[0];
   readonly symbols: Symbols;
   readonly stopped: boolean;
   /** Text of the checkpoint hit that holds the CPU. */
@@ -69,7 +71,11 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...vic.findings,
   ];
   const stuck = loop !== undefined && loop.start === loop.end;
-  if (stuck) faults.unshift({ kind: "stuck_pc", text: `The program jumps to itself at ${place(loop.start, symbols)}${registers.p & 4 ? " with interrupts disabled" : ""}.` });
+  // The CPU may have stopped inside a handler, where I is always set.
+  const disabled = ((main[main.length - 1] ?? registers).p & 4) !== 0;
+  // An interrupt handler of the program's own may do all the work.
+  const driven = !disabled && flow.frames.some((frame) => frame.kind !== "main" && frame.kind !== "jsr" && !handlerName(flow, frame, symbols).includes("KERNAL"));
+  if (stuck && !driven) faults.unshift({ kind: "stuck_pc", text: `The program jumps to itself at ${place(loop.start, symbols)}${disabled ? " with interrupts disabled" : ""}.` });
   const sources = input.chips ? interruptSources(input.chips) : undefined;
   if (loop?.hang && !stuck) {
     const silent = sources?.irq.length === 0 && sources.nmi.length === 0 ? " No interrupt source is enabled in the VIC or the CIAs." : "";
@@ -83,10 +89,17 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (counter !== undefined && counted === 0 && cycles > FRAME_CYCLES * 1.2) {
     faults.push({ kind: "frame_counter_stopped", text: `Nothing wrote the frame counter ${place(counter, symbols)} in the last ${(cycles / FRAME_CYCLES).toFixed(1)} frames: the main loop or its interrupt does not run.` });
   }
+  // A running program may change its own opcodes on purpose; one that ended or fails probably did not.
+  const damage = input.image ? damagedCode(input.image, ram, symbols) : [];
+  const failed = faults.length > 0 || (idle && basic === undefined);
+  if (failed) faults.unshift(...damage);
   const verdict: DiagnosisVerdict = input.reason ? "stopped_at_checkpoint"
     : crash.verdict !== "running" && !outside ? crash.verdict
-      : stuck ? "stuck_pc" : faults.length ? "fault_found" : idle ? "not_running" : "running";
-  const notes = faults.length ? [] : codeWrites(flow, symbols).map((note) => note.text);
+      : stuck && !driven ? "stuck_pc" : faults.length ? "fault_found" : idle ? "not_running" : "running";
+  const notes = [
+    ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
+    ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),
+  ];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
   const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc);

@@ -22,7 +22,7 @@ import {
 } from "./errors.js";
 import { checkAsmProgramLoaded, pollForProgramOutcome, type AsmPollResult, type BasicPollResult } from "./pollValidator.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
-import { clearViceSymbols, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, setProgramImage, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
 function extractFailureDetails(details: unknown): Record<string, unknown> | undefined {
   if (details === undefined || details === null) {
@@ -765,6 +765,7 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     // Replace the registered symbols only once the program has started, so a
     // failed run keeps the previous table.
     setViceSymbols(asmResult.symbols.entries());
+    setProgramImage({ address: loadAddress, bytes: prg.subarray(2), entry: entryAddress });
     const symbolEntries = [...asmResult.symbols.entries()].sort((a, b) => a[1] - b[1]);
     const symbolsTruncated = symbolEntries.length > 256;
     // fromEntries defines own properties, so a label named __proto__ is kept like any other.

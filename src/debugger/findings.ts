@@ -172,7 +172,10 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   const parts = [what];
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
-    parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
+    const before = flow.steps[index - 1]!;
+    // Several instructions in a row from a labelled place: the code itself is right and lacks its end.
+    if (symbols.has(start) && index - transfer.index > 3) parts.push(`the program ran straight on from ${at(before, symbols)}: an RTS or JMP is missing there`);
+    else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
     const writers = Array.from({ length: transfer.step.size }, (_, offset) => lastWriter(flow, transfer.step.pc + offset, transfer.index)).filter((writer): writer is Executed => writer !== undefined);
     if (writers.length) parts.push(`that instruction was modified by ${writers.map((writer) => `${at(writer, symbols)}${writer.value === undefined ? "" : ` (=$${hex2(writer.value)})`}`).join(" and ")}`);
   }
@@ -359,6 +362,35 @@ export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
 }
 
 const isIndexedRead = (step: Executed) => step.mode === "absoluteX" || step.mode === "absoluteY" || step.mode === "indirectY" || step.mode === "indirectX";
+
+/** Instructions of the loaded program that no longer hold their opcode, found by following the code from its entry. */
+export function damagedCode(image: { readonly address: number; readonly bytes: Uint8Array; readonly entry: number }, memory: Uint8Array, symbols: Symbols): Finding[] {
+  const original = new Uint8Array(0x10000);
+  original.set(image.bytes, image.address);
+  const end = image.address + image.bytes.length;
+  const seen = new Set<number>();
+  const open = [image.entry];
+  while (open.length) {
+    let address = open.pop()!;
+    while (address >= image.address && address < end && !seen.has(address)) {
+      seen.add(address);
+      const op = original[address]!;
+      const word = original[address + 1]! | (original[address + 2]! << 8);
+      const next = address + instructionAt(original, address, 0, symbols).size;
+      if (op === 0 || op === RTS || op === RTI || op === 0x6c) break;
+      if (op === JSR) open.push(word);
+      if (isBranch(op)) open.push((address + 2 + (original[address + 1]! << 24 >> 24)) & 0xffff);
+      address = op === 0x4c ? word : next;
+    }
+  }
+  const changed = [...seen].filter((address) => memory[address] !== original[address]).sort((a, b) => a - b);
+  if (changed.length === 0) return [];
+  const first = changed[0]!;
+  return [{
+    kind: "code_overwritten",
+    text: `The program's code was overwritten: ${changed.length} of its instructions no longer have their opcode, the first at ${place(first, symbols)} ($${hex2(original[first]!)} -> $${hex2(memory[first]!)}), the last at ${place(changed[changed.length - 1]!, symbols)}. Trace stores to this range with entry set to the program's start to see who does it.`,
+  }];
+}
 
 /** All faults in the order in which they usually matter. */
 export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array): Finding[] {
