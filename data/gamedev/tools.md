@@ -14,7 +14,7 @@ Default for assembly: `c64_project` with `toolchain: "64tass"` (diagnostics with
 | Convert PNG or WAV to sprites, fonts, tiles, Upic, sampler PCM; import SpritePad, Spritemate, CharPad `.ctm` v5 hires, Tiled `.tmx`, Petmate, Koala, Art Studio files (checked against public format docs, not editor files) | `c64_graphics` `convert_*`, `import`; `c64_sound` `convert_sample` | <!-- A:TCH-038 A:TCH-039 -->
 | Music and effects (game build with player) | `c64_sidwave` `compose`, `compile`; `c64_sound` `audition_sfx` (`c64://gamedev/workflow#4`) | <!-- A:TCH-040 -->
 | Tests and debug | `c64_test` (`run_scenario`, `unit`, `fuzz`, `matrix`; hook: `c64://gamedev/test-hook`), `c64_debug` | <!-- A:TCH-041 -->
-| Disk or cartridge image with your files, run a CRT (VICE too) | `c64_disk` `build_image` (path `.d64` or `.crt`), `c64_program` `run_crt` | <!-- A:TCH-042b -->
+| Disk or cartridge image with your files, run a CRT (VICE too); one `.bas` or `.asm` source to a PRG file | `c64_disk` `build_image` (path `.d64`, `.crt` or `.prg`), `c64_program` `run_crt` | <!-- A:TCH-042b A:TOOL-973b -->
 
 ## 2. C and other languages
 Default for C: Oscar64 through `c64_project` `toolchain: "oscar64"`. Use cc65 only if the project already uses it or needs a cc65-only library, llvm-mos only if C++ with LLVM is required, Prog8, XC=BASIC 3 or MOSpeed only if the user names that language. These build on the command line, not through `c64_project`; then `c64_program` `run_prg` with `symbolsFile` (`location: "host"` on an Ultimate). <!-- A:TCH-043 -->

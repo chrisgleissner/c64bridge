@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { ToolValidationError } from "../tools/errors.js";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { SOURCE_PROBE_BYTES, sourceAdvice } from "../sourceText.js";
 import type { ViceClient } from "./viceClient.js";
 
 /** Every C64 CRT file starts with these 16 characters; the header is 64 bytes long, with the hardware type at $16. */
@@ -11,23 +12,24 @@ const CRT_HEADER_BYTES = 0x40;
 
 const isCartridge = (bytes: Uint8Array): boolean => Buffer.from(bytes.subarray(0, 16)).toString("latin1") === CRT_SIGNATURE;
 
-/**
- * Reads a PRG of this computer. A cartridge image is refused first, whatever its size: loaded as a PRG, the first two
- * characters of its signature give the load address $3643, and the program appears to crash. `argument` is the JSON path
- * of the tool argument that names the file.
- */
+/** Reads a PRG of this computer. `argument` is the JSON path of the tool argument that names the file. */
 export async function readPrgFile(file: string, argument: string, maxBytes?: number): Promise<Buffer> {
-  await refuseCartridge(file, argument);
+  await refuseOtherThanPrg(file, argument);
   return readHostFile(file, maxBytes === undefined ? {} : { maxBytes });
 }
 
-/** A file that cannot be read is left to the caller, whose own read reports it. */
-export async function refuseCartridge(file: string, argument: string): Promise<void> {
-  const start = Buffer.alloc(16);
+/**
+ * Refuses a cartridge image and a source text, whatever their size: loaded as a PRG, their first two characters give a load
+ * address such as $3643, and the program appears to crash. A file that cannot be read is left to the caller, whose own read
+ * reports it.
+ */
+export async function refuseOtherThanPrg(file: string, argument: string): Promise<void> {
+  const start = Buffer.alloc(SOURCE_PROBE_BYTES);
+  let length = 0;
   try {
     const handle = await fs.promises.open(resolveHostPath(file, { purpose: "read" }), fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     try {
-      await handle.read(start, 0, start.length, 0);
+      length = (await handle.read(start, 0, start.length, 0)).bytesRead;
     } finally {
       await handle.close();
     }
@@ -35,6 +37,8 @@ export async function refuseCartridge(file: string, argument: string): Promise<v
     return;
   }
   if (isCartridge(start)) throw new ToolValidationError("The file is a cartridge image (CRT), not a PRG. Start it with c64_program run_crt.", { path: argument });
+  const advice = sourceAdvice(file, start.subarray(0, length));
+  if (advice) throw new ToolValidationError(`The file is source text, not a PRG. ${advice}`, { path: argument });
 }
 
 /**

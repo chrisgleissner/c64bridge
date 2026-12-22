@@ -32,8 +32,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).",
       run_crt: "Run a cartridge image.",
-      upload_run_basic: "Run BASIC V2 source.",
-      upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run.",
+      upload_run_basic: "Run BASIC V2 source. To save it as PRG or on a disk: c64_disk build_image.",
+      upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run. To save: as BASIC.",
       batch_run: "Run programs in turn and check assertions.",
       bundle_run: "Save screen, memory and debug registers to a folder.",
       cross_platform_greeting: "Show a greeting on each backend, with screenshots.",
@@ -197,7 +197,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_disk: {
     description: "Mount, create and upload disk images; find and run programs on Ultimate storage.",
-    searchHint: "mount d64 disk image floppy, create blank disk, directory listing files, upload save file, USB SD storage, find software",
+    searchHint: "mount d64 disk image floppy, create blank disk, save BASIC or assembly program as PRG file or on disk, directory listing files, upload save file, USB SD storage, find software",
     ops: {
       ...bare("list_drives", "unmount", "file_info"),
       mount: "VICE: readonly protects drive 8, later mounts too, until readwrite.",

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
-import { refuseCartridge } from "../vice/cartridge.js";
+import { refuseOtherThanPrg } from "../vice/cartridge.js";
 import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
@@ -503,7 +503,7 @@ const locked = (run: (rawArgs: unknown, ctx: ToolExecutionContext) => Promise<To
   };
 
 /** Remarks on a BASIC source that runs, but not as its text reads. */
-function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly number[]): { note: string; fields: Record<string, unknown> } {
+export function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly number[]): { note: string; fields: Record<string, unknown> } {
   const mixed = mixedCaseLines.length > 0
     ? `Line(s) ${mixedCaseLines.join(", ")}: a string has letters in both cases, but both are stored as unshifted PETSCII and look the same. For a capital in the lower-case character set write its code, for example {$c8} for H.`
     : undefined;
@@ -516,7 +516,7 @@ function sourceNotes(replacedLines: readonly number[], mixedCaseLines: readonly 
 }
 
 /** The source of upload_run_basic and upload_run_asm: the text itself, or the text of a host file with the file's real path. */
-async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
+export async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
   if ((parsed.program === undefined) === (parsed.path === undefined)) {
     throw new ToolValidationError("Pass exactly one of program (source text) and path (source file on the host).", { path: "$.program" });
   }
@@ -1187,7 +1187,7 @@ async function resolvePrgSource(
 ): Promise<PrgSource> {
   const requested = parsed.location ?? "auto";
   const isVice = ctx.platform.id === "vice";
-  if (isVice || requested === "host") await refuseCartridge(parsed.path, "$.path");
+  if (isVice || requested === "host") await refuseOtherThanPrg(parsed.path, "$.path");
   if (isVice) {
     if (requested === "device") {
       throw new ToolValidationError("location \"device\" is not available on VICE; PRG paths are host paths there.", { path: "$.location" });

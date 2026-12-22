@@ -112,7 +112,7 @@ run: build/game.prg
 ## 4. Formats and packaging
 | Output | How | Notes |
 |---|---|---|
-| `.prg` | assembler output | 2-byte load address first; runs on all targets |
+| `.prg` | `c64_disk` `build_image` for one `.bas` or `.asm` source; `c64_project` `build` for several files or C | 2-byte load address first; runs on all targets | <!-- A:TOOL-973b -->
 | `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `c64_disk` `build_image` by default (8 KB, 16 KB, Magic Desk; see below); `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10) in a build script or for the other types of `cartconv --types`, for example EasyFlash | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
@@ -132,6 +132,15 @@ In a build script, this line writes the same files:
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
 ```
 Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec#load-the-next-part`. <!-- A:TCH-108 -->
+
+### Save a BASIC or assembly source as a PRG file or on a D64
+
+`c64_disk` `build_image` tokenizes a `.bas` source and assembles an `.asm`, `.s` or `.a65` source. The ending of `path` selects a PRG file on the host or a disk image: <!-- A:TOOL-973b -->
+
+```json
+{"op": "build_image", "path": "build/menu.prg", "files": [{"path": "menu.bas"}]}
+{"op": "build_image", "path": "build/menu.d64", "files": [{"path": "menu.bas"}, {"path": "game.asm"}]}
+```
 
 ### Cartridge image (CRT) that starts by itself, 8 KB
 
