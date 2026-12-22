@@ -10,6 +10,9 @@ const MIN_TEXT_BYTES = 16;
 /** Bytes at the start of a file that decide. */
 export const SOURCE_PROBE_BYTES = 256;
 
+/** Whether a source text is only the name of a source file, which belongs into another argument. */
+export const isSourceFileName = (text: string): boolean => /^\S+\.(?:bas|asm|s|a|a65|s65|inc)$/i.test(text.trim());
+
 const isText = (bytes: Uint8Array, last: number): boolean => bytes.every((byte) => (byte >= 0x20 && byte !== 0x7f && byte <= last) || byte === 9 || byte === 10 || byte === 13);
 
 /** "basic" or "assembly" when the name says so and the bytes are text; a tokenized program may have the name of a source. */

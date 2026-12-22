@@ -797,7 +797,7 @@ Test scenarios; mode: auto|exact|tolerance.
 | `record` | Record joystick input | `program`, `frameClock`, `frames`, `outputPath` | `overwrite`, `timeline` |  |  | ✅ |
 | `replay` | Replay a recorded timeline | `program`, `frameClock`, `timelinePath`, `maxFrames` | `verbose` | ✅ |  | ✅ |
 | `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `hardReset`, `verbose`, `machine` | ✅ |  | ✅ |
-| `unit` | Headless subroutine test | `entry`, `cases` | `source`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
+| `unit` | Headless subroutine test | `entry`, `cases` | `source`, `path`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
 
 #### c64_vice
 

@@ -47,7 +47,7 @@ import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase, type UnitExpect, type UnitInput } from "../../testing/unit.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers, assemblyFailure } from "../programRunners.js";
+import { assemblerHostResolvers, assemblyFailure, readProgramSource, refuseFileName } from "../programRunners.js";
 import {
   MAX_FUZZ_FRAMES,
   MAX_FUZZ_RUNS,
@@ -211,8 +211,9 @@ const unitArgsSchema = objectSchema({
   description: "Headless subroutine test",
   properties: {
     op: literalSchema("unit"),
-    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), { type: "string" }),
-    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), {}),
+    path: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
+    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     entry: listed(entrySchema, {}),
     cases: listed(arraySchema(unitCaseSchema, { minItems: 1, maxItems: MAX_UNIT_CASES }), { type: "array" }),
@@ -739,21 +740,23 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
   unit: async (args, ctx) => {
     try {
       const parsed = unitArgsSchema.parse(args) as {
-        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCaseArg[]; defaultMaxCycles?: number;
+        source?: string; path?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCaseArg[]; defaultMaxCycles?: number;
       };
-      if ((parsed.source === undefined) === (parsed.prgPath === undefined)) validation("Pass exactly one of source and prgPath.", "$.source");
+      if ([parsed.source, parsed.path, parsed.prgPath].filter((value) => value !== undefined).length !== 1) validation("Pass exactly one of source (text), path (source file on the host) and prgPath.", "$.source");
       let prg: Uint8Array;
       let symbols: ReadonlyMap<string, number>;
-      if (parsed.source !== undefined) {
-        const assembled = assembleWithDiagnostics(parsed.source, assemblerHostResolvers);
+      if (parsed.prgPath === undefined) {
+        if (parsed.source !== undefined) refuseFileName(parsed.source, "$.source");
+        const { text, fileName } = parsed.path === undefined ? { text: parsed.source!, fileName: undefined } : await readProgramSource({ path: parsed.path });
+        const assembled = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
         if (!assembled.ok || !assembled.prg) {
-          throw assemblyFailure(assembled, { path: "$.source" });
+          throw assemblyFailure(assembled, { path: fileName ? "$.path" : "$.source" });
         }
         prg = assembled.prg;
         symbols = assembled.symbols ?? new Map();
         if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
       } else {
-        prg = await readPrgFile(parsed.prgPath!, "$.prgPath", MAX_PRG_BYTES);
+        prg = await readPrgFile(parsed.prgPath, "$.prgPath", MAX_PRG_BYTES);
         symbols = parsed.symbolsFile !== undefined
           ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
           : new Map<string, number>();

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { isSourceFileName } from "../sourceText.js";
 import { refuseOtherThanPrg } from "../vice/cartridge.js";
 import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
@@ -515,12 +516,20 @@ export function sourceNotes(replacedLines: readonly number[], mixedCaseLines: re
   };
 }
 
+/** Refuses the name of a file where source text is expected; the assembler would report its name as an instruction. */
+export function refuseFileName(source: string, argument: string): void {
+  if (isSourceFileName(source)) throw new ToolValidationError(`${source.trim()} is a file name, not source text; pass it as path.`, { path: argument });
+}
+
 /** The source of upload_run_basic and upload_run_asm: the text itself, or the text of a host file with the file's real path. */
 export async function readProgramSource(parsed: { program?: string; path?: string }): Promise<{ text: string; fileName?: string }> {
   if ((parsed.program === undefined) === (parsed.path === undefined)) {
     throw new ToolValidationError("Pass exactly one of program (source text) and path (source file on the host).", { path: "$.program" });
   }
-  if (parsed.program !== undefined) return { text: parsed.program };
+  if (parsed.program !== undefined) {
+    refuseFileName(parsed.program, "$.program");
+    return { text: parsed.program };
+  }
   const fileName = resolveHostPath(parsed.path!, { purpose: "read", maxBytes: MAX_ASM_INCLUDE_BYTES });
   const text = (await readHostFile(fileName, { maxBytes: MAX_ASM_INCLUDE_BYTES })).toString("utf8").replace(/^\uFEFF/, "");
   if (text.includes("\0")) throw new ToolValidationError(`${parsed.path} is a binary file, not source text; start a PRG with run_prg.`, { path: "$.path" });
