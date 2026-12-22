@@ -22,6 +22,7 @@ interface MockCheckpoint {
   hitCount: number;
   ignoreCount: number;
   hasCondition: boolean;
+  condition?: string;
   memspace: number;
 }
 
@@ -220,6 +221,8 @@ export class ViceMockServer {
   private helloReady = false;
   /** VICE's is_jammed latch: set by the first JAM, cleared by a reset or power cycle. */
   private jammed = false;
+  /** Test hook: the conditions of the checkpoints on the raster line that have stopped the CPU, in order. */
+  readonly rasterStops: string[] = [];
   /** Test hook: an address that the running CPU executes all the time, so that an enabled temporary checkpoint there is hit at once. */
   busyAddress: number | null = null;
   /** Test hook: the payload of every keyboard feed command received, in order. */
@@ -373,7 +376,11 @@ export class ViceMockServer {
         socket.write(buildResponse(0x61, UNSOLICITED, Buffer.alloc(0)));
         this.emitStopped(socket);
       }
+      return; // no instruction starts any more, so no checkpoint is hit
     }
+    // The raster goes on while the CPU runs: a condition on its line holds within a frame.
+    const raster = [...this.checkpoints.values()].find((entry) => entry.enabled && entry.condition?.startsWith("RL "));
+    if (raster) setImmediate(() => { this.rasterStops.push(raster.condition!); this.hitCheckpoint(raster.id); });
   }
 
   private emitStopped(socket: net.Socket): void {
@@ -694,6 +701,7 @@ export class ViceMockServer {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); // the monitor cannot parse the expression
         }
         checkpoint.hasCondition = true;
+        checkpoint.condition = body.subarray(5, 5 + expressionLength).toString("latin1");
         return buildResponse(cmd, reqId);
       }
       case 0x01: { // mem get

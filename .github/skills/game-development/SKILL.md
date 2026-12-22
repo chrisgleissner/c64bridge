@@ -24,6 +24,8 @@ Use this skill to write, port or extend a C64 game. It names the steps; the fact
    When the game crashes, hangs or goes black, call `c64_debug` with `op: "diagnose"` first; `c64://skills/memory-debug`, step 5, names the operation for each symptom.
 6. Drive the game with `c64_input` (`op: "joystick"` or `op: "key"`) and verify with `c64_memory` (`op: "read"`, `op: "read_screen"`, `op: "wait_for_text"`) and `c64_graphics` with `op: "capture_frame"` and `format: "png"`.
    Joystick input needs `port` (1 or 2), `controls` (a list of directions and fire) and `action`: `"tap"` (press, then release after `durationMs`, default 80 ms), `"press"` (hold until a `"release"` call) or `"release"`. On VICE use port 2 and test bits 0 to 4 only (`c64://gamedev/test-hook`). <!-- A:GDEV-619 -->
+   On VICE a tap lasts whole frames of C64 time at any speed, and the result gives them as `frames`. <!-- A:GDEV-619b -->
+   Without a window VICE runs in warp mode, so the game plays on for many frames between two calls; test timed play with `c64_test` (`c64://gamedev/workflow#2`).
    Check sound on `c64u` with `c64_sound` `op: "capture_samples"` while the effect plays: `count` is in stereo sample pairs, at most 65536 (about 1.37 s). The u2 profile and VICE have no audio stream; there, check the program's sound state with `c64_memory` reads. <!-- A:GDEV-620 -->
 7. Read the section for the step when you reach it:
 

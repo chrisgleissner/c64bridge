@@ -15,27 +15,27 @@ const freePort = () => new Promise((resolve, reject) => {
   socket.listen(0, "127.0.0.1", () => { const { port } = socket.address(); socket.close(() => resolve(port)); });
 });
 
-/** Registers a test that runs `body(call)` on a private VICE; `tools` are the external commands that it needs. */
-function viceTest(name, body, { tools = [] } = {}) {
-  test(`real VICE: ${name}`, async (t) => {
+/** A test function that runs `body(call)` on a private VICE; `tools` are the external commands that it needs. */
+function onVice(body, { tools = [] } = {}) {
+  return async (t) => {
     const vice = gateVice(t, { display: true, tools });
     if (!vice) return;
     const port = await freePort();
     await withViceLock(() => realViceSession({ port, display: ":155", vice }, body));
-  });
+  };
 }
 
 const byteAt = async (call, address) => parseInt((await call("c64_memory", { op: "read", address, length: 1 })).hexData.replace("$", ""), 16);
 
-viceTest("a temporary checkpoint with a condition in busy code stops when the condition holds", async (call) => {
+test("real VICE: a temporary checkpoint with a condition in busy code stops when the condition holds", onVice(async (call) => {
   await call("c64_program", { op: "upload_run_asm", program: "* = $c000\nstart: inc $d020\nloop: jsr sub\n jmp loop\nsub: inc $fb\n rts" });
   const hit = await call("c64_debug", { op: "create_checkpoint", address: "sub", temporary: true, condition: "@$fb == 7", waitMs: 10_000 });
   assert.deepEqual([hit.hit, hit.cpu], [true, "stopped"], JSON.stringify(hit));
   assert.equal(await byteAt(call, "$FB"), 7);
   assert.deepEqual((await call("c64_debug", { op: "list_checkpoints" })).checkpoints, []);
-});
+}));
 
-viceTest("profile_frame finds the end of a routine and names an exit that is not reached", async (call) => {
+test("real VICE: profile_frame finds the end of a routine and names an exit that is not reached", onVice(async (call) => {
   // LDX (2), 200 times DEX (2) and BNE (3, the last time 2): 1,001 cycles, and 6 for the RTS.
   await call("c64_program", { op: "upload_run_asm", program: "* = $c000\nstart: sei\n lda #251\nframe: cmp $d012\n bne frame\n jsr work\nw2: cmp $d012\n beq w2\n jmp frame\nwork: ldx #200\nwloop: dex\n bne wloop\nlast: rts\nafter: rts" });
   const { routines } = await call("c64_debug", {
@@ -47,9 +47,9 @@ viceTest("profile_frame finds the end of a routine and names an exit that is not
   assert.deepEqual(routines.map((routine) => routine.cycles), [1007, 1001, 1007].map((cycles) => ({ min: cycles, mean: cycles, max: cycles })));
   assert.match(routines[2].note, /exit \$[0-9A-F]{4} was not reached/);
   assert.equal(routines[0].note, undefined);
-});
+}));
 
-viceTest("a zero-page variable defined with = in a 64tass project is known by its name", async (call) => {
+test("real VICE: a zero-page variable defined with = in a 64tass project is known by its name", onVice(async (call) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "journey-project-"));
   fs.mkdirSync(path.join(dir, "src"));
   fs.writeFileSync(path.join(dir, "src", "main.asm"), "lives = $02\n * = $c000\nstart lda #3\n sta lives\nl inc lives\n jmp l\n");
@@ -62,4 +62,52 @@ viceTest("a zero-page variable defined with = in a 64tass project is known by it
   await call("c64_program", { op: "run_prg", path: built.prgPath });
   const traced = await call("c64_debug", { op: "trace", address: "lives", maxHits: 5 });
   assert.match(JSON.stringify(traced), /INC .*l\b/, "the store to the variable is traced by its name");
-}, { tools: ["64tass"] });
+}, { tools: ["64tass"] }));
+
+// $C000 counts the frames in which fire is held on port 2, $C001 the presses.
+const FIRE_COUNTER = `* = $c100
+start: sei
+ lda #0
+ sta $c000
+ sta $c001
+frame: lda #251
+wait: cmp $d012
+ bne wait
+again: cmp $d012
+ beq again
+ lda $dc00
+ and #$10
+ tax
+ bne up
+ inc $c000
+ lda last
+ beq up
+ inc $c001
+up: stx last
+ jmp frame
+last: .byte $10`;
+
+test("[A:GDEV-619b] real VICE: a joystick tap lasts as many frames as asked, although VICE runs in warp mode", onVice(async (call) => {
+  await call("c64_program", { op: "upload_run_asm", program: FIRE_COUNTER });
+  const counts = async () => [await byteAt(call, "$C000"), await byteAt(call, "$C001")];
+  const tap = (durationMs) => call("c64_input", { op: "joystick", port: 2, controls: ["fire"], action: "tap", durationMs });
+  const seen = [];
+  for (let taps = 0; taps < 10; taps += 1) {
+    const [before] = await counts();
+    const held = await tap(80);
+    assert.equal(held.frames, 4);
+    seen.push((await counts())[0] - before);
+  }
+  // The program looks once per frame, so it can miss one or see one more only when it looks at the raster line of the press.
+  assert.ok(seen.every((frames) => frames >= 3 && frames <= 5), seen.join());
+  assert.equal((await counts())[1], 10, "ten presses");
+  const [before] = await counts();
+  await tap(300);
+  assert.ok(Math.abs((await counts())[0] - before - 15) <= 1);
+
+  // A checkpoint in the program ends the tap, and the program stays there.
+  await call("c64_debug", { op: "create_checkpoint", address: "up", condition: "@$c001 == 12" });
+  const stopped = await tap(1000);
+  assert.equal(stopped.interrupted, "checkpoint", JSON.stringify(stopped));
+  assert.equal((await call("c64_debug", { op: "get_monitor_state" })).cpu, "stopped");
+}));
