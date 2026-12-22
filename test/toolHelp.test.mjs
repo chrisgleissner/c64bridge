@@ -70,3 +70,12 @@ knowledgeTest(["TOOL-997"], "an argument without a listed type is read as the ty
   assert.deepEqual(read("c64_memory", { op: "read", length: "16", other: "1" }), { op: "read", length: "16", other: "1" });
   assert.deepEqual([read("c64_memory", undefined), read("c64_memory", { op: "nope", a: "1" })], [undefined, { op: "nope", a: "1" }]);
 });
+
+test("no argument in the help is without a type", () => {
+  const without = toolRegistry.list().flatMap((entry) => toolHelp(entry).split("\n").filter((line) => line.includes("any value")).map((line) => `${entry.name} ${line}`));
+  assert.deepEqual(without, []);
+  const scenario = toolHelp(tool("c64_test"), "run_scenario");
+  assert.match(scenario, /^- mode: "auto" \| "exact" \| "tolerance"/m);
+  assert.match(scenario, /tapeAddress\?: integer 1024-53247/);
+  assert.match(toolHelp(tool("c64_test"), "unit"), /^- entry \(required\): string or integer/m);
+});

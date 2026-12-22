@@ -3,6 +3,7 @@
  * operations ("..."), so they are in the resource c64://help/<tool>#<op>, and an argument without a listed type is read
  * as the type that the operation expects.
  */
+import { completeSchema } from "./schema.js";
 import type { JsonSchema, OperationInputMetadata, ToolDescriptor, ToolRunResult } from "./types.js";
 import { LISTING_TEXT } from "./listingText.js";
 import { ToolValidationError, toolErrorResult } from "./errors.js";
@@ -25,7 +26,8 @@ function limitsText({ minimum, maximum, maxItems, maxLength }: JsonSchema): stri
 }
 
 /** `integer 1-12`, `"png" | "gif"`, `array of {path, type}` */
-function typeText(schema: JsonSchema): string {
+function typeText(listed: JsonSchema): string {
+  const schema = completeSchema(listed);
   if (schema.const !== undefined) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
   const alternatives = schema.anyOf ?? schema.oneOf;
@@ -45,8 +47,9 @@ function operationHelp(tool: ToolDescriptor, { op, description, required, inputS
   const properties = Object.entries(inputSchema.properties ?? {}).filter(([name]) => name !== OPERATION_DISCRIMINATOR);
   const rows = properties
     .sort(([a], [b]) => Number(required.includes(b)) - Number(required.includes(a)))
-    .map(([name, schema]) => {
-      const text = LISTING_TEXT[tool.name]?.help?.[name] ?? schema.description;
+    .map(([name, listed]) => {
+      const schema = completeSchema(listed);
+      const text = LISTING_TEXT[tool.name]?.help?.[name] ?? listed.description ?? schema.description;
       return `- ${name}${required.includes(name) ? " (required)" : ""}: ${typeText(schema)}`
         + `${schema.default === undefined ? "" : `, default ${JSON.stringify(schema.default)}`}${text ? `. ${text}` : ""}`;
     });

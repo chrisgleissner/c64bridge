@@ -1,18 +1,14 @@
 import { ScenarioValidationError } from "../../testing/scenario.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { CHECK_FRAMES, checkProgram, MOST_CHECK_FRAMES, type CheckArgs } from "../programReview.js";
-import { arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
+import { arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema, listed } from "../schema.js";
 import { withStartLock } from "../startLock.js";
 import type { GroupedOperationConfig } from "./utils.js";
-
-function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, p) => schema.parse(value, p) };
-}
 
 const frame = numberSchema({ integer: true, minimum: 0, maximum: MOST_CHECK_FRAMES });
 /** `"fire left"` or `["fire", "left"]`; the names are checked with the script. */
 const joystick: Schema<string | readonly string[]> = {
-  jsonSchema: {},
+  jsonSchema: { type: ["string", "array"] },
   parse: (value, path = "$") => Array.isArray(value) ? arraySchema(stringSchema({ maxLength: 8 }), { maxItems: 5 }).parse(value, path) : stringSchema({ maxLength: 40 }).parse(value, path),
 };
 const text = stringSchema({ minLength: 1, maxLength: 200 });
