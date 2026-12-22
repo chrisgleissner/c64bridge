@@ -116,8 +116,14 @@ const scenarioClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {}, counter: {} } },
 );
 
-/** The clock of an operation that needs every frame; published like the other, because all operations of the tool share one listing. */
-const everyFrameClockSchema = listed(frameClockSchema, scenarioClockSchema.jsonSchema);
+/** The clock of an operation that stops at every frame. It takes the same `frameClock` as a scenario and does not need its counter. */
+const everyFrameClockSchema: Schema<FrameClockArg> = {
+  jsonSchema: scenarioClockSchema.jsonSchema,
+  parse(value, path) {
+    const { counter: _counter, ...clock } = scenarioClockSchema.parse(value, path);
+    return clock;
+  },
+};
 
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
