@@ -80,7 +80,7 @@ test("a 64 KiB body in 1 KiB chunks completes quickly", async () => {
     for (let offset = 0; offset < payload.length; offset += 1024) socket.write(payload.subarray(offset, offset + 1024));
   }, async (client) => {
     const started = Date.now();
-    const bytes = await client.memGet(0x0000, 0xffff);
+    const bytes = await client.memGetBank(0x0000, 0xffff, 1); // the RAM bank is one request; the CPU's view is read in parts
     assert.equal(bytes.length, 0x10000);
     assert.ok(Date.now() - started < 2_000);
   });

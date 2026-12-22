@@ -74,14 +74,14 @@ test("a reset reports the prompt only after the KERNAL boot has run", async () =
   }, { bootMs: 700 });
 });
 
-test("readScreen uses one connection and two memory reads", async () => {
+test("readScreen uses one connection and three memory reads", async () => {
   await withClient(async (client, server) => {
     const commandsBefore = server.commands.length;
     const connectionsBefore = server.connectionsOpened;
     const screen = await client.readScreen();
     assert.ok(screen.includes("READY."));
     assert.equal(server.connectionsOpened - connectionsBefore, 1, "one connection");
-    assert.equal(count(server, commandsBefore, CMD_MEM_GET), 2, "one read for the VIC registers and one for the screen");
+    assert.equal(count(server, commandsBefore, CMD_MEM_GET), 3, "$D018, $DD00 and the screen; a block between the registers would disturb CIA 1");
   });
 });
 

@@ -278,7 +278,7 @@ test("real VICE: a jump into data and a JAM opcode are diagnosed", { skip: !real
     assert.match(outside.at, /^table\+2 /);
     assert.ok(outside.faults.some((fault) => fault.includes("table+2") && fault.includes("called from main+1")), outside.faults.join(" "));
 
-    await call("c64_program", { op: "upload_run_asm", program: jam });
+    await assert.rejects(call("c64_program", { op: "upload_run_asm", program: jam }), /it crashed: JAM opcode \$02 at halt \(\$C003\)/);
     await delay(3_000);
     const halted = await call("c64_debug", { op: "diagnose" });
     console.log(JSON.stringify(halted));

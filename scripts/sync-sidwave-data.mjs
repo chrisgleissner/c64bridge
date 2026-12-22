@@ -27,7 +27,7 @@ const SIDWAVE_REPOSITORY_DOCS = ["ultimate-sampler.md", "authoring.md"];
 /** Files in the sidwave package (not in c64bridge) that the specification links as [<path>](<relative link>). */
 const SIDWAVE_PACKAGE_FILES = [{ path: "data/compose/profiles.md", link: "../compose/profiles.md" }];
 /** The sample file of two examples is in the sidwave package only, and the server resolves the paths of a score's samples itself. */
-const SAMPLE_FILES = "The two examples that name\n`samples/click.u8` need a sample file of yours there (unsigned 8-bit, 8,000 Hz); the server resolves sample paths from\nits working directory.";
+const SAMPLE_FILES = "The two examples that name\n`samples/click.u8` need a sample file of yours there (unsigned 8-bit, 8,000 Hz); the server resolves sample paths from its working directory.";
 const SPEC_URI = "c64://sound/sidwave/spec";
 const QUICK_URI = "c64://sound/sidwave/quick";
 

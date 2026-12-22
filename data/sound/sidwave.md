@@ -1022,8 +1022,7 @@ The compiler accepts these spellings. The examples use the canonical form.
 ## Examples
 
 Every example compiles as written; together they use every field and value of the schema. The two examples that name
-`samples/click.u8` need a sample file of yours there (unsigned 8-bit, 8,000 Hz); the server resolves sample paths from
-its working directory.
+`samples/click.u8` need a sample file of yours there (unsigned 8-bit, 8,000 Hz); the server resolves sample paths from its working directory.
 
 ### Example: pattern text and note options
 
