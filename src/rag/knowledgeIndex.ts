@@ -1,6 +1,6 @@
 import { SIDWAVE_EXAMPLES, SIDWAVE_SCORE_RESOURCES, sidwaveExamplePath } from "sidwave/examples";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CANONICAL_KNOWLEDGE_RESOURCE_URIS, PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./resourceUris.js";
 import { stripAssertionMarkers } from "../assertionMarkers.js";
@@ -207,7 +207,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relativePath: "data/gamedev/techniques.md",
         priority: "critical",
         summary: "Compact 6502 recipes for the techniques most C64 games need, each with reference projects to study.",
-        prompts: ["game-development"],
+        prompts: ["game-development", "assembly-program"],
         tools: ["c64_program", "c64_memory", "c64_graphics", "c64_select_backend"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.graphics.vic.spec, RESOURCE_URIS.graphics.spriteCharset.bestPractices, RESOURCE_URIS.io.cia.spec, RESOURCE_URIS.io.spec, RESOURCE_URIS.sound.sid.spec, RESOURCE_URIS.sound.sid.fileFormat, RESOURCE_URIS.assembly.spec6510, RESOURCE_URIS.ultimate.multisid, RESOURCE_URIS.ultimate.hardware],
         tags: ["game", "irq", "sprites", "scrolling", "input", "sound"],
@@ -219,7 +219,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relativePath: "data/gamedev/toolchain.md",
         priority: "reference",
         summary: "Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases.",
-        prompts: ["game-development"],
+        prompts: ["game-development", "assembly-program"],
         tools: ["c64_program", "c64_memory", "c64_graphics", "c64_select_backend"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.assembly.spec6510, RESOURCE_URIS.vice.binaryMonitorSpec, RESOURCE_URIS.kernal.romRoutines],
         tags: ["game", "toolchain", "build"],
@@ -243,7 +243,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relativePath: "data/gamedev/tools.md",
         priority: "reference",
         summary: "One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions.",
-        prompts: ["game-development"],
+        prompts: ["game-development", "assembly-program"],
         tools: ["c64_project", "c64_program", "c64_graphics", "c64_sound", "c64_test"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.toolchain, RESOURCE_URIS.gamedev.references, RESOURCE_URIS.ultimate.uci],
         tags: ["game", "tools", "libraries"],
@@ -348,7 +348,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relativePath: "data/ultimate/uci.md",
         priority: "reference",
         summary: "UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection.",
-        prompts: ["game-development"],
+        prompts: ["game-development", "assembly-program"],
         tools: ["c64_config", "c64_program", "c64_memory", "c64_system"],
         relatedResources: [RESOURCE_URIS.ultimate.hardware, RESOURCE_URIS.ultimate.reu, RESOURCE_URIS.gamedev.index, RESOURCE_URIS.io.spec, RESOURCE_URIS.ultimate.networking, RESOURCE_URIS.ultimate.streaming],
         tags: ["ultimate", "uci", "files", "modern"],
@@ -396,7 +396,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relativePath: "data/ultimate/networking.md",
         priority: "reference",
         summary: "Network paths at a glance with measured latency and throughput, UCI socket limits, port 64 frame format, modem emulation, and recipes for peer-to-peer, relay and host-fed programs.",
-        prompts: ["game-development"],
+        prompts: ["game-development", "assembly-program"],
         tools: ["c64_config", "c64_program", "c64_memory"],
         relatedResources: [RESOURCE_URIS.ultimate.uci, RESOURCE_URIS.ultimate.hardware, RESOURCE_URIS.ultimate.reu, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.gamedev.index],
         tags: ["ultimate", "network", "uci", "modern"],
@@ -412,6 +412,28 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tools: ["c64_config", "c64_program", "c64_memory", "c64_sound"],
         relatedResources: [RESOURCE_URIS.ultimate.hardware, RESOURCE_URIS.ultimate.reu, RESOURCE_URIS.ultimate.uci, RESOURCE_URIS.ultimate.upic, RESOURCE_URIS.ultimate.networking, RESOURCE_URIS.gamedev.index],
         tags: ["ultimate", "sampler", "upic", "streaming", "modern"],
+      },
+      {
+        uri: RESOURCE_URIS.ultimate.converters,
+        name: "Converter Output Layouts",
+        description: "Data files written by convert_sample, convert_upic and convert_led",
+        relativePath: "data/ultimate/converters.md",
+        priority: "supplemental",
+        summary: "Arguments, accepted inputs and byte layouts of the sample, Upic picture and LED converters.",
+        prompts: ["game-development"],
+        tools: ["c64_sound convert_sample", "c64_graphics convert_upic", "c64_graphics convert_led"],
+        tags: ["ultimate", "converter"],
+      },
+      {
+        uri: RESOURCE_URIS.ultimate.testserver,
+        name: "Host Test Server for Network Games",
+        description: "Leaderboard and matchmaking server that run_scenario starts for a test run",
+        relativePath: "data/ultimate/testserver.md",
+        priority: "supplemental",
+        summary: "Server argument of c64_test run_scenario, its line protocol and the request log.",
+        prompts: ["game-development"],
+        tools: ["c64_test run_scenario"],
+        tags: ["ultimate", "network", "test"],
       },
       {
         uri: RESOURCE_URIS.ultimate.bench,
@@ -514,6 +536,17 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
   tools: ["c64_program upload_run_asm", "c64_memory read"],
         relatedResources: [RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.guide.bootstrap],
         tags: ["assembly", "language"],
+      },
+      {
+        uri: RESOURCE_URIS.assembly.recipes,
+        name: "Assembly Recipes",
+        description: "Line input, printing numbers and strings, fill, copy, string compare and a two-word command parser",
+        relativePath: "data/assembly/recipes.md",
+        priority: "reference",
+        summary: "Tested routines for tools and text adventures: text input and output, memory and strings.",
+        prompts: ["assembly-program"],
+        tools: ["c64_program upload_run_asm"],
+        tags: ["assembly", "recipes"],
       },
     ],
   },
@@ -727,6 +760,17 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["memory", "basic", "rom"],
       },
       {
+        uri: RESOURCE_URIS.basic.api,
+        name: "BASIC ROM Call Reference",
+        description: "Callable BASIC ROM routines with their inputs and outputs",
+        relativePath: "data/api/basic-api-spec.md",
+        priority: "reference",
+        summary: "Entry address, registers in and out, and side effects of the BASIC ROM routines and the tokens.",
+        prompts: ["memory-debug", "assembly-program"],
+        tools: ["c64_program upload_run_asm"],
+        tags: ["basic", "rom", "api"],
+      },
+      {
         uri: RESOURCE_URIS.kernal.romRoutines,
         name: "KERNAL ROM Routines Memory Map",
         description: "Memory-map-style breakdown of KERNAL ROM routines, vectors, tables, and entry points.",
@@ -743,6 +787,17 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
           RESOURCE_URIS.assembly.spec6510,
         ],
         tags: ["memory", "kernal"],
+      },
+      {
+        uri: RESOURCE_URIS.kernal.api,
+        name: "KERNAL Call Reference",
+        description: "Every KERNAL jump table routine with its inputs, outputs and error return",
+        relativePath: "data/api/kernal-api-spec.md",
+        priority: "reference",
+        summary: "Call contract of the jump table: address, registers in and out, preconditions and error return.",
+        prompts: ["memory-debug", "assembly-program"],
+        tools: ["c64_program upload_run_asm"],
+        tags: ["kernal", "api"],
       },
       {
         uri: RESOURCE_URIS.io.spec,
@@ -776,6 +831,26 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
           RESOURCE_URIS.memory.zeroPageAndWorkspace,
         ],
         tags: ["io", "hardware"],
+      },
+    ],
+  },
+  {
+    id: "drive",
+    title: "Disk Files & Drives",
+    summary: "Files, directories and drive commands for programs that load, save or manage disks.",
+    prompts: ["drive-manager", "assembly-program", "basic-program"],
+    tools: ["c64_disk", "c64_drive", "c64_program upload_run_asm", "c64_program upload_run_basic"],
+    resources: [
+      {
+        uri: RESOURCE_URIS.drive.spec,
+        name: "Disk Files and Drive Reference",
+        description: "LOAD, SAVE, sequential files, directory and error channel in BASIC and assembly; 1541 disk format and DOS commands",
+        relativePath: "data/drive/drive-spec.md",
+        priority: "reference",
+        summary: "Code for file access with its error checks, then the DOS commands, error codes and disk layout of the 1541, 1571 and 1581.",
+        prompts: ["drive-manager", "assembly-program", "basic-program"],
+        tools: ["c64_disk", "c64_drive"],
+        tags: ["disk", "drive", "files"],
       },
     ],
   },
@@ -1064,13 +1139,27 @@ export function readKnowledgeResource(
   }
 
   const fullPath = join(projectRoot, resource.relativePath);
-  const text = stripAssertionMarkers(readFileSync(fullPath, "utf-8"));
+  const text = linkServedDocuments(stripAssertionMarkers(readFileSync(fullPath, "utf-8")), resource.relativePath);
 
   return {
     uri,
     mimeType: resource.mimeType,
     text,
   };
+}
+
+/**
+ * Replaces the name of another served document (`data/drive/drive-spec.md`, or a relative Markdown link to it) with its
+ * resource URI: the repository path helps a reader on GitHub, but an MCP client can open only the URI.
+ */
+export function linkServedDocuments(text: string, relativePath: string): string {
+  const uriOf = (file: string) => BASE_RESOURCES.find((resource) => resource.relativePath === file)?.uri;
+  return text
+    .replace(/\]\((\.{0,2}\/?[\w./-]+\.md)(#[^)]*)?\)/g, (whole, file: string, anchor = "") => {
+      const uri = uriOf(posix.join(posix.dirname(relativePath), file)) ?? uriOf(file);
+      return uri ? `](${uri}${anchor})` : whole;
+    })
+    .replace(/(?<![\w./-])data\/[\w./-]+\.md/g, (file) => uriOf(file) ?? file);
 }
 
 const PUBLISHED_RESOURCE_META_KEYS = ["domain", "priority", "order"] as const;

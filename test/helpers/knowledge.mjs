@@ -3,10 +3,13 @@ import test from "#test/runner";
 const bareId = (s) => String(s).replace(/^A:/, "");
 
 /** Markdown occurrences (file:line) of assertion IDs, found by the same scan as `npm run knowledge:check`. */
+let modelPromise; // the scan takes seconds and more on a loaded computer: one per process, however many tests fail
 export async function markdownOccurrences(ids) {
-  const { loadContext, runCheck } = await import("../../scripts/knowledge.mjs");
-  const ctx = await loadContext({ withUris: false });
-  const { model } = runCheck(ctx);
+  modelPromise ??= (async () => {
+    const { loadContext, runCheck } = await import("../../scripts/knowledge.mjs");
+    return runCheck(await loadContext({ withUris: false })).model;
+  })();
+  const model = await modelPromise;
   return ids.map((id) => ({ id, where: (model.occ.get(id) ?? []).map((o) => `${o.file}:${o.line}`) }));
 }
 

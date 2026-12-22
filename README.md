@@ -486,7 +486,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **65 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **71 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -825,11 +825,14 @@ VICE resources, snapshots.
 | [`c64://ultimate/multisid`](data/ultimate/multisid.md) | Verified control recipe per owner configuration (8 SIDs, or 10 with a chip in each socket), address map, range split and mirroring, mixer and pan, UCI LOAD_CONFIG setup and restore, ENV3 detection, sound differences. |
 | [`c64://ultimate/networking`](data/ultimate/networking.md) | Network paths at a glance with measured latency and throughput, UCI socket limits, port 64 frame format, modem emulation, and recipes for peer-to-peer, relay and host-fed programs. |
 | [`c64://ultimate/streaming`](data/ultimate/streaming.md) | Ultimate Audio sampler data format and rates, ring buffer fed by LOAD_REU, picture file layout for Upic, animation file rules, per-frame scheduling of UCI commands. |
+| [`c64://ultimate/converters`](data/ultimate/converters.md) | Arguments, accepted inputs and byte layouts of the sample, Upic picture and LED converters. |
+| [`c64://ultimate/testserver`](data/ultimate/testserver.md) | Server argument of c64_test run_scenario, its line protocol and the request log. |
 | [`c64://ultimate/bench`](data/ultimate/bench/README.md) | Benchmark programs, result block layout, decoding formulas and a step-by-step rerun recipe using only c64bridge tools. |
 | [`c64://vice/binary-monitor-spec`](data/vice/vice-binary-monitor-spec.md) | Transport framing, single-client constraints, command semantics, and monitor side effects that shape all VICE-backed operations. |
 | [`c64://basic/spec`](data/basic/basic-spec.md) | Token definitions, syntax rules, and device I/O guidance for BASIC v2. |
 | [`c64://basic/pitfalls`](data/basic/basic-pitfalls.md) | Quickref covering quotation handling, line length, tokenization, variable names, and other BASIC traps. |
 | [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
+| [`c64://assembly/recipes`](data/assembly/recipes.md) | Tested routines for tools and text adventures: text input and output, memory and strings. |
 | [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
 | [`c64://sound/sidwave/quick`](data/sound/sidwave-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
 | [`c64://sound/sidwave/spec`](data/sound/sidwave.md) | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
@@ -858,9 +861,12 @@ VICE resources, snapshots.
 | [`c64://memory/map`](data/memory/memory-map.md) | Page-by-page breakdown of the 64 KB address space with hardware, ROM, and RAM regions. |
 | [`c64://memory/zero-page-and-workspace`](data/memory/low-memory-map.md) | Documents zero-page variables, BASIC pointers, and KERNAL workspace addresses. |
 | [`c64://basic/rom-routines`](data/basic/rom-routines.md) | Maps BASIC ROM landmarks, reusable interpreter routines, numeric helpers, string helpers, and C64-specific BASIC continuation entries. |
+| [`c64://basic/api`](data/api/basic-api-spec.md) | Entry address, registers in and out, and side effects of the BASIC ROM routines and the tokens. |
 | [`c64://kernal/rom-routines`](data/kernal/rom-routines.md) | Maps KERNAL ROM vectors, jump table entries, internal routines, serial/tape/screen services, and reset handlers. |
+| [`c64://kernal/api`](data/api/kernal-api-spec.md) | Call contract of the jump table: address, registers in and out, preconditions and error return. |
 | [`c64://io/spec`](data/io/io-spec.md) | Covers VIC-II, SID, CIA, and system control registers with address ranges and usage notes. |
 | [`c64://io/cia/spec`](data/io/cia-spec.md) | Details CIA 1/2 registers, timers, interrupts, and keyboard matrix layout. |
+| [`c64://drive/spec`](data/drive/drive-spec.md) | Code for file access with its error checks, then the DOS commands, error codes and disk layout of the 1541, 1571 and 1581. |
 | [`c64://printer/spec`](data/printer/printer-spec.md) | Covers device setup, control codes, and Ultimate 64 integration for printers. |
 | [`c64://printer/commodore/text`](data/printer/printer-commodore.md) | Character sets, control codes, and formatting for Commodore MPS text output. |
 | [`c64://printer/commodore/bitmap`](data/printer/printer-commodore-bitmap.md) | Details bitmap modes, graphics commands, and data layout for MPS bitmap printing. |
@@ -876,7 +882,7 @@ Served as `c64://skills/<name>` and through the MCP Skills extension: [assembly-
 
 | Name | Description |
 | --- | --- |
-| [`assembly-program`](.github/skills/assembly-program/SKILL.md) | Route 6502/6510 routine requests to the canonical assembly skill. |
+| [`assembly-program`](.github/skills/assembly-program/SKILL.md) | Route requests for a routine, tool, disk utility, demo, network client, cartridge or C program to the assembly skill. |
 | [`basic-program`](.github/skills/basic-program/SKILL.md) | Route bespoke Commodore BASIC v2 requests to the canonical BASIC skill. |
 | [`cross-platform-demo`](.github/skills/cross-platform-demo/SKILL.md) | Route quick visible demo requests to the cross-platform demo skill. |
 | [`drive-manager`](.github/skills/drive-manager/SKILL.md) | Route disk-image and drive-state requests to the canonical drive skill. |

@@ -7,7 +7,7 @@ import {
   ListResourcesResultSchema,
   ReadResourceResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { listKnowledgeResources } from "../../src/rag/knowledgeIndex.js";
+import { linkServedDocuments, listKnowledgeResources } from "../../src/rag/knowledgeIndex.js";
 import {
   CANONICAL_KNOWLEDGE_RESOURCE_URIS,
   PLATFORM_RESOURCE_URI,
@@ -92,7 +92,8 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
         );
         // D7: repository skill paths are served as their c64://skills URIs.
         // Served resources carry no assertion markers (<!-- A:XXX-000 -->).
-        const fileText = stripAssertionMarkers(rewriteSkillPaths(fs.readFileSync(fullPath, "utf8")));
+        // Paths of other served documents are given as their URIs (test/knowledgeIndex.test.mjs).
+        const fileText = linkServedDocuments(stripAssertionMarkers(rewriteSkillPaths(fs.readFileSync(fullPath, "utf8"))), relativePath);
         assert.equal(
           content.text,
           fileText,

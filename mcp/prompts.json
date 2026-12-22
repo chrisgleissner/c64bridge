@@ -34,7 +34,8 @@
           "c64://guide/index"
         ],
         "optionalResources": [
-          "c64://guide/fast-paths"
+          "c64://guide/fast-paths",
+          "c64://drive/spec"
         ],
         "tools": [
           "c64_program",
@@ -96,7 +97,7 @@
     {
       "name": "assembly-program",
       "title": "Assembly Program Workflow",
-      "description": "Route 6502/6510 routine requests to the canonical assembly skill.",
+      "description": "Route requests for a routine, tool, disk utility, demo, network client, cartridge or C program to the assembly skill.",
       "arguments": [
         {
           "name": "hardware",
@@ -111,11 +112,20 @@
           "c64://guide/bootstrap"
         ],
         "optionalResources": [
-          "c64://sound/sid/best-practices"
+          "c64://sound/sid/best-practices",
+          "c64://assembly/recipes",
+          "c64://drive/spec",
+          "c64://gamedev/techniques",
+          "c64://gamedev/toolchain",
+          "c64://gamedev/tools",
+          "c64://ultimate/networking",
+          "c64://ultimate/uci"
         ],
         "tools": [
           "c64_program",
-          "c64_memory"
+          "c64_memory",
+          "c64_project",
+          "c64_debug"
         ],
         "tags": [
           "assembly",
@@ -306,7 +316,9 @@
         "requiredResources": [
           "c64://guide/bootstrap"
         ],
-        "optionalResources": [],
+        "optionalResources": [
+          "c64://drive/spec"
+        ],
         "tools": [
           "c64_disk",
           "c64_drive"

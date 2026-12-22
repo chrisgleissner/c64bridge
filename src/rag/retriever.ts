@@ -167,6 +167,8 @@ const HEADING_WEIGHT = 0.3;
 const STOP_WORDS = new Set([
   "the", "an", "to", "at", "of", "with", "and", "for", "in", "on", "how", "do", "does", "is", "are",
   "from", "up", "my", "me", "can", "what", "use", "using", "set", "get", "per", "it", "into", "by",
+  "we", "you", "your", "its", "be", "was", "has", "have", "that", "this", "these", "there", "which", "when", "while", "where", "why",
+  "if", "or", "as", "so", "not", "no", "without", "should", "would", "could", "will", "want", "need", "make", "let", "one", "some", "any",
 ]);
 
 // Domain terms that documents spell differently from how developers ask (matched after stemming).
@@ -179,19 +181,86 @@ const ALIASES: Record<string, string[]> = {
   rom: ["kernal", "basic"],
 };
 
-/** Lower-cases, drops a leading "$" and strips one plural, "-ing", "-er" or "-ed" suffix. */
+/**
+ * Lower-cases, drops a leading "$" and reduces inflected forms to one stem: plurals ("libraries", "files"), "-ing", "-er",
+ * "-ers" and "-ed" (with an undoubled consonant: "scrolling", "mapped"), and a final "e" ("store" and "storing").
+ */
 export function stemToken(token: string): string {
   let t = token.toLowerCase().replace(/^\$/, "");
+  if (/\d/.test(t)) return t.length > 3 && /[a-z]s$/.test(t) && !t.endsWith("ss") ? t.slice(0, -1) : t;
+  let suffix = true;
   if (t.length > 5 && t.endsWith("ing")) t = t.slice(0, -3);
   else if (t.length > 5 && t.endsWith("ers")) t = t.slice(0, -3);
   else if (t.length > 4 && t.endsWith("er")) t = t.slice(0, -2);
   else if (t.length > 4 && t.endsWith("ed")) t = t.slice(0, -2);
-  else if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) t = t.slice(0, -1);
+  else {
+    suffix = false;
+    if (t.length > 4 && t.endsWith("ies")) t = `${t.slice(0, -3)}y`;
+    else if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) t = t.slice(0, -1);
+  }
+  if (suffix) t = t.replace(/([bgmnprt])\1$/, "$1");
+  if (t.length > 4 && t.endsWith("e")) t = t.slice(0, -1);
   return t;
 }
 
 function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/\$?[a-z0-9_]+/g) ?? []).map(stemToken);
+}
+
+/** The search terms of a query without stop words: per term its stem and the stems of its aliases. */
+export function queryTermGroups(query: string): string[][] {
+  const rawTerms = (query.toLowerCase().match(/\$?[a-z0-9_]+/g) ?? [])
+    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+  const groups: string[][] = [];
+  const seen = new Set<string>();
+  for (const raw of rawTerms.slice(0, 32)) {
+    const stem = stemToken(raw);
+    if (seen.has(stem)) continue;
+    seen.add(stem);
+    const alternatives = [stem, ...(ALIASES[raw] ?? ALIASES[stem] ?? []).flatMap(tokenize)];
+    groups.push([...new Set(alternatives)]);
+  }
+  return groups;
+}
+
+/**
+ * The part of a text that answers the query, at most `limit` characters. A text that fits is returned whole. Otherwise
+ * it is the run of lines that holds the most query terms (a term that few lines hold counts more); the text's own
+ * first lines win a tie. A run that starts later is preceded by the heading, and "…" marks each cut.
+ */
+export function selectPassage(text: string, query: string | undefined, limit: number): string {
+  if (text.length <= limit) return text;
+  const head = `${text.slice(0, limit - 1).trimEnd()}…`;
+  const groups = query ? queryTermGroups(query) : [];
+  if (groups.length === 0) return head;
+  const lines = text.split("\n");
+  const found = lines.map((line) => {
+    const tokens = new Set(tokenize(line));
+    return groups.map((group) => group.some((term) => tokens.has(term)));
+  });
+  const weights = groups.map((_, g) => {
+    const count = found.filter((terms) => terms[g]).length;
+    return count === 0 ? 0 : Math.log(1 + lines.length / count);
+  });
+  const run = (start: number): { score: number; body: string } => {
+    const heading = start > 0 && /^#{1,6} /.test(lines[0]!) ? `${lines[0]}\n…\n` : start > 0 ? "…\n" : "";
+    let size = heading.length + 2; // the closing "…"
+    let end = start;
+    const seen = new Set<number>();
+    while (end < lines.length && size + lines[end]!.length + 1 <= limit) {
+      size += lines[end]!.length + 1;
+      found[end]!.forEach((hit, g) => { if (hit) seen.add(g); });
+      end += 1;
+    }
+    const body = end === start ? "" : `${heading}${lines.slice(start, end).join("\n").trimEnd()}${end < lines.length ? "\n…" : ""}`;
+    return { score: [...seen].reduce((sum, g) => sum + weights[g]!, 0), body };
+  };
+  let best = { ...run(0), body: head };
+  for (let start = 1; start < lines.length; start += 1) {
+    const candidate = run(start);
+    if (candidate.body && candidate.score > best.score + 1e-9) best = candidate;
+  }
+  return best.body;
 }
 
 interface TermStats { tf: Map<string, number>; length: number }
@@ -215,17 +284,7 @@ function applyLexicalBoost(
   query: string,
   candidates: Array<{ score: number; record: EmbeddingRecord; snippet: string; origin?: string }>,
 ): void {
-  const rawTerms = (query.toLowerCase().match(/\$?[a-z0-9_]+/g) ?? [])
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
-  const groups: string[][] = [];
-  const seenGroups = new Set<string>();
-  for (const raw of rawTerms.slice(0, 32)) {
-    const stem = stemToken(raw);
-    if (seenGroups.has(stem)) continue;
-    seenGroups.add(stem);
-    const alternatives = [stem, ...(ALIASES[raw] ?? ALIASES[stem] ?? []).flatMap(tokenize)];
-    groups.push([...new Set(alternatives)]);
-  }
+  const groups = queryTermGroups(query);
   if (groups.length === 0 || candidates.length === 0) return;
 
   const stats = candidates.map((candidate) => {

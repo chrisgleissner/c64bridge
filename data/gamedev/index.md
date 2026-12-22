@@ -48,7 +48,9 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | Memory map, VIC bank, safe zero page | architecture sections 4 and 5 |
 | Bitmap, multicolour text and bitmap setup, pixel address | techniques section 11 |
 | 8/16-bit multiply and divide routines | techniques section 12 |
-| Build, `.cfg`, REU image, crunch | toolchain |
+| Build, `.cfg`, REU image, crunch, D64 with several files, CRT | toolchain |
+| Load and save files (levels, high scores), next part from disk | `c64://drive/spec` |
+| Typed line, two-word parser, print a number, copy, compare | `c64://assembly/recipes` |
 | Pick a compiler, UCI library, loader, cruncher, asset tool, music tool, test tool, host CLI | `c64://gamedev/tools` |
 | C compilers: zero page, calling convention, linker config, startup (cc65, Oscar64, llvm-mos) | toolchain section 1 |
 | Two-player game over the network, high-score upload | `c64://ultimate/networking` |
@@ -61,10 +63,10 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 ## Resource table (KB, bytes/1000 of the served text, rounded up to 0.1; a test keeps them within 5 %)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 11.7 |
+| `c64://gamedev/index` | this page | 12.1 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 17.0 |
-| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 32.2 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 23.1 |
+| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller | 35.1 |
+| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT, `.cfg` and REU image | 24.6 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
 | `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.4 |
@@ -88,7 +90,9 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 9.9 |
 | `c64://assembly/6510-spec` | opcodes, cycles, addressing | 26.5 |
 | `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 37.9 |
-| `c64://kernal/rom-routines` | KERNAL entry points (load/save, file I/O) | 28.4 |
+| `c64://drive/spec` | tested code for files, status, directory, next part; DOS commands and errors, disk layout | 17.5 |
+| `c64://assembly/recipes` | text input, numbers, fill, copy, compare, two-word parser | 4.8 |
+| `c64://kernal/rom-routines` | KERNAL entry points and what they return | 28.5 |
 
 ## Dev loop with c64bridge
 1. Choose backend: `c64_select_backend` (`vice` for fast logic/debug, `c64u` for turbo, UCI, Upic, real timing, REU preload).
