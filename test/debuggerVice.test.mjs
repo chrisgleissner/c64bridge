@@ -97,6 +97,24 @@ test("real VICE: the SID set-up, the end of a program and its stores are read, a
   });
 });
 
+test("real VICE: a program that covers the I/O range is loaded again into RAM, not into the chips", { skip: !realVice }, async () => {
+  // The byte for $D020 is 5; the program itself never writes the border colour.
+  const program = `*=$c000\nstart: lda #3\n sta lives\nhalt: jmp halt\nlives: .byte 0\n .fill $d020-*,0\n .byte 5`;
+  await realViceSession({ port: 6596, display: ":196" }, async (call) => {
+    await call("c64_program", { op: "upload_run_asm", program });
+    await call("c64_memory", { op: "write", address: "$D020", bytes: "0E" });
+    const byteAt = async (bank) => parseInt(JSON.stringify(await call("c64_memory", { op: "read", address: "$D020", length: 1, bank })).match(/"\$?([0-9A-F]{2})"/i)[1], 16);
+    const border = async () => (await byteAt("io")) & 15;
+    assert.equal(await border(), 14);
+    for (const run of [{ op: "trace", address: "lives", entry: "start", frames: 3 }, { op: "try_run", address: "start", frames: 3 }]) {
+      const result = await call("c64_debug", run);
+      assert.match(JSON.stringify(result), /lives/, run.op);
+      assert.equal(await border(), 14, `${run.op} must not write the program into the VIC-II`);
+    }
+    assert.equal(await byteAt("ram"), 5);
+  });
+});
+
 test("real VICE: faults are named by diagnose, trace and try_run, and the machine goes on as before", { skip: !realVice }, async () => {
   await realViceSession({ port: 6594, display: ":194" }, async (call) => {
     const start = async (program) => {

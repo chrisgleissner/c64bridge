@@ -40,7 +40,7 @@ const extractOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "memory_dump",
       ensureDescriptor(metaDescriptorIndex, "memory_dump_to_file").inputSchema,
-      { description: "Dump a RAM range to hex or binary files with a manifest." },
+      { description: "Dump memory to a file with a manifest." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "memory_dump_to_file", rawArgs, ctx),
   },

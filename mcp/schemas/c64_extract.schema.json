@@ -142,7 +142,7 @@
         "string",
         "null"
       ],
-      "description": "Output format: hex|binary",
+      "description": "Format",
       "enum": [
         "hex",
         "binary"
@@ -154,7 +154,7 @@
         "integer",
         "null"
       ],
-      "description": "Bytes per read (default: whole range)",
+      "description": "Read size (default: all)",
       "minimum": 1,
       "maximum": 65536
     },
@@ -163,10 +163,17 @@
         "integer",
         "null"
       ],
-      "description": "Retries per chunk on failure",
+      "description": "Retries",
       "minimum": 0,
       "maximum": 10,
       "default": 1
+    },
+    "bank": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "VICE bank"
     },
     "root": {
       "type": [
@@ -211,6 +218,6 @@
   "required": [
     "op"
   ],
-  "description": "Extraction operations.\n\nOperations:\n- sprites [write]: Scan RAM for sprites, optionally exporting .spr files. Required: address, length. Optional: stride, maxSprites, minNonZeroRows, minSetBits, includeBase64, includeRows, outputDir, pauseDuringRead.\n- charset [write]: Locate and extract 2KB character sets from RAM. Optional: address, scanRange, outputPath, pauseDuringRead, minNonEmptyChars, minEntropy.\n- memory_dump [write]: Dump a RAM range to hex or binary files with a manifest. Required: address, length, outputPath. Optional: format, chunkSize, pauseDuringRead, retries.\n- fs_stats [c64u, u2]: Per-extension size statistics for one directory (no recursion; at most one file per extension). Optional: root, extensions, includeContainers, maxSamplesPerExtension.\n- firmware_health: Run firmware readiness checks and report status metrics.",
+  "description": "Extraction operations.\n\nOperations:\n- sprites [write]: Scan RAM for sprites, optionally exporting .spr files. Required: address, length. Optional: stride, maxSprites, minNonZeroRows, minSetBits, includeBase64, includeRows, outputDir, pauseDuringRead.\n- charset [write]: Locate and extract 2KB character sets from RAM. Optional: address, scanRange, outputPath, pauseDuringRead, minNonEmptyChars, minEntropy.\n- memory_dump [write]: Dump memory to a file with a manifest. Required: address, length, outputPath. Optional: format, chunkSize, pauseDuringRead, retries, bank.\n- fs_stats [c64u, u2]: Per-extension size statistics for one directory (no recursion; at most one file per extension). Optional: root, extensions, includeContainers, maxSamplesPerExtension.\n- firmware_health: Run firmware readiness checks and report status metrics.",
   "additionalProperties": false
 }

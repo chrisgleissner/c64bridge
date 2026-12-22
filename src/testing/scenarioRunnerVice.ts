@@ -32,6 +32,7 @@ import type { FuzzDriver } from "./fuzz.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
+import { loadIntoViceRam, readViceBank } from "../vice/memoryBanks.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
 import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
@@ -42,7 +43,7 @@ export interface ViceScenarioMonitor {
   decodeCheckpoint(frame: Buffer): ViceCheckpoint;
   memGet(start: number, end: number): Promise<Buffer>;
   memGetBank(start: number, end: number, bankId: number): Promise<Buffer>;
-  memSet(start: number, payload: Buffer): Promise<void>;
+  memSet(start: number, payload: Buffer, bankId?: number): Promise<void>;
   banksAvailable(): Promise<Array<{ readonly id: number; readonly name: string }>>;
   checkpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint>;
   checkpointDelete(id: number): Promise<void>;
@@ -87,6 +88,8 @@ export interface ViceScenarioOptions {
 
 /** VICE joyport device "I/O simulation": the only device the 0xA2 joyport command drives. */
 export const VICE_JOYPORT_IO_SIMULATION = 37;
+/** The device VICE has on both control ports by default (JOYPORT_ID_JOYSTICK). */
+const VICE_JOYPORT_JOYSTICK = 1;
 const BASIC_START = 0x0801;
 const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_TIMEOUT_MS = 5_000;
@@ -137,7 +140,6 @@ export class ViceScenarioDriver implements FuzzDriver {
   private wake: (() => void) | null = null;
   private readonly savedJoyport = new Map<1 | 2, number | undefined>();
   private savedWarp: number | undefined;
-  private banks: { ram: number; io: number } | undefined;
   private picture: BorderFrame | undefined;
 
   constructor(monitor: ViceScenarioMonitor, options: ViceScenarioOptions) {
@@ -176,8 +178,10 @@ export class ViceScenarioDriver implements FuzzDriver {
     }));
     const { source, clock } = this.options;
     let entry: number | undefined;
+    // Input held by c64_input or stored in the snapshot would steer the run; a running program ("running") keeps its input.
     if (source.kind === "snapshot") {
       await this.monitor.undumpSnapshot(source.path);
+      await this.releaseHeldJoysticks();
     } else if (source.kind === "prg") {
       const prg = source.bytes;
       if (prg.length < 3) throw new Error("The PRG is shorter than 3 bytes.");
@@ -190,11 +194,12 @@ export class ViceScenarioDriver implements FuzzDriver {
           "$.frameClock.rasterLine",
         );
       }
+      await this.releaseHeldJoysticks();
       if (this.options.hardReset) await this.monitor.reset?.(1);
       const ready = await this.options.bootToBasic();
       if (ready.stopped) throw new Error("A checkpoint stopped the CPU during the reset; delete it and run the scenario again.");
       if (!ready.promptOk) throw new Error("VICE did not reach the BASIC prompt after the reset.");
-      await this.monitor.memSet(info.load, Buffer.from(prg.subarray(2)));
+      await loadIntoViceRam(this.monitor, info.load, Buffer.from(prg.subarray(2)));
       if (info.load === BASIC_START) {
         // TXTTAB, VARTAB, ARYTAB, STREND as a LOAD leaves them.
         const end = info.load + prg.length - 2;
@@ -233,14 +238,28 @@ export class ViceScenarioDriver implements FuzzDriver {
     while (this.frame < frame) {
       const next = this.frame + 1;
       const timeout = next === 0 ? this.firstFrameTimeoutMs() : this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
-      if (clock.kind === "raster" && next > 0) {
-        // Leave the line first, so the next stop is the line in the following frame.
-        await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "off-line"));
+      if (clock.kind === "raster") {
+        // Wait for a raster above the line first, so the next stop is the line itself and, after a frame, the next one's.
+        if (next > 0) await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "off-line"));
         await this.resumeUntilStop(timeout, next);
         await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "on-line"));
       }
       await this.resumeUntilStop(timeout, next);
       this.frame = next;
+    }
+  }
+
+  /**
+   * Puts a joystick back on every port that still has the I/O simulation device. Its lines survive a reset, and even
+   * released it reads bits 5-7 of the CIA port as low.
+   */
+  private async releaseHeldJoysticks(): Promise<void> {
+    for (const port of [1, 2] as const) {
+      const resource = `JoyPort${port}Device`;
+      const device = await this.monitor.resourceGet(resource);
+      if (Number(device.value) !== VICE_JOYPORT_IO_SIMULATION) continue;
+      await this.monitor.joyportSet(port, 0xff);
+      await this.monitor.resourceSet(resource, VICE_JOYPORT_JOYSTICK);
     }
   }
 
@@ -368,7 +387,7 @@ export class ViceScenarioDriver implements FuzzDriver {
 
   private async armRasterClock(line: number): Promise<void> {
     this.clockCheckpoint = await this.createCheckpoint({ start: 0x0000, end: 0xffff });
-    await this.monitor.checkpointSetCondition(this.clockCheckpoint, rasterCondition(line, "on-line"));
+    await this.monitor.checkpointSetCondition(this.clockCheckpoint, rasterCondition(line, "off-line"));
   }
 
   private async setWarp(): Promise<void> {
@@ -419,27 +438,12 @@ export class ViceScenarioDriver implements FuzzDriver {
     return clock.kind === "address" ? `${clock.label} must execute once per frame` : undefined;
   }
 
-  private async resolveBanks(): Promise<{ ram: number; io: number } | undefined> {
-    if (this.banks) return this.banks;
-    try {
-      const list = await this.monitor.banksAvailable();
-      const ram = list.find((bank) => bank.name === "ram")?.id;
-      const io = list.find((bank) => bank.name === "io")?.id;
-      if (ram !== undefined && io !== undefined) this.banks = { ram, io };
-    } catch {
-      // Without bank names the CPU view is used.
-    }
-    return this.banks;
-  }
-
   private async readMemory(address: number, length: number): Promise<Uint8Array> {
     return Uint8Array.from(await this.monitor.memGet(address, address + length - 1));
   }
 
   private async readBank(bank: "ram" | "io", address: number, length: number): Promise<Uint8Array> {
-    const banks = await this.resolveBanks();
-    if (!banks) return this.readMemory(address, length);
-    return Uint8Array.from(await this.monitor.memGetBank(address, address + length - 1, banks[bank]));
+    return Uint8Array.from(await readViceBank(this.monitor, bank, address, address + length - 1));
   }
 
   private async readScreenText(): Promise<string> {

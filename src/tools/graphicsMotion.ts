@@ -66,7 +66,9 @@ export const graphicsMotionOperations: GroupedOperationConfig[] = [
       }
       if (args.sprites && args.sprites.length > MAX_SPRITES) throw new ToolValidationError(`At most ${MAX_SPRITES} sprites.`, { path: "$.sprites" });
       const sprites: SpriteRegion[] | undefined = args.sprites?.map(([x, y, width, height, color]) => ({ x: x!, y: y!, width: width!, height: height!, color: color! }));
-      const analyzer = new MotionAnalyzer({ ...(sprites ? { sprites } : {}), scroll: args.scroll === true, streamGaps: manifest.streamGaps ?? [] });
+      // Pictures without frame numbers are not consecutive video frames, so a step between them is not the speed of a scroll.
+      const consecutive = manifest.framesMissingInStream !== null;
+      const analyzer = new MotionAnalyzer({ ...(sprites ? { sprites } : {}), scroll: args.scroll === true && consecutive, streamGaps: manifest.streamGaps ?? [] });
       let done = 0;
       for (const file of manifest.files) {
         if (ctx.signal?.aborted) return cancelledResult("analyze_motion was cancelled.");
@@ -82,7 +84,10 @@ export const graphicsMotionOperations: GroupedOperationConfig[] = [
       const detail = args.detail === true;
       const missing = manifest.framesMissingInStream;
       const warnings: string[] = [];
-      if (missing === null) warnings.push("VICE frames carry no frame number, so frames lost in a stream cannot be told from frames the program dropped.");
+      if (missing === null) {
+        warnings.push("The pictures carry no frame number, so they are not known to be consecutive video frames; duplicates and changes between them can come from the capture.");
+        if (args.scroll === true) warnings.push("Scroll and tearing were not measured, because they need consecutive frames. Capture the sequence again while the program runs and no debugger checkpoint is set.");
+      }
       if (manifest.incompleteFrames?.length) warnings.push(`${manifest.incompleteFrames.length} frame(s) were incomplete in the capture.`);
       const payload = {
         frames: r.frames, width: r.width, height: r.height,

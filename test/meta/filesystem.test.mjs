@@ -959,3 +959,19 @@ test("inner file-discovery descriptions state the one-directory behaviour they h
   assert.match(stats.description, /one directory/i);
   assert.ok(!/\(host\)/.test(JSON.stringify(find.inputSchema)));
 });
+
+test("drive_mount_and_verify accepts the path that the backend resolved", async () => {
+  // VICE attaches the real path of ./, ~/ and symlinked names and lists that one.
+  const attached = "/home/user/disks/work.d64";
+  const mount = (listed) => metaModule.invoke("drive_mount_and_verify", { drive: "drive8", imagePath: "~/disks/work.d64" }, {
+    client: {
+      drivesList: async () => [{ id: "drive8", power: "on", image: listed }],
+      driveMount: async (drive) => ({ success: true, details: { drive, image: attached } }),
+      driveReset: async () => ({ success: true }),
+    },
+    logger: createLogger(),
+  });
+  const mounted = await mount(attached);
+  assert.equal(mounted.structuredContent?.data?.verification.imageMatches, true, JSON.stringify(mounted.content));
+  assert.equal((await mount("/home/user/disks/other.d64")).isError, true, "another image is still a failed verification");
+});

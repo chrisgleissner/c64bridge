@@ -680,6 +680,7 @@ export const tools: ToolDefinition[] = [
 
           // Step 3: Mount with retries
           let mountSuccess = false;
+          let mountedImage: unknown; // the path the backend attached: VICE resolves ~, relative parts and links
           let lastMountError: unknown = null;
           let attempts = 0;
 
@@ -689,6 +690,8 @@ export const tools: ToolDefinition[] = [
               const mount = await (ctx.client as any).driveMount(drive, imagePath);
               if (mount.success) {
                 mountSuccess = true;
+                mountedImage = (mount.details as { image?: unknown } | undefined)?.image;
+                if (ctx.platform?.id === "vice") clearViceSymbols(); // the mount resets the machine, so the labelled program is gone
                 log.push({ step: `mount_attempt_${attempts}`, success: true, details: mount.details });
               } else {
                 lastMountError = mount.details;
@@ -742,7 +745,8 @@ export const tools: ToolDefinition[] = [
                 throw new ToolExecutionError("Drive disappeared after mount", { details: { drive } });
               }
 
-              const imageMatches = targetDrive.image === imagePath || 
+              const imageMatches = targetDrive.image === imagePath ||
+                                  (typeof mountedImage === "string" && targetDrive.image === mountedImage) ||
                                   (typeof targetDrive.image === "string" && targetDrive.image.endsWith(imagePath));
               
               verificationResult = {

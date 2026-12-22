@@ -1,5 +1,6 @@
 import type { RagLanguage, RagReference } from "../rag/types.js";
 import { listKnowledgeResources } from "../rag/knowledgeIndex.js";
+import { selectPassage } from "../rag/retriever.js";
 import { defineToolModule, type ToolExecutionContext } from "./types.js";
 import { objectSchema, optionalSchema, stringSchema, numberSchema } from "./schema.js";
 import { textResult } from "./responses.js";
@@ -135,7 +136,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
           : ["- No curated resources found."];
 
         const ragLines = ragCount
-          ? refs.map((ref, index) => formatReference(index, ref, snippetBudget(refs.length)))
+          ? refs.map((ref, index) => formatReference(index, ref, snippetBudget(refs.length), parsed.q))
           : ["No supplemental RAG references were found."];
 
         const text = [
@@ -164,7 +165,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
                 name: entry.name,
                 summary: entry.metadata.summary,
               })),
-              refs: refs.map((ref) => serializeReference(ref, snippetBudget(refs.length))),
+              refs: refs.map((ref) => serializeReference(ref, snippetBudget(refs.length), parsed.q)),
             },
           },
         };
@@ -178,7 +179,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
   } as const;
 }
 
-function formatReference(index: number, ref: RagReference, snippetLimit: number): string {
+function formatReference(index: number, ref: RagReference, snippetLimit: number, query: string): string {
   const locationParts: string[] = [];
   if (ref.origin) {
     locationParts.push(ref.origin);
@@ -193,22 +194,21 @@ function formatReference(index: number, ref: RagReference, snippetLimit: number)
   }
   const location = locationParts.length ? locationParts.join(" | ") : "origin: unknown";
   const scoreLabel = Number.isFinite(ref.score) ? ref.score.toFixed(3) : "n/a";
-  const snippet = formatSnippet(ref.snippet, snippetLimit);
+  const snippet = formatSnippet(ref.snippet, snippetLimit, query);
   const header = `${index + 1}. ${location} (score=${scoreLabel})`;
   return snippet ? `${header}\n${snippet}` : header;
 }
 
 /**
  * The snippet as the text block shows it: line breaks kept (code and tables stay readable), each
- * line indented under the list number, cut at the same per-hit budget as the structured snippet.
+ * line indented under the list number, cut to the same passage as the structured snippet.
  */
-function formatSnippet(snippet: string, limit: number): string {
+function formatSnippet(snippet: string, limit: number, query: string): string {
   const trimmed = snippet.replace(/\r\n?/g, "\n").trim();
   if (!trimmed) {
     return "";
   }
-  const body = trimmed.length > limit ? `${trimmed.slice(0, limit - 1).trimEnd()}…` : trimmed;
-  return body.split("\n").map((line) => (line ? `   ${line}` : "")).join("\n");
+  return selectPassage(trimmed, query, limit).split("\n").map((line) => (line ? `   ${line}` : "")).join("\n");
 }
 
 const MAX_SNIPPET_CHARS = 1200;
@@ -221,10 +221,10 @@ export function snippetBudget(hitCount: number): number {
   return Math.max(MIN_SNIPPET_CHARS, Math.min(MAX_SNIPPET_CHARS, Math.floor(TOTAL_SNIPPET_CHARS / hitCount)));
 }
 
-export function serializeReference(ref: RagReference, snippetLimit = MAX_SNIPPET_CHARS): Record<string, unknown> {
+export function serializeReference(ref: RagReference, snippetLimit = MAX_SNIPPET_CHARS, query?: string): Record<string, unknown> {
   const truncated = ref.snippet.length > snippetLimit;
   const payload: Record<string, unknown> = {
-    snippet: truncated ? `${ref.snippet.slice(0, snippetLimit - 1).trimEnd()}…` : ref.snippet,
+    snippet: selectPassage(ref.snippet, query, snippetLimit),
     score: ref.score,
   };
   if (truncated) {

@@ -5,6 +5,7 @@
  */
 import type { CpuControl, ControlledStop } from "../device.js";
 import type { ViceCheckpoint, ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import { loadIntoViceRam } from "../vice/memoryBanks.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText, type Executed } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Symbols } from "./findings.js";
 import { callChain, cpuRegisters, type CpuRegisters } from "./inspect.js";
@@ -67,7 +68,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let foreign: ControlledStop | undefined;
   try {
     if (options.entry !== undefined) {
-      if (options.image?.entry === options.entry) await client.memSet(options.image.address, Buffer.from(options.image.bytes));
+      if (options.image?.entry === options.entry) await loadIntoViceRam(client, options.image.address, Buffer.from(options.image.bytes));
       await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata);
     }
     if (options.condition) await client.checkpointSetCondition(checkpoint.id, options.condition);

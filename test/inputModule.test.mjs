@@ -36,6 +36,7 @@ function createInputContext({ platformId = "c64u", recorder } = {}) {
     async viceJoystickPress(port, activeLowMask) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask });
     },
+    async viceCpuStopped() { return false; },
     async viceJoystickRelease(port) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask: 0xff });
     },

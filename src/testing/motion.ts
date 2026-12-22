@@ -72,6 +72,38 @@ function countChanged(a: Uint8Array, b: Uint8Array): number {
   return n;
 }
 
+interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** The rectangle around every pixel that differs, or null when none does. */
+function changedBox(a: IndexedFrame, b: IndexedFrame): Box | null {
+  let left = b.width, right = -1, top = b.height, bottom = -1;
+  for (let y = 0; y < b.height; y += 1) {
+    for (let x = 0; x < b.width; x += 1) {
+      if (a.pixels[y * b.width + x] === b.pixels[y * b.width + x]) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      bottom = y;
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/** The box with `margin` pixels more on each side, as far as the frame reaches. */
+function grown(box: Box, margin: number, frame: IndexedFrame): Box {
+  const x = Math.max(0, box.x - margin), y = Math.max(0, box.y - margin);
+  return { x, y, width: Math.min(frame.width, box.x + box.width + margin) - x, height: Math.min(frame.height, box.y + box.height + margin) - y };
+}
+
+function crop(frame: IndexedFrame, box: Box): IndexedFrame {
+  const pixels = new Uint8Array(box.width * box.height);
+  for (let y = 0; y < box.height; y += 1) {
+    const from = (box.y + y) * frame.width + box.x;
+    pixels.set(frame.pixels.subarray(from, from + box.width), y * box.width);
+  }
+  return { width: box.width, height: box.height, pixels };
+}
+
 /** Mismatch rate of `cur` against `prev` moved by (dx, dy), on every `stride` pixel of the overlap; 1 when no overlap. */
 function shiftMismatch(prev: IndexedFrame, cur: IndexedFrame, dx: number, dy: number, stride: number, limit: number): number {
   const { width: w, height: h } = cur;
@@ -147,6 +179,10 @@ export function tornRows(prev: IndexedFrame, cur: IndexedFrame, vector: readonly
       if (s !== dx && rowRate(y, s) >= 0 && rowRate(y, s) <= ROW_MATCH) { rows.push(y); break; }
     }
   }
+  return rowRanges(rows);
+}
+
+function rowRanges(rows: readonly number[]): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   for (const y of rows) {
     const last = ranges[ranges.length - 1];
@@ -166,6 +202,8 @@ export class MotionAnalyzer {
   private readonly changed: number[] = [];
   private readonly shifts: Array<[number, number] | null> = [];
   private readonly unmatched: number[] = [];
+  /** Rows that changed in any frame; a row that never changes is still, not torn. */
+  private readonly movingRows = new Set<number>();
   private readonly tears: Array<{ frame: number; rows: Array<[number, number]> }> = [];
   private readonly spriteVisible: boolean[][];
   private readonly gapAfter = new Map<number, number>();
@@ -195,7 +233,16 @@ export class MotionAnalyzer {
         this.duplicates.push(this.index);
         this.shifts.push([0, 0]);
       } else if (this.options.scroll) {
-        const { vector, mismatch } = estimateShift(prev, frame, this.hint, this.options.maxShift ?? 8);
+        // The shift is searched where something changed: over the whole frame, the still border and the rest of the
+        // screen would outweigh a scroller of one text row. The margin keeps every changed pixel in the comparison.
+        const maxShift = this.options.maxShift ?? 8;
+        const area = grown(changedBox(prev, frame)!, maxShift, frame);
+        for (let y = 0; y < frame.height; y += 1) {
+          const from = y * frame.width;
+          if (!this.movingRows.has(y) && countChanged(prev.pixels.subarray(from, from + frame.width), frame.pixels.subarray(from, from + frame.width)) > 0) this.movingRows.add(y);
+        }
+        const { vector } = estimateShift(crop(prev, area), crop(frame, area), this.hint, maxShift);
+        const mismatch = shiftMismatch(prev, frame, vector[0], vector[1], 1, 1);
         if (mismatch > SCROLL_REJECT) {
           this.shifts.push(null);
           this.unmatched.push(this.index);
@@ -203,7 +250,7 @@ export class MotionAnalyzer {
           this.shifts.push(vector);
           if (vector[0] !== 0 || vector[1] !== 0) this.hint = vector;
           if (mismatch > 0) {
-            const rows = tornRows(prev, frame, vector, this.options.maxShift ?? 8);
+            const rows = tornRows(prev, frame, vector, maxShift);
             if (rows.length > 0) this.tears.push({ frame: this.index, rows });
           }
         }
@@ -226,7 +273,7 @@ export class MotionAnalyzer {
         min: tail.length ? Math.min(...tail) : 0, max: tail.length ? Math.max(...tail) : 0,
         mean: tail.length ? Math.round(tail.reduce((a, b) => a + b, 0) / tail.length) : 0, perFrame: changed,
       },
-      ...(this.options.scroll ? { scroll: this.scrollReport(), tearing: this.tears } : {}),
+      ...(this.options.scroll ? { scroll: this.scrollReport(), tearing: this.tearReport() } : {}),
       ...(this.options.sprites ? {
         sprites: this.options.sprites.map((s, i) => {
           const visible = this.spriteVisible[i]!;
@@ -242,6 +289,14 @@ export class MotionAnalyzer {
       } : {}),
     };
     return report;
+  }
+
+  private tearReport(): Array<{ frame: number; rows: Array<[number, number]> }> {
+    return this.tears.flatMap(({ frame, rows }) => {
+      const moving: number[] = [];
+      for (const [first, last] of rows) for (let y = first; y <= last; y += 1) if (this.movingRows.has(y)) moving.push(y);
+      return moving.length > 0 ? [{ frame, rows: rowRanges(moving) }] : [];
+    });
   }
 
   private scrollReport(): NonNullable<MotionReport["scroll"]> {

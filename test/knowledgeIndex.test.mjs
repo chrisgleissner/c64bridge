@@ -1,6 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
+import fs from "node:fs";
+import { linkServedDocuments, listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 import { CANONICAL_KNOWLEDGE_RESOURCE_URIS, RESOURCE_URIS } from "../src/rag/resourceUris.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -210,4 +211,34 @@ test("the composition index links every preset and the registry serves full YAML
     assert.equal(result.mimeType, "application/yaml");
     assert.equal(result.text, readSidwaveExample(name));
   }
+});
+
+// K-1: an MCP client cannot open a repository file. A document that only the RAG index knows is cut at 1200 characters per hit.
+const NOT_SERVED = new Set([
+  "data/README.md", // describes the directory for contributors
+  "data/context/chat.md", // conduct rules for the repository's own agents
+  "data/assembly/examples/sid-file-structure.md", // points to the served SID documents
+  "data/assembly/examples/sid-overview.md",
+]);
+
+test("every knowledge document in the package can be read as a resource", () => {
+  const rows = fs.readFileSync(path.join(projectRoot, "doc/knowledge/inventory.tsv"), "utf8").trim().split("\n").slice(1).map((line) => line.split("\t"));
+  const documents = rows.filter(([file, category]) => file.startsWith("data/") && file.endsWith(".md") && category === "knowledge").map(([file]) => file);
+  assert.ok(documents.length > 40, `inventory lists ${documents.length} documents`);
+  const byPath = new Map(listKnowledgeResources().map((resource) => [resource.relativePath, resource.uri]));
+  assert.deepEqual(documents.filter((file) => !byPath.has(file) && !NOT_SERVED.has(file)), [], "documents without a URI");
+  for (const file of documents.filter((name) => byPath.has(name))) assert.ok(readKnowledgeResource(byPath.get(file), projectRoot).text.length > 200, file);
+});
+
+test("served documents name each other by URI, not by repository path", () => {
+  const served = new Set(listKnowledgeResources().map((resource) => resource.relativePath));
+  for (const resource of listKnowledgeResources()) {
+    if (!resource.relativePath?.endsWith(".md")) continue;
+    const { text } = readKnowledgeResource(resource.uri, projectRoot);
+    const paths = [...text.matchAll(/(?<![\w./-])data\/[\w./-]+\.md/g)].map((m) => m[0]);
+    const links = [...text.matchAll(/\]\((?!https?:)([^)#\s]+\.md)/g)].map((m) => path.posix.join(path.posix.dirname(resource.relativePath), m[1]));
+    assert.deepEqual([...paths, ...links].filter((file) => served.has(file)), [], resource.uri);
+  }
+  const text = linkServedDocuments("[a](../io/cia-spec.md#x) `data/drive/drive-spec.md` [b](missing.md) src/data/io/io-spec.md", "data/printer/printer-spec.md");
+  assert.equal(text, "[a](c64://io/cia/spec#x) `c64://drive/spec` [b](missing.md) src/data/io/io-spec.md");
 });

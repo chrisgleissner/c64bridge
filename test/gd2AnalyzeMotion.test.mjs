@@ -153,7 +153,24 @@ test("analyze_motion op: separates frames lost in the stream from frames the pro
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("analyze_motion op: sprite visibility, VICE warning and missing manifest", async () => {
+test("analyze_motion: a scroller of one text row is found inside a still border and a still screen", () => {
+  const row = Array.from({ length: 64 }, (_, x) => ((x * x * 5 + x * 3) % 17 < 8 ? 1 : 0));
+  const picture = (position) => {
+    const width = 160, height = 120, pixels = new Uint8Array(width * height).fill(14);
+    for (let y = 20; y < 100; y += 1) pixels.fill(6, y * width + 20, y * width + 140); // screen inside the border
+    for (let y = 80; y < 88; y += 1) for (let x = 30; x < 120; x += 1) if ((x >> 2) % 3 === 0) pixels[y * width + x] = 1; // still text
+    for (let y = 40; y < 48; y += 1) for (let x = 20; x < 140; x += 1) if (row[(x + position + y * y * 3) & 63]) pixels[y * width + x] = 7;
+    return { width, height, pixels };
+  };
+  const analyzer = new MotionAnalyzer({ scroll: true });
+  for (const position of [0, 1, 2, 3, 5, 6]) analyzer.push(picture(position));
+  const report = analyzer.finish();
+  assert.deepEqual(report.scroll.vector, [-1, 0]);
+  assert.deepEqual(report.scroll.judderFrames, [{ frame: 4, step: [-2, 0], expected: [-1, 0], kind: "skip" }]);
+  assert.deepEqual([report.scroll.unmatchedFrames, report.tearing], [[], []]);
+});
+
+test("[A:TOOL-699b] analyze_motion op: sprite visibility, VICE warning and missing manifest", async () => {
   const frames = [];
   for (let i = 0; i < 4; i += 1) {
     const f = { width: W, height: H, pixels: new Uint8Array(W * H) };
@@ -162,11 +179,13 @@ test("analyze_motion op: sprite visibility, VICE warning and missing manifest", 
   }
   const dir = writeSequence(frames, { backend: "vice", frameNumbers: [null, null, null, null], framesMissingInStream: null });
   try {
-    const { data } = await run({ sequenceDir: dir, sprites: [[0, 0, 10, 10, 2]] });
+    const { data } = await run({ sequenceDir: dir, sprites: [[0, 0, 10, 10, 2]], scroll: true });
     assert.equal(data.sprites[0].percent, 50);
     assert.equal(data.lostInStream.framesMissingInStream, null);
-    assert.match(data.warnings[0], /VICE frames carry no frame number/);
-    assert.equal(data.scroll, undefined);
+    assert.match(data.warnings[0], /not known to be consecutive video frames/);
+    // Between pictures that are not one frame apart, a step is not the speed of a scroll.
+    assert.deepEqual([data.scroll, data.tearing], [undefined, undefined]);
+    assert.match(data.warnings[1], /Scroll and tearing were not measured/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-motion-"));
   try {

@@ -22,6 +22,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
+import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { RESOURCE_NAME_PATTERN, resourceNameProblem } from "../vice/resourcePolicy.js";
 
 interface ViceOperationMap extends OperationMap {
@@ -187,6 +188,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
       let pc: number;
       try {
         pc = await ctx.client.viceSnapshotRestore(path);
+        clearViceSymbols(); // labels belong to the program that the snapshot replaced
       } catch (error) {
         if (error instanceof Error && /BM error 0x8f\b.*undump/.test(error.message)) {
           const drives = await drivesIn1581Mode(ctx);

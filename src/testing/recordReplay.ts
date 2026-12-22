@@ -53,7 +53,7 @@ export async function recordScenario(driver: ScenarioDriver, options: RecordOpti
   const joyAddress = symbols.get("th_joy");
   const frameAddress = symbols.get("th_frame");
 
-  const steps: Array<{ frame: number; input: { joy1?: JoyDirection[]; joy2?: JoyDirection[] } }> = [];
+  const steps: Array<{ frame: number; input: { joy1?: JoyDirection[]; joy2?: JoyDirection[]; key?: string } }> = [];
   let port2 = 0xff;
   let port1 = 0xff;
   const record = (frame: number, joy2: number, joy1: number) => {
@@ -93,7 +93,13 @@ export async function recordScenario(driver: ScenarioDriver, options: RecordOpti
       const actions = plan.actions.get(frame);
       if (actions?.joy1 !== undefined) await driver.applyJoystick(1, actions.joy1);
       if (actions?.joy2 !== undefined) await driver.applyJoystick(2, actions.joy2);
-      for (const text of actions?.keys ?? []) await driver.typeKeys(text);
+      for (const text of actions?.keys ?? []) {
+        await driver.typeKeys(text);
+        // Typed keys cannot be sampled like the joystick ports, so they are taken from the stimulus.
+        const existing = steps.find((step) => step.frame === frame && step.input.key === undefined);
+        if (existing) existing.input.key = text;
+        else steps.push({ frame, input: { key: text } });
+      }
     }
   } catch (error) {
     runError = error;

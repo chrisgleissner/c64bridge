@@ -213,6 +213,16 @@ class MemoryTrack {
   }
 }
 
+/** Where the interrupted program goes on: the target of the RTI that leaves the interrupt whose handler begins at `first`. */
+function resumedAt(steps: readonly Executed[], first: number): number | undefined {
+  const { sp } = steps[first]!;
+  for (let index = first; index < steps.length - 1; index += 1) {
+    // After the RTI another interrupt can follow at once; the program goes on after the last one.
+    if (steps[index]!.op === RTI && steps[index]!.sp === sp && steps[index + 1]!.sp === ((sp + 3) & 0xff)) return steps[index + 1]!.pc;
+  }
+  return undefined;
+}
+
 /**
  * `memory` is the 64 KB the CPU sees after the last instruction, `initial` the same before the first one, when it is
  * known. They resolve pointers and values and are optional.
@@ -255,7 +265,7 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
 
     // An interrupt pushes three more bytes than the instruction accounts for, and sets I.
     const interrupted = next.sp === ((after - 3) & 0xff) && (next.p & 0x04) !== 0 && next.pc !== successor(step);
-    const target = interrupted ? undefined : next.pc;
+    const target = interrupted ? resumedAt(steps, index + 1) : next.pc;
     if (step.op === RTS || step.op === RTI) {
       const width = step.op === RTS ? 2 : 3;
       const frame = frames[current]!;

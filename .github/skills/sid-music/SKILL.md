@@ -68,6 +68,8 @@ Without `outputPath` an operation writes a new file below `artifacts/sidwave/` (
 | Recover a score (experimental) | `op: "reconstruct"` from a SID file, a VICE dump or a siddump table: an approximate score with a verdict | <!-- A:SWV-048 -->
 
 `op: "analyze"` is different from `analyze_music`: it judges recorded audio. <!-- A:SWV-025 -->
+It gives a pitch verdict for music with one voice at a time. For several voices at once it says that it cannot decide: render the score with `action: "stems"` and analyze each file. <!-- A:SWV-297 -->
+It measures the tempo only with `expectedSidwave`; without the score it reports the rate of note starts. <!-- A:SWV-298 -->
 Reading a SID file, rendering WAV and verification trace the tune on an emulated SID, so give long tunes a `durationSeconds` horizon.
 `convert`, `reconstruct`, `render`, `analyze_music` and `compare` can run as background tasks (`c64_system` `start_task` with `name`, `operation: "c64_sound.render"` and its `arguments`, then `op: "task_result"` with `name` and `waitMs`). <!-- A:SWV-026 -->
 Rendering can take close to the length of the audio for each output file, so use a task for stems or songs over 30 s when the client limits the duration of a call.
@@ -116,24 +118,37 @@ effects:
 
 3. Execute `c64_sound` with `op: "validate"`, `op: "lint"`, then `op: "compile"` with `output: "game"`, `origin` (page-aligned free memory, for example `32768`), `outputDir`, `assembler` (`64tass`, `acme`, `kickass` or `ca65`) for one self-contained source include, `symbols` for symbol files, `relocation: true` for the bytes that change when the build moves by pages, and `maxCycles` to refuse a build whose play call is too slow. The `kickass` include has not been verified with KickAssembler. <!-- A:SWV-062 -->
 4. Check the budget: `cycles.worst` (and `cycles.withEffects`) against the raster time the game leaves (multiply play-call cycles by `contract.playCallsPerFrame`, per song `contract.songs[].playCallsPerFrame`), and `contract.memory` and `contract.zeroPage` against its memory map. To meet a budget execute `op: "retarget"` with `budgetCycles` or `budgetBytes`; `allowChanges: true` permits lossy steps, which must be reported. A `verdict` of `infeasible` means the written score does not fit: compose again with `cycleBudget`, or simplify it. <!-- A:SWV-063 -->
+   Follow `callRules` of the result. One call per frame gives the tempo only on the score's own standard: on NTSC a PAL score then runs 19 % fast, on PAL an NTSC score 16 % slow. <!-- A:SWV-299 -->
+   Wrap `init` in `SEI`/`CLI` always, also for a song change: a `play` call from an interrupt inside `init` can corrupt the new song. <!-- A:SWV-300 -->
+   Start a raster handler that calls the player with `cld`: `play` adds in the caller's decimal mode, and an interrupt between `SED` and `CLD` keeps it set. <!-- A:SWV-301 -->
+   With `playCallsPerFrame` above 1 space the calls evenly over the frame; for 2 calls use two raster lines 156 apart on PAL. Back to back, the steps between frames are lost. <!-- A:SWV-302 -->
    To hear one effect first, execute `c64_sound` with `op: "audition_sfx"` and `sfxPreset` (`shot`, `explosion`, `pickup`, `jump`, `hit`, `power_up`, `menu_blip` or `game_over`), or with a score that has `effects` (`sidwave` or `inputPath`; `effect` is the index, `voice` 1 to 3). It builds one PRG with the player and a small wrapper that calls the `sfx` entry once after a few frames, starts it on the active backend and reads the outcome back: `triggered` is true only when the player accepted the call. `gameBuildCyclesPerSfxCall` is the game build's measured worst `sfx` call. The player keeps running until reset or the next program; a score's own music plays with its effect. The preset fragments are in `data/sound/sfx/<name>.yaml`: copy the `effects` entry into your score. <!-- A:SWV-064 -->
-5. Run it in a test program with `c64_program` `op: "upload_run_asm"`. The built-in assembler reads the `acme` or `64tass` include; give its absolute path. The include defines `sidwave_init`, `sidwave_play`, `sidwave_sfx` and `sidwave_fx_<name>` and sets its own origin, so put it last and the program below the build. This program plays the music and starts the `coin` effect when fire is pressed on joystick 2 (omit those lines for a score without effects): <!-- A:SWV-065 -->
+5. Run it in a test program with `c64_program` `op: "upload_run_asm"`. The built-in assembler reads the `acme` or `64tass` include; give its absolute path. The include defines `sidwave_init`, `sidwave_play`, `sidwave_sfx` and `sidwave_fx_<name>` and sets its own origin, so put it last and the program below the build. This program plays a PAL score at the right tempo on PAL and NTSC and starts the `coin` effect when fire is pressed on joystick 2 (omit those lines for a score without effects): <!-- A:SWV-065 -->
 
 ```asm
 * = $7F80
 start:   sei
          lda #$00          ; song index
-         ldx #$FF          ; read the PAL/NTSC flag
+         ldx #$FF          ; pitch table of this machine's clock (not the tempo)
          jsr sidwave_init
          lda #$10
          sta held
+         lda #$00
+         sta phase
 frame:   lda #$F8
 wait:    cmp $D012
          bne wait
 leave:   cmp $D012
          beq leave
-         jsr sidwave_play  ; contract.playCallsPerFrame times a frame
-         lda $DC00         ; joystick 2, bit 4 low: fire
+         lda $02A6         ; 1 = PAL: one call a frame
+         bne tick
+         lda phase         ; NTSC: 214 calls in 256 frames keep the tempo of a PAL score
+         clc
+         adc #214
+         sta phase
+         bcc input
+tick:    jsr sidwave_play  ; once a frame for contract.playCallsPerFrame = 1
+input:   lda $DC00         ; joystick 2, bit 4 low: fire
          and #$10
          cmp held
          beq frame
@@ -145,6 +160,7 @@ leave:   cmp $D012
          jsr sidwave_sfx
          jmp frame
 held:    .byte 0
+phase:   .byte 0
          .include "/absolute/path/to/title.inc"
 ```
 

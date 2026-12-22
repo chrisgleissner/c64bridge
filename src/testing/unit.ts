@@ -189,6 +189,7 @@ export function runUnitCases(run: UnitRun): UnitResult {
     spent += cycles;
     if (outcome === "jam") {
       fail({ reason: "error", reasons: ["error"], message: `The CPU jammed on opcode ${hex2(cpu.jamOpcode)} at ${hex4(cpu.pc)}.`, cycles });
+      ran += 1;
       continue;
     }
     if (outcome === "limit") {

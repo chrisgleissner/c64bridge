@@ -12,10 +12,12 @@ import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
+import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
+import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
-import { startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
+import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
@@ -24,9 +26,10 @@ let signalDelegate = false;
 /** How long a managed VICE may take to exit by itself after the monitor quit command before it is signalled. */
 const VICE_QUIT_EXIT_GRACE_MS = 5_000;
 
-/** Stops every VICE process started by this server, synchronously. */
+/** Stops every VICE process started by this server, synchronously, including one that is still starting. */
 export function stopManagedViceProcessesSync(): void {
   ViceBackend.stopAllSupervisorsSync();
+  killSpawnedViceChildrenSync();
 }
 
 /** Marks that the caller owns signal handling and process exit (see mcp-server shutdown). */
@@ -196,6 +199,9 @@ export function screenLayoutFromRegisters(d018: number | undefined, dd00: number
   };
 }
 
+/** A named view of the memory map; see src/vice/memoryBanks.ts for which one a caller means. */
+export type MemoryView = keyof ViceBankIds;
+
 export interface C64Facade {
   readonly type: DeviceType;
   ping(): Promise<boolean>;
@@ -212,6 +218,11 @@ export interface C64Facade {
   sidplayAttachment(sid: Uint8Array | Buffer, options?: { songnr?: number; songlengths?: Uint8Array | Buffer }): Promise<RunResult>;
   // Memory/register access
   readMemory(address: number, length: number): Promise<Uint8Array>;
+  /**
+   * Reads the RAM under ROM and I/O ("ram", what the VIC-II displays) or the chip registers ("io"), whatever $01 maps
+   * there. Optional: only VICE can, so a caller falls back to readMemory, which is what the CPU reads.
+   */
+  readMemoryView?(view: MemoryView, address: number, length: number): Promise<Uint8Array>;
   writeMemory(address: number, bytes: Uint8Array): Promise<void>;
   /**
    * Reads the VIC-II registers that place the text screen, and the screen bytes, in one backend
@@ -933,7 +944,8 @@ export class ViceBackend implements C64Facade {
   }
 
   /** Resets and waits for READY. with few monitor reads; the CPU is left stopped on success. */
-  private resetToBasicPrompt(client: ViceClient, timeoutMs: number): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
+  private async resetToBasicPrompt(client: ViceClient, timeoutMs: number): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
+    await this.settleAttachedImage(client); // the reset moves the drive head, which writes a pending track
     const s = this.session;
     const stopsBefore = s?.stopEvents ?? 0;
     return resetAndWaitForBasic(client, {
@@ -1075,6 +1087,12 @@ export class ViceBackend implements C64Facade {
   isCpuStopped(): boolean {
     const s = this.liveSession();
     return s !== null && s.cpu === "stopped";
+  }
+
+  /** True while a pause, a debugger stop or a stop-on-hit checkpoint is held, which withExclusiveMonitor refuses. */
+  debugSessionOpen(): boolean {
+    const s = this.liveSession();
+    return s !== null && this.sessionNeeded(s);
   }
 
   private sessionNeeded(s: ViceSession): boolean {
@@ -1503,7 +1521,10 @@ export class ViceBackend implements C64Facade {
       }
       if (session) this.endSession(session);
       return await this.withNewClient((client) => fn(client, {
-        bootToBasic: () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() }),
+        bootToBasic: async () => {
+          await this.settleAttachedImage(client);
+          return resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() });
+        },
       }));
     });
   }
@@ -1566,7 +1587,7 @@ export class ViceBackend implements C64Facade {
         try { await client.exitMonitor(); } catch {}
         throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again.");
       }
-      if (body.length > 0) await client.memSet(loadAddress, body);
+      if (body.length > 0) await loadIntoViceRam(client, loadAddress, body);
       await finish(client, loadAddress, loadAddress + body.length);
       await client.exitMonitor();
     });
@@ -1662,6 +1683,13 @@ export class ViceBackend implements C64Facade {
     });
   }
 
+  async readMemoryView(view: MemoryView, address: number, length: number): Promise<Uint8Array> {
+    return await this.withClient(async (client) => {
+      const buf = await readViceBank(client, view, address, Math.min(0xffff, address + length - 1));
+      return Uint8Array.from(buf.subarray(0, length));
+    });
+  }
+
   /**
    * Feeds PETSCII bytes with one keyboard-feed command per 255 bytes on one monitor connection.
    * VICE moves them into the KERNAL buffer as it empties, so the 10-byte buffer limit is VICE's
@@ -1728,15 +1756,16 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * One monitor connection (one CPU stop) and two commands: a read from $D018 to $DD00, which
-   * holds both VIC registers (peeks have no side effects), and the screen itself.
+   * What the VIC-II shows, on one monitor connection (one CPU stop): a read of the io bank from $D018 to $DD00, which
+   * holds both registers (peeks have no side effects), and the screen from the ram bank. The CPU's view would return
+   * ROM for a screen below $A000 or $E000, and RAM for the registers while $01 banks I/O out.
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
       try {
-        const registers = await client.memGet(0xd018, 0xdd00);
+        const registers = await readViceBank(client, "io", 0xd018, 0xdd00);
         d018 = registers[0];
         dd00 = registers[0xdd00 - 0xd018];
       } catch {
@@ -1744,7 +1773,7 @@ export class ViceBackend implements C64Facade {
       }
       const layout = screenLayoutFromRegisters(d018, dd00);
       const end = Math.min(0xffff, layout.baseAddress + 0x03e8 - 1);
-      const bytes = await client.memGet(layout.baseAddress, end);
+      const bytes = await readViceBank(client, "ram", layout.baseAddress, end);
       return { ...layout, bytes: Uint8Array.from(bytes) };
     });
   }
@@ -2027,6 +2056,7 @@ export class ViceBackend implements C64Facade {
     const managedHandle = this.manageProcess ? ViceBackend.supervisors.get(key) : null;
     try {
       await this.withClient(async (client) => {
+        await this.settleAttachedImage(client);
         try {
           await client.quit();
         } catch {
@@ -2054,10 +2084,19 @@ export class ViceBackend implements C64Facade {
         if (managedHandle) await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs);
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
-      const details = error instanceof Error
-        ? { message: error.message }
-        : error;
-      return { success: false, details };
+      const message = error instanceof Error ? error.message : String(error);
+      if (managedHandle) {
+        // The monitor does not take the quit command, so the emulator cannot exit by itself. It is this server's own
+        // child process, so stop it through its handle; without this only a restart of the server would recover.
+        await ViceBackend.stopSupervisor(key, managedHandle, 0);
+        this.externalVerified = false;
+        this.restartNotice = null;
+        return {
+          success: true,
+          details: { warning: `VICE did not answer on its monitor port (${message}) and was terminated; writes to an attached disk image may be incomplete.` },
+        };
+      }
+      return { success: false, details: error instanceof Error ? { message } : error };
     }
   }
   async powerCycle(): Promise<RunResult> {
@@ -2114,6 +2153,8 @@ export class ViceBackend implements C64Facade {
   // when Drive<n>Type is 0, and images attached through this backend are
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
+  /** The host file of each attached image as it was after the mount or the last settling. */
+  private readonly attachedImageBytes = new Map<number, Buffer>();
   private readonly savedDriveTypes = new Map<number, number>();
   private trackedStateProcessStart = 0;
 
@@ -2121,14 +2162,73 @@ export class ViceBackend implements C64Facade {
   private syncTrackedState(): void {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
+      this.attachedImageBytes.clear();
       this.savedDriveTypes.clear();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
   }
 
+  /**
+   * Has VICE write what drive 8 still holds in memory to the host file, and undoes that write when the host has replaced
+   * the image in the meantime (see src/vice/driveImage.ts). Called before everything that would make VICE write the
+   * track by itself. Undefined when there is nothing to settle or VICE does not share this file system.
+   */
+  async settleAttachedImage(client: ViceClient): Promise<SettledDriveImage | undefined> {
+    this.syncTrackedState();
+    const image = this.attachedImages.get(8);
+    if (image === undefined || !hasTrackBuffer(image) || !/^(127\.|localhost$|::1$)/.test(this.host)) return undefined;
+    try {
+      const settled = await settleDriveImage(client, image, this.attachedImageBytes.get(8));
+      if (settled.state !== "changed_on_host") this.attachedImageBytes.set(8, settled.bytes);
+      if (settled.discardedWrite) console.error(`[vice-backend] ${image} was replaced on the host while VICE had it attached; the drive's late write to it was undone`);
+      return settled;
+    } catch (error) {
+      console.error(`[vice-backend] could not settle the attached disk image ${image}: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * Waits until drive 8 has closed its files (light off) and is not writing. "writing" means that the head is in write
+   * mode, when the track in memory is incomplete; "open" that the light stays on, as it does while a file is open.
+   */
+  private async waitForDriveIdle(client: ViceClient, timeoutMs = 3_000): Promise<"idle" | "open" | "writing"> {
+    // VIA 2 of a 1541/1571: port B bit 3 is the light, and CB2 low (PCR bits 7-5 = 110) puts the head in write mode.
+    const state = async () => {
+      const portB = (await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0] ?? 0;
+      const pcr = (await client.memGetBank(0x1c0c, 0x1c0c, 0, 1))[0] ?? 0;
+      return (pcr & 0xe0) === 0xc0 ? "writing" as const : (portB & 0x08) !== 0 ? "open" as const : "idle" as const;
+    };
+    const s = this.session;
+    const stopsBefore = s?.stopEvents ?? 0;
+    const deadline = Date.now() + timeoutMs;
+    let current = await state();
+    while (current !== "idle" && !this.isCpuStopped() && Date.now() < deadline) {
+      await client.exitMonitor();
+      await delay(50);
+      if (s && s.stopEvents !== stopsBefore) break; // a checkpoint stopped the CPU: leave it there
+      current = await state();
+    }
+    return current;
+  }
+
+  /** Whether the host file of drive 8 can be read, copied or rebuilt now, after having VICE write a pending track. */
+  private async hostImageState(client: ViceClient): Promise<{ state: string; note?: string } | undefined> {
+    const image = this.attachedImages.get(8);
+    if (image === undefined || !hasTrackBuffer(image)) return undefined;
+    const drive = await this.waitForDriveIdle(client);
+    if (drive === "writing") return { state: "writing", note: "The drive is writing; list the drives again before you use the file on the host." };
+    const settled = await this.settleAttachedImage(client);
+    if (!settled || settled.state === "unknown") return undefined;
+    if (settled.state === "changed_on_host") return { state: "changed_on_host", note: "The file was changed on the host after the mount, and the drive still works on the old disk. Mount it again." };
+    if (drive === "open") return { state: "open", note: "The drive light is on, so a file is probably still open and its directory entry incomplete." };
+    return { state: "current" };
+  }
+
   async drivesList(): Promise<unknown> {
     this.syncTrackedState();
     return await this.withClient(async (client) => {
+      const hostImage = await this.hostImageState(client).catch(() => undefined);
       const drives = [];
       for (const n of [8, 9, 10, 11]) {
         try {
@@ -2139,6 +2239,7 @@ export class ViceBackend implements C64Facade {
             power: type !== 0 ? "on" : "off",
             image: this.attachedImages.get(n) ?? null,
             type,
+            ...(n === 8 && hostImage ? { hostImage } : {}),
           });
         } catch {
           drives.push({ id: `drive${n}`, power: "off", image: null, type: 0 });
@@ -2168,10 +2269,12 @@ export class ViceBackend implements C64Facade {
       throw new Error(`Disk image not found on the VICE host: ${imagePath}`);
     }
     let readonly = false;
+    let discardedWrite = false;
     const outcome = await this.withClient(async (client) => {
       // Sync after withClient has started VICE, or a start here would clear this mount's record.
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
+      discardedWrite = (await this.settleAttachedImage(client))?.discardedWrite === true; // before VICE detaches the old image
       // This VICE resource controls drive 8 rather than a single image, and changing it makes
       // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
       // otherwise the monitor cannot identify the attached image, and clearing the resource
@@ -2202,13 +2305,16 @@ export class ViceBackend implements C64Facade {
       // or a checkpoint stops the CPU, so callers never write into a pending reset.
       const s = this.session;
       const stopsBefore = s?.stopEvents ?? 0;
-      let outcome: { loaded: boolean; stopped?: boolean; pc?: number } | undefined;
+      let outcome: AutoloadOutcome | undefined;
       // VICE 3.10 occasionally leaves the LOAD at SEARCHING FOR for good: the autostart's reset is
       // followed by a drive that never answers, and a drive reset does not help. Starting the
       // autostart again does, so a stalled attempt is repeated.
       for (let attempt = 1; outcome === undefined; attempt += 1) {
         await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
         await client.autostart(imagePath, { run: false });
+        // The image is attached from here on, also when the LOAD that follows fails.
+        this.attachedImages.set(n, imagePath);
+        this.attachedImageBytes.delete(n);
         try {
           outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
         } catch (error) {
@@ -2216,14 +2322,22 @@ export class ViceBackend implements C64Facade {
           console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
         }
       }
-      this.attachedImages.set(n, imagePath);
+      const mounted = hasTrackBuffer(imagePath) ? await fs.promises.readFile(imagePath).catch(() => undefined) : undefined;
+      if (mounted) this.attachedImageBytes.set(n, mounted);
+      if (outcome.pointers) await this.forgetMachineCodeLoad(client, outcome.pointers).catch(() => undefined); // the image is attached either way
       return outcome;
     });
-    const note = outcome.stopped
+    const attached = outcome.stopped
       ? "A checkpoint stopped the CPU while VICE was loading the disk; the CPU stays stopped there and the autoload may be unfinished."
       : outcome.loaded
       ? "VICE attaches images through autoload, which resets the machine (clearing RAM) and LOADs the first program without running it."
       : "VICE attaches images through autoload, which resets the machine (clearing RAM); the disk has no program to load.";
+    const note = [
+      attached,
+      ...(readonly ? ["Drive 8 is write-protected and stays so on later mounts until a readwrite mount (or a managed VICE restart) clears it."] : []),
+      ...(discardedWrite ? ["The image attached before was replaced on the host while mounted; the last track that the drive still wanted to write was discarded."] : []),
+      ...(!readonly && hasTrackBuffer(imagePath) ? ["VICE writes the last track late: list the drives before you read, copy or rebuild the image on the host."] : []),
+    ].join(" ");
     return {
       success: true,
       details: {
@@ -2232,9 +2346,23 @@ export class ViceBackend implements C64Facade {
         ...(readonly ? { mode: "readonly" } : {}),
         loadedFirstProgram: outcome.loaded,
         ...(outcome.stopped ? { stopped: true, ...(outcome.pc !== undefined ? { pc: `$${outcome.pc.toString(16).toUpperCase().padStart(4, "0")}` } : {}) } : {}),
-        note: readonly ? `${note} Drive 8 is write-protected and stays so on later mounts until a readwrite mount (or a managed VICE restart) clears it.` : note,
+        ...(discardedWrite ? { discardedDriveWrite: true } : {}),
+        note,
       },
     };
+  }
+
+  /**
+   * The autoload's LOAD leaves BASIC's end-of-program pointer behind the file it loaded. After machine code outside the
+   * BASIC area the next LOAD would fail with ?OUT OF MEMORY, so restore the empty program that attaching a disk leaves.
+   */
+  private async forgetMachineCodeLoad(client: ViceClient, pointers: Buffer): Promise<void> {
+    const vartab = pointers.readUInt16LE(0);
+    const memsiz = pointers.readUInt16LE(0x37 - 0x2d);
+    if (memsiz === 0 || (vartab >= BASIC_START + 2 && vartab <= memsiz)) return;
+    const link = await client.memGet(BASIC_START, BASIC_START + 1);
+    if (link[0] !== 0 || link[1] !== 0) return; // a BASIC program is there, for example a stub with code behind it
+    await client.memSet(0x002d, ViceBackend.basicPointerBytes(BASIC_START + 2));
   }
 
   async driveRemove(_drive: string): Promise<RunResult> {
@@ -2244,6 +2372,7 @@ export class ViceBackend implements C64Facade {
   async driveReset(drive: string): Promise<RunResult> {
     const n = parseDriveNumber(drive);
     await this.withClient(async (client) => {
+      if (n === 8) await this.settleAttachedImage(client);
       await client.resetDrive(n as 8 | 9 | 10 | 11);
     });
     return { success: true, details: { drive } };
@@ -2264,6 +2393,7 @@ export class ViceBackend implements C64Facade {
       const current = await client.resourceGet(`Drive${n}Type`);
       const type = current.type === "int" ? current.value : Number(current.value);
       if (type !== 0) this.savedDriveTypes.set(n, type);
+      if (n === 8) await this.settleAttachedImage(client);
       await client.resourceSet(`Drive${n}Type`, 0);
     });
     return { success: true, details: { drive, power: "off" } };
@@ -2285,6 +2415,7 @@ export class ViceBackend implements C64Facade {
     const typeNum = DRIVE_TYPE[mode];
     if (typeNum === undefined) throw new Error(`Unknown drive mode: ${mode}`);
     await this.withClient(async (client) => {
+      if (n === 8) await this.settleAttachedImage(client);
       await client.resourceSet(`Drive${n}Type`, typeNum);
     });
     return { success: true, details: { drive, mode } };
@@ -2332,13 +2463,19 @@ export class ViceBackend implements C64Facade {
     });
   }
 
+  /** Sets a VICE resource. A new type or write protection of drive 8 makes VICE detach the image, which writes a pending track. */
+  async setResource(client: ViceClient, name: string, value: string | number): Promise<void> {
+    if (/^(Drive8|AttachDevice8)/.test(name)) await this.settleAttachedImage(client);
+    await client.resourceSet(name, value);
+  }
+
   async configSet(_category: string, item: string, value: string): Promise<RunResult> {
     assertAllowedViceResource(item);
     let parsed: string | number = value;
     await this.withClient(async (client) => {
       const current = await client.resourceGet(item);
       parsed = parseViceConfigValue(value, current.type, item);
-      await client.resourceSet(item, parsed);
+      await this.setResource(client, item, parsed);
     });
     return { success: true, details: { item, value: parsed } };
   }
@@ -2352,7 +2489,7 @@ export class ViceBackend implements C64Facade {
             assertAllowedViceResource(item);
             const current = await client.resourceGet(item);
             const parsed = parseViceConfigValue(value, current.type, item);
-            await client.resourceSet(item, parsed);
+            await this.setResource(client, item, parsed);
             results.push({ item: `${category}/${item}`, success: true });
           } catch (err) {
             results.push({ item: `${category}/${item}`, success: false, error: err instanceof Error ? err.message : String(err) });
@@ -2418,6 +2555,14 @@ class AutoloadStalledError extends Error {
 }
 const AUTOLOAD_ATTEMPTS = 3;
 
+interface AutoloadOutcome {
+  readonly loaded: boolean;
+  readonly stopped?: boolean;
+  readonly pc?: number;
+  /** BASIC's pointers $2D-$38 after the LOAD. */
+  readonly pointers?: Buffer;
+}
+
 /**
  * Wait until VICE's autoload has reset the machine and its LOAD has finished.
  * Completion is the LOAD"/READY. text on screen, or, when the loaded program
@@ -2429,7 +2574,7 @@ async function waitForAutoloadFinished(
   timeoutMs: number,
   stopped?: () => boolean,
   searchStallMs: number = Infinity,
-): Promise<{ loaded: boolean; stopped?: boolean; pc?: number }> {
+): Promise<AutoloadOutcome> {
   const deadline = Date.now() + timeoutMs;
   let searchingSince: number | null = null;
   let loadedEnd: number | null = null;
@@ -2461,7 +2606,7 @@ async function waitForAutoloadFinished(
       if (/\?FILE NOT FOUND/.test(after)) return { loaded: false };
       const error = /\?([A-Z ]+ERROR|DEVICE NOT PRESENT)/.exec(after);
       if (error) throw new Error(`VICE autoload failed: ?${error[1]}`);
-      if (after.includes("READY.")) return { loaded: true };
+      if (after.includes("READY.")) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
       // The drive found a file once the KERNAL prints LOADING; SEARCHING FOR alone means it has not answered yet.
       if (/SEARCHING FOR/.test(after) && !/LOADING/.test(after)) {
         searchingSince ??= Date.now();
@@ -2481,7 +2626,7 @@ async function waitForAutoloadFinished(
     // BASIC's cold start sets TXTTAB before VARTAB, so require the same end
     // pointer on two consecutive polls before trusting it.
     const candidate = txttab === 0x0801 && vartab !== 0x0803 && keyboardQueue[0] === 0 ? vartab : null;
-    if (candidate !== null && candidate === loadedEnd) return { loaded: true };
+    if (candidate !== null && candidate === loadedEnd) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
     loadedEnd = candidate;
   }
   throw new Error("VICE autoload did not finish within the time limit");

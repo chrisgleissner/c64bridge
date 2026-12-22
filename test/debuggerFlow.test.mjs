@@ -83,6 +83,37 @@ test("an interrupt that is not acknowledged is reported, one that is acknowledge
   assert.deepEqual(kinds(record(IRQ("inc $d020\n asl $d019"), { irqEvery: 50, irqHeld: true })), []);
 });
 
+test("an interrupt right after the wrong return does not hide it, at any moment it can arrive", () => {
+  const handler = { 0xfffe: [0x00, 0x20], 0x2000: [0x48, 0xee, 0x20, 0xd0, 0x68, 0x40] }; // PHA, INC $D020, PLA, RTI
+  const source = (last) => `*=$c000
+start: ldx #0
+ cli
+again: jsr sub
+ jmp again
+sub: inx
+ txa
+ pha
+ cpx #5
+ beq early
+ pla
+ rts
+early: ${last}`;
+  let directly = 0;
+  for (let irqEvery = 7; irqEvery < 60; irqEvery += 1) {
+    const run = record(source("rts"), { instructions: 400, irqEvery, memory: handler });
+    const early = run.names.get("early");
+    const wrong = run.entries.findIndex((entry) => entry.pc === early);
+    if (run.entries[wrong + 1].pc === 0x2000) directly += 1;
+    // The program is lost after the return, so the history ends when it goes on there.
+    const { entries } = run;
+    entries.length = wrong + 6;
+    assert.match(one(run, "return_to_wrong_address"), /RTS at early .*returns to \$0506.*PHA at sub\+2/, `interrupt every ${irqEvery}`);
+    const correct = record(source("pla\n rts"), { instructions: 200, irqEvery, memory: handler });
+    assert.deepEqual(faults(correct).filter(({ kind }) => kind === "return_to_wrong_address"), [], `correct program, interrupt every ${irqEvery}`);
+  }
+  assert.ok(directly > 0, "at least one interrupt arrived directly after the RTS");
+});
+
 test("a push without a pull is named as the cause of the wrong return address", () => {
   const run = record(`*=$c000
 start: ldx #0

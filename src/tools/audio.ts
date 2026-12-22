@@ -4,7 +4,9 @@ import { composeScore } from "../sidwaveComposer.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult } from "sidwave/compiler";
 import { midiToHz, noteNameToMidi, parseSidwave, type ParsedSidwave } from "sidwave/sidwave";
-import { analyzePcm, noAudioMeasurement, recordAndAnalyzeAudio } from "../audio/record_and_analyze_audio.js";
+import {
+  analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
+} from "../audio/record_and_analyze_audio.js";
 import { cancelledResult, defineToolModule, type JsonSchema, type ToolExecutionContext } from "./types.js";
 import {
   booleanSchema,
@@ -456,6 +458,54 @@ function normaliseSidwaveInput(input?: string | Record<string, unknown>): string
   return undefined;
 }
 
+const VOICE_CHECK = 'To check one voice at a time, render the score with action "stems" and analyze each file.';
+const NO_AUDIO = "No audio was detected, so there is no verdict on the music. Check that the SID is playing and the audio source is connected.";
+
+/** The verdict sentence. It names a fault only when the recording shows one, and says so when it cannot decide. */
+function pitchVerdict(pitch: PitchFinding | undefined, voices: any[], metrics: Record<string, unknown>): string {
+  const others = pitch?.not_in_score?.length ? ` (${pitch.not_in_score.join(", ")})` : "";
+  switch (pitch?.verdict) {
+    case "silent":
+      return NO_AUDIO;
+    case "match":
+      return "✓ The music sounds accurate with good pitch stability.";
+    case "off_tune":
+      return "⚠ The music has some pitch variation but is generally recognizable.";
+    case "partly":
+      return `⚠ Some measured pitches are not in the score${others}. Slides and percussion also cause this.`;
+    case "other_notes":
+      return `✗ The music shows significant pitch deviation: most measured pitches are not in the score${others}. Check SID programming or playback.`;
+    case "undecided":
+      return `Sound is present, but there is no verdict on the pitch: ${pitch.reason}. This does not mean that the music is wrong. ${VOICE_CHECK}`;
+  }
+  // An analysis without a pitch finding: only the metrics are known.
+  const deviation = metrics.average_pitch_deviation;
+  const notesDetected = voices.some((voice: any) =>
+    Array.isArray(voice?.detected_notes) && voice.detected_notes.some((n: any) => n?.note && n?.frequency));
+  if (typeof deviation === "number" && Number.isFinite(deviation) && notesDetected) {
+    return Math.abs(deviation) < 20 ? "✓ The music sounds accurate with good pitch stability."
+      : Math.abs(deviation) < 50 ? "⚠ The music has some pitch variation but is generally recognizable."
+        : "✗ The music shows significant pitch deviation - check SID programming or playback.";
+  }
+  const { average, max } = extractRmsMetrics(metrics);
+  return (max ?? average ?? 0) >= NOISE_GATE_RMS
+    ? `Sound is present, but no single pitch could be measured, so there is no verdict on the pitch. ${VOICE_CHECK}`
+    : NO_AUDIO;
+}
+
+function tempoSentence(tempo: TempoFinding | undefined, detectedBpm: unknown): string | null {
+  if (!tempo) return typeof detectedBpm === "number" ? `Detected tempo: ${Math.round(detectedBpm)} BPM` : null;
+  const rate = tempo.notes_per_minute;
+  if (tempo.bpm !== null && tempo.score_bpm) {
+    const change = Math.round((tempo.bpm / tempo.score_bpm - 1) * 100);
+    if (Math.abs(change) < 3) return `Tempo: ${Math.round(tempo.score_bpm)} BPM, as in the score`;
+    return `Tempo: ${Math.round(tempo.bpm)} BPM, ${Math.abs(change)}% ${change > 0 ? "faster" : "slower"} than the score (${Math.round(tempo.score_bpm)} BPM)`;
+  }
+  if (rate === null) return tempo.score_bpm ? "Tempo: not measured; the note starts do not settle it" : null;
+  const lengths = `${rate} BPM if they are quarter notes, ${Math.round(rate / 2)} if eighths, ${Math.round(rate / 4)} if sixteenths`;
+  return `Note rate: ${rate} notes per minute (${lengths})${tempo.score_bpm ? "; the note starts do not settle the score's tempo" : "; pass expectedSidwave to check the tempo"}`;
+}
+
 function generateAudioFeedback(analysisResult: unknown, userRequest: string): string {
   try {
     const analysis = (analysisResult as Record<string, any> | undefined)?.analysis;
@@ -490,24 +540,11 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
     if (typeof globalMetrics.average_pitch_deviation === "number") {
       feedback += `\nOverall pitch accuracy: ${Math.round(globalMetrics.average_pitch_deviation * 10) / 10} cents deviation`;
     }
-    if (typeof globalMetrics.detected_bpm === "number") {
-      feedback += `\nDetected tempo: ${Math.round(globalMetrics.detected_bpm)} BPM`;
-    }
+    const tempo = tempoSentence(analysis.tempo, globalMetrics.detected_bpm);
+    if (tempo) feedback += `\n${tempo}`;
 
     if (/(sound.*right|sound.*good|sound.*correct)/.test(userRequest.toLowerCase())) {
-      const rawDeviation = globalMetrics.average_pitch_deviation;
-      const notesDetected = voices.some((voice: any) =>
-        Array.isArray(voice?.detected_notes) && voice.detected_notes.some((n: any) => n?.note && n?.frequency));
-      const deviation = typeof rawDeviation === "number" && Number.isFinite(rawDeviation) ? Math.abs(rawDeviation) : 0;
-      if (typeof rawDeviation !== "number" || !Number.isFinite(rawDeviation) || !notesDetected) {
-        feedback += "\n\nNo audio was detected, so there is no verdict on the music. Check that the SID is playing and the audio source is connected.";
-      } else if (deviation < 20) {
-        feedback += "\n\n✓ The music sounds accurate with good pitch stability.";
-      } else if (deviation < 50) {
-        feedback += "\n\n⚠ The music has some pitch variation but is generally recognizable.";
-      } else {
-        feedback += "\n\n✗ The music shows significant pitch deviation - check SID programming or playback.";
-      }
+      feedback += `\n\n${pitchVerdict(analysis.pitch, voices, globalMetrics)}`;
     }
 
     return feedback;
@@ -676,7 +713,10 @@ export const audioModule = defineToolModule({
 
           const detailRecord = toRecord(result.details) ?? {};
           const systemNote = `Using ${system} timing (${systemSource}).`;
-          const volumeSet = detailRecord.volumeSet === 15 ? " Master volume was set to 15 because it was muted." : "";
+          const volumeSet = detailRecord.volumeSet !== 15 ? ""
+            : detailRecord.volumeBefore === "unknown"
+              ? " Master volume was set to 15 and the filter modes to off, because $D418 is write-only and its value was not known."
+              : " Master volume was set to 15 because it was muted.";
 
           return textResult(`Started SID voice ${voice}${parsed.note ? ` with note ${parsed.note.toUpperCase()}` : ""}.${volumeSet} ${systemNote}`, {
             success: true,

@@ -86,7 +86,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "disassemble",
       disassembleArgsSchema.jsonSchema,
-      { description: "Disassemble memory into 6502/6510 instructions, with loaded labels." },
+      { description: "Disassemble memory as 6510 instructions, with loaded labels." },
     ),
     handler: groupedMemoryHandlers.disassemble,
   },
@@ -95,7 +95,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "copy_memory",
       copyMemoryArgsSchema.jsonSchema,
-      { description: "Copy a RAM region to another address." },
+      { description: "Copy memory to another address." },
     ),
     handler: groupedMemoryHandlers.copy_memory,
   },
@@ -113,7 +113,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "search_memory",
       searchMemoryArgsSchema.jsonSchema,
-      { description: "Search a memory range for a byte pattern." },
+      { description: "Search memory for a byte pattern." },
     ),
     handler: groupedMemoryHandlers.search_memory,
   },
@@ -122,7 +122,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "compare_memory",
       compareMemoryArgsSchema.jsonSchema,
-      { description: "Compare two memory regions and report differences." },
+      { description: "Compare two regions and report differences." },
     ),
     handler: groupedMemoryHandlers.compare_memory,
   },
@@ -131,7 +131,7 @@ const memoryOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "save_memory",
       saveMemoryArgsSchema.jsonSchema,
-      { description: "Dump a memory range to a local file (optional PRG header)." },
+      { description: "Save memory to a local file (optional PRG header)." },
     ),
     handler: groupedMemoryHandlers.save_memory,
   },

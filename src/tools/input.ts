@@ -454,6 +454,12 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       }
 
       // tap: press → wait → release
+      if (await ctx.client.viceCpuStopped()) {
+        throw new ToolExecutionError(
+          "The CPU is stopped by a pause or a debugger stop, so the program would never see a tap. Use action press, resume the CPU, then action release.",
+          { details: { port, cpu: "stopped" } },
+        );
+      }
       await ctx.client.viceJoystickPress(port, pressedByte);
       await new Promise<void>((res) => setTimeout(res, durationMs));
       await ctx.client.viceJoystickRelease(port);
@@ -463,7 +469,7 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
         { success: true, port, action: "tap", controls: parsed.controls, durationMs },
       );
     } catch (error) {
-      if (error instanceof ToolValidationError) return toolErrorResult(error);
+      if (error instanceof ToolValidationError || error instanceof ToolExecutionError) return toolErrorResult(error);
       if (isMissingNativeInputEndpoint(error)) return nativeInputUnavailableResult("the joystick event");
       return unknownErrorResult(error);
     }

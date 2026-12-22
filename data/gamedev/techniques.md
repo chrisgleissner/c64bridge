@@ -144,26 +144,95 @@ done:   rts
 
 ## 3. Smooth scrolling
 - Hardware fine scroll: `$D016` bits 0-2 (X), `$D011` bits 0-2 (Y). Use 38-column mode (`$D016` bit 3 = 0) and 24-row mode (`$D011` bit 3 = 0) so new data enters under the border. <!-- A:GDEV-044 A:GDEV-045 -->
-- Horizontal loop: fine X goes 7 down to 0 (scrolling left); when it wraps, shift screen RAM left by one character and set X back to 7 (or reverse). Keep the new column prepared in advance from the tile map (a 2x2 or 4x4 character metatile per map cell).
-- Fine-scroll step, once per frame from the top IRQ (content moves left one pixel per frame; `shift_left` copies screen RAM one column left into the other screen and writes the new column, spread over the 8 steps): <!-- A:GDEV-046 -->
+- Horizontal loop, content moving left: fine X goes from 7 down to 0. The frame after 0 needs two changes at once: fine X back to 7, and a screen whose characters are one column further left. Prepare that screen in advance, hidden (`$C400` while `$C000` is shown, and the reverse), with its new right column from the tile map (a 2x2 or 4x4 character metatile per map cell).
+- Fine-scroll step, called once per frame from an IRQ in the border (content moves left one pixel in every frame): <!-- A:GDEV-802 -->
 ```
 scroll: lda $d016
         and #$07
-        beq wrap            ; fine X reached 0
-        dec $d016           ; 7..1: one pixel left
-        rts
-wrap:   lda $d016
-        ora #$07            ; back to 7
+        beq wrap
+        dec $d016           ; fine X 7..1: one pixel left
+        jmp shift_left      ; A = 7..1: this part of the copy into the hidden screen
+wrap:   lda $d016           ; fine X is 0 and the hidden screen is complete:
+        ora #$07            ; back to 7 ...
         sta $d016
-        jmp shift_left      ; then flip $D018 to the other screen at the next top IRQ
+        lda $d018
+        eor #$10            ; ... and show that screen ($C000 or $C400) in the same frame
+        sta $d018
+        rts
 ```
-- Double-buffer screen RAM (two screens at `$C000`/`$C400`, flip `$D018` and sprite pointers on the wrap). Spread the shift over the 8 fine steps (for example 3 rows per frame) so no frame overruns. An unrolled `lda abs,x / sta abs,x` copy costs 9 cycles per byte (4 + 5; 1 more when the load crosses a page): 24 rows (960 bytes) cost 8,640 cycles. <!-- A:GDEV-047 -->
+- `shift_left` copies the visible screen one column left into the hidden one, a seventh of the rows per call (rows 4(A-1) to 4(A-1)+3, up to row 24), and writes the new right column. Flipping `$D018` one frame later than `$D016` makes the picture jump 7 pixels back for a frame. <!-- A:GDEV-803 -->
+- Double-buffer screen RAM (two screens at `$C000`/`$C400`, sprite pointers at the end of each), so that no frame overruns. An unrolled `lda abs,x / sta abs,x` copy costs 9 cycles per byte (4 + 5; 1 more when the load crosses a page): 24 rows (960 bytes) cost 8,640 cycles. <!-- A:GDEV-047 -->
 - Colour RAM `$D800` exists once and cannot be double-buffered. Options: (a) give the whole scrolling area one colour RAM value and take the other colours from `$D021-$D023` in multicolour mode, so colour RAM never moves; (b) copy it row by row just behind the raster beam; (c) shift it in the same split steps; (d) bitmap mode, where screen RAM holds two of the colours. <!-- A:GDEV-048 -->
 - Vertical: same with `$D011` bits 0-2 and a row shift; YSCROLL selects which lines are bad lines (Bauer 3.5), so it moves the CPU stalls that cycle-exact code depends on. A HUD band sets its own `$D016`/`$D018` at a raster IRQ. <!-- A:GDEV-049 -->
 - Not covered here: FLD (delaying bad lines with `$D011`, Bauer 3.14.2) and DMA delay or VSP (Bauer 3.14.6). Both need cycle-exact code at 1 MHz. VSP is reported to crash some C64s; that report is not verified. <!-- A:GDEV-051 -->
 - Parallax: split the screen with raster IRQs and set different `$D016` values per band; far bands scroll slower (every 2nd or 4th frame). Multicolour text mode: OR bit 4 (`$10`) into the `$D016` value. <!-- A:GDEV-050 -->
 - MODERN: turbo can do the full shift in the frame; a world map can live in REU and deliver one new column or row per frame (one 256-byte fetch). `c64://ultimate/reu`. Upic scrolls by re-pointing byte columns (2 pixels per step), see `c64://ultimate/upic`. <!-- A:REU-130 A:REU-131 -->
 **Seen in:** Corescape and Oscar64 `hscrollshmup` (character-mode parallax, two screens, 8 px fine scroll), Tony (flip-screen alternative, no scroll), Upic projects (ring buffer scroll).
+
+### Text scroller in one line (intro, demo)
+
+The bottom text row moves left one pixel per frame; the rows above stay still. One row is copied in the lower border, so no second screen is needed. Runs with `upload_run_asm`. <!-- A:GDEV-807 -->
+```asm
+start:  sei
+        lda #$7f
+        sta $dc0d           ; CIA 1 timer interrupt off
+        lda $dc0d
+        lda #<split
+        sta $0314
+        lda #>split
+        sta $0315
+        lda #$1b
+        sta $d011
+        lda #242            ; last raster line above the bottom row
+        sta $d012
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+wait:   jmp wait            ; the rest of the intro
+split:  lda #1
+        sta $d019
+        lda $d012
+        cmp #250
+        bcs below
+        lda fine            ; bottom row: fine X, 38 columns
+        sta $d016
+        lda #251
+        sta $d012
+        jmp $ea81
+below:  lda #$c8            ; other rows: no fine scroll, 40 columns
+        sta $d016
+        lda #242
+        sta $d012
+        ; jsr play          ; music player, once per frame
+        lda fine
+        and #7
+        beq shift
+        dec fine
+        jmp $ea31           ; KERNAL: keyboard and clock
+shift:  lda #$c7
+        sta fine
+        ldx #0
+left:   lda $07c1,x         ; row 24 of the screen at $0400
+        sta $07c0,x
+        inx
+        cpx #39
+        bne left
+        ldy next
+        lda text,y
+        bne put
+        tay                 ; end: start again
+        lda text
+put:    and #$3f            ; PETSCII to screen code (upper case, digits, punctuation)
+        sta $07e7
+        iny
+        sty next
+        jmp $ea31
+fine:   .byte $c7
+next:   .byte 0
+text:   .text "HELLO FROM THE BOTTOM LINE ...   " ; at most 255 characters
+        .byte 0
+```
 
 ## 4. Collision
 | Method | Use | Limits |
@@ -211,7 +280,8 @@ skip:
   A song whose PSID `speed` bit is 1 expects `play` from a CIA 1 timer A interrupt at the rate its `init` sets (60 Hz default); call it from that interrupt, not from the raster IRQ (`SID_file_format.txt` "speed"). <!-- A:GDEV-073 -->
 - SFX on one SID: dedicate voice 3. After `jsr play` each frame, if an effect is active write its frequency/pulse/ADSR/control to `$D40E-$D414` from a table (one step per frame); at its end write control with gate off and the player retakes the voice at its next note. A priority byte stops a weak effect cutting a strong one. Or use a player with built-in SFX. <!-- A:GDEV-074 -->
 - Volume `$D418` is shared and also holds filter mode: write it once per frame in one place. <!-- A:GDEV-075 -->
-- The SIDWave game build saves `$01`, sets it to `$36` (I/O and KERNAL ROM visible, BASIC off) while `init`, `play`, `stop` and `sfx` run (all four entries), and restores it on return. In a game that runs with `$01` = `$35` (templates A and C of `c64://gamedev/architecture`), an interrupt taken in that window uses the ROM vectors. An NMI (RESTORE key) enters the KERNAL at `$FE43` and jumps through `$0318`, which a KERNAL-off game does not set: point `$0318` at an `rti` (or the game's NMI handler) before the first call of any entry, `init` included. A maskable IRQ enters the KERNAL through `$FFFE` and `$0314`: when `init`, `stop` or `sfx` run outside the raster handler, wrap the call in `SEI`/`CLI`, unless `$0314` also leads to the game's handler. The routines do not change the interrupt flag. <!-- A:GDEV-710 A:GDEV-567 -->
+- The SIDWave game build saves `$01`, sets it to `$36` (I/O and KERNAL ROM visible, BASIC off) while `init`, `play`, `stop` and `sfx` run (all four entries), and restores it on return. In a game that runs with `$01` = `$35` (templates A and C of `c64://gamedev/architecture`), an interrupt taken in that window uses the ROM vectors. An NMI (RESTORE key) enters the KERNAL at `$FE43` and jumps through `$0318`, which a KERNAL-off game does not set: point `$0318` at an `rti` (or the game's NMI handler) before the first call of any entry, `init` included. A maskable IRQ enters the KERNAL through `$FFFE` and `$0314`: when `stop` or `sfx` run outside the raster handler, wrap the call in `SEI`/`CLI`, unless `$0314` also leads to the game's handler. The routines do not change the interrupt flag. <!-- A:GDEV-710 A:GDEV-567 -->
+  Wrap `init` in `SEI`/`CLI` always, also for a song change: a `play` call from an interrupt inside `init` can corrupt the new song. <!-- A:SWV-300 -->
 - MODERN, several SIDs: the address map, the `.cfg` that places the chips, detection and mixing are in `c64://ultimate/multisid`; read it before writing to any address above `$D41F`. Without that setup play one SID at `$D400`. Digitised audio from the REU: `c64://ultimate/reu`.
 **Seen in:** Tetris C64 (`LoadSid`, init/play from frame code), Tony (player in `$A000-$BFFF`), Oscar64 `sidfx` sound effects.
 
