@@ -15,7 +15,7 @@
 import { promises as fs } from "node:fs";
 import { D81_SIZES } from "./diskImageCheck.js";
 import type { DriveImageClient, SettledDriveImage } from "./driveImage.js";
-import { savedSnapshot, snapshotModule } from "./snapshotFile.js";
+import { savedSnapshot, snapshotModule } from "./driveSnapshot.js";
 
 const SECTOR = 512; // physical; two sectors of the DOS
 const SECTORS = 10;

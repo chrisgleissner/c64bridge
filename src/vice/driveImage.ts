@@ -10,7 +10,7 @@
  * and puts the host's bytes back in that track when the image was replaced. A D81 needs another way: see d81Image.ts.
  */
 import { promises as fs } from "node:fs";
-import { savedSnapshot, type SnapshotClient, snapshotModule } from "./snapshotFile.js";
+import { savedSnapshot, type SnapshotClient, snapshotModule } from "./driveSnapshot.js";
 
 /** The part of the monitor client this module needs. */
 export type DriveImageClient = SnapshotClient;
