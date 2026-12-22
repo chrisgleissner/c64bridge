@@ -557,3 +557,5 @@ TOOL-969	test	bridge	test:test/findVariable.test.mjs	2026-12-22	each round filte
 TOOL-970	test	bridge	test:test/debuggerControl.test.mjs	2026-12-22	selfJumps and hasOwnHandler in src/debugger/code.ts, idleLoop in src/debugger/idle.ts; verdict in test/debuggerDiagnosis.test.mjs
 TOOL-971	test	bridge	test:test/findVariable.test.mjs	2026-12-22	searches in src/tools/findVariable.ts
 TOOL-985	test	bridge	test:test/assetInputProtected.test.mjs	2026-12-22	`checkOutputTargets` in src/assets/output.ts compares the resolved input paths with the targets
+TOOL-986	test	bridge	test:test/convertTilesColors.test.mjs	2026-12-22	`choosePalette` in src/assets/tiles.ts; the oracle is a drawing with one clash-free paper colour
+TOOL-987	test	bridge	test:test/convertTilesColors.test.mjs	2026-12-22	the test decodes the written files with the bit pair rules of multicolor text mode, and compares the shared colours with all combinations

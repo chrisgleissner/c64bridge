@@ -24,6 +24,11 @@ const colorIndex = (value: readonly number[] | undefined): void => {
   if (value && value.length !== 2) throw new ToolValidationError("sharedColors needs exactly two colour indexes.", { path: "$.sharedColors" });
   if (value?.some((entry) => entry < 0 || entry > 15)) throw new ToolValidationError("sharedColors must be colour indexes 0 to 15.", { path: "$.sharedColors" });
 };
+/** A colour index given as text. */
+function paperColor(value: string, others = ""): number {
+  if (!/^\d{1,2}$/.test(value) || Number(value) > 15) throw new ToolValidationError(`background must be a colour index 0 to 15${others}.`, { path: "$.background" });
+  return Number(value);
+}
 const cellLimit = (value: number | undefined, key: string, max: number): void => {
   if (value !== undefined && (value < 1 || value > max)) throw new ToolValidationError(`${key} must be 1 to ${max}.`, { path: `$.${key}` });
 };
@@ -80,12 +85,15 @@ const convertLedArgs = objectSchema({
 });
 
 const convertTilesArgs = objectSchema({
-  description: "Image to charset, tiles, map. Offline.",
+  description: "Image to charset, tiles, map; mode default hires. Offline.",
   properties: {
     op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
     colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink colour per character or per tile." }),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8, default 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
+    mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
+    background: optionalSchema(stringSchema({})),
+    sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
   },
   required: ["op", "inputPath", "outputDir", "name", "colorMode"],
@@ -175,10 +183,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       const args = convertFontArgs.parse(rawArgs);
       const name = validateAssetName(args.name);
-      const background = args.background === undefined || args.background === "transparent" ? args.background : Number(args.background);
-      if (background !== undefined && background !== "transparent" && !(Number.isInteger(background) && background >= 0 && background <= 15)) {
-        throw new ToolValidationError("background must be a colour index 0 to 15 or \"transparent\".", { path: "$.background" });
-      }
+      const background = args.background === undefined || args.background === "transparent" ? args.background : paperColor(args.background, " or \"transparent\"");
       const image = await loadIndexedImage(args.inputPath);
       const result = convertFont(image, { background });
       const files = writeOutputFiles(args.outputDir, [
@@ -246,9 +251,14 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.tileHeight, "tileHeight", 64);
       const name = validateAssetName(args.name);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
+      const multicolor = args.mode === "multicolor";
+      const { sharedColors } = args;
+      colorIndex(sharedColors);
+      const background = args.background === undefined ? undefined : paperColor(args.background);
       const image = await loadIndexedImage(args.inputPath);
       const result = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
+        mode: multicolor ? "multicolor" : "hires", background, sharedColors: sharedColors ? [sharedColors[0]!, sharedColors[1]!] : undefined,
       });
       const { set } = result;
       const built = tileFiles(name, result, args.editor);
@@ -256,7 +266,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
-        background: set.background, mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
+        background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
       return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });

@@ -45,7 +45,7 @@ export interface Charset {
   readonly bytes: Uint8Array;
 }
 
-/** Characters, tiles built from them, and a map of tiles (convert_tiles). Hires characters, one ink colour each. */
+/** Characters, tiles built from them, and a map of tiles (convert_tiles). Hires characters with one ink colour each, or multicolor text mode. */
 export interface TileSet {
   readonly charset: Charset;
   /** Tile size in pixels; both are multiples of 8. */
@@ -54,6 +54,8 @@ export interface TileSet {
   readonly colorMode: "char" | "tile";
   /** Paper colour of every character (also the value of VIC-II background colour 0). */
   readonly background: number;
+  /** $D022 and $D023, for a multicolor set only. The colours of its tiles are colour RAM values: bit 3 selects a multicolor character. */
+  readonly shared?: readonly [number, number];
   /** One entry per distinct tile: character numbers row by row, and the ink colour of each (one for a tile in "tile" mode). */
   readonly tiles: ReadonlyArray<{ readonly chars: readonly number[]; readonly colors: readonly number[] }>;
   /** Tile number per map cell, row by row. */
