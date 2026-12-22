@@ -297,7 +297,7 @@ const configOperations: GroupedOperationConfig[] = [
       const profile = parseMachineProfile(rawArgs.machine);
       const session = await openMachineProfile(profile, ctx);
       return jsonResult(
-        { snapshotPath: session.snapshotPath, applied: session.applied, unsupported: session.unsupported },
+        { snapshotPath: session.snapshotPath, applied: session.applied, unsupported: session.unsupported, ...session.reset },
         { success: true },
       );
     },

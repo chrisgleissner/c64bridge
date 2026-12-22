@@ -3835,9 +3835,9 @@ export class C64Client {
       return this.withViceMonitor((client) => client.resourceGet(name));
     }
 
-    async viceResourceSet(name: string, value: string | number): Promise<void> {
+    async viceResourceSet(name: string, value: string | number): Promise<{ machineReset?: true }> {
       const backend = await this.requireViceBackend();
-      await backend.withMonitor((client) => backend.setResource(client, name, value));
+      return await backend.withMonitor((client) => backend.setResource(client, name, value));
     }
 
     /** Saves the emulator state to a snapshot file (Binary Monitor 0x41). The path is a path on the VICE host. */

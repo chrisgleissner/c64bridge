@@ -16,7 +16,7 @@ import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
-import { resourceNameProblem } from "./vice/resourcePolicy.js";
+import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
@@ -2474,25 +2474,30 @@ export class ViceBackend implements C64Facade {
     });
   }
 
-  /** Sets a VICE resource. A new type or write protection of drive 8 makes VICE detach the image, which writes a pending track. */
-  async setResource(client: ViceClient, name: string, value: string | number): Promise<void> {
-    if (/^(Drive8|AttachDevice8)/.test(name)) await this.settleAttachedImage(client);
+  /**
+   * Sets a VICE resource. A new type or write protection of drive 8 makes VICE detach the image, and a new video standard
+   * power-cycles the machine with its drives: both write a pending track, so the image is settled first.
+   * `machineReset` is set when the write power-cycled the machine.
+   */
+  async setResource(client: ViceClient, name: string, value: string | number): Promise<{ machineReset?: true }> {
+    const powerCycle = powerCyclesMachine(name) && String((await client.resourceGet(name)).value) !== String(value);
+    if (powerCycle || /^(Drive8|AttachDevice8)/i.test(name)) await this.settleAttachedImage(client);
     await client.resourceSet(name, value);
+    return powerCycle ? { machineReset: true } : {};
   }
 
   async configSet(_category: string, item: string, value: string): Promise<RunResult> {
     assertAllowedViceResource(item);
-    let parsed: string | number = value;
-    await this.withClient(async (client) => {
+    return await this.withClient(async (client) => {
       const current = await client.resourceGet(item);
-      parsed = parseViceConfigValue(value, current.type, item);
-      await this.setResource(client, item, parsed);
+      const parsed = parseViceConfigValue(value, current.type, item);
+      return { success: true, details: { item, value: parsed, ...await this.setResource(client, item, parsed) } };
     });
-    return { success: true, details: { item, value: parsed } };
   }
 
   async configBatchUpdate(payload: Record<string, object>): Promise<RunResult> {
     const results: Array<{ item: string; success: boolean; error?: string }> = [];
+    let effect: { machineReset?: true } = {};
     await this.withClient(async (client) => {
       for (const [category, items] of Object.entries(payload)) {
         for (const [item, value] of Object.entries(items as Record<string, unknown>)) {
@@ -2500,7 +2505,7 @@ export class ViceBackend implements C64Facade {
             assertAllowedViceResource(item);
             const current = await client.resourceGet(item);
             const parsed = parseViceConfigValue(value, current.type, item);
-            await this.setResource(client, item, parsed);
+            effect = { ...effect, ...await this.setResource(client, item, parsed) };
             results.push({ item: `${category}/${item}`, success: true });
           } catch (err) {
             results.push({ item: `${category}/${item}`, success: false, error: err instanceof Error ? err.message : String(err) });
@@ -2508,7 +2513,7 @@ export class ViceBackend implements C64Facade {
         }
       }
     });
-    return { success: results.every((r) => r.success), details: { results } };
+    return { success: results.every((r) => r.success), details: { results, ...effect } };
   }
 
   async configLoadFromFlash(): Promise<RunResult> { throw unsupported("configLoadFromFlash"); }

@@ -209,7 +209,7 @@ function attachedDrive(file, disk) {
     async undumpSnapshot() { write(); return 0xe5cd; },
     async resetDrive() { write(); },
     async resourceSet() { write(); },
-    async resourceGet() { return { type: "int", value: 1541 }; },
+    async resourceGet(name) { return { type: "int", value: name === "MachineVideoStandard" ? 1 : 1541 }; },
     async memGetBank(start) { return Buffer.from([start === 0x1c00 ? drive.portB : drive.pcr]); },
     async exitMonitor() { drive.onResume?.(); },
   };
@@ -233,6 +233,11 @@ test("no operation lets the drive write a pending track into an image that the h
     "config set": ({ backend }) => backend.configSet("Drives", "Drive8Type", "1571"),
     "config batch": ({ backend }) => backend.configBatchUpdate({ Drives: { Drive8Type: 1571 } }),
     "resource set": ({ client }) => client.viceResourceSet("Drive8Type", 1571),
+    // A new video standard power-cycles the machine with its drives.
+    "video standard": ({ backend }) => backend.configSet("VICE", "MachineVideoStandard", "2"),
+    "video standard in a batch": ({ backend }) => backend.configBatchUpdate({ VICE: { MachineVideoStandard: 2 } }),
+    "video standard as a resource": ({ client }) => client.viceResourceSet("MachineVideoStandard", 2),
+    "mains frequency": ({ client }) => client.viceResourceSet("MACHINEPOWERFREQUENCY", 60),
     "snapshot save": ({ client }) => client.viceSnapshotSave(path.join(os.tmpdir(), `drive-image-${process.pid}.vsf`), { saveDisks: true }),
     "snapshot restore": ({ client }) => client.viceSnapshotRestore("game.vsf"),
   };

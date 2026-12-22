@@ -10,6 +10,7 @@ import { jsonResult, textResult } from "./responses.js";
 import { assertSafeConfigName } from "../devicePathSafety.js";
 import { redactConfigValue } from "../redact.js";
 import { isUnsafeConfigKey } from "./meta/configInventory.js";
+import { machineResetInfo } from "../vice/resourcePolicy.js";
 import {
   ToolError,
   ToolExecutionError,
@@ -343,8 +344,10 @@ export const developerModule = defineToolModule({
             });
           }
 
-          return textResult(`Configuration ${parsed.category}/${parsed.item} updated.`, {
+          const reset = machineResetInfo(result.details);
+          return textResult([`Configuration ${parsed.category}/${parsed.item} updated.`, reset.note].filter(Boolean).join(" "), {
             success: true,
+            ...reset,
             category: parsed.category,
             item: parsed.item,
             value: parsed.value,
@@ -395,8 +398,10 @@ export const developerModule = defineToolModule({
             });
           }
 
-          return textResult("Configuration batch update applied.", {
+          const reset = machineResetInfo(result.details);
+          return textResult(["Configuration batch update applied.", reset.note].filter(Boolean).join(" "), {
             success: true,
+            ...reset,
             categoryCount: Object.keys(payload).length,
             details: toRecord(result.details) ?? null,
           });
