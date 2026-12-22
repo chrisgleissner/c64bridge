@@ -89,7 +89,14 @@ function arrayLines(key: string, items: readonly unknown[]): string[] {
   })];
 }
 
+/** A 40x25 text screen with only the used rows, each after its row number. */
+export function screenText(screen: string): string {
+  const rows = screen.split("\n").map((row, index) => [index, row.trimEnd()] as const).filter(([, row]) => row !== "");
+  return rows.length === 0 ? "screen: blank" : ["screen (row|text, blank rows left out):", ...rows.map(([index, row]) => `${index}|${row}`)].join("\n");
+}
+
 function valueLines(key: string, value: unknown): string[] {
+  if (key === "screen" && isMultiline(value)) return screenText(value).split("\n");
   if (isMultiline(value)) return [`${key}:`, ...value.split("\n")];
   if (isScalar(value)) return [`${key}: ${scalarText(value)}`];
   if (Array.isArray(value)) return arrayLines(key, value);

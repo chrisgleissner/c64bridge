@@ -26,6 +26,9 @@ export function missingFacts(data, text, ignore = []) {
     }
     if (value === null || typeof value === "boolean") {
       if (key !== undefined && !text.includes(key)) missing.push(`${path}=${value}`);
+    } else if (key === "screen" && String(value).includes("\n")) {
+      // A screen is stated without blank rows and trailing blanks.
+      for (const row of value.split("\n")) if (!text.includes(row.trimEnd())) missing.push(`${path}=${row}`);
     } else if (!inText(text, value)) missing.push(`${path}=${value}`);
   };
   walk(data, "", undefined);

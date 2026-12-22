@@ -18,6 +18,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
+import { screenText } from "../mcp/resultText.js";
 import { disassemble, formatDisassembly } from "./translation/disassembler.js";
 import { getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
@@ -236,7 +237,7 @@ async function executeReadScreen(rawArgs: unknown, ctx: ToolExecutionContext): P
             charset: detailed.charset,
           }
         : {}),
-    }, { covers: ["screen", "length"] });
+    }, { text: screenText(screen), covers: ["screen", "length"] });
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);
@@ -688,6 +689,15 @@ const disassembleArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+/** One line per instruction without padding, as the model gets it: `C000 A900 LDA #$00`. */
+function compactDisassembly(lines: ReturnType<typeof disassemble>): string {
+  const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, "0");
+  return lines.flatMap((line) => [
+    ...(line.label ? [`${line.label}:`] : []),
+    `${hex(line.address, 4)} ${line.bytes.map((byte) => hex(byte, 2)).join("")} ${line.mnemonic}${line.undocumented ? "*" : ""}${line.operand ? ` ${line.operand}` : ""}${line.operandLabel ? ` ;${line.operandLabel}` : ""}`,
+  ]).join("\n");
+}
+
 async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = disassembleArgsSchema.parse(rawArgs ?? {});
@@ -725,7 +735,10 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
         operand: line.operand,
         undocumented: line.undocumented,
       })),
-    }, { covers: ["address", "instructionCount", "lines"] });
+    }, {
+      text: `${lines.length} instructions (address, bytes, instruction):\n${compactDisassembly(lines)}${legend.trimStart() ? `\n${legend.trim()}` : ""}`,
+      covers: ["address", "instructionCount", "bytesRead", "lines"],
+    });
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);

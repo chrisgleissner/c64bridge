@@ -76,7 +76,7 @@ test("a tool can replace the text and name the keys it covers", () => {
 
 test("an error states the details that its message does not name", () => {
   const failed = toolErrorResult(new ToolExecutionError("The program stopped", { code: "x", details: { reason: "jam", screen: "READY.\nRUN", loadCheck: null } }));
-  assert.equal(resultText(failed), "The program stopped\nreason: jam\nscreen:\nREADY.\nRUN");
+  assert.equal(resultText(failed), "The program stopped\nreason: jam\nscreen (row|text, blank rows left out):\n0|READY.\n1|RUN");
   const limits = toolErrorResult(new ToolValidationError("Value is above maximum", { path: "$.length", details: { maximum: 4096, received: 9000 } }));
   assert.equal(resultText(limits), "Value is above maximum (at $.length) [maximum: 4096; received: 9000]");
   const stated = toolErrorResult(new ToolValidationError("Two problems", { details: { errors: 2 }, stated: ["errors"] }));
