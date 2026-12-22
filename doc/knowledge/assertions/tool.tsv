@@ -582,6 +582,7 @@ TOOL-947	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`parseVi
 TOOL-948	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`vicSeesCharRom` in src/ioRange.ts; hardware rule: VIC-012, VIC-026
 TOOL-949	test	bridge	test:test/gd2ConvertAssets.test.mjs	2026-12-21	`convertSprites` in src/assets/sprites.ts compares all pairs of the 16 colours; equal pairs: the colours used by the most sprites
 TOOL-960	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:67 ; see:test/debuggerDiagnosis.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	one stop, whole recorded history; default depth 8192 is the VICE resource MonitorChisLines
+TOOL-960r	test	bridge	test:test/programReview.test.mjs ; test:test/programCheckOp.test.mjs	2026-12-22	each fault is planted once in test/fixtures/reviewCorpus.mjs and the program without it has none; CHECK_FRAMES in src/tools/programReview.ts is 500; an input is watched for 60 frames more
 TOOL-961	design	bridge	src:BRIDGE:src/debugger/trace.ts:67-143 ; see:test/debuggerControl.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	a stop freezes the emulated time, so only real time grows
 TOOL-961b	test	bridge	test:test/debuggerDiagnosis.test.mjs ; src:BRIDGE:src/debugger/traceRaster.ts:16-59	2026-12-22	the access of a store or load is in the last cycle of the instruction; same line and cycle as get_registers on VICE 3.10
 TOOL-961c	test	bridge	test:test/debuggerControl.test.mjs ; see:test/groupedToolsShims.test.mjs	2026-12-22	

@@ -34,6 +34,7 @@ Use `c64_project` for several source files, binary data, another assembler or C:
 
 ## Validation
 
+On VICE check the program after each change with one call: `c64_program` `op: "run_and_check"` with `path` (source, PRG or project folder) and a `script` of inputs and expectations builds and starts the program on VICE, runs 500 frames without a gap and reports crashes, missed frames, raster jitter, torn or flickering objects, wrong notes, stray stores and unmet expectations with label and line, and one image. <!-- A:TOOL-960r -->
 A test that can be repeated: `c64_test`, `op: "run_scenario"` for input and checks per frame (`c64://gamedev/workflow#2`) and `op: "unit"` for one routine (`#3`).
 Check visible output with `c64_memory` `op: "read_screen"` or `c64_graphics` `op: "capture_frame"`, and code, vectors or registers with `c64_memory` `op: "read"`.
 

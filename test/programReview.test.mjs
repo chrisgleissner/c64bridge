@@ -3,36 +3,21 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { PAL, NTSC } from "../src/debugger/timeline.js";
-import { diagnose } from "../src/debugger/diagnosis.js";
 import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
 import { isSeen } from "../src/testing/review/picture.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
 import { different, sheet } from "../src/testing/review/sheet.js";
 import { groups } from "../src/testing/review/verdict.js";
-import { CORRECT } from "./fixtures/debugCorpus.mjs";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
-import { replayProgram } from "./helpers/replayModel.mjs";
+import { judged } from "./helpers/replayModel.mjs";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
-
-/** The report on a program after some frames in the model. */
-function judged(source, frames = 110) {
-  const { replay, input } = replayProgram(source, frames);
-  const diagnosis = diagnose({ ...input, view: { ...input.view, history: input.view.history.slice(-12_000) }, complete: false });
-  return reportRun({ replay, diagnoses: [{ frame: replay.completed, diagnosis }], pictures: [], symbols: input.symbols });
-}
 
 for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   test(`run_and_check names the planted fault ${name}, and nothing without it`, () => {
-    const report = judged(bad);
+    const { report } = judged(bad);
     assert.match([report.summary, ...report.faults].join("\n"), named);
-    assert.deepEqual(judged(good).faults, []);
-  });
-}
-
-for (const [name, source] of Object.entries(CORRECT)) {
-  test(`run_and_check reports no fault for the correct program ${name}`, () => {
-    assert.deepEqual(judged(source, 80).faults, []);
+    assert.deepEqual(judged(good).report.faults, []);
   });
 }
 

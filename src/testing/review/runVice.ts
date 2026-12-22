@@ -56,9 +56,9 @@ const STEP_TIMEOUT_MS = 6_000;
 /** VICE keeps a million entries; the drive's CPU writes there as well. */
 const STRETCHES_PER_HISTORY = 6;
 const MOST_PICTURES = 6;
-const MOST_DIAGNOSES = 4;
-/** Instructions that a diagnosis reads: about two frames. */
-const DIAGNOSED = 12_000;
+const MOST_DIAGNOSES = 3;
+/** Instructions that a diagnosis reads, as c64_debug diagnose does: one frame or two. */
+const DIAGNOSED = 8192;
 /** So many addresses executed for the first time are a new part of the program. */
 const NEW_CODE = 40;
 const SETTLE = 14;

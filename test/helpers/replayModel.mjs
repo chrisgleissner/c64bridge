@@ -1,5 +1,7 @@
 // Replays the history of a program that ran in the model of the C64, as the check of a whole run does with VICE.
 import { Replay } from "../../src/testing/review/replay.js";
+import { diagnose } from "../../src/debugger/diagnosis.js";
+import { reportRun } from "../../src/testing/review/report.js";
 import { PAL } from "../../src/debugger/timeline.js";
 import { runProgram } from "./c64Model.mjs";
 
@@ -18,4 +20,11 @@ export function replayInput(input, each) {
 export function replayProgram(source, frames = 60, each) {
   const [input] = runProgram(source, { frames: [frames], instructions: 1e7 });
   return { replay: replayInput(input, each), input };
+}
+
+/** The report on a program after some frames, as run_and_check makes it, without pictures. */
+export function judged(source, frames = 110) {
+  const { replay, input } = replayProgram(source, frames);
+  const diagnosis = diagnose({ ...input, view: { ...input.view, history: input.view.history.slice(-12_000) }, complete: false });
+  return { replay, input, report: reportRun({ replay, diagnoses: [{ frame: replay.completed, diagnosis }], pictures: [], symbols: input.symbols }) };
 }

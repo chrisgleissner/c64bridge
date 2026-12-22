@@ -188,10 +188,16 @@ export const CHECKED = {
     good: LOOP(` jsr work\n ldx #0\n lda #0\nc1: sta buffer,x\n inx\n cpx #8\n bne c1`) + "buffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
     bad: LOOP(` jsr work\n lda tick\n bne w2\n ldx #0\n lda #$00\nc1: sta buffer,x\n inx\n cpx #9\n bne c1\n inc tick`) + "tick: !byte 0\nbuffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
   },
+  // The interrupt of the KERNAL clears $C0, the switch of the cassette motor, every time.
   kernal_zero_page: {
-    named: /KERNAL.*\$?(00)?F5/,
+    named: /KERNAL.*\$?(00)?C0/,
     good: `*=$c000\nstart: lda #5\n sta $fb\nmain: ldx #0\nl1: inx\n bne l1\n lda $fb\n sta $0400\n lda #5\n sta $fb\n jmp main`,
-    bad: `*=$c000\nstart: lda #5\n sta $f5\nmain: ldx #0\nl1: inx\n bne l1\n lda $f5\n sta $0400\n lda #5\n sta $f5\n jmp main`,
+    bad: `*=$c000\nstart: lda #5\n sta $c0\nmain: ldx #0\nl1: inx\n bne l1\n lda $c0\n sta $0400\n lda #5\n sta $c0\n jmp main`,
+  },
+  long_interrupt: {
+    named: /Interrupt handler irq .* takes \d\.\d frames on average/,
+    good: IRQ(" ldx #0\nd1: dex\n bne d1"),
+    bad: IRQ(" ldy #20\nd2: ldx #0\nd1: dex\n bne d1\n dey\n bne d2"),
   },
   stack: {
     named: /stack grows/i,
@@ -204,7 +210,7 @@ export const CHECKED = {
     bad: LOOP(" inc $fb\n lda $fb\n cmp #40\n bne w2\n brk"),
   },
   out_of_tune: {
-    named: /Voice 1 is out of tune: frequency \$1910 is \d+ cents below \S+, \d+ times, .*written at \S+ \(\$[0-9A-F]{4}\)/,
+    named: /Voice 1 is out of tune: frequency \$1910 is \d+ cents below \S+, \d+ times?, .*written at \S+ \(\$[0-9A-F]{4}\)/,
     good: IRQ(PLAYER()) + PLAYER_DATA(),
     bad: IRQ(PLAYER()) + PLAYER_DATA(NOTES.map((note, index) => (index === 4 ? 0x1910 : note))),
   },

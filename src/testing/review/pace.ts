@@ -75,6 +75,13 @@ export function judgePace(replay: Replay, symbols: Symbols, playsIn: ReadonlySet
     const starts = handler.starts.filter((start) => frameAt(replay, start) >= START);
     const beat = rhythm(starts);
     parts.push(`${at(handler.pc, symbols)} ${count(handler.cycles / handler.starts.length)} (longest ${count(handler.longest)})`);
+    const mean = handler.cycles / handler.starts.length;
+    // A handler that lets others in between may go on for long: the game runs in it, the music interrupts it.
+    const others = [...replay.handlers.values()].some((other) => other !== handler && other.starts.some((start) => start > handler.longestAt && start < handler.longestAt + handler.longest));
+    if (mean > frameCycles && starts.length >= REPEATED && !others) {
+      faults.push({ rank: RANK.time, text: `Interrupt handler ${at(handler.pc, symbols)} takes ${(mean / frameCycles).toFixed(1)} frames on average (longest: ${count(handler.longest)} cycles), so it misses interrupts and the main program hardly runs. Do less in it, or spread the work over several frames.` });
+      continue;
+    }
     if (!beat) continue;
     const late: number[] = [];
     let longest = 0;

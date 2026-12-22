@@ -69,8 +69,9 @@ function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; not
     if (first < 0) { steady += 1; continue; }
     const line = Math.floor(first / cyclesPerLine);
     if (to > from) {
-      // A raster interrupt comes up to 8 cycles late. In the side border that is a small step at one line, which many programs accept.
-      const list = register === 0x20 && to - from <= 8 ? shaky : faults;
+      // A raster interrupt comes up to 8 cycles late. In the side border that is a small step at one line, which many
+      // programs accept, and the fine scroll shows only where the line has characters.
+      const list = register === 0x16 || (register === 0x20 && to - from <= 8) ? shaky : faults;
       list.push({ rank: RANK.picture, width: to - from, text: `The split at line ${line} jitters: ${at(pc, symbols)} writes ${NAMES[register]} at a cycle that differs by ${times(to - from, "cycle")} (${count((to - from) * 8)} pixels) from frame to frame, in the visible part of the line. Write it in the horizontal blank (cycles ${BORDER[1] + 1} to ${BORDER[0] - 1}), or use a stable raster interrupt.` });
     } else {
       steady += 1;

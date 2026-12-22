@@ -3,7 +3,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { CORRECT } from "./fixtures/debugCorpus.mjs";
-import { replayProgram } from "./helpers/replayModel.mjs";
+import { judged } from "./helpers/replayModel.mjs";
 
 const differing = (left, right, from, to) => {
   const found = [];
@@ -12,8 +12,9 @@ const differing = (left, right, from, to) => {
 };
 
 for (const [name, source] of Object.entries(CORRECT)) {
-  test(`the replay of ${name} ends with the memory of the machine`, () => {
-    const { replay, input } = replayProgram(source, 40);
+  test(`the replay of ${name} ends with the memory of the machine, and finds no fault in it`, () => {
+    const { replay, input, report } = judged(source, 60);
+    assert.deepEqual(report.faults, []);
     const last = input.view.history[input.view.history.length - 1];
     assert.equal(replay.last, Number(last.cycle));
     // The last instruction has been executed by the model and waits in the replay for its successor.
@@ -28,6 +29,6 @@ for (const [name, source] of Object.entries(CORRECT)) {
       if (register !== 0x1a) assert.equal(replay.io[register] & 0x0f, input.io[register] & 0x0f, `$${(0xd000 + register).toString(16)}`);
     }
     assert.equal(replay.end, undefined);
-    assert.ok(replay.completed >= 39 && replay.completed <= 40, `${replay.completed} frames`);
+    assert.ok(replay.completed >= 59 && replay.completed <= 60, `${replay.completed} frames`);
   });
 }

@@ -161,6 +161,11 @@
           "u2",
           "vice"
         ],
+        "operationPlatforms": {
+          "run_and_check": [
+            "vice"
+          ]
+        },
         "operationEffects": {
           "load_prg": "write",
           "run_prg": "write",
@@ -170,9 +175,10 @@
           "batch_run": "write",
           "bundle_run": "write",
           "cross_platform_greeting": "write",
-          "lint": "read"
+          "lint": "read",
+          "run_and_check": "write"
         },
-        "anthropic/searchHint": "C64 run start launch load BASIC program listing, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint"
+        "anthropic/searchHint": "C64 run start launch load BASIC program listing, test and check a game or demo after a change, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint"
       }
     },
     {

@@ -32,17 +32,17 @@ async function check(source, args, { platform = "vice" } = {}) {
 }
 
 test("run_and_check answers with one short text and one image, and registers the labels", async () => {
-  const { bad } = CHECKED.stray_store;
+  const { bad } = CHECKED.torn_sprite;
   const { result, text } = await check(bad, { program: bad, frames: 60 });
   assert.equal(result.isError ?? false, false, text);
   assert.match(text, /^Checked 60 frames \(PAL\): \d faults?\./);
   // The line of the store in the source.
-  const line = bad.split("\n").findIndex((row) => row.startsWith("c1:")) + 1;
-  assert.match(text, new RegExp(`c1 \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
+  const line = bad.split("\n").findIndex((row) => row.startsWith("mv:")) + 1;
+  assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.ok(text.length <= 1600, `${text.length} characters`);
   assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
-  assert.equal(getSymbolAddress("work") !== undefined, true);
+  assert.equal(getSymbolAddress("mv") !== undefined, true);
   assert.equal(getProgramImage().address, 0xc000);
 });
 
@@ -85,7 +85,7 @@ test("run_and_check builds source, BASIC, a PRG with its labels, and a project",
     assert.equal((await buildForCheck({ path: prg })).prg.length, 8);
     await assert.rejects(buildForCheck({ path: file("d.prg", "x") }), /shorter than 3 bytes/);
     file("main.asm", " .segment \"code\"\nstart: inc $d020\n jmp start\n");
-    const manifest = (entry) => JSON.stringify({ name: "demo", toolchain: { kind: "builtin" }, sources: [entry], entry, segments: [{ name: "code", start: "$C000", end: "$C0FF", kind: "code" }], vicBank: 0, port01Plan: [{ phase: "all", value: "$37" }] });
+    const manifest = (entry) => JSON.stringify({ name: "demo", toolchain: { kind: "builtin" }, sources: [entry], entry, segments: [{ name: "code", start: "$C000", end: "$C0FF", kind: "code" }], vicBank: 0, port01Plan: [{ phase: "all", value: 55 }] });
     file("c64project.json", manifest("main.asm"));
     const project = await buildForCheck({ path: directory });
     assert.equal(project.symbols.get("start"), 0xc000);

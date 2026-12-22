@@ -121,6 +121,7 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
+  "To test a program that you wrote, call c64_program run_and_check (vice) with its source and an input script: one call builds, starts and plays it and reports every fault with its label and line, and an image. Repeat it after each change; look closer with c64_debug only at what it names.",
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
   "For any game request read c64://gamedev/index#target-decision,reading-plan first; it lists what to read. A #name or #number reads a section of any document.",
