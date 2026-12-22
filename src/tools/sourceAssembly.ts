@@ -88,9 +88,9 @@ function isMistaken({ diagnostics }: AssembledSource, { listing }: TassSuccess):
     && (/^Overlapping output|^Output passes \$FFFF/.test(message) || (/^Unknown instruction|alone in column 0/.test(message) && !writes.has(`${path.resolve(file)}:${line}`))));
 }
 
-/** Warnings about the program itself: all of 64tass, and of the built-in assembler those that can mean another program than the author wants. */
+/** Warnings that can mean another program than the author wants: all of 64tass, and of the built-in assembler those about the order of operators. */
 export const doubts = ({ assembler, diagnostics }: Pick<AssembledSource, "assembler" | "diagnostics">): AssemblyDiagnostic[] => diagnostics
-  .filter(({ severity, message }) => severity === "warning" && (assembler === "64tass" || /misspelt instruction|^assemblers read /.test(message)));
+  .filter(({ severity, message }) => severity === "warning" && (assembler === "64tass" || message.startsWith("assemblers read ")));
 
 export interface SourceOptions {
   /** Real path of the source file; without it the source is a text. */

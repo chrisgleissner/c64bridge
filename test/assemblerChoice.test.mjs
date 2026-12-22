@@ -11,7 +11,7 @@ import { buildProject } from "../src/project/build.js";
 import { compileSource } from "../src/tools/compileSource.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { assemblyFailure } from "../src/tools/programRunners.js";
-import { assembleSource } from "../src/tools/sourceAssembly.js";
+import { assembleSource, doubts } from "../src/tools/sourceAssembly.js";
 import { assembleWithDiagnostics } from "../src/tools/translation/assembler.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
@@ -291,4 +291,10 @@ test("messages name the source that the caller knows, and odd names are files", 
   await inDirectory({ "-o.asm": LISTS, "@x.asm": LISTS }, async (dir) => {
     for (const name of ["-o.asm", "@x.asm"]) assert.equal(bytes(await assembleSource(LISTS, { fileName: path.join(dir, name) })), "a901", name);
   });
+});
+
+test("a label that nothing refers to is no doubt about a source for the built-in assembler", async () => {
+  const of = async (source) => doubts(await assembleSource(source)).map(({ line }) => line);
+  assert.deepEqual(await of("* = $c000\nstart sei\n rts\n"), []);
+  assert.deepEqual(await of("* = $c000\nF = 7\n .if F & 4 == 4\n nop\n .endif\n rts\n"), [3]);
 });
