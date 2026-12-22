@@ -68,17 +68,16 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         description: '{at|after|waitFor, joy2: "fire left", hold, key, expect: {text, lives: 2, "$D021": ">5"}}',
       },
       bothStandards: "",
-      platforms: { type: "array", items: { type: "string", enum: ["vice", "c64u", "u2"] } },
-      messageTemplate: "{PLATFORM} is replaced.",
       ...bare("source", "cycles"),
     },
     unlisted: [
+      "platforms", "messageTemplate",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
       programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
     },
-    rare: [["batch_run"], ["bundle_run"]],
+    rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],
   },
   c64_memory: {
     description: "Read, write, search and disassemble memory; read the text screen; wait for a text or state.",

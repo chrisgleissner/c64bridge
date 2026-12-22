@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(platforms?, messageTemplate?, verify?, ...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, symbolsFile?, frames?, script?, bothStandards?) [vice]: Check a program in one call: build, start, play script; gives each fault with its source line, and an image.",
+      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, symbolsFile?, frames?, script?, bothStandards?) [vice]: Check a program in one call: build, start, play script; gives each fault with its source line, and an image.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -54,21 +54,6 @@
           "listing": {
             "type": "string",
             "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
-          },
-          "platforms": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "vice",
-                "c64u",
-                "u2"
-              ]
-            }
-          },
-          "messageTemplate": {
-            "type": "string",
-            "description": "{PLATFORM} is replaced."
           },
           "source": {
             "type": "string"
