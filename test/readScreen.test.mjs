@@ -3,6 +3,7 @@ import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
 import { screenCodesToAscii } from "../src/petscii.js";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
+import { withMocks } from "./helpers/gd2Mocks.mjs";
 
 // Screen codes 1, 2, 0x41, 0x42 then a space: "AB" + graphics in the upper-case set, "abAB" in the lower-case set.
 const CODES = [0x01, 0x02, 0x41, 0x42];
@@ -118,4 +119,15 @@ test("[A:TOOL-733b] read_screen and wait_for_screen_text say when the text is no
   assert.match((await wait(async () => true)).warnings[0], /bitmap.*not visible/);
   assert.equal((await wait(async () => false)).warnings, undefined);
   assert.equal((await wait(async () => { throw new Error("no answer"); })).matched, true);
+});
+
+test("a screen read on VICE takes $D011 from the I/O bank in the same stop", async () => {
+  await withMocks("vice", async (client) => {
+    await client.writeMemory("$0400", `$${"81".repeat(3)}${"20".repeat(37)}`);
+    await client.writeMemory("$D011", "$1B");
+    assert.equal((await client.readScreenDetailed()).reverse?.split(", ")[0], "0:0-2");
+    await client.writeMemory("$D011", "$3B");
+    assert.equal((await client.readScreenDetailed()).bitmap, true);
+    assert.equal(await client.showsBitmap(), true);
+  });
 });
