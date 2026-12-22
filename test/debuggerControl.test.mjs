@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { recordTrace, describeTrace } from "../src/debugger/trace.js";
 import { runTrial } from "../src/debugger/trial.js";
 import { debugModuleGroup } from "../src/tools/debug.js";
@@ -432,7 +433,14 @@ test("controlCpu runs to a checkpoint, times out, and keeps a foreign stop as a 
   });
 });
 
-test("a CPU that has moved on from a stop no longer has its reason; a restored one has", async () => {
+test("a CPU that has moved on from a stop no longer has its reason; a restored one has", async (t) => {
+  // Other test files run at the same time and keep their snapshots in the shared temporary directory.
+  const [own, shared] = [fs.mkdtempSync(path.join(os.tmpdir(), "debugger-control-")), process.env.TMPDIR];
+  process.env.TMPDIR = own;
+  t.after(() => {
+    if (shared === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = shared;
+    fs.rmSync(own, { recursive: true, force: true });
+  });
   await withMocks("vice", async (client, vice) => {
     const stop = async () => {
       const { id } = await client.viceCheckpointCreate({ start: 0xc000, end: 0xc000, stopOnHit: true, enabled: true, temporary: false, operations: { execute: true, load: false, store: false } });
@@ -447,7 +455,8 @@ test("a CPU that has moved on from a stop no longer has its reason; a restored o
     const state = await client.viceWaitForStop(0);
     assert.equal(state.stopped, true);
     assert.deepEqual(state.checkpointIds ?? [], []);
-    assert.deepEqual(fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("c64bridge-machine-")), [], "no snapshot is left");
+    assert.equal(os.tmpdir(), own);
+    assert.deepEqual(fs.readdirSync(own).filter((name) => name.startsWith("c64bridge-machine-")), [], "no snapshot is left");
     await client.viceCheckpointDelete(id);
     await client.viceExitMonitor();
   });
