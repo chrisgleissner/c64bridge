@@ -122,6 +122,7 @@ export const SERVER_INSTRUCTIONS = [
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
   "Step-by-step workflows are skill resources c64://skills/<name> (hello-world, basic-program, assembly-program, game-development, ...); prompts name the one to use.",
   "For any game request read c64://gamedev/index first; it chooses the target and lists what to read.",
+  "For any other program (tool, disk utility, text adventure, demo, network client, cartridge, C) start with c64://skills/assembly-program: it names the recipe and the build tool.",
   "Knowledge resources: resources/list; targeted snippets: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q}.",
   "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",

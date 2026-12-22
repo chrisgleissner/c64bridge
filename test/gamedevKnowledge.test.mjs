@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
+import { linkServedDocuments, listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 import { RESOURCE_URIS } from "../src/rag/resourceUris.js";
 import { createPromptRegistry } from "../src/prompts/registry.js";
 import { LocalMiniHashEmbedding } from "../src/rag/embeddings.js";
@@ -63,8 +63,8 @@ test("game development resources return their file content", () => {
     const resource = listKnowledgeResources().find((entry) => entry.uri === uri);
     const result = readKnowledgeResource(uri, projectRoot);
     assert.ok(result, `${uri} should be readable`);
-    // Served text is the file without assertion markers (doc/knowledge/conventions.md).
-    assert.equal(result.text, stripAssertionMarkers(fs.readFileSync(path.join(projectRoot, resource.relativePath), "utf8")));
+    // Served text is the file without assertion markers (doc/knowledge/conventions.md), with served documents named by URI.
+    assert.equal(result.text, linkServedDocuments(stripAssertionMarkers(fs.readFileSync(path.join(projectRoot, resource.relativePath), "utf8")), resource.relativePath));
     assert.ok(!/<!-- A:/.test(result.text), `${uri} must not serve assertion markers`);
     assert.ok(result.text.length > 1000, `${uri} should not be empty`);
   }

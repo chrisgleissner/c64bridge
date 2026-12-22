@@ -5,7 +5,7 @@
 
 Sources: the tools' own files and manuals (versions named per row; pinned in `doc/knowledge/sources.md`), firmware `1541ultimate@8094c1661` (GideonZ/1541ultimate master, 2026-12-03; paths below `software/`), VICE 3.10 source, and measurements on an Ultimate 64 Elite, firmware reported as 3.15a, and a C64 Ultimate, firmware 1.2.1, 2026-11-20.
 
-## 1. Assemblers and compilers
+## 1. Assemblers and compilers (assembly, C)
 Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_asm` only for a single-file snippet, `ca65` only if the project already has ca65 or cc65 code, `builtin` when no external assembler is installed); C through Oscar64 (`toolchain: "oscar64"`; cc65 only if the project already uses it or needs a cc65-only library, llvm-mos only if C++ with LLVM is required; cc65, llvm-mos and Prog8 build on the command line, then `run_prg` with `symbolsFile`). Other tools and libraries: `c64://gamedev/tools`.
 | Tool | Language | Trade-off | Source |
 |---|---|---|---|
@@ -66,11 +66,50 @@ run: build/game.prg
 | Output | How | Notes |
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
-| `.d64` | `c1541` (VICE) by default; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | one file for a single-part game; multipart needs a loader | <!-- A:TCH-010 A:TCH-035 -->
+| `.d64` | `c1541` (VICE) by default; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
 - Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
+
+### Disk image (D64) with several files or program parts
+
+```sh
+c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
+```
+Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec`, "Load the next part". <!-- A:TCH-108 -->
+
+### Cartridge image (CRT) that starts by itself, 8 KB
+
+A program assembled for `$0801` does not run from a cartridge: assemble it for `$8000-$9FFF`. The KERNAL jumps to the first vector at reset when it finds `CBM80` at `$8004`; the four calls do what it would have done itself. <!-- A:TCH-109 -->
+
+```asm
+* = $8000
+        .word cold, warm    ; start at reset, RESTORE key
+        .byte $c3,$c2,$cd,$38,$30   ; "CBM80"
+cold:   stx $d016
+        jsr $fda3           ; CIAs and SID
+        jsr $fd50           ; clear low memory, find the RAM size
+        jsr $fd15           ; KERNAL vectors
+        jsr $ff5b           ; screen editor and VIC-II
+        cli
+        ldx #0
+next:   lda text,x
+        beq main
+        jsr $ffd2
+        inx
+        bne next
+main:   jmp main            ; your program
+warm:   jmp $febc           ; RESTORE key: restore the registers and return
+text:   .text "CARTRIDGE RUNS"
+        .byte 0
+        .fill $a000-*, $ff  ; cartconv accepts only full ROM sizes
+```
+```sh
+cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
+x64sc -cartcrt build/cart.crt
+```
+On an Ultimate start it with `c64_program` `run_crt`. Larger programs need a bank-switching type (`cartconv --types`) and code that switches banks. <!-- A:TCH-110 -->
 
 ## 5. Asset tools
 Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sound` `compile` (skill game-development, step 8); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
