@@ -96,31 +96,28 @@ test("the disk of a VICE snapshot decodes to the sectors of the image, at any bi
 });
 
 test("a pending save reaches the host file, also after earlier tracks were written", async (t) => {
-  const mounted = image([18, 0, 1], [18, 1, 1]);
   const saved = image([18, 0, 2], [18, 1, 2], [17, 0, 3]);
   // The data track and a first version of the directory are in the file already; the closed directory is pending.
   const file = workFile(t, image([18, 0, 9], [18, 1, 9], [17, 0, 3]));
-  const settled = await settleDriveImage(fakeDrive(file, saved, [18]), file, mounted);
+  const settled = await settleDriveImage(fakeDrive(file, saved, [18]), file);
   assert.deepEqual([settled.state, settled.discardedWrite], ["current", false]);
   assert.ok(fs.readFileSync(file).equals(saved));
-  const again = await settleDriveImage(fakeDrive(file, saved, []), file, settled.bytes);
+  const again = await settleDriveImage(fakeDrive(file, saved, []), file);
   assert.deepEqual([again.state, again.discardedWrite], ["current", false]);
 });
 
 test("an image rebuilt on the host keeps its bytes when the drive writes late", async (t) => {
-  const mounted = image([18, 0, 1]);
   const saved = image([18, 0, 2], [17, 0, 3]);
   const rebuilt = image([18, 0, 7], [17, 0, 8], [20, 3, 9]);
   const file = workFile(t, rebuilt);
-  const settled = await settleDriveImage(fakeDrive(file, saved, [18]), file, mounted);
+  const settled = await settleDriveImage(fakeDrive(file, saved, [18]), file);
   assert.deepEqual([settled.state, settled.discardedWrite], ["changed_on_host", true]);
   assert.ok(fs.readFileSync(file).equals(rebuilt));
   // Nothing is pending any more, and the drive still works on the old disk.
-  assert.equal((await settleDriveImage(fakeDrive(file, saved, []), file, mounted)).state, "changed_on_host");
+  assert.equal((await settleDriveImage(fakeDrive(file, saved, []), file)).state, "changed_on_host");
 });
 
 test("a rebuild that ends while the snapshot is saved is kept; only the drive's own track is put back", async (t) => {
-  const mounted = image([18, 0, 1]);
   const saved = image([18, 0, 2], [17, 0, 3]);
   const partial = image([18, 0, 7], [20, 3, 9]);
   const finished = image([18, 0, 7], [20, 3, 9], [25, 1, 4]);
@@ -134,10 +131,9 @@ test("a rebuild that ends while the snapshot is saved is kept; only the drive's 
         fs.closeSync(handle);
         await drive.dumpSnapshot(target);
       },
-    }, file, mounted);
+    }, file);
     assert.deepEqual([settled.state, settled.discardedWrite], ["changed_on_host", discarded]);
     assert.ok(fs.readFileSync(file).equals(finished), "the host's late bytes stay");
-    assert.ok(settled.bytes.equals(finished));
   }
 });
 
@@ -149,21 +145,20 @@ test("a file that grows while the snapshot is saved was written by the host and 
       fs.writeFileSync(file, finished);
       fs.writeFileSync(target, snapshotOf(image([18, 0, 2])));
     },
-  }, file, image([18, 0, 1]));
+  }, file);
   assert.deepEqual([settled.state, settled.discardedWrite], ["changed_on_host", false]);
   assert.ok(fs.readFileSync(file).equals(finished));
 });
 
-test("a rebuild that differs only in the pending track is recognised by the bytes known before", async (t) => {
-  const mounted = image([18, 0, 1]);
-  const scratched = image([18, 0, 2]);
-  const renamed = image([18, 0, 7]);
-  const file = workFile(t, renamed);
-  assert.equal((await settleDriveImage(fakeDrive(file, scratched, [18]), file, mounted)).discardedWrite, true);
-  assert.ok(fs.readFileSync(file).equals(renamed));
-  fs.writeFileSync(file, mounted);
-  assert.equal((await settleDriveImage(fakeDrive(file, scratched, [18]), file, mounted)).discardedWrite, false);
-  assert.ok(fs.readFileSync(file).equals(scratched));
+test("a second save with the same data is the drive's own write, although only the directory track differs from the mounted image", async (t) => {
+  // "S0:SCORES" and a new SCORES with the same content: the data track ends as it was, and the drive writes the
+  // directory track twice, first with the open entry and then with the closed one.
+  const openEntry = image([18, 0, 1], [18, 1, 2], [17, 0, 5]);
+  const closedEntry = image([18, 0, 1], [18, 1, 3], [17, 0, 5]);
+  const file = workFile(t, openEntry);
+  const settled = await settleDriveImage(fakeDrive(file, closedEntry, [18]), file);
+  assert.deepEqual([settled.state, settled.discardedWrite], ["current", false]);
+  assert.ok(fs.readFileSync(file).equals(closedEntry));
 });
 
 /** A G64 whose tracks are the raw bytes that the snapshot of `image` holds. */
@@ -201,7 +196,7 @@ test("a VICE that writes no snapshot of the disk leaves the state unknown", asyn
 });
 
 /** A client on a VICE whose drive 8 holds `disk` with track 18 pending; every command that moves the head writes it. */
-function attachedDrive(file, disk, known) {
+function attachedDrive(file, disk) {
   const pending = [18];
   const drive = { portB: 0, pcr: 0xee };
   const write = () => {
@@ -223,14 +218,12 @@ function attachedDrive(file, disk, known) {
   backend.withClient = async (fn) => fn(monitor);
   backend.withMonitor = async (fn) => fn(monitor);
   backend.attachedImages.set(8, file);
-  backend.attachedImageBytes.set(8, known);
   const client = new C64Client("http://127.0.0.1:1");
   client.facadePromise = Promise.resolve(backend);
   return { backend, client, drive };
 }
 
 test("no operation lets the drive write a pending track into an image that the host rebuilt", async (t) => {
-  const mounted = image([18, 0, 1]);
   const saved = image([18, 0, 2], [17, 0, 3]);
   const rebuilt = image([18, 0, 7], [17, 0, 8]);
   const operations = {
@@ -245,10 +238,10 @@ test("no operation lets the drive write a pending track into an image that the h
   };
   for (const [name, run] of Object.entries(operations)) {
     const file = workFile(t, rebuilt);
-    await run(attachedDrive(file, saved, mounted));
+    await run(attachedDrive(file, saved));
     assert.ok(fs.readFileSync(file).equals(rebuilt), `${name} changed the rebuilt image`);
     const own = workFile(t, image([18, 0, 1], [17, 0, 3]));
-    await run(attachedDrive(own, saved, mounted));
+    await run(attachedDrive(own, saved));
     assert.ok(fs.readFileSync(own).equals(saved), `${name} lost the drive's own write`);
   }
   fs.rmSync(path.join(os.tmpdir(), `drive-image-${process.pid}.vsf`), { force: true });
@@ -259,7 +252,7 @@ test("list_drives waits for the drive, has it write the track and reports the ho
   const hostImage = async ({ backend }) => (await backend.drivesList()).find((entry) => entry.id === "drive8")?.hostImage;
   const open = (bytes = image([18, 0, 1], [17, 0, 3])) => {
     const file = workFile(t, bytes);
-    return { file, ...attachedDrive(file, saved, image([18, 0, 1])) };
+    return { file, ...attachedDrive(file, saved) };
   };
 
   const closing = open();
@@ -328,6 +321,14 @@ for (const format of ["d64", "g64"]) {
       await save(call, "HISCORE");
       assert.deepEqual((await drive8(call)).hostImage, { state: "current" });
       assert.match(listing(file), /\d+\s+"hiscore"\s+seq/, "the directory entry is closed");
+
+      // The same high score again: its data track ends as it was, only the directory differs.
+      for (let round = 0; round < 2; round += 1) {
+        await call("c64_program", { op: "upload_run_basic", program: '10 OPEN 15,8,15,"S0:HISCORE":CLOSE 15\n20 OPEN 2,8,2,"HISCORE,S,W"\n30 PRINT#2,"9999"\n40 CLOSE 2\n50 PRINT "AG";"AIN"' });
+        await call("c64_memory", { op: "wait_for_text", pattern: "AGAIN", timeoutMs: 60_000 });
+        assert.deepEqual((await drive8(call)).hostImage, { state: "current" });
+        assert.match(listing(file), /[1-9]\d*\s+"hiscore"\s+seq/, `round ${round}: the saved file stays closed`);
+      }
 
       // A second save that nobody flushed, then a rebuild on the host.
       await save(call, "SECOND");
