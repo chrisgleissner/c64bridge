@@ -1318,7 +1318,7 @@ export class C64Client {
     }
   }
 
-  /** Uploads a cartridge image and runs it (Ultimate only). */
+  /** Uploads a cartridge image and runs it. */
   async runCrt(crt: Uint8Array | Buffer): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;

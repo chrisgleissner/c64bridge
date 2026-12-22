@@ -55,7 +55,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "run_crt",
       ensureDescriptor(programDescriptorIndex, "run_crt").inputSchema,
-      { description: "Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2)." },
+      { description: "Run a CRT cartridge image (Ultimate path; host path on VICE or with location host)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "run_crt", rawArgs, ctx),
   },
@@ -137,7 +137,6 @@ export const programModule = defineToolModule({
         upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read",
       },
       tags: ["programs", "execution", "grouped"],
-      operationPlatforms: { run_crt: ["c64u", "u2"] },
       operationToolNames: {
         load_prg: "load_prg",
         run_crt: "run_crt",

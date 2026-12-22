@@ -370,7 +370,7 @@ viceIntegrationSuite("device: ViceBackend basic operations", { timeout: VICE_SUI
     await assert.rejects(() => facade.loadPrgFile("/tmp/test.prg"));
   });
 
-  await t.test("runCrtFile throws unsupported", async () => {
+  await t.test("runCrtFile reports a missing file", async () => {
     await assert.rejects(() => facade.runCrtFile("/tmp/test.crt"));
   });
 
