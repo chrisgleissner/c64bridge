@@ -157,6 +157,8 @@ const PASSIVE = new Set(["LDA", "LDX", "LDY", "CMP", "CPX", "CPY", "BIT", "AND",
 /** KERNAL calls that read the keyboard: a loop around them waits for a key. */
 const KEY_CALLS = new Set([0xffe4, 0xff9f, 0xf13e, 0xea87]);
 const LONGEST_WAIT = 24;
+/** One instruction takes at most some 60 cycles, with an interrupt and the cycles that the VIC takes. */
+const LONGEST_INSTRUCTION = 100;
 /** SCNKEY of the KERNAL. */
 const KEY_SCAN = 0xea87;
 const MASK_COLOURS = 0x0f;
@@ -284,6 +286,15 @@ export class Replay {
     return screenCodesToAscii(this.ram.subarray(layout.baseAddress, Math.min(0x10000, layout.baseAddress + 1000)), { columns: 40, rows: 25, charset: layout.charset });
   }
 
+  /** Whether the answer to CPU History Get goes on where the replay is; if not, it has too few entries. */
+  follows(frame: Buffer, metadata: readonly ViceRegisterMetadata[]): boolean {
+    if (Number.isNaN(this.last) || frame.readUInt32LE(12) === 0) return true;
+    return cycleAt(frame, 16 + itemLayout(frame, 16, metadata).cycle) - this.last <= LONGEST_INSTRUCTION;
+  }
+
+  /** Memory that was changed from outside, while the machine stood still. */
+  poke(address: number, bytes: readonly number[]): void { this.ram.set(bytes, address); }
+
   /**
    * Replays the answer to CPU History Get. It may begin with instructions that are known already. Returns the number of new
    * ones. The items of VICE 3.10 have one size, which is checked.
@@ -304,8 +315,7 @@ export class Replay {
         const middle = (low + high) >> 1;
         if (cycleAt(frame, base + middle * stride + at.cycle) <= this.last) low = middle + 1; else high = middle;
       }
-      // One instruction takes at most some 60 cycles, with an interrupt and the cycles that the VIC takes.
-      if (low === 0 && cycleAt(frame, base + at.cycle) - this.last > 100) this.gap = true;
+      if (low === 0 && cycleAt(frame, base + at.cycle) - this.last > LONGEST_INSTRUCTION) this.gap = true;
     }
     for (let index = low; index < count && !this.end; index += 1) {
       const item = base + index * stride;

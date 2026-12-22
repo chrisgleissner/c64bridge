@@ -52,6 +52,9 @@ function directions(value: string | readonly string[], path: string): JoyDirecti
   return names as JoyDirection[];
 }
 
+/** What the port gives for `"fire left"` or `["fire", "left"]`. */
+export const joystickMask = (value: string | readonly string[], path: string): number => joystickByte(directions(value, path));
+
 function byteTest(name: string, value: unknown, symbols: ReadonlyMap<string, number>, path: string): ByteTest {
   const address = resolveAddress(name, symbols, path);
   const number = (text: unknown): number => {
@@ -79,7 +82,7 @@ export function parseScript(steps: readonly ScriptStep[], symbols: ReadonlyMap<s
     for (const [name, value] of Object.entries({ text, noText })) if (value !== undefined && typeof value !== "string") fail(`${path}.expect.${name}`, "must be a string.");
     const joy = ([1, 2] as const).flatMap((port) => {
       const value = port === 1 ? step.joy1 : step.joy2;
-      return value === undefined ? [] : [{ port, mask: joystickByte(directions(value, `${path}.joy${port}`)) }];
+      return value === undefined ? [] : [{ port, mask: joystickMask(value, `${path}.joy${port}`) }];
     });
     const words = [step.joy1, step.joy2].filter((value) => value !== undefined).map((value) => typeof value === "string" ? value : value!.join("+"));
     return {

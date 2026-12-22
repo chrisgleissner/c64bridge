@@ -1,7 +1,7 @@
 /** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports everything that is wrong with it. */
 import fs from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
@@ -9,6 +9,8 @@ import { MANIFEST_FILE } from "../project/manifest.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { reportRun, reportText, type RunReport } from "../testing/review/report.js";
 import { runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { parseExpression } from "../testing/review/expression.js";
+import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
 import { different, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
@@ -25,6 +27,8 @@ export interface CheckArgs {
   readonly symbolsFile?: string;
   readonly frames?: number;
   readonly script?: readonly ScriptStep[];
+  readonly pilot?: readonly PilotRule[];
+  readonly watch?: readonly string[];
   readonly bothStandards?: boolean;
 }
 
@@ -120,6 +124,16 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => (fault.length > 240 ? `${fault.slice(0, 237)}...` : fault)).join(" ")}`];
 }
 
+/** What the rules and the watched values show differently on the other standard. */
+function otherPlay(first: Checked, second: Checked, name: string): string[] {
+  const watched = second.watch?.summary();
+  const unused = second.pilot?.unused;
+  return [
+    ...(watched !== undefined && watched !== first.watch?.summary() ? [`Watched on ${name}: ${watched}.`] : []),
+    ...(second.pilot && unused !== first.pilot?.unused ? [`Pilot rules never used on ${name}: ${unused ?? "none"}.`] : []),
+  ];
+}
+
 async function snapshotOf(client: ViceClient): Promise<Uint8Array> {
   const directory = await mkdtemp(path.join(tmpdir(), "c64bridge-check-"));
   try {
@@ -132,35 +146,54 @@ async function snapshotOf(client: ViceClient): Promise<Uint8Array> {
 }
 
 const STANDARD = "MachineVideoStandard";
+/** With fewer processors two emulators at once take longer than one after the other. */
+const CORES_FOR_TWO = 4;
+
+type Boot = () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch }
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
   const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
   const steps = parseScript(args.script ?? [], built.symbols);
+  const rules = parsePilot(args.pilot ?? [], built.symbols);
+  const watched = (args.watch ?? []).map((source, index) => parseExpression(source, built.symbols, `$.watch[${index}]`));
   const frames = args.frames ?? CHECK_FRAMES;
   const here = await ctx.client.viceRunsHere();
-  let done = 0;
+  const progress = [0, 0];
   const runs = args.bothStandards ? 2 : 1;
-  const run = async (client: ViceClient, bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>) => {
+  const run = async (client: ViceClient, bootToBasic: Boot, index = 0): Promise<Checked> => {
     const player = new ScriptPlayer(steps, PATIENCE);
+    const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
+    const watch = watched.length > 0 ? new Watch(watched) : undefined;
     const result = await runForReview(client, {
       prg: built.prg, frames, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
-      onProgress: (frame) => ctx.reportProgress?.(done * frames + Math.min(frame, frames), runs * frames, `frame ${frame}`),
+      ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
+      onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
     });
-    done += 1;
-    return { result, report: judge(result, player, names, built.lines) };
+    progress[index] = frames;
+    return { result, report: judge(result, player, names, built.lines), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
+  const parallel = here && availableParallelism() >= CORES_FOR_TWO;
   const { first, second } = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
     setViceSymbols(built.symbols.entries());
     setProgramSegments(built.segments);
     if (!args.bothStandards) return { first: await run(client, tools.bootToBasic), second: undefined };
-    // The other standard comes first, so that the program goes on in the machine that was set up.
     const standard = Number((await client.resourceGet(STANDARD)).value);
     const other = standard === 2 ? 1 : 2;
+    const name = other === 2 ? "NTSC" : "PAL";
+    if (parallel) {
+      const beside = ctx.client.viceSecondEmulator({ args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its.bootToBasic, 1));
+      const [first, second] = await Promise.allSettled([run(client, tools.bootToBasic), beside]);
+      if (first.status === "rejected") throw first.reason;
+      if (second.status === "rejected") throw second.reason;
+      return { first: first.value, second: { ...second.value, name } };
+    }
+    // The other standard comes first, so that the program goes on in the machine that was set up.
     let second;
     try {
       await client.resourceSet(STANDARD, other);
-      second = { ...await run(client, tools.bootToBasic), name: other === 2 ? "NTSC" : "PAL" };
+      second = { ...await run(client, tools.bootToBasic, 1), name };
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
@@ -169,7 +202,9 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
   const extra = [
-    ...(second ? otherStandard(first.report, second.report, second.name) : []),
+    ...(first.pilot ? [first.pilot.summary()] : []),
+    ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
+    ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
     ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
   ];
   const text = reportText(first.report, extra);

@@ -25,6 +25,14 @@ const step = objectSchema({
   additionalProperties: false,
 });
 
+const rule = objectSchema({
+  properties: {
+    if: optionalSchema(stringSchema({ minLength: 1, maxLength: 400 })), joy1: optionalSchema(joystick), joy2: optionalSchema(joystick), key: optionalSchema(text),
+    shot: optionalSchema(stringSchema({ minLength: 1, maxLength: 40 })), set: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), end: optionalSchema(booleanSchema()),
+  },
+  additionalProperties: false,
+});
+
 const schema = objectSchema({
   description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}) in warp and reports each fault with label and line, plus one image.`,
   properties: {
@@ -34,6 +42,8 @@ const schema = objectSchema({
     symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
     frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
     script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
+    pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
+    watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
     bothStandards: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
   },
   required: ["op"],

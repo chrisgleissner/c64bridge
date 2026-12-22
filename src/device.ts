@@ -9,6 +9,7 @@ import { readHostFile, resolveHostPath, DISK_IMAGE_MAX_READ_BYTES } from "./host
 import { sysEntryProblem } from "./prgRange.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import net from "node:net";
 import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
@@ -1724,6 +1725,35 @@ export class ViceBackend implements C64Facade {
     });
   }
 
+  /**
+   * Starts a second emulator with the settings of this one, in warp mode and without a window, and stops it after `fn`.
+   * Two runs that do not depend on each other then take the time of one. Its first `bootToBasic` finds a machine that has
+   * just booted and resets nothing.
+   */
+  async withSecondEmulator<T>(options: { readonly args?: readonly string[] }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
+    if (!this.manageProcess) throw new Error("A second VICE can only be started where this server starts VICE itself.");
+    const second = new ViceBackend({});
+    Object.assign(second, {
+      exe: this.exe, binaryProblem: this.binaryProblem, directory: this.directory, host: DEFAULT_VICE_HOST, port: await freeLocalPort(),
+      warp: true, visible: false, extraArgs: [...this.extraArgs, ...options.args ?? []],
+    });
+    try {
+      return await second.withExclusiveMonitor((client, tools) => {
+        let fresh = true;
+        return fn(client, { ...tools, bootToBasic: () => {
+          if (!fresh) return tools.bootToBasic();
+          fresh = false;
+          return waitForBootedPrompt(client, { timeoutMs: 20_000 });
+        } });
+      });
+    } finally {
+      ViceBackend.instances.delete(second);
+      const handle = ViceBackend.supervisors.get(second.supervisorKey());
+      // It has no disk to write back.
+      if (handle) await ViceBackend.stopSupervisor(second.supervisorKey(), handle, 0);
+    }
+  }
+
   async ping(): Promise<boolean> {
     const attempts = 8;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -3097,6 +3127,18 @@ function resolveViceLaunch(
       isResourceDirectory,
     }),
   };
+}
+
+/** A port of 127.0.0.1 on which nothing listens now. */
+function freeLocalPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
 }
 
 function buildManagedViceProcessOptions(input: ManagedViceProcessOptionsInput): ViceProcessOptions {

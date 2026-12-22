@@ -15,10 +15,13 @@ import type { CrashInput } from "../crashDiagnosis.js";
 import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
 import { inSystem, Replay } from "./replay.js";
+import type { Pilot, PilotTurn } from "./pilot.js";
 import type { Input, ScriptPlayer } from "./script.js";
+import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
 
 /** The Binary Monitor commands of a checked run; ViceClient has them, tests pass a fake. */
 export interface ReviewMonitor extends ViceScenarioMonitor {
+  batch: RunAheadMonitor["batch"];
   registersAvailable(memspace?: 0): Promise<ViceRegisterMetadata[]>;
   registersGet(memspace?: 0): Promise<Array<{ readonly id: number; readonly size: number; readonly value: number }>>;
   stepInstructions(count?: number, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean>;
@@ -29,6 +32,10 @@ export interface RunOptions {
   readonly prg: Uint8Array;
   readonly frames: number;
   readonly player: ScriptPlayer;
+  /** Rules for every frame; its inputs begin when the script is over. */
+  readonly pilot?: Pilot;
+  /** Called for each frame of the replay with the memory at its end. */
+  readonly onFrame?: (frame: number, byte: (address: number) => number) => void;
   readonly bootToBasic: ViceScenarioOptions["bootToBasic"];
   /** Writes a snapshot of the machine and gives its bytes; the interrupt masks of the chips can be read in no other way. */
   readonly snapshot?: () => Promise<Uint8Array>;
@@ -53,14 +60,18 @@ const STRETCH = 60_000;
 /** While a text is awaited the input must follow soon: about two frames. */
 const WATCH = 9_000;
 const STEP_TIMEOUT_MS = 6_000;
-/** VICE keeps a million entries; the drive's CPU writes there as well. */
-const STRETCHES_PER_HISTORY = 6;
 const MOST_PICTURES = 6;
+/** Pictures that the rules ask for come in addition. */
+const MOST_SHOTS = 6;
 const MOST_DIAGNOSES = 3;
 /** Instructions that a diagnosis reads, as c64_debug diagnose does: one frame or two. */
 const DIAGNOSED = 8192;
 /** So many addresses executed for the first time are a new part of the program. */
 const NEW_CODE = 40;
+/** Instructions of one frame at most, all of 2 cycles. */
+const FRAME_INSTRUCTIONS = 9_900;
+/** After so many instructions the history is emptied: it holds a million entries, and the drive's CPU writes there as well. */
+const HISTORY_INSTRUCTIONS = 5 * STRETCH;
 const SETTLE = 14;
 /** The scaler of VICE's window costs three quarters of the time of a frame without a GPU, and nobody watches the run. */
 const FILTER = "VICIIFilter";
@@ -111,7 +122,14 @@ class Runner {
   private readonly inputs: Array<{ frame: number; label: string }> = [];
   private readonly releases: Array<{ frame: number; port: 1 | 2 }> = [];
   private wanted: Array<{ frame: number; label: string }> = [];
-  private stretches = 0;
+  private shots = 0;
+  /** The rules have ended the run. */
+  private ended = false;
+  /** Instructions of the last frame, and those that VICE has executed since the history was emptied. */
+  private perFrame = FRAME_INSTRUCTIONS;
+  private kept = 0;
+  /** The replay has read further than the answer that it asked for. */
+  private ahead = false;
   private cyclesPerInstruction = 3.4;
   private latest: Buffer | undefined;
   private latestNew = 0;
@@ -127,14 +145,14 @@ class Runner {
     this.replay = await this.startReplay();
     const { replay } = this;
     const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]! };
-    replay.onFrame = (frame) => player.frame(frame, view);
+    replay.onFrame = (frame) => { player.frame(frame, view); options.onFrame?.(frame, view.byte); };
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
-      if (this.over(frame)) break;
+      if (this.over(frame) || this.ended) break;
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
         if (this.wanted.length > 0) await this.takePicture();
@@ -146,11 +164,12 @@ class Runner {
         const { port } = this.releases.shift()!;
         if (!this.releases.some((release) => release.port === port)) await driver.applyJoystick(port, 0xff);
       }
-      if (this.wanted.length > 0 && this.wanted[0]!.frame <= replay.completed) await this.takePicture();
+      while (this.wanted.length > 0 && this.wanted[0]!.frame <= replay.completed) await this.takePicture();
       if (player.done && replay.completed >= end) break;
       if (!player.done) end = Math.max(end, replay.completed + 1);
       const target = Math.min(end, ...[player.next, this.releases[0]?.frame, this.wanted[0]?.frame].filter((value) => value !== undefined).map((value) => Math.max(value!, replay.completed + 1)));
-      await this.advance(target, player.waiting ? WATCH : STRETCH);
+      if (options.pilot) await this.fly(options.pilot, target);
+      else await this.advance(target, player.waiting ? WATCH : STRETCH);
     }
     await this.finish();
     return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image };
@@ -182,6 +201,74 @@ class Runner {
     return new Replay({ ram, rom: seen, io, timing, line: named("LIN"), cycle: named("CYC"), image: { start: image.address, end: image.address + image.bytes.length } });
   }
 
+  /**
+   * Frame by frame to `target`, with a stop at the start of each one: VICE takes the commands of the monitor there. The
+   * memory that the rules read comes first, so the next frame runs while the last one is replayed. It ends earlier when
+   * the run loop has something to do.
+   */
+  private async fly(pilot: Pilot, target: number): Promise<void> {
+    const { client, replay, options } = this;
+    const { player } = options;
+    const next = (joy: PilotTurn["joy"]) => client.batch(() => {
+      const joysticks = joy.map(({ port, mask }) => client.joyportSet(port, mask));
+      const exit = client.exitMonitor();
+      const memory = Promise.all(pilot.reads.map(({ from, to }) => client.memGet(from, to)));
+      const history = client.cpuHistoryFrame(Math.min(FRAME_INSTRUCTIONS, Math.ceil(this.perFrame * 1.3) + 300));
+      const sent = Promise.all([...joysticks, exit, memory, history]);
+      sent.catch(() => {}); // a failure is seen where its answer is awaited
+      return { memory, history };
+    }, BATCH_TIMEOUT_MS);
+    if (this.kept > HISTORY_INSTRUCTIONS) { await startFreshHistory(client); this.kept = 0; }
+    let frame = replay.completed + 1;
+    let running = next([]);
+    for (;;) {
+      options.signal?.throwIfAborted();
+      const memory = await running.memory;
+      const byte = (address: number) => {
+        const index = pilot.reads.findIndex(({ from, to }) => address >= from && address <= to);
+        return index < 0 ? 0 : memory[index]![address - pilot.reads[index]!.from]!;
+      };
+      const turn = pilot.frame({ frame, byte }, player.done && this.releases.length === 0);
+      for (const { port } of turn.joy) await this.driver.attachJoystick(port);
+      const pause = turn.end || turn.shots.length > 0 || turn.stores.length > 0 || turn.keys.length > 0 || player.inputs.length > 0
+        || frame >= target || this.kept > HISTORY_INSTRUCTIONS || this.over(replay.completed);
+      const done = running;
+      if (!pause) running = next(turn.joy);
+      await this.follow(done.history);
+      if (pause) return await this.obey(turn, frame);
+      frame += 1;
+      if (replay.end) { await this.follow(running.history); return; }
+    }
+  }
+
+  /** What the rules want while the machine stands still. */
+  private async obey({ joy, keys, shots, stores, end }: PilotTurn, frame: number): Promise<void> {
+    const { client, driver, replay } = this;
+    for (const { port, mask } of joy) await client.joyportSet(port, mask);
+    for (const { address, bytes } of stores) {
+      await client.memSet(address, Buffer.from(bytes));
+      replay.poke(address, bytes);
+    }
+    for (const key of keys) await driver.typeKeys(key);
+    for (const label of shots) if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label }); }
+    this.ended ||= end;
+  }
+
+  /** The replay of one frame. An answer that begins too late is read again with all that VICE gives. */
+  private async follow(history: Promise<Buffer>): Promise<void> {
+    const { client, replay } = this;
+    let frame = await history;
+    const known = this.ahead;
+    this.ahead = !replay.follows(frame, this.metadata);
+    // VICE may have run the next frame already, whose own answer then brings nothing new.
+    if (this.ahead) frame = await client.cpuHistoryFrame(0xffff);
+    const before = replay.instructions;
+    this.digest(frame, FRAME_INSTRUCTIONS, known);
+    const added = replay.instructions - before;
+    this.perFrame = Math.max(added, this.perFrame * 0.9);
+    this.kept += added;
+  }
+
   /** Lets the CPU run towards the start of frame `target`; it may stop earlier or a little later. */
   private async advance(target: number, most: number): Promise<void> {
     const { replay } = this;
@@ -210,17 +297,17 @@ class Runner {
   private async execute(count: number): Promise<Buffer> {
     const { client } = this;
     this.options.signal?.throwIfAborted();
-    if (this.stretches % STRETCHES_PER_HISTORY === STRETCHES_PER_HISTORY - 1) await startFreshHistory(client);
-    this.stretches += 1;
+    if (this.kept + count > HISTORY_INSTRUCTIONS) { await startFreshHistory(client); this.kept = 0; }
+    this.kept += count;
     await client.stepInstructions(count, { waitForStopMs: STEP_TIMEOUT_MS });
     return await client.cpuHistoryFrame(Math.min(0xffff, count + 8));
   }
 
-  private digest(frame: Buffer, count: number): void {
+  private digest(frame: Buffer, count: number, known = false): void {
     const { replay } = this;
     const before = replay.last;
     const added = replay.feed(frame, this.metadata);
-    if (added === 0 && !replay.end) throw new Error("The CPU executed no instruction, or VICE keeps no CPU history: the check needs VICE 3.10 or later.");
+    if (added === 0 && !replay.end && !known) throw new Error("The CPU executed no instruction, or VICE keeps no CPU history: the check needs VICE 3.10 or later.");
     if (added > 100 && !Number.isNaN(before)) this.cyclesPerInstruction = Math.max(2, (replay.last - before) / added);
     this.latest = frame;
     this.latestNew += replay.fresh;
@@ -248,7 +335,7 @@ class Runner {
     const { options, replay } = this;
     let chips: ChipState | undefined;
     try { chips = options.snapshot ? parseChipState(await options.snapshot()) : undefined; } catch { /* the diagnosis says less without it */ }
-    if (this.latest && this.latest.readUInt32LE(12) < DIAGNOSED && replay.instructions > this.latest.readUInt32LE(12) && this.stretches % STRETCHES_PER_HISTORY > 1) {
+    if (this.latest && this.latest.readUInt32LE(12) < DIAGNOSED && replay.instructions > this.latest.readUInt32LE(12) && this.kept > DIAGNOSED) {
       this.latest = await this.client.cpuHistoryFrame(DIAGNOSED);
     }
     this.diagnose(chips);

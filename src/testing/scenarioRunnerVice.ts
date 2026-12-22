@@ -435,7 +435,8 @@ export class ViceScenarioDriver implements FuzzDriver {
     this.forget(id);
   }
 
-  async applyJoystick(port: 1 | 2, activeLow: number): Promise<void> {
+  /** Puts the joystick that the monitor moves on a port, if it is not there. */
+  async attachJoystick(port: 1 | 2): Promise<void> {
     if (!this.savedJoyport.has(port)) {
       // Attached on first use: on port 1 the device's low bits 5-7 look like held keys to the keyboard scan.
       const resource = `JoyPort${port}Device`;
@@ -444,6 +445,10 @@ export class ViceScenarioDriver implements FuzzDriver {
       this.savedJoyport.set(port, Number.isFinite(id) ? id : undefined);
       if (id !== VICE_JOYPORT_IO_SIMULATION) await this.monitor.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
     }
+  }
+
+  async applyJoystick(port: 1 | 2, activeLow: number): Promise<void> {
+    await this.attachJoystick(port);
     await this.monitor.joyportSet(port, activeLow);
   }
 
