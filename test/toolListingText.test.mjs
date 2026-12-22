@@ -1,10 +1,11 @@
 // The listing of a tool is sent with every request of a client. Claude Code cuts a description at 4,096
 // characters, and Codex drops every description inside an input schema above 5,000 bytes.
+import { readFileSync } from "node:fs";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { LISTING_TEXT } from "../src/tools/listingText.js";
-import { publishedInputSchema, publishedToolDescription } from "../src/tools/types.js";
+import { publishedInputSchema, publishedToolDescription, publishedToolMeta } from "../src/tools/types.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 
 const DESCRIPTION_LIMIT = 4096;
@@ -68,4 +69,29 @@ test("a refused call states the correct form, because the listing does not hold 
   assert.match(await refused("c64_memory", { op: "read", address: "$0400", length: 99999 }), /minimum: 1; maximum: 4096; received: 99999/);
   assert.match(await refused("c64_input", { op: "joystick", port: 0, controls: ["up"], action: "tap" }), /minimum: 1; maximum: 2; received: 0/);
   assert.match(await refused("c64_program", { op: "batch_run", programs: [{ path: "a.prg" }], resetDelay: 1 }), /did you mean "resetDelayMs"/);
+});
+
+// Claude Code finds a deferred tool by the words of its name, description and search hint; other clients ignore the hint.
+test("the words of a request find its tool", () => {
+  const queries = JSON.parse(readFileSync(new URL("./fixtures/tool-search-queries.json", import.meta.url), "utf8"));
+  const texts = tools.map(({ tool, description }) => {
+    const hint = publishedToolMeta(tool.metadata, { tool: tool.name })["anthropic/searchHint"];
+    assert.ok(hint, `${tool.name} has no search hint`);
+    return { name: tool.name, words: new Set(`${tool.name} ${description} ${hint}`.toLowerCase().split(/[^a-z0-9]+/)) };
+  });
+  const filler = new Set(["a", "the", "to", "on", "from", "did", "my", "take", "up", "c64"]);
+  for (const [query, expected] of queries) {
+    if (!texts.some(({ name }) => name === expected)) continue;
+    const words = query.toLowerCase().split(" ").filter((word) => !filler.has(word));
+    const scores = texts.map(({ name, words: known }) => ({ name, score: words.filter((word) => known.has(word)).length }));
+    const best = Math.max(...scores.map(({ score }) => score));
+    assert.ok(best > 0 && scores.find(({ name }) => name === expected).score === best, `"${query}": ${JSON.stringify(scores.filter(({ score }) => score === best))}`);
+  }
+});
+
+test("an operation that runs on more backends than its tool says so", () => {
+  const { description } = tools.find(({ tool }) => tool.name === "c64_debug");
+  assert.match(description.split("\n")[0], / \[vice\]$/);
+  assert.match(description, /^- diagnose\(.*\) \[every backend\]: /m);
+  assert.match(description, /^- profile_border\(.*\) \[c64u, vice\]: /m);
 });

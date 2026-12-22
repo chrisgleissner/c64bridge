@@ -1,0 +1,22 @@
+[
+  ["play a tune on the c64", "c64_sound"],
+  ["compose music score", "c64_sidwave"],
+  ["convert midi to sid", "c64_sidwave"],
+  ["mount d64 image", "c64_disk"],
+  ["turn disk drive on", "c64_drive"],
+  ["take screenshot", "c64_graphics"],
+  ["read text on the screen", "c64_memory"],
+  ["type on the keyboard", "c64_input"],
+  ["change turbo speed setting", "c64_config"],
+  ["reboot the commodore", "c64_system"],
+  ["build C source project", "c64_project"],
+  ["run basic program", "c64_program"],
+  ["why did my program crash", "c64_debug"],
+  ["automated game test", "c64_test"],
+  ["print a page", "c64_printer"],
+  ["switch from emulator to real hardware", "c64_select_backend"],
+  ["look up documentation", "c64_rag"],
+  ["rip sprites from memory", "c64_extract"],
+  ["stream video udp", "c64_stream"],
+  ["emulator snapshot", "c64_vice"]
+]

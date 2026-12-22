@@ -353,14 +353,15 @@ export function publishedToolDescription(tool: ToolDescriptor): string {
   const text = ownValue(LISTING_TEXT, tool.name);
   const summary = `${text?.description ?? tool.description}${backendMark(tool.metadata.platforms)}`;
   if (!operations) return summary;
-  const { operationPlatforms, operationEffects } = tool.metadata;
+  const { operationPlatforms, operationEffects, platforms: toolPlatforms } = tool.metadata;
   const lines = operations.map(({ op, description, required, optional }) => {
     const listed = optional.filter((name) => !text?.unlisted?.includes(name));
     const parameters = [...required, ...listed.map((name) => `${name}?`)].join(", ");
     const purpose = ownValue(text?.ops, op) ?? description;
     const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
     const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
-    return `- ${op}${parameters ? `(${parameters})` : ""}${backendMark(platforms)}`
+    const mark = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [every backend]" : "");
+    return `- ${op}${parameters ? `(${parameters})` : ""}${mark}`
       + `${effect === "destructive" ? " [destructive]" : ""}${purpose ? `: ${purpose}` : ""}`;
   });
   return [summary, ...lines].join("\n");
@@ -378,7 +379,7 @@ const PUBLISHED_TOOL_META_KEYS = [
  */
 export function publishedToolMeta<T extends object>(
   metadata: T,
-  options: { verbose?: boolean } = {},
+  options: { verbose?: boolean; tool?: string } = {},
 ): Partial<T> {
   const verbose = options.verbose ?? process.env.C64BRIDGE_VERBOSE_SCHEMA === "1";
   if (verbose) return metadata;
@@ -387,6 +388,8 @@ export function publishedToolMeta<T extends object>(
   for (const key of PUBLISHED_TOOL_META_KEYS) {
     if (source[key] !== undefined) published[key] = source[key];
   }
+  const hint = options.tool === undefined ? undefined : ownValue(LISTING_TEXT, options.tool)?.searchHint;
+  if (hint) published["anthropic/searchHint"] = `C64 ${hint}`;
   return published as Partial<T>;
 }
 

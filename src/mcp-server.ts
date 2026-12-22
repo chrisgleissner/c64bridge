@@ -442,7 +442,7 @@ async function main() {
           description: publishedToolDescription(tool),
           inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name }) as Tool["inputSchema"],
           ...(tool.annotations ? { annotations: tool.annotations } : {}),
-          _meta: publishedToolMeta(tool.metadata),
+          _meta: publishedToolMeta(tool.metadata, { tool: tool.name }),
         })),
       };
       const latency = Date.now() - startedAt;

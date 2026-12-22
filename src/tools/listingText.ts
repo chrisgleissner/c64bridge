@@ -9,6 +9,8 @@ import type { JsonSchema } from "./types.js";
  */
 export interface ListingText {
   readonly description?: string;
+  /** Words of requests that need this tool. Claude Code searches them (_meta anthropic/searchHint) and does not pass them to the model. */
+  readonly searchHint?: string;
   readonly ops?: Readonly<Record<string, string>>;
   /** A text replaces the description; a schema replaces the whole published property. */
   readonly params?: Readonly<Record<string, string | JsonSchema>>;
@@ -25,6 +27,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.",
+    searchHint: "run start launch load BASIC program listing, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).",
@@ -71,6 +74,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_memory: {
     description: "Read, write, search and disassemble memory; read the text screen; wait for a text or state.",
+    searchHint: "read write peek poke RAM memory address, hex dump, disassemble, search bytes, copy fill compare, read text on the screen, wait for text, list BASIC, find lives variable, zero page",
     ops: {
       read: "Up to 4096 bytes.",
       write: "Write hex bytes; with expected only if the old bytes match.",
@@ -110,6 +114,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_system: {
     description: "Pause, reset, reboot, power off; Ultimate menu; background tasks.",
+    searchHint: "reset reboot restart, pause resume, power off, Ultimate menu, background task",
     ops: {
       ...bare("pause", "resume", "stop_task", "stop_all_tasks", "list_tasks"),
       reset: "Soft reset.",
@@ -135,11 +140,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_select_backend: {
     description: "Switch between C64U/U64, U2 cartridge and VICE.",
+    searchHint: "switch emulator VICE to real hardware device C64 Ultimate U64 cartridge",
     ops: bare("select"),
     params: bare("backend"),
   },
   c64_graphics: {
     description: "Screenshots and recordings; draw PETSCII, sprites and bitmaps; convert images and editor files to C64 data on the host; compare frames.",
+    searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "Record a GIF (max 30 s, 25 fps).",
       capture_frame: "Screenshot: format png returns up to 4 images, without it only frame data.",
@@ -183,11 +190,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_rag: {
     description: "Search the C64 knowledge base.",
+    searchHint: "look up documentation, search knowledge reference, how does VIC-II SID CIA KERNAL work, example code",
     ops: { basic: "BASIC V2.", asm: "6502/6510 assembly.", docs: "All: hardware, Ultimate, game development, specifications." },
     params: { q: "", k: "Results, 1-12." },
   },
   c64_disk: {
     description: "Mount, create and upload disk images; find and run programs on Ultimate storage.",
+    searchHint: "mount d64 disk image floppy, create blank disk, directory listing files, upload save file, USB SD storage, find software",
     ops: {
       ...bare("list_drives", "unmount", "file_info"),
       mount: "VICE: readonly protects drive 8, later mounts too, until readwrite.",
@@ -215,11 +224,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_drive: {
     description: "Drive power, reset, type and ROM.",
+    searchHint: "turn disk drive on off, drive 8 9, 1541 1571 1581 type, drive ROM, reset drive",
     ops: { ...bare("reset", "power_on", "power_off", "set_mode"), load_rom: "Temporary custom ROM." },
     params: { drive: "a, b, softiec, 8 or drive8.", path: "ROM file on the Ultimate.", mode: "" },
   },
   c64_printer: {
     description: "Print text, bitmaps and custom characters (Commodore, Epson). Nothing watches a job; a memory or screen read while one prints can hang it.",
+    searchHint: "print page text bitmap on printer, MPS 803, Epson",
     ops: {
       print_text: "",
       print_bitmap: "One bitmap row (Commodore BIM or Epson ESC/P).",
@@ -240,6 +251,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_config: {
     description: "Device configuration, snapshots, machine profiles, firmware information.",
+    searchHint: "change setting configuration, turbo speed MHz, REU, video standard PAL NTSC, firmware version, save restore settings, machine profile, LED",
     ops: {
       list: "Categories.",
       get: "A category, or an item with its choices.",
@@ -273,6 +285,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_extract: {
     description: "Find sprites and character sets in memory, dump memory, file statistics, firmware check.",
+    searchHint: "rip extract sprites charset from memory, dump memory to file",
     ops: {
       sprites: "Find sprites in RAM.",
       charset: "Find 2 KB character sets in RAM.",
@@ -293,6 +306,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_sound: {
     description: "Play music files, SID and sound effects; control the SID; record and check the sound; write, convert and analyse SIDWave scores on the host.",
+    searchHint: "play sid music tune song mod file, sound effect sfx, record audio, volume, silence, voice",
     ops: {
       play: "Play any music file (SIDWave, SID, MIDI, MOD, tracker, notation, PRG); reports losses.",
       sample_render: "Sample definition to WAV.",
@@ -367,11 +381,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_stream: {
     description: "Start and stop the video, audio and debug streams of the Ultimate.",
+    searchHint: "stream video audio debug over UDP network",
     ops: { status: "Whether a video stream arrives now.", start: "The device sends unencrypted UDP to target.", stop: "" },
     params: { ...bare("listenMs", "stream"), target: "IPv4 address or host name, optional :port." },
   },
   c64_debug: {
     description: "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints.",
+    searchHint: "debugger, why did program crash hang freeze black screen, breakpoint, watchpoint, single step, registers program counter, trace who writes, raster time cycles profile",
     ops: {
       ...bare("list_checkpoints", "get_checkpoint", "delete_checkpoint", "toggle_checkpoint", "set_condition", "list_registers", "get_registers", "set_registers", "step"),
       create_checkpoint: "Breakpoint, or watchpoint with operations.",
@@ -403,11 +419,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_vice: {
     description: "VICE resources and machine snapshots.",
+    searchHint: "emulator snapshot save load machine state, VICE resource setting, warp",
     ops: bare("resource_get", "resource_set", "snapshot_save", "snapshot_restore", "version"),
     params: { name: "Such as SidModel; safe prefixes only.", ...bare("value", "path") },
   },
   c64_input: {
     description: "Type text, press keys, move the joystick.",
+    searchHint: "type on the keyboard, press key, joystick fire button, control the game",
     ops: {
       write_text: "Type into the keyboard buffer.",
       key: "Press a key count times.",
@@ -428,6 +446,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_batch: {
     description: "Run several tool calls in one request.",
+    searchHint: "several calls at once, sequence",
     params: {
       commands: {
         type: "array",
@@ -442,6 +461,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_test: {
     description: "Tests by frame number, unit tests of a routine, automated play.",
+    searchHint: "automated game test, scenario assertions, replay record input, regression, unit test, fuzz random play",
     ops: {
       run_scenario: "Inputs and checks per frame.",
       unit: "Call a routine.",
@@ -471,6 +491,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_project: {
     description: "Create and build a game project.",
+    searchHint: "build compile C source assembly project, oscar64 64tass ca65 makefile, new game project, d64 crt package",
     ops: { init: "", build: "With memory map check.", status: "Build ledger and tools." },
     params: { listing: { type: "boolean" } },
   },
