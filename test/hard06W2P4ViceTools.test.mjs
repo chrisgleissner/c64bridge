@@ -7,13 +7,16 @@ import { ViceBackend } from "../src/device.js";
 import { viceModuleGroup } from "../src/tools/vice.js";
 import { memoryModule } from "../src/tools/memory.js";
 import { inputModule } from "../src/tools/input.js";
-import { setPlatform } from "../src/platform.js";
+import { getPlatformStatus, setPlatform } from "../src/platform.js";
 
 // HARD06 wave 2 P4: VICE-10 snapshot and version tools, VICE bank selection from the banks VICE
 // reports (0x82), and DEVICE-4 caller side (input tools pass the request abort signal).
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
-setPlatform("vice");
+// Bun runs several test files in one process, so the platform is set back for the next one.
+const platformBefore = getPlatformStatus().id;
+test.beforeEach(() => setPlatform("vice"));
+test.afterEach(() => setPlatform(platformBefore));
 const BANKS = [{ id: 7, name: "cpu" }, { id: 9, name: "ram" }, { id: 3, name: "io" }];
 
 function viceClient(monitor) {
