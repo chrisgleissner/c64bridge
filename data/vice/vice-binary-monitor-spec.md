@@ -782,7 +782,7 @@ In VICE 3.10 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN
 
 VICE stores `HC` in 16 bits, so only values up to 65535 mean what they say: 65536 becomes 0 and is rejected with `0x81`, and 70000 is handled as 4464. <!-- A:MON-138 -->
 
-C64 Bridge mapping: `c64_debug` uses it for CPU history in `diagnose` and `profile_frame`. <!-- A:MON-046 -->
+C64 Bridge mapping: `c64_debug` uses it for CPU history in `diagnose`, `profile_frame`, `trace` and `try_run`. <!-- A:MON-046 -->
 
 ---
 
@@ -1029,7 +1029,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | Registers Available  | `0x83` |                   `0x83` | `c64_debug.list_registers`                                                          |
 | Display Get          | `0x84` |                   `0x84` | `c64_graphics.capture_frame`                                                        |
 | VICE Info            | `0x85` |                   `0x85` | `c64_vice.version`                                                                  |
-| CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose` and `profile_frame`                               |
+| CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose`, `profile_frame`, `trace`, `try_run`               |
 | Palette Get          | `0x91` |                   `0x91` | not used                                                                            |
 | Joyport Set          | `0xa2` |                   `0xa2` | `c64_input.joystick`                                                                |
 | Userport Set         | `0xb2` |                   `0xb2` | not used                                                                            |

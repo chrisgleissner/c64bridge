@@ -749,7 +749,7 @@
     {
       "name": "Skill: memory-debug",
       "uri": "c64://skills/memory-debug",
-      "description": "Use when the user wants to read, search, compare, patch, disassemble or save C64 memory, read the screen, or wait for on-screen text.",
+      "description": "Use when the user wants to read, search, compare, patch, disassemble or save C64 memory, read the screen, wait for on-screen text, or find out why a program crashes, hangs or misbehaves.",
       "mimeType": "text/markdown"
     },
     {

@@ -883,7 +883,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       };
       if (parsed.frameClock === undefined) {
         if (parsed.routines !== undefined || parsed.mainLoop !== undefined) throw new ToolValidationError("routines and mainLoop need a frameClock.", { path: "$.frameClock" });
-        return jsonResult(await frameTimeline(ctx, Math.min(parsed.frames ?? 3, 6)), { success: true });
+        // The default of 60 is for the statistics; the timeline looks at a few frames.
+        const frames = (args as { frames?: unknown }).frames === undefined ? 3 : Math.min(parsed.frames ?? 3, 6);
+        return jsonResult(await frameTimeline(ctx, frames), { success: true });
       }
       const symbols = getViceSymbolNames();
       const given = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
