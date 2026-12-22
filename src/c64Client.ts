@@ -55,6 +55,7 @@ import {
   type ExclusiveMonitorTools,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
+  screenRemarks,
 } from "./device.js";
 import { captureConsecutiveViceFrames, FramesNotSteppedError } from "./testing/viceFrameCapture.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
@@ -1366,18 +1367,20 @@ export class C64Client {
    * that fail, or that both return $00 (not a usable VIC state), fall back to
    * the default $0400 and the upper-case set.
    */
-  async readScreenDetailed(): Promise<{ text: string; baseAddress: number; charset: "upper" | "lower"; registers?: { d018: number; dd00: number } }> {
+  async readScreenDetailed(): Promise<{ text: string; baseAddress: number; charset: "upper" | "lower"; registers?: { d018: number; dd00: number }; bitmap?: true; reverse?: string }> {
     return withDiagnosticSpan("client", "read_screen", {}, async () => {
       const facade = await this.facadePromise;
       if (facade.readScreenState) {
         const state = await facade.readScreenState();
         const text = screenCodesToAscii(state.bytes, { columns: 40, rows: 25, charset: state.charset });
-        return { text, baseAddress: state.baseAddress, charset: state.charset, ...(state.registers ? { registers: { ...state.registers } } : {}) };
+        return { text, baseAddress: state.baseAddress, charset: state.charset, ...(state.registers ? { registers: { ...state.registers } } : {}), ...screenRemarks(state.bytes, state.d011) };
       }
       let baseAddress = 0x0400;
       let charset: "upper" | "lower" = "upper";
       let registers: { d018: number; dd00: number } | undefined;
+      let d011: number | undefined;
       try {
+        d011 = (await this.readMemoryRaw(0xd011, 1, facade))[0];
         const d018 = (await this.readMemoryRaw(0xd018, 1, facade))[0];
         const dd00 = (await this.readMemoryRaw(0xdd00, 1, facade))[0];
         const layout = screenLayoutFromRegisters(d018, dd00);
@@ -1388,11 +1391,18 @@ export class C64Client {
         // Keep the defaults when the VIC registers cannot be read.
       }
       const length = Math.min(0x03e8, 0x10000 - baseAddress);
-      // All three reads use the facade resolved above, so a backend switch cannot mix two machines.
+      // All reads use the facade resolved above, so a backend switch cannot mix two machines.
       const bytes = await this.readMemoryRaw(baseAddress, length, facade);
       const text = screenCodesToAscii(bytes, { columns: 40, rows: 25, charset });
-      return { text, baseAddress, charset, ...(registers ? { registers } : {}) };
+      return { text, baseAddress, charset, ...(registers ? { registers } : {}), ...screenRemarks(bytes, d011) };
     });
+  }
+
+  /** Whether the VIC-II shows a bitmap at this moment ($D011 bit 5), so that the text screen is not visible. */
+  async showsBitmap(): Promise<boolean> {
+    const facade = await this.facadePromise;
+    const bytes = facade.readMemoryView ? await facade.readMemoryView("io", 0xd011, 1) : await this.readMemoryRaw(0xd011, 1, facade);
+    return (bytes[0]! & 0x20) !== 0;
   }
 
   async reset(): Promise<{ success: boolean; details?: unknown }> {

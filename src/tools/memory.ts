@@ -223,7 +223,7 @@ async function executeReadScreen(rawArgs: unknown, ctx: ToolExecutionContext): P
     readScreenArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Reading C64 screen contents");
 
-    const client = ctx.client as typeof ctx.client & { readScreenDetailed?: () => Promise<{ text: string; baseAddress: number; charset: "upper" | "lower" }> };
+    const client = ctx.client as typeof ctx.client & { readScreenDetailed?: () => Promise<{ text: string; baseAddress: number; charset: "upper" | "lower"; bitmap?: true; reverse?: string }> };
     const detailed = typeof client.readScreenDetailed === "function" ? await client.readScreenDetailed() : undefined;
     const screen = detailed ? detailed.text : await ctx.client.readScreen();
 
@@ -235,6 +235,8 @@ async function executeReadScreen(rawArgs: unknown, ctx: ToolExecutionContext): P
         ? {
             screenBase: `$${detailed.baseAddress.toString(16).toUpperCase().padStart(4, "0")}`,
             charset: detailed.charset,
+            ...(detailed.bitmap ? { mode: "The VIC shows a bitmap: these characters are not visible, and may be its colours." } : {}),
+            ...(detailed.reverse ? { reverse: detailed.reverse } : {}),
           }
         : {}),
     }, { text: screenText(screen), covers: ["screen", "length"] });

@@ -164,3 +164,14 @@ test("[A:TCH-110b A:TCH-110c] real VICE: a cartridge runs with its labels, and a
   });
   assert.equal(result.passed, true, JSON.stringify(result));
 }));
+
+test("[A:TOOL-733b] real VICE: the screen reader tells a bitmap and reverse video from plain text", onVice(async (call) => {
+  await call("c64_program", { op: "upload_run_basic", program: '10 PRINT CHR$(147);CHR$(18);"SELECTED"\n20 PRINT "PLAIN"\n30 GOTO 30', verify: true }).catch(() => {});
+  await call("c64_memory", { op: "wait_for_text", pattern: "PLAIN", timeoutMs: 20_000 });
+  const text = await call("c64_memory", { op: "read_screen" });
+  assert.deepEqual([text.reverse, text.mode], ["0:0-7", undefined], JSON.stringify(text));
+  await call("c64_program", { op: "upload_run_basic", program: "10 POKE 53265,59:POKE 53272,24\n20 GOTO 20" });
+  await call("c64_memory", { op: "wait_until", condition: { type: "masked", address: "$D011", mask: "20", value: "20" }, timeoutMs: 20_000 });
+  assert.match((await call("c64_memory", { op: "read_screen" })).mode, /bitmap/);
+  assert.match((await call("c64_memory", { op: "wait_for_text", pattern: "READY" })).warnings[0], /not visible/);
+}));

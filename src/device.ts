@@ -214,14 +214,37 @@ export interface ScreenState {
   readonly baseAddress: number;
   readonly charset: "upper" | "lower";
   readonly registers?: { readonly d018: number; readonly dd00: number };
+  /** $D011: bit 5 shows a bitmap, bit 6 takes the background colour from bits 6-7 of the screen code. */
+  readonly d011?: number;
 }
+
+/** What the text of a screen read does not show: that the VIC-II shows a bitmap instead, and the characters in reverse video. */
+export function screenRemarks(bytes: Uint8Array, d011: number | undefined): { bitmap?: true; reverse?: string } {
+  if (((d011 ?? 0) & 0x20) !== 0) return { bitmap: true };
+  if (((d011 ?? 0) & 0x40) !== 0) return {};
+  const runs: string[] = [];
+  for (let row = 0; row < 25; row += 1) {
+    const cells = bytes.subarray(row * 40, row * 40 + 40);
+    for (let from = 0; from < cells.length; from += 1) {
+      if (cells[from]! < 0x80) continue;
+      let to = from;
+      while (to + 1 < cells.length && cells[to + 1]! >= 0x80) to += 1;
+      // A single reversed blank is the cursor.
+      if (to > from || cells[from] !== 0xa0) runs.push(`${row}:${from}${to > from ? `-${to}` : ""}`);
+      from = to;
+    }
+  }
+  if (runs.length === 0) return {};
+  return { reverse: runs.slice(0, MAX_REVERSE_RUNS).join(", ") + (runs.length > MAX_REVERSE_RUNS ? `, and ${runs.length - MAX_REVERSE_RUNS} more` : "") };
+}
+const MAX_REVERSE_RUNS = 30;
 
 /**
  * Where the VIC-II shows the text screen: the base comes from $D018 bits 4-7 and the VIC bank
  * from $DD00 bits 0-1; $D018 bit 1 selects the lower-case set. Registers that are missing, or
  * both $00 (not a usable VIC state), give the default $0400 and the upper-case set.
  */
-export function screenLayoutFromRegisters(d018: number | undefined, dd00: number | undefined): Omit<ScreenState, "bytes"> {
+export function screenLayoutFromRegisters(d018: number | undefined, dd00: number | undefined): Omit<ScreenState, "bytes" | "d011"> {
   if (d018 === undefined || dd00 === undefined || (d018 === 0 && dd00 === 0)) {
     return { baseAddress: 0x0400, charset: "upper" };
   }
@@ -1870,16 +1893,18 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * What the VIC-II shows, on one monitor connection (one CPU stop): $D018 and $DD00 from the io bank, and the screen
+   * What the VIC-II shows, on one monitor connection (one CPU stop): $D011, $D018 and $DD00 from the io bank, and the screen
    * from the ram bank. The CPU's view would return ROM for a screen below $A000 or $E000, and RAM for the registers while
-   * $01 banks I/O out. The two registers are read alone: a block between them contains the timers of CIA 1, whose read
+   * $01 banks I/O out. The registers are read alone: a block between them contains the timers of CIA 1, whose read
    * disturbs a running disk transfer (see vice/ciaRead.ts).
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
+      let d011: number | undefined;
       try {
+        d011 = (await readViceBank(client, "io", 0xd011, 0xd011))[0];
         d018 = (await readViceBank(client, "io", 0xd018, 0xd018))[0];
         dd00 = (await readViceBank(client, "io", 0xdd00, 0xdd00))[0];
       } catch {
@@ -1888,7 +1913,7 @@ export class ViceBackend implements C64Facade {
       const layout = screenLayoutFromRegisters(d018, dd00);
       const end = Math.min(0xffff, layout.baseAddress + 0x03e8 - 1);
       const bytes = await readViceBank(client, "ram", layout.baseAddress, end);
-      return { ...layout, bytes: Uint8Array.from(bytes) };
+      return { ...layout, bytes: Uint8Array.from(bytes), ...(d011 !== undefined ? { d011 } : {}) };
     });
   }
 

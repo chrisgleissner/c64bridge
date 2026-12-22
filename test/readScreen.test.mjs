@@ -76,3 +76,46 @@ test("read_screen reports the screen base and character set", async () => {
   assert.equal(res.metadata.screenBase, "$0800");
   assert.equal(res.metadata.charset, "lower");
 });
+
+test("[A:TOOL-733b] a screen read names reverse video and a bitmap", async (t) => {
+  const mock = await startMockC64Server();
+  t.after(async () => { await mock.close(); });
+  const client = new C64Client(mock.baseUrl);
+  const { memory } = mock.state;
+  memory.fill(0x20, 0x0400, 0x0400 + 1000);
+  memory[0xd018] = 0x14;
+  memory[0xdd00] = 0x03;
+  memory[0xd011] = 0x1b;
+  assert.equal("reverse" in await client.readScreenDetailed(), false);
+  memory.fill(0x81, 0x0400 + 4 * 40, 0x0400 + 4 * 40 + 22); // row 4, columns 0-21
+  memory[0x0400 + 40 + 39] = 0x82; // the end of row 1 and the start of row 2 are two runs
+  memory[0x0400 + 80] = 0x82;
+  memory[0x0400 + 200] = 0xa0; // the cursor
+  assert.equal((await client.readScreenDetailed()).reverse, "1:39, 2:0, 4:0-21");
+  assert.equal(await client.showsBitmap(), false);
+  for (let row = 5; row < 25; row += 1) for (let column = 0; column < 4; column += 2) memory[0x0400 + row * 40 + column] = 0x81;
+  assert.match((await client.readScreenDetailed()).reverse, /, and 13 more$/);
+
+  memory[0xd011] = 0x5b; // extended colour mode: bits 6-7 choose the background
+  assert.equal("reverse" in await client.readScreenDetailed(), false);
+  memory[0xd011] = 0x3b;
+  const { bitmap, reverse } = await client.readScreenDetailed();
+  assert.deepEqual([bitmap, reverse], [true, undefined]);
+  assert.equal(await client.showsBitmap(), true);
+});
+
+test("[A:TOOL-733b] read_screen and wait_for_screen_text say when the text is not visible", async () => {
+  const { memoryModule } = await import("../src/tools/memory.js");
+  const { tools } = await import("../src/tools/meta/screen.js");
+  const logger = { debug() {}, info() {}, warn() {}, error() {} };
+  const client = (detail, bitmap) => ({
+    async readScreen() { return "READY."; }, async readScreenDetailed() { return { text: "READY.", baseAddress: 0x0400, charset: "upper", ...detail }; }, showsBitmap: bitmap,
+  });
+  const read = async (detail) => (await memoryModule.invoke("read_screen", {}, { client: client(detail), logger })).metadata;
+  assert.match((await read({ bitmap: true })).mode, /bitmap.*not visible/);
+  assert.equal((await read({ reverse: "4:0-21" })).reverse, "4:0-21");
+  const wait = async (bitmap) => (await tools[0].execute({ pattern: "READY" }, { client: client({}, bitmap), logger })).structuredContent.data;
+  assert.match((await wait(async () => true)).warnings[0], /bitmap.*not visible/);
+  assert.equal((await wait(async () => false)).warnings, undefined);
+  assert.equal((await wait(async () => { throw new Error("no answer"); })).matched, true);
+});
