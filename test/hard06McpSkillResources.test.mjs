@@ -62,7 +62,7 @@ test("MCP-3 initialize returns instructions for the client", async () => {
     assert.match(instructions, /`op`/);
     assert.match(instructions, /Active backend: \w+; configured: /);
     assert.match(instructions, /c64:\/\/skills\//);
-    assert.match(instructions, /c64:\/\/gamedev\/index/);
+    assert.match(instructions, /run_and_check/);
     assert.match(instructions, /location: "host"/);
     const lines = instructions.split("\n").length;
     assert.ok(lines >= 10 && lines <= 15, `${lines} lines`);

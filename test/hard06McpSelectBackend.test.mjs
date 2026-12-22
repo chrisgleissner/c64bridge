@@ -55,10 +55,16 @@ test("MCP-9 selecting the already active backend keeps labels and does not switc
 
 test("select validates its arguments like every other operation", async () => {
   const { ctx, switched } = context("c64u");
-  const reject = (args, path, text) => assert.rejects(
-    toolRegistry.invoke("c64_select_backend", { op: "select", ...args }, ctx),
-    (error) => error.kind === "validation" && error.path === path && text.test(error.message),
-  );
+  // The server turns a thrown error into an error result; an error about a missing or unknown argument is one already.
+  const reject = async (args, path, text) => {
+    const { error, message } = await toolRegistry.invoke("c64_select_backend", { op: "select", ...args }, ctx).then(
+      (result) => ({ error: result.isError && result.metadata.error, message: result.content[0].text }),
+      (thrown) => ({ error: thrown, message: thrown.message }),
+    );
+    assert.equal(error.kind, "validation");
+    assert.equal(error.path, path);
+    assert.match(message, text);
+  };
   await reject({}, "$.backend", /required/);
   await reject({ backend: "vice", foo: 1 }, "$.foo", /Unexpected property/);
   await reject({ backend: "u64" }, "$.backend", /allowed options/);

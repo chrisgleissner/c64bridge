@@ -41,6 +41,29 @@ const DEFAULT_DISPLAY = ":99";
  */
 const liveChildren = new Set<ChildProcess>();
 
+/** The full path of a program that this computer can start, or undefined. */
+function executablePath(program: string): string | undefined {
+  const folders = program.includes("/") ? [""] : (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  return folders.map((folder) => path.join(folder, program)).find((file) => {
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The command that makes Linux end a program together with this process, even when this process is killed and cannot
+ * stop it. A VICE that nobody sees would otherwise run on and use a processor until somebody finds it. A program that
+ * does not exist keeps its own command, so that the start fails with the usual error.
+ */
+export function endsWithServer(program: string, args: readonly string[]): [string, string[]] {
+  const setpriv = process.platform === "linux" && executablePath(program) !== undefined ? executablePath("setpriv") : undefined;
+  return setpriv === undefined ? [program, [...args]] : [setpriv, ["--pdeathsig", "KILL", "--", program, ...args]];
+}
+
 function trackChild(child: ChildProcess): ChildProcess {
   liveChildren.add(child);
   const forget = () => liveChildren.delete(child);
@@ -311,7 +334,7 @@ async function launch(options: ViceProcessOptions, withoutWindow: boolean): Prom
     if (debugEnabled) {
       console.error("[vice-process] launching Xvfb", { display });
     }
-    xvfb = trackChild(spawn("Xvfb", [display, "-screen", "0", "640x480x24"], { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) }));
+    xvfb = trackChild(spawn(...endsWithServer("Xvfb", [display, "-screen", "0", "640x480x24"]), { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) }));
     if (debugEnabled) {
       console.error("[vice-process] Xvfb pid", { pid: xvfb.pid });
     }
@@ -375,7 +398,9 @@ async function launch(options: ViceProcessOptions, withoutWindow: boolean): Prom
 
   const spawnOptions: SpawnOptions = { stdio: ["ignore", "pipe", "pipe"], env: viceEnv };
   let spawnError: Error | null = null;
-  const child = trackChild(spawn(options.binary, args, spawnOptions));
+  // A window that the user sees stays: it may show the program that they work on.
+  const [command, commandArgs] = withoutWindow || useXvfb ? endsWithServer(options.binary, args) : [options.binary, args];
+  const child = trackChild(spawn(command, commandArgs, spawnOptions));
   if (debugEnabled) {
     console.error("[vice-process] VICE pid", { pid: child.pid });
   }
