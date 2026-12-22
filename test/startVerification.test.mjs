@@ -301,7 +301,14 @@ test("run_prg and load_prg warn about a PRG that covers the I/O registers", asyn
       };
       const covering = await call(0x0801, 0xe7ff - 0x0801 + 1);
       assert.match(covering.content[0].text, /Warning: The PRG covers \$0801-\$E7FF.*\$D000-\$DFFF to the VIC-II, SID and CIA registers/);
-      assert.equal(covering.structuredContent.data.warnings.length, 1);
+      assert.deepEqual(covering.structuredContent.data.warnings.slice(1), [
+        "$A000-$BFFF lies under BASIC ROM: the CPU reads ROM there until the program changes $01.",
+        "$E000-$E7FF lies under KERNAL ROM: the CPU reads ROM there until the program changes $01.",
+      ]);
+      const grown = await call(0x0801, 0xa0ff - 0x0801 + 1);
+      assert.match(grown.content[0].text, /Warning: \$A000-\$A0FF lies under BASIC ROM/);
+      assert.equal(grown.structuredContent.data.warnings.length, 1);
+      assert.equal((await call(0x0801, 0x9fff - 0x0801 + 1)).structuredContent.data.warnings, undefined);
       assert.equal((await call(0xc000, 0x1000)).structuredContent.data.warnings, undefined);
       assert.equal((await call(0xd800, 1000)).structuredContent.data.warnings, undefined, "colour RAM is loaded as intended");
     }
@@ -397,4 +404,73 @@ test("VICE: a program whose PC is not at a JAM opcode keeps its verdict", async 
   // With JAMAction 0 VICE stops the CPU and says so; the address is read all the same.
   const event = await program({ op: "run_prg", path: file }, viceCpuAt(machine({ id: "vice", screenOf: () => `${BANNER}RUN\n` }), 0x080f, { session: true, stopped: true, jammed: true }));
   assert.match(event.content[0].text, /executed a JAM opcode/);
+});
+
+test("upload_run_asm warns about a program that lies under a ROM or in the I/O range, and starts it", async () => {
+  const run = async (text) => {
+    const result = await program({ op: "upload_run_asm", program: text, verify: true }, machine({ id: "vice", screenOf: () => "HELLO\n" }));
+    assert.equal(result.isError, undefined, result.content[0].text);
+    return result;
+  };
+  const grown = await run('* = $9f00\nstart: lda msg\n sta $0400\nh: jmp h\n .fill 256,$ea\nmsg: .text "HI"');
+  assert.deepEqual(grown.structuredContent.data.warnings, ["$A000-$A00A lies under BASIC ROM: the CPU reads ROM there until the program changes $01."]);
+  assert.match(grown.content[0].text, /Warning: \$A000-\$A00A lies under BASIC ROM/);
+  assert.match((await run("* = $cff0\nh: jmp h\n .fill 32,1")).structuredContent.data.warnings[0], /writes \$D000-\$D012 to the VIC-II/);
+  for (const inside of ["* = $c000\nh: jmp h\n .fill $ffd,1", "* = $0801\n .fill 8,1\nh: jmp h\n .fill $97f4,1"]) assert.equal((await run(inside)).structuredContent.data.warnings, undefined);
+});
+
+test("upload_run_basic: a cleared screen after SYS or USR is not verified, and no failure", async () => {
+  const run = (source, screen) => program({ op: "upload_run_basic", program: source, verify: true }, machine({ screenOf: () => screen }));
+  const cleared = "\nREADY.\n";
+  for (const source of ["10 POKE 49152,169\n20 SYS 49152\n30 PRINT \"DONE\"", "10 A=USR(0)"]) {
+    const result = await run(source, cleared);
+    assert.equal(result.isError, undefined, result.content[0].text);
+    assert.equal(result.structuredContent.data.verified, false);
+    assert.equal(result.structuredContent.data.undecided, true);
+    assert.match(result.content[0].text, /not verified: the screen was cleared .* BRK/);
+  }
+  // Without machine code nothing but the program itself can have cleared the screen.
+  for (const source of ['10 PRINT CHR$(147)', '10 PRINT CHR$(147):REM SYS 1', '10 PRINT CHR$(147)"{$9e}"', "10 DATA SYS,1\n20 PRINT CHR$(147)"]) {
+    assert.equal((await run(source, cleared)).structuredContent.data.verified, true, source);
+  }
+  assert.equal((await run('10 SYS 49152\n20 PRINT "DONE"', `${BANNER}RUN\nDONE\n\nREADY.\n`)).structuredContent.data.verified, true);
+});
+
+test("upload_run_basic warns about a string with letters in both cases", async () => {
+  for (const verify of [true, false]) {
+    const run = async (source) => (await program({ op: "upload_run_basic", program: source, verify }, machine({ screenOf: () => `${BANNER}RUN\nHI\n\nREADY.\n` }))).structuredContent.data;
+    const { warnings } = await run('10 print "HELLO"\n20 PRINT "Hello"\n30 PRINT "hello {CLR}"');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /^Line\(s\) 20: .*\{\$c8\} for H/);
+    for (const text of ['10 PRINT "HELLO";"hello"', '10 PRINT "{red}HELLO {$c8}ELLO"', '10 REM "Hello"', '10 PRINT "Hello"\n10 PRINT "HELLO"']) assert.equal((await run(text)).warnings, undefined, text);
+  }
+});
+
+test("upload_run_basic and upload_run_asm read the source from a file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "source-path-"));
+  const write = (name, data) => { fs.writeFileSync(path.join(dir, name), data); return path.join(dir, name); };
+  const basicText = '10 PRINT "HI"\r\n20 END\r\n';
+  const asmText = '* = $c000\n .include "sub.asm"\nh: jmp h\n';
+  write("sub.asm", " lda #1\n sta $0400\n");
+  const screens = { upload_run_basic: `${BANNER}RUN\nHI\n\nREADY.\n`, upload_run_asm: "HELLO\n" };
+  const run = (op, args) => program({ op, verify: true, ...args }, machine({ screenOf: () => screens[op] }));
+  const direct = await run("upload_run_basic", { program: basicText });
+  const byPath = await run("upload_run_basic", { path: write("light.bas", `\uFEFF${basicText}`) });
+  assert.equal(byPath.content[0].text, direct.content[0].text);
+  // An include is found beside the source file, and an error names that file.
+  const assembled = await run("upload_run_asm", { path: write("main.asm", asmText) });
+  assert.equal(assembled.isError, undefined, assembled.content[0].text);
+  assert.deepEqual(assembled.structuredContent.data.addresses, { load: "$C000", end: "$C007", entry: "$C000" });
+  assert.match((await run("upload_run_asm", { path: write("bad.asm", " lda #1\n lda foo\n") })).content[0].text, /bad\.asm:2/);
+  for (const op of ["upload_run_basic", "upload_run_asm"]) {
+    for (const [args, message] of [
+      [{}, /exactly one of program .* and path/], [{ program: basicText, path: write("x.bas", basicText) }, /exactly one/],
+      [{ path: "/etc/hostname" }, /outside|allowed/i], [{ path: write("game.prg", Buffer.from([1, 8, 0, 0])) }, /binary file.*run_prg/], [{ path: write("empty.bas", " \n") }, /is empty/],
+    ]) {
+      const result = await run(op, args);
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, message);
+    }
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });

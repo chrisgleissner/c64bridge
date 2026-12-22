@@ -53,6 +53,18 @@ test("real VICE: program starts report what happened", async (t) => {
     // The longest accepted BASIC line is skipped by the ROM.
     assert.equal((await basic(`10 REM${"A".repeat(249)}\n20 PRINT "OK"`)).verified, true);
 
+    // Machine code without RTS runs into BRK, which clears the screen; the same program with RTS prints DONE.
+    const loader = (count, data) => `10 FOR I=0 TO ${count}:READ A:POKE 49152+I,A:NEXT\n20 SYS 49152\n30 PRINT "DONE"\n40 DATA ${data}`;
+    const crashed = await basic(loader(4, "169,1,141,32,208"));
+    assert.deepEqual([crashed.verified, crashed.undecided], [false, true]);
+    const returned = await basic(loader(5, "169,1,141,32,208,96"));
+    assert.equal(returned.verified, true);
+    assert.match(returned.screen, /DONE/);
+
+    // Both cases of a source letter are one PETSCII code; {$c8} is the capital of the lower-case character set.
+    await basic('10 PRINT CHR$(147)CHR$(14)"{$c8}ello Hello"');
+    assert.equal((await call("c64_memory", { op: "read", address: "$0400", length: 11 })).hexData.replace(/[^0-9a-f]/gi, "").toUpperCase(), "48050C0C0F2008050C0C0F");
+
     // A pause or a breakpoint stop from before the start does not hold the new program.
     const counter = "*=$c000\n sei\nloop: inc $c100\n jmp loop";
     const counts = async () => { const first = await byteAt(call, "$C100"); await delay(20); return first !== await byteAt(call, "$C100") || first !== await byteAt(call, "$C100"); };

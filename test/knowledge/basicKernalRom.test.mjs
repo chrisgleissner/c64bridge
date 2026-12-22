@@ -475,6 +475,16 @@ knowledgeTest(["BAS-063"], "upload_run_basic tokenization expands only '?', no S
   assert.equal(body(long).length, 1 + 1 + 1 + 120 + 1, "PRINT token, space, and the 122-character string stored whole in a 135-character source line");
 });
 
+knowledgeTest(["BAS-075"], "upload_run_basic stores both cases of a letter as one unshifted code, and {$c8} as a shifted H", () => {
+  const run = (line) => {
+    const { prg, mixedCaseLines } = basicToPrgDetailed(line);
+    return [prg.subarray(prg.indexOf(0x22, 6) + 1, prg.lastIndexOf(0x22)).toString("hex"), mixedCaseLines];
+  };
+  assert.deepEqual(run('10 PRINT "Hello"'), ["48454c4c4f", [10]]);
+  assert.deepEqual(run('10 PRINT CHR$(14)"{$c8}ello"'), ["c8454c4c4f", []]);
+  assert.match(read(DOCS.pitfalls), /PRINT CHR\$\(14\)"\{\$c8\}ello"/);
+});
+
 knowledgeTest(["BAS-063b"], "upload_run_basic accepts a line of at most 250 tokenized bytes, the longest that the ROM can relink", async (t) => {
   const { basicToPrg } = await import("../../src/tools/translation/basicTokenizer.js");
   const rem = (length, line = 300) => `${line} REM${"A".repeat(length - 1)}`; // the REM token and length - 1 characters

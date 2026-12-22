@@ -13,6 +13,8 @@ import { ToolValidationError } from "../errors.js";
 const DEFAULT_START_ADDRESS = 0x0801;
 const REM_TOKEN = 0x8f;
 const DATA_TOKEN = 0x83;
+const SYS_TOKEN = 0x9e;
+const USR_TOKEN = 0xb7;
 const PRINT_TOKEN = 0x99;
 // Highest line number the BASIC V2 line parser (LINGET) accepts; larger values give ?SYNTAX ERROR.
 const MAX_LINE_NUMBER = 63999;
@@ -43,6 +45,10 @@ export interface BasicPrgResult {
    * (as when typing a line again on the C64), in source order, without repeats.
    */
   readonly replacedLines: number[];
+  /** True when the program can enter machine code: SYS or USR outside strings, REM and DATA. */
+  readonly callsMachineCode: boolean;
+  /** Line numbers with a string that has letters in both cases, which PETSCII stores as the same letters. */
+  readonly mixedCaseLines: number[];
 }
 
 export function basicToPrg(source: string, options?: { startAddress?: number }): Buffer {
@@ -58,6 +64,7 @@ export function basicToPrgDetailed(source: string, options?: { startAddress?: nu
   // Like typing lines into the C64, lines are kept in ascending order, a later
   // duplicate replaces the earlier line, and a bare line number deletes it.
   const programLines = new Map<number, Uint8Array>();
+  const mixedCase = new Set<number>();
 
   for (const [lineIndex, rawLine] of lines.entries()) {
     const trimmedRight = rawLine.replace(/\s+$/u, "");
@@ -78,6 +85,7 @@ export function basicToPrgDetailed(source: string, options?: { startAddress?: nu
     const content = match[2] ?? "";
     if (content === "") {
       programLines.delete(lineNumber);
+      mixedCase.delete(lineNumber);
       continue;
     }
     const tokenised = tokenize(content, lineIndex + 1);
@@ -89,6 +97,8 @@ export function basicToPrgDetailed(source: string, options?: { startAddress?: nu
     }
     if (programLines.has(lineNumber) && !replacedLines.includes(lineNumber)) replacedLines.push(lineNumber);
     programLines.set(lineNumber, tokenised);
+    if (hasMixedCaseString(content)) mixedCase.add(lineNumber);
+    else mixedCase.delete(lineNumber);
   }
 
   const lineBuffers: Buffer[] = [];
@@ -119,7 +129,37 @@ export function basicToPrgDetailed(source: string, options?: { startAddress?: nu
   const header = Buffer.alloc(2);
   header.writeUInt16LE(startAddress, 0);
 
-  return { prg: Buffer.concat([header, ...lineBuffers, Buffer.from([0x00, 0x00])]), replacedLines };
+  return {
+    prg: Buffer.concat([header, ...lineBuffers, Buffer.from([0x00, 0x00])]),
+    replacedLines,
+    callsMachineCode: [...programLines.values()].some(callsMachineCode),
+    mixedCaseLines: [...mixedCase].sort((a, b) => a - b),
+  };
+}
+
+/** True when a tokenised line has SYS or USR outside strings, REM and DATA, where a byte is a token. */
+function callsMachineCode(line: Uint8Array): boolean {
+  let inString = false;
+  let inData = false;
+  for (const byte of line) {
+    if (byte === 0x22) inString = !inString;
+    else if (inString) continue;
+    else if (byte === 0x3a) inData = false;
+    else if (inData) continue;
+    else if (byte === REM_TOKEN) return false;
+    else if (byte === DATA_TOKEN) inData = true;
+    else if (byte === SYS_TOKEN || byte === USR_TOKEN) return true;
+  }
+  return false;
+}
+
+/** True when a string of the line has upper-case and lower-case letters; {names} and the text after REM do not count. */
+function hasMixedCaseString(content: string): boolean {
+  for (const [part, text] of content.matchAll(/"([^"]*)"?|rem.*$/gi)) {
+    const letters = (text ?? "").replace(/\{[^}]*\}/g, "");
+    if (part.startsWith('"') && /[a-z]/.test(letters) && /[A-Z]/.test(letters)) return true;
+  }
+  return false;
 }
 
 function normalize(input: string): string {
