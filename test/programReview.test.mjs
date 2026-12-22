@@ -297,6 +297,8 @@ test("the pictures of a run form one image, without repeated ones", () => {
   assert.deepEqual(different([picture(1), picture(1), picture(2), picture(1)]).map(({ picture: { pixels } }) => pixels[0]), [1, 2, 1]);
   const size = (count) => { const { width, height } = sheet(Array.from({ length: count }, () => picture(1).picture)); return [width, height]; };
   const cut = enlarge({ width: 4, height: 3, pixels: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) }, [2, 1, 9, 1]);
+  const line = enlarge({ width: 4, height: 3, pixels: new Uint8Array(12) }, [0, 0, 4, 0]);
+  assert.deepEqual([line.width, line.height, line.pixels.length], [32, 8, 256], "a height of 0 shows one line");
   assert.deepEqual([cut.width, cut.height, cut.pixels[0], cut.pixels[7], cut.pixels[8], cut.pixels[127]], [16, 8, 6, 6, 7, 7]);
   assert.deepEqual([size(1), size(2), size(4), size(5)], [[4, 2], [10, 2], [10, 6], [16, 6]]);
 });

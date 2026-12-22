@@ -56,6 +56,7 @@ test("[A:TOOL-960r] run_and_check answers with one short text and one image, and
   // The second report on the same program names the fault, and does not explain it again.
   const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
   assert.match(again.text, /\nAs before: /);
+  assert.equal(Buffer.from(again.result.content[1].data, "base64").subarray(1, 4).toString(), "PNG", "a zoom without a height shows one line");
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);
   assert.equal(getProgramImage().address, 0xc000);
