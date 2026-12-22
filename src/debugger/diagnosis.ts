@@ -8,6 +8,7 @@ import { readBasic, type BasicReport } from "./basic.js";
 import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
 import { cyclesPerFrame, PAL } from "./timeline.js";
+import { findHints } from "./hints.js";
 import { describeVic } from "./vic.js";
 import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
 import { diagnoseCrash, type CrashInput, type CrashVerdict } from "../testing/crashDiagnosis.js";
@@ -81,7 +82,9 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
   const outside = crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
   const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
+  const hints = findHints(flow, code, symbols, memory, { crashed: crash.verdict !== "running", frameCycles, ...(input.chips ? { chips: input.chips } : {}) });
   const faults: Finding[] = [
+    ...hints.faults,
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
     ...(basic?.findings ?? []),
     ...logic.faults,
@@ -134,7 +137,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const entry = image ? symbols.get(image.entry) ?? `$${image.entry.toString(16).toUpperCase()}` : undefined;
   const notes = [
     ...(ended && !input.complete ? [`The program has ended: it jumps to itself at ${place(loop.start, symbols)}.${disabled ? " Interrupts are disabled, so if this is not its normal end, it is a trap." : ""}${!entry ? "" : ` try_run with address "${entry}" shows what it did.`}`] : []),
-    ...logic.remarks.map((note) => note.text),
+    ...[...hints.remarks, ...logic.remarks].map((note) => note.text),
     ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
     ...(lockedOut ? ["An NMI of CIA2 stays pending and its handler is only RTI: RESTORE has no effect, which many programs do on purpose."] : []),
     ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),

@@ -1,12 +1,12 @@
 /** Mistakes in the program's logic: loops without a way out, lost flags, pointers that an interrupt changes. */
 import { branchTaken, hex2, hex4, isBranch, JSR, place, type Executed, type Flow } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
-import { JMP_INDIRECT, type Code, type ProgramCode } from "./code.js";
+import { JMP_INDIRECT, type Code, type ProgramCode, isKernalInput } from "./code.js";
 
 const COMPARES: Readonly<Record<string, "a" | "x" | "y">> = { CMP: "a", CPX: "x", CPY: "y" };
 const COUNTS: Readonly<Record<string, readonly ["x" | "y", number]>> = { INX: ["x", 1], DEX: ["x", -1], INY: ["y", 1], DEY: ["y", -1] };
 const SETS_ZN = new Set(["LDA", "LDX", "LDY", "TAX", "TAY", "TXA", "TYA", "TSX", "INX", "INY", "DEX", "DEY", "INC", "DEC", "AND", "ORA", "EOR", "PLA", "ASL", "LSR", "ROL", "ROR", "ADC", "SBC", "CMP", "CPX", "CPY", "BIT", "PLP"]);
-const SETS_C = new Set(["CMP", "CPX", "CPY", "CLC", "SEC", "ASL", "LSR", "ROL", "ROR", "ADC", "SBC", "PLP"]);
+const SETS_C = new Set(["CMP", "CPX", "CPY", "CLC", "SEC", "ASL", "LSR", "ROL", "ROR", "ADC", "SBC", "PLP", "DCP", "ISC", "SLO", "RLA", "SRE", "RRA", "ANC", "ALR", "ARR", "SBX", "AXS"]);
 const USES_C = new Set(["ADC", "SBC", "ROL", "ROR", "PHP", "BCC", "BCS"]);
 const isChip = (address: number | undefined) => address !== undefined && address >= 0xd000 && address < 0xe000;
 
@@ -113,6 +113,10 @@ function setAgain(flow: Flow, code: ProgramCode, pass: readonly Executed[], name
 function endlessLoop(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[] {
   const main = flow.steps.filter((step) => !interruptOf(flow, step));
   const seen = new Set<number>();
+  // What an interrupt writes can still get the value that the loop waits for.
+  const shared = new Set<number>();
+  for (const step of flow.steps) if (step.ea !== undefined && step.access !== "load" && interruptOf(flow, step)) shared.add(step.ea);
+  for (const step of code.handlers.values()) if (step.access !== undefined && step.access !== "load" && !INDIRECT.has(step.mode)) shared.add(step.operand);
   for (let end = main.length - 1; end >= Math.max(0, main.length - 300); end -= 1) {
     const branch = main[end]!;
     if (!isBranch(branch.op) || seen.has(branch.pc) || !NEVER[branch.mnemonic] || isSystemCode(branch.pc, flow.port)) continue;
@@ -127,7 +131,7 @@ function endlessLoop(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[]
       // Only one uninterrupted run of the loop counts: an earlier one may have ended through another exit.
       if (!calledFrom(flow, step, branch.frame) || (step.frame === branch.frame && (step.pc < branch.operand || step.pc > branch.pc))) break;
       if (values.length === 1) start = index;
-      hardware ||= step.access === "load" && isChip(step.ea);
+      hardware ||= step.access === "load" && step.ea !== undefined && (isChip(step.ea) || isKernalInput(step.ea) || shared.has(step.ea));
       if (step.pc !== branch.pc) continue;
       if (!branchTaken(step)) break;
       const carry = step.mnemonic === "BCC" || step.mnemonic === "BCS";
@@ -212,6 +216,12 @@ function handlerClash(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[
 
 const COMPARE_ENDS = new Set(["BCC", "BCS", "BMI", "BPL", "BVC", "BVS"]);
 
+/** The next instruction of the program, past an interrupt that came in between. */
+function nextInProgram(flow: Flow, index: number): Executed | undefined {
+  for (let next = index + 1; next < flow.steps.length; next += 1) if (!interruptOf(flow, flow.steps[next]!)) return flow.steps[next];
+  return undefined;
+}
+
 /** ADC or SBC with a carry that nothing in the program has prepared. */
 function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] {
   let setter: Executed | undefined;
@@ -227,7 +237,8 @@ function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] 
       const remedy = add ? "CLC" : "SEC";
       if (!known) return [{ kind: "carry_not_set", text: `${at(step, symbols)} uses the carry as it was before the program started: there is no ${remedy} before it, so the result can be 1 off.` }];
       // CMP low, SBC high and a branch is the 16-bit compare; it needs the carry of the CMP.
-      const compares = step.mnemonic === "SBC" && COMPARE_ENDS.has(flow.steps[index + 1]?.mnemonic ?? "");
+      const next = step.mnemonic === "SBC" ? nextInProgram(flow, index) : undefined;
+      const compares = step.mnemonic === "SBC" && (!next || COMPARE_ENDS.has(next.mnemonic));
       if (setter && COMPARES[setter.mnemonic] && wrong && !tested && !compares) return [{ kind: "carry_not_set", text: `${at(step, symbols)} uses the carry that ${at(setter, symbols)} left (C=${step.p & 1}): the result is 1 off unless that is meant. Use ${remedy} before it.` }];
     }
     if (SETS_C.has(step.mnemonic)) { setter = step; known = true; tested = false; }

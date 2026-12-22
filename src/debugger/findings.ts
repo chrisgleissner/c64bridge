@@ -123,12 +123,14 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
   const findings: Finding[] = [];
   const seen = new Set<string>();
   for (const odd of flow.oddReturns) {
+    if (odd.writers.length < 2) continue; // the other byte was pushed before the history, perhaps on purpose as well
     const step = flow.steps[odd.at]!;
     const writers = odd.writers.map((index) => flow.steps[index]!);
     const pushes = writers.filter((writer) => writer.op !== JSR);
-    // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS.
+    // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS, an interrupt aside.
+    const between = (from: number, to: number) => flow.steps.slice(from, to).filter((entry) => interruptOf(flow, entry) === interruptOf(flow, step)).length;
     if (writers.every((writer) => isSystemCode(writer.pc, flow.port))) continue;
-    const table = pushes.length === writers.length && odd.writers.length === 2 && odd.at - Math.min(...odd.writers) <= 12;
+    const table = pushes.length === writers.length && odd.writers.length === 2 && between(Math.min(...odd.writers), odd.at) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
     seen.add(key);
