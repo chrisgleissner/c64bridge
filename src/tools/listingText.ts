@@ -52,7 +52,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run PRG and CRT files in turn, with checks.",
       bundle_run: "Save screen and memory to a folder.",
       cross_platform_greeting: "Show a greeting; without platforms on each backend.",
-      run_and_check: "Build, play, type, check: faults with line, image. Disk faults, many cases, PAL+NTSC.",
+      run_and_check: "Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -65,14 +65,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       listing: { type: "string", description: "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing." },
       script: {
         type: "array", items: { type: "object" },
-        description: '{waitFor, joy2, type, expect: {lives: 2}}',
+        description: '{waitFor,joy2,type,expect:{hp: 2}}',
       },
-      cases: { type: "array", description: '{disk: "full", script}' },
       pilot: {
         type: "array", items: { type: "object" },
-        description: '{if: "x < 9", joy2: "up"}',
+        description: '{if: "x<9", joy2: "up"}',
       },
-      ...bare("source", "cycles"),
+      ...bare("source", "cycles", "cases"),
     },
     unlisted: [
       "platforms", "messageTemplate", "watch", "bothStandards", "frames", "disk", "zoom", "run_and_check.symbolsFile",
