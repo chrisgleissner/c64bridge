@@ -45,7 +45,8 @@ export interface Step {
   readonly capture?: { readonly name: string };
 }
 
-export type FrameClockSpec = { readonly label: string } | { readonly rasterLine: number };
+/** `counter`: label or address of a 16-bit frame counter of the program, with which VICE stops only at the frames that the run needs. */
+export type FrameClockSpec = { readonly label: string; readonly counter?: string } | { readonly rasterLine: number };
 
 /** auto picks the best mode the backend supports; VICE always runs exact. */
 export type ScenarioMode = "auto" | "exact" | "tolerance";
@@ -356,9 +357,14 @@ export interface ScenarioDriver {
 }
 
 export class FrameClockTimeoutError extends Error {
-  constructor(readonly frame: number, readonly waitedMs: number, hint?: string) {
+  constructor(readonly frame: number, readonly waitedMs: number, readonly hint?: string) {
     super(`The frame clock did not reach frame ${frame} within ${waitedMs} ms${hint ? ` (${hint})` : ""}.`);
     this.name = "FrameClockTimeoutError";
+  }
+
+  /** The same timeout, for a run that knows which frame was the first one missed. */
+  atFrame(frame: number): FrameClockTimeoutError {
+    return new FrameClockTimeoutError(frame, this.waitedMs, this.hint);
   }
 }
 

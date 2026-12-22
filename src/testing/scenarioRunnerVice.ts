@@ -33,7 +33,7 @@ import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
 import { loadIntoViceRam, readViceBank } from "../vice/memoryBanks.js";
-import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
+import { counterCondition, rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
 import { FrameClockTimeoutError, ProgramCrashError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
 /** The Binary Monitor commands the driver uses; ViceClient implements it, tests pass a fake. */
@@ -95,6 +95,10 @@ const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_TIMEOUT_MS = 5_000;
 /** Last raster line of an NTSC (6567R8) frame. */
 const NTSC_LAST_LINE = 262;
+/** NEWSTT of BASIC: the interpreter comes here before each statement of a program, first after RUN. */
+const BASIC_NEXT_STATEMENT = 0xa7ae;
+/** Added to the frame timeout for each frame that the machine runs through without a stop: five PAL frames without warp. */
+const SKIPPED_FRAME_TIMEOUT_MS = 100;
 
 /**
  * Where the program starts: the SYS target of the first BASIC line of a PRG at $0801, or the load
@@ -209,13 +213,6 @@ export class ViceScenarioDriver implements FuzzDriver {
       if (prg.length < 3) throw new Error("The PRG is shorter than 3 bytes.");
       const info = prgEntry(prg);
       if (info.load + prg.length - 2 > 0x10000) throw new Error("The PRG runs past $FFFF.");
-      if (clock.kind === "raster" && info.entry === undefined) {
-        // Without an entry point the raster clock would count from the line BASIC reaches while it runs, which varies from run to run.
-        throw new ScenarioValidationError(
-          "$.frameClock.rasterLine: the PRG is a BASIC program without SYS, so it has no entry point to start a raster clock from; use a label clock or a snapshot.",
-          "$.frameClock.rasterLine",
-        );
-      }
       await this.releaseHeldJoysticks();
       if (this.options.hardReset) await this.monitor.reset?.(1);
       const ready = await this.options.bootToBasic();
@@ -228,16 +225,21 @@ export class ViceScenarioDriver implements FuzzDriver {
         const pointers = Buffer.from([0x01, 0x08, end & 0xff, end >> 8, end & 0xff, end >> 8, end & 0xff, end >> 8]);
         await this.monitor.memSet(0x002b, pointers);
       }
-      entry = info.entry;
+      if (clock.kind === "raster") {
+        entry = info.entry ?? BASIC_NEXT_STATEMENT;
+      } else {
+        // An address outside the program, such as the KERNAL interrupt, is also executed before the program starts.
+        const inside = clock.address >= info.load && clock.address < info.load + prg.length - 2;
+        const start = info.load === BASIC_START ? BASIC_NEXT_STATEMENT : info.entry;
+        entry = inside || clock.address === start ? undefined : start;
+      }
     }
     if (source.kind !== "running") await this.setWarp();
-    if (clock.kind === "address") {
-      this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.address });
-    } else if (entry !== undefined && source.kind === "prg") {
-      // A raster clock counts from the program's first instruction, not from the line BASIC reached while typing RUN.
+    if (entry !== undefined) {
+      // The clock counts from the program's first instruction, not from what BASIC does while RUN is typed.
       this.entryCheckpoint = await this.createCheckpoint({ start: entry, end: entry });
     } else {
-      await this.armRasterClock(clock.line);
+      await this.armClock();
     }
     if (source.kind !== "running") this.brkCheckpoint = await this.createCheckpoint({ start: KERNAL_BRK_HANDLER, end: KERNAL_BRK_HANDLER });
     if (source.kind === "prg") {
@@ -250,15 +252,17 @@ export class ViceScenarioDriver implements FuzzDriver {
   async waitForFrame(frame: number): Promise<void> {
     this.picture = undefined;
     const { clock } = this.options;
-    if (this.entryCheckpoint !== undefined && clock.kind === "raster") {
-      // Run to the program's entry point, then arm the raster clock; not reaching the entry is a frame-0 clock failure.
+    if (this.entryCheckpoint !== undefined) {
+      // Run to the program's entry point, then arm the clock; not reaching the entry is a frame-0 clock failure.
       await this.runToStop(this.firstFrameTimeoutMs(), 0, "the program's entry point was not reached");
       await this.monitor.checkpointDelete(this.entryCheckpoint);
       this.forget(this.entryCheckpoint);
       this.entryCheckpoint = undefined;
-      await this.armRasterClock(clock.line);
+      await this.armClock();
     }
-    while (this.frame < frame) {
+    const counter = clock.kind === "address" ? clock.counter : undefined;
+    // With a counter, only frame 0 is reached by the first stop of the clock.
+    while (this.frame < (counter ? Math.min(frame, 0) : frame)) {
       const next = this.frame + 1;
       const timeout = next === 0 ? this.firstFrameTimeoutMs() : this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
       if (clock.kind === "raster") {
@@ -273,6 +277,28 @@ export class ViceScenarioDriver implements FuzzDriver {
       if (clock.kind === "raster" && this.stopPc !== undefined && (this.stopPc === previousPc || next >= this.lastFrame)) await this.checkJam(next, this.stopPc);
       this.frame = next;
     }
+    if (counter && this.frame < frame) await this.runToCounter(counter, frame);
+  }
+
+  /** Runs to the clock at which the program's frame counter has advanced by the frames still to go; the machine does not stop in between. */
+  private async runToCounter(counter: { address: number; label: string }, frame: number): Promise<void> {
+    const read = async () => { const [low, high] = await this.readMemory(counter.address, 2); return low! | (high! << 8); };
+    const before = await read();
+    const frames = frame - this.frame;
+    const wanted = (before + frames) & 0xffff;
+    await this.monitor.checkpointSetCondition(this.clockCheckpoint!, counterCondition(counter.address, wanted));
+    const timeoutMs = (this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS) + (frames - 1) * SKIPPED_FRAME_TIMEOUT_MS;
+    try {
+      await this.runToStop(timeoutMs, frame, `${counter.label} did not reach ${wanted}; it must increase by one between two executions of the clock address`);
+    } catch (error) {
+      if (!(error instanceof FrameClockTimeoutError)) throw error;
+      // The counter tells how far the program came.
+      const passed = ((await read()) - before) & 0xffff;
+      const reached = passed < frames ? Math.max(1, passed) : frames;
+      if (error instanceof ProgramCrashError) throw new ProgramCrashError(this.frame + reached, error.report);
+      throw error.atFrame(this.frame + reached);
+    }
+    this.frame = frame;
   }
 
   /**
@@ -449,9 +475,14 @@ export class ViceScenarioDriver implements FuzzDriver {
     if (index >= 0) this.checkpoints.splice(index, 1);
   }
 
-  private async armRasterClock(line: number): Promise<void> {
+  private async armClock(): Promise<void> {
+    const { clock } = this.options;
+    if (clock.kind === "address") {
+      this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.address });
+      return;
+    }
     this.clockCheckpoint = await this.createCheckpoint({ start: 0x0000, end: 0xffff });
-    await this.monitor.checkpointSetCondition(this.clockCheckpoint, rasterCondition(line, "off-line"));
+    await this.monitor.checkpointSetCondition(this.clockCheckpoint, rasterCondition(clock.line, "off-line"));
   }
 
   private async setWarp(): Promise<void> {
