@@ -155,21 +155,43 @@ test("BASIC variables are decoded: float, integer and string", () => {
 
 test("the VIC report names an empty character set, an empty sprite and a sprite in character ROM", () => {
   const ram = new Uint8Array(0x10000);
+  const at = { 0: 100, 1: 100, 2: 100, 3: 100 };
   const texts = (io) => describeVic(io, ram).findings.map((finding) => finding.kind);
   assert.deepEqual(texts(chips()), []);
+  // Blank characters behind an empty screen are a background for sprites; behind a text they are a mistake.
+  assert.deepEqual(texts(chips({ 0xd00: 0x96 })), []);
+  ram[0x4400] = 1;
   assert.deepEqual(texts(chips({ 0xd00: 0x96 })), ["vic_empty_charset"]);
+  assert.deepEqual(texts(chips({ 0xd00: 0x96, 0x11: 0x0b })), [], "the display is off");
   ram[0x07f8] = 0x40;
   ram[0x07f9] = 0x0d;
-  assert.deepEqual(texts(chips({ 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
+  assert.deepEqual(texts(chips({ ...at, 1: 255, 0x15: 1 })), [], "a sprite outside the picture");
   ram[0x0340] = 1;
   assert.deepEqual(texts(chips({ 0x15: 2 })), []);
   // The pattern of RAM after power-on is no picture, also with a flipped bit; a hollow box of $FF and $00 is one.
   for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = (n + 2) & 4 ? 0xff : 0;
   ram[0x2007] = 0x80;
   ram[0x07f8] = 0x80;
-  assert.deepEqual(texts(chips({ 0x15: 1 })), ["vic_empty_sprite"]);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 1 })), ["vic_empty_sprite"]);
   for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = n < 3 || n >= 60 || n % 3 !== 1 ? 0xff : 0;
-  assert.deepEqual(texts(chips({ 0x15: 1 })), []);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 1 })), []);
+});
+
+test("an empty screen is a fault only for a program that writes its text to another one", () => {
+  const boot = { 0x0400: new Array(1000).fill(0x20), 0x5008: new Array(64).fill(0x3c) };
+  const faults = (source, io, options = {}) => report(record(source, { instructions: 3000, memory: { ...boot, ...options.memory } }), { io: chips(io), ...options.input }).faults;
+  const clear = (page) => `*=$c000\nstart: ldx #0\n txa\nl: sta ${page},x\n inx\n bne l\nm: jsr sub\n jmp m\nsub: inc $d000\n rts`;
+  // An own character set with an empty character 0, and a screen that is cleared with it.
+  assert.equal(faults(clear("$4800"), { 0xd00: 0x96, 0x18: 0x25 }), undefined);
+  // A multicolour bitmap with black colours.
+  assert.equal(faults(clear("$4400"), { 0xd00: 0x96, 0x18: 0x18, 0x11: 0x3b, 0x16: 0xd8 }), undefined);
+  // The screen was moved, and the text still goes to $0400: by an own store, by a store below it with an index, and with CHROUT.
+  for (const source of [clear("$0400"), clear("$03f0")]) assert.match(faults(source, { 0xd00: 0x96, 0x18: 0x25 })[0], /shows the screen at \$4800 .* holds no text; \$0400 does/);
+  const print = "*=$c000\nstart: lda #65\n jsr $ffd2\n jmp start";
+  const kernal = { 0xffd2: [0x60], 0x0288: [4] };
+  assert.match(faults(print, { 0xd00: 0x96, 0x18: 0x25 }, { memory: kernal })[0], /holds no text/);
+  assert.equal(faults(print, { 0xd00: 0x96, 0x18: 0x25 }, { memory: { ...kernal, 0x0288: [0x48] } }), undefined);
 });
 
 test("a trace groups its hits by instruction and caller, with values and raster lines", () => {

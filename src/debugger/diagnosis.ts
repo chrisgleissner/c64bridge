@@ -1,5 +1,5 @@
 /** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
-import { handlerMayChange, programCode, type ProgramImage } from "./code.js";
+import { handlerMayChange, programCode, storesTo, type ProgramImage } from "./code.js";
 import { analyzeFlow, JSR, place, type Flow } from "./flow.js";
 import { findLogicFaults } from "./logic.js";
 import { findSetupFaults } from "./setup.js";
@@ -79,7 +79,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   });
   const code = programCode(flow, memory, input.image);
   const loop = idle ? undefined : hotLoop(flow, symbols, (address, disabled) => handlerMayChange(flow, code, memory, address, disabled));
-  const vic = describeVic(input.io, ram);
+  const vic = describeVic(input.io, ram, (start, end) => storesTo(flow, code, ram, start, end, idle));
   const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
   const outside = input.returned === true || crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
