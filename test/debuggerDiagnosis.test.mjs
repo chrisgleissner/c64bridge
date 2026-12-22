@@ -184,6 +184,32 @@ test("a trace groups its hits by instruction and caller, with values and raster 
   assert.match(none.note, /No stores to lives \(\$C042\) in 50 frames/);
 });
 
+test("a trace of a raster effect gives the line and the cycles of each hit in a frame, so that jitter shows", () => {
+  const symbols = new Map([[0xc100, "irq"], [0xc150, "bar"], [0xc200, "never"]]);
+  const at = (frame, line, cycle, hit) => ({ cycle: 1000 + frame * 19656 + line * 63 + cycle, from: undefined, ...hit, registers: { pc: hit.pc ?? 0, a: 0, x: 0, y: 0, sp: 0xf5, p: 0x20, line, cycle } });
+  const frames = [0, 1, 2, 3, 4, 5];
+  const record = (hits) => ({ hits, cycles: 19656 * 5, frameCycles: 19656, cyclesPerLine: 63, before: 0, after: 0, ended: "frames" });
+  const executed = frames.flatMap((frame) => [at(frame, 50, 3 + frame, { who: "INC", pc: 0xc100 }), at(frame, 52, 20, { who: "NOP", pc: 0xc150 }), at(frame, 150, 62 + frame % 2, { who: "NOP", pc: 0xc150 })]);
+  const options = { start: 0xc100, end: 0xc100, starts: [0xc100, 0xc150, 0xc200], access: "execute", frames: 5, maxHits: 200 };
+  const result = describeTrace(record(executed), options, symbols);
+  assert.equal(result.watched, "execution of irq ($C100), bar ($C150), never ($C200)");
+  assert.deepEqual(result.perFrame, ["1x line 50 cycle 4-7: irq ($C100)", "1x line 52 cycle 20: bar ($C150)", "1x line 150 cycle 62 to line 151 cycle 0: bar ($C150)"]);
+  assert.equal(result.by, undefined);
+  assert.equal(result.note, "Without a hit: never ($C200).");
+
+  const stores = frames.flatMap((frame) => [
+    at(frame, 50, 11, { who: "STA $D020 at irq", address: 0xd020, value: 2 }), at(frame, 50, 15, { who: "STA $D021 at irq+3", address: 0xd021, value: frame }),
+    ...(frame % 2 ? [at(frame, 200, 1, { who: "STA $D020 at bar", address: 0xd020, value: 0 })] : []),
+  ]);
+  const written = describeTrace(record([at(0, 1, 1, { who: "STX $D020 at init", address: 0xd020, value: 7 }), ...stores]), { start: 0xd020, end: 0xd021, access: "store", frames: 5, maxHits: 200 }, symbols);
+  assert.deepEqual(written.perFrame, [
+    "in all 1x line 1 cycle 0: $07 by STX $D020 at init", "1x line 50 cycle 10: $02 by STA $D020 at irq",
+    "1x line 50 cycle 14: $01 $02 $03 $04 by STA $D021 at irq+3", "0-1x line 200 cycle 0: $00 by STA $D020 at bar",
+  ]);
+  const short = describeTrace(record([at(0, 200, 5, { who: "NOP", pc: 0xc150 }), at(1, 50, 5, { who: "INC", pc: 0xc100 })]), options, symbols);
+  assert.deepEqual(short.perFrame, ["1x line 50 cycle 5: irq ($C100)", "1x line 200 cycle 5: bar ($C150)"], "parts of two frames count as one");
+});
+
 test("code that no longer holds its opcodes is found by following the program from its entry; data and operands do not count", () => {
   const { prg, symbols } = assemblyToPrgDetailed(`*=$c000
 start: jsr init

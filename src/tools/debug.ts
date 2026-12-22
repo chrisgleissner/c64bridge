@@ -213,10 +213,10 @@ const createCheckpointArgsSchema = objectSchema({
 });
 
 const deleteCheckpointArgsSchema = objectSchema({
-  description: "Remove a checkpoint by id.",
+  description: "Remove a checkpoint by id; 0 removes all.",
   properties: {
     op: literalSchema("delete_checkpoint"),
-    id: checkpointIdSchema,
+    id: listed(numberSchema({ integer: true, minimum: 0 }), checkpointIdSchema.jsonSchema),
   },
   required: ["op", "id"],
   additionalProperties: false,
@@ -550,6 +550,14 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   delete_checkpoint: async (args, ctx) => {
     try {
       const parsed = deleteCheckpointArgsSchema.parse(args);
+      if (parsed.id === 0) {
+        const ids = (await ctx.client.viceCheckpointList()).map((checkpoint) => checkpoint.id);
+        for (const id of ids) {
+          await ctx.client.viceCheckpointDelete(id);
+          labelsOf(ctx.client).delete(id);
+        }
+        return textResult(ids.length ? `Deleted checkpoints ${ids.join(", ")}.` : "No checkpoint was set.", { success: true, deleted: ids });
+      }
       await onCheckpoint(ctx, parsed.id, () => ctx.client.viceCheckpointDelete(parsed.id));
       labelsOf(ctx.client).delete(parsed.id);
       ctx.logger.info("Deleted VICE checkpoint", { id: parsed.id });

@@ -85,6 +85,20 @@ test("a trace from the program's entry loads the program again, so it sees the s
   assert.match(report.by[0], /STA lives at start\+2/);
 });
 
+test("a trace watches several places in one call and removes all of its checkpoints", async () => {
+  const vice = fakeVice(GAME);
+  const [clear, fill, loop] = ["clear", "fill", "loop"].map((name) => vice.names.get(name));
+  const { record, report } = await trace(vice, { start: clear, end: clear, starts: [clear, loop, 0x4000], access: "execute", maxHits: 12 });
+  assert.equal(record.hits.length, 12);
+  assert.equal(report.perFrame.length, 2);
+  assert.match(report.perFrame.join("\n"), /^6x line .*: clear \(/m);
+  assert.match(report.note, /Without a hit: \$4000\./);
+  assert.equal(vice.checkpoints.size, 0);
+  assert.equal(record.ended, "hits");
+  const ranges = await trace(vice, { start: fill, end: fill + 1, starts: [fill, 0x4000], access: "store", maxHits: 3 });
+  assert.match(ranges.report.watched, /^stores to fill \(\$....\)-\$...., \$4000-\$4001$/);
+});
+
 test("a stop that the trace did not cause ends it and leaves the CPU stopped; a bad condition removes the checkpoint", async () => {
   const jam = fakeVice("*=$c000\nstart: nop\n .byte $02");
   const { record, report } = await trace(jam, { start: 0x0400, end: 0x0400 });
@@ -331,6 +345,11 @@ test("the trace and try_run operations take labels, conditions, register text, b
     const traced = await invoke(vice, { op: "trace", address: "buffer", length: 9, entry: "start", condition: "X > 1", maxHits: 3 });
     assert.equal(traced.data?.hits, 3, traced.error);
     assert.equal(traced.data.cpu, "running");
+    for (const address of ["clear, fill", ["clear", "fill"]]) {
+      const both = await invoke(vice, { op: "trace", address, access: "execute", maxHits: 9 });
+      assert.match(both.data?.watched, /^execution of clear \(\$C00E\), fill \(\$C012\)$/, both.error);
+    }
+    assert.match((await invoke(vice, { op: "trace", address: Array.from({ length: 17 }, (_, index) => index).join() })).error, /at most 16 addresses/);
     vice.cpu.pc = 0x0810;
     vice.cpu.sp = 0xf6;
     const tried = await invoke(vice, { op: "try_run", address: "clear", regs: "a=$05, Y=3", set: { clear: "LDX #7", lives: "09", "fill+0": "STA buffer,X" } });

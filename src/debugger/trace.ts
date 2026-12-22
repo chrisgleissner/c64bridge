@@ -4,12 +4,13 @@
  * itself does not notice.
  */
 import type { CpuControl, ControlledStop } from "../device.js";
-import type { ViceCheckpoint, ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { loadIntoViceRam } from "../vice/memoryBanks.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText, type Executed } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Symbols } from "./findings.js";
 import { paced } from "./pace.js";
+import { describePerFrame } from "./traceRaster.js";
 import { cyclesPerFrame, videoTiming } from "./timeline.js";
 import { callChain, cpuRegisters, type CpuRegisters } from "./inspect.js";
 
@@ -18,6 +19,8 @@ export type TraceAccess = "store" | "load" | "execute" | "access";
 export interface TraceOptions {
   readonly start: number;
   readonly end: number;
+  /** Several places to watch, each as long as `start` to `end`; `start` is the first of them. */
+  readonly starts?: readonly number[];
   readonly access: TraceAccess;
   readonly condition?: string;
   /** Routine to call first, for accesses that happen only at the start of the program. */
@@ -42,6 +45,7 @@ export interface TraceRecord {
   readonly hits: readonly TraceHit[];
   readonly cycles: number;
   readonly frameCycles: number;
+  readonly cyclesPerLine?: number;
   readonly before: number;
   readonly after: number;
   readonly ended: "frames" | "hits" | "stopped";
@@ -53,32 +57,39 @@ export interface TraceRecord {
 
 type TraceMonitor = Pick<ViceClient, "memSet" | "registersSet" | "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "cpuHistoryGet" | "memGet" | "resourceGet" | "resourceSet">;
 
+const rangesOf = ({ start, end, starts = [start] }: TraceOptions) => starts.map((first) => ({ start: first, end: first + end - start }));
+const watches = (options: TraceOptions, address: number) => rangesOf(options).some((range) => address >= range.start && address <= range.end);
+
 const HISTORY = 96;
 /** A trace reads the history at every hit, so it starts an empty one again before the buffer can be full. */
 const FRESH_CYCLES = 786_240;
 
 export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadata: readonly ViceRegisterMetadata[], symbols: Symbols, options: TraceOptions): Promise<TraceRecord> {
-  const { start, end, access } = options;
+  const { start, access } = options;
   const watched = await client.memGet(start, start);
   const [first] = await client.cpuHistoryGet(1, 0, metadata);
   const startCycle = Number(first?.cycle ?? 0);
-  const frameCycles = cyclesPerFrame(await videoTiming(client));
+  const timing = await videoTiming(client);
+  const frameCycles = cyclesPerFrame(timing);
   const budget = options.frames * frameCycles;
   const pace = paced(cpu, budget);
-  const checkpoint: ViceCheckpoint = await client.checkpointCreate({
-    start, end, stopOnHit: true, enabled: true, temporary: false, memspace: 0,
-    operations: { execute: access === "execute", load: access === "load" || access === "access", store: access === "store" || access === "access" },
-  });
+  const watching = new Set<number>();
+  const unwatch = async () => { for (const id of watching) { await client.checkpointDelete(id); watching.delete(id); } };
+  const operations = { execute: access === "execute", load: access === "load" || access === "access", store: access === "store" || access === "access" };
   const hits: TraceHit[] = [];
   const cache: CallerCache = new Map();
   let cycles = 0;
   let ended: TraceRecord["ended"] = "frames";
   let foreign: ControlledStop | undefined;
-  let watching = true;
   let depth: number | undefined;
   let freshAt = 0;
   let called: CalledRoutine | undefined;
   try {
+    for (const range of rangesOf(options)) {
+      const { id } = await client.checkpointCreate({ ...range, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations });
+      watching.add(id);
+      if (options.condition) await client.checkpointSetCondition(id, options.condition);
+    }
     // Before the history starts, because VICE resets the CPU for a moment to wake it.
     if (options.entry !== undefined) await cpu.wake();
     depth = await startFreshHistory(client);
@@ -87,7 +98,6 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       if (options.image && program) await loadIntoViceRam(client, options.image.address, Buffer.from(options.image.bytes));
       called = await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata, program);
     }
-    if (options.condition) await client.checkpointSetCondition(checkpoint.id, options.condition);
     const deadline = Date.now() + 2_000 + options.frames * 80;
     while (cycles < budget && Date.now() < deadline) {
       options.signal?.throwIfAborted();
@@ -98,18 +108,17 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       if (newest) cycles = Number(newest.cycle) - startCycle;
       pace.reached(cycles);
       const returned = called !== undefined && stop.checkpointIds.includes(called.trap);
-      const others = stop.checkpointIds.filter((id) => id !== checkpoint.id && !(returned && id === called?.trap));
+      const others = stop.checkpointIds.filter((id) => !watching.has(id) && !(returned && id === called?.trap));
       if (stop.jammed || others.length) {
         foreign = { ...stop, checkpointIds: stop.checkpointIds.filter((id) => id !== called?.trap) };
         ended = "stopped";
       }
-      if (stop.checkpointIds.includes(checkpoint.id) && ended !== "hits") {
+      if (stop.checkpointIds.some((id) => watching.has(id)) && ended !== "hits") {
         const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
         if (hit) hits.push(hit);
         if (hits.length >= options.maxHits) {
           ended = "hits";
-          await client.checkpointDelete(checkpoint.id);
-          watching = false;
+          await unwatch();
         }
       }
       if (returned) {
@@ -125,12 +134,12 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
     }
   } finally {
     if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
-    if (watching) await client.checkpointDelete(checkpoint.id);
+    await unwatch();
     if (called) await client.checkpointDelete(called.trap).catch(() => undefined);
   }
   if (foreign) cpu.leaveStopped(foreign);
   const after = await client.memGet(start, start);
-  return { hits, cycles, frameCycles, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
+  return { hits, cycles, frameCycles, cyclesPerLine: timing.cyclesPerLine, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
 }
 
 export interface CalledRoutine {
@@ -191,7 +200,7 @@ async function describeHit(
   // STA table,X reads its target before it writes; that is not a use of the value.
   if (options.access === "load" && step.access === "store") return undefined;
   const address = step.ea ?? await pointedAddress(client, step);
-  const inside = address !== undefined && address >= options.start && address <= options.end;
+  const inside = address !== undefined && watches(options, address);
   const value = step.value ?? (inside && step.access !== "load" ? (await client.memGet(address, address))[0] : step.access === "load" ? loaded(step, registers) : undefined);
   return { registers, who: at(step, symbols), ...(inside ? { address } : {}), ...(value === undefined ? {} : { value }), ...(context ? { from: context } : {}), cycle };
 }
@@ -238,7 +247,9 @@ export interface TraceReport {
   readonly watched: string;
   readonly frames: number;
   readonly hits: number;
-  readonly by: readonly string[];
+  readonly by?: readonly string[];
+  /** The raster position of each hit in a frame. */
+  readonly perFrame?: readonly string[];
   readonly first?: string;
   readonly note?: string;
 }
@@ -249,16 +260,29 @@ const span = (numbers: readonly number[]) => {
   return low === high ? `${low}` : `${low}-${high}`;
 };
 
-/** One line per accessing instruction, the most frequent first. */
+const isVicRegister = (address: number) => address >= 0xd000 && address <= 0xd02e;
+
+/**
+ * One line per accessing instruction, the most frequent first. For several places and for registers of the VIC the
+ * raster position counts, so they get one line per hit in a frame instead; an execute trace of one place gets both.
+ */
 export function describeTrace(record: TraceRecord, options: TraceOptions, symbols: Symbols): TraceReport {
   const { hits } = record;
+  const several = options.starts !== undefined && options.starts.length > 1;
+  const effect = several || (isVicRegister(options.start) && isVicRegister(options.end));
+  const perFrame = effect || options.access === "execute" ? describePerFrame(record, options, symbols) : [];
   const groups = new Map<string, TraceHit[]>();
   for (const hit of hits) {
     const key = `${hit.who}|${hit.from ?? ""}`;
     groups.set(key, [...(groups.get(key) ?? []), hit]);
   }
   const verb = { store: "stores to", load: "loads from", execute: "execution of", access: "accesses to" }[options.access];
-  const range = options.end === options.start ? place(options.start, symbols) : `${place(options.start, symbols)}-$${options.end.toString(16).toUpperCase().padStart(4, "0")}`;
+  const nameOf = (from: number, to: number) => to === from ? place(from, symbols) : `${place(from, symbols)}-$${to.toString(16).toUpperCase().padStart(4, "0")}`;
+  const range = rangesOf(options).map((entry) => nameOf(entry.start, entry.end)).join(", ");
+  const missed = several && hits.length ? rangesOf(options).filter((entry) => !hits.some((hit) => {
+    const address = options.access === "execute" ? hit.registers.pc : hit.address;
+    return address !== undefined && address >= entry.start && address <= entry.end;
+  })) : [];
   const frames = Math.round(record.cycles / record.frameCycles * 10) / 10;
   const by = [...groups.values()].sort((x, y) => y.length - x.length).slice(0, 12).map((group) => {
     const last = group[group.length - 1]!;
@@ -274,15 +298,16 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
       `last ${registerText(last.registers)}`,
     ].filter(Boolean).join("; ");
   });
-  const order = groups.size > 1 ? hits.slice(0, 8).map((hit) => `${hit.who.replace(/ \(\$[0-9A-F]{4}\)/, "")}${hit.value === undefined ? "" : `=$${hex2(hit.value)}`}`).join(", ") : undefined;
+  const order = groups.size > 1 && perFrame.length === 0 ? hits.slice(0, 8).map((hit) => `${hit.who.replace(/ \(\$[0-9A-F]{4}\)/, "")}${hit.value === undefined ? "" : `=$${hex2(hit.value)}`}`).join(", ") : undefined;
   const notes = [
     record.ended === "hits" ? `Ended at maxHits=${options.maxHits} after ${frames} frames.` : "",
     record.ended === "stopped" ? "Ended early: the CPU stopped at another checkpoint or a JAM and stays stopped." : "",
     record.unreturned ? "The called routine had not returned; the program goes on with the registers that it returns with." : "",
+    missed.length ? `Without a hit: ${missed.map((entry) => nameOf(entry.start, entry.end)).join(", ")}.` : "",
     hits.length === 0 ? `No ${verb} ${range} in ${frames} frames. If it happens rarely, give more frames; if only at the start of the program, give its label as entry.` : "",
   ].filter(Boolean).join(" ");
   return {
-    watched: `${verb} ${range}${options.end === options.start && options.access !== "execute" ? `, $${hex2(record.before)} -> $${hex2(record.after)}` : ""}`,
-    frames, hits: hits.length, by, ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
+    watched: `${verb} ${range}${options.end === options.start && !several && options.access !== "execute" ? `, $${hex2(record.before)} -> $${hex2(record.after)}` : ""}`,
+    frames, hits: hits.length, ...(perFrame.length ? { perFrame } : {}), ...(effect && perFrame.length ? {} : { by }), ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
   };
 }
