@@ -104,7 +104,6 @@ function observe(vice) {
   if (process.env.KNOWLEDGE_VICE_DEBUG) observations.then((o) => console.error(JSON.stringify(o, null, 1)), (error) => console.error(error));
   return observations;
 }
-const driveTest = (ids, title, check) => viceKnowledgeTest(ids, title, { display: true, tools: ["c1541"] }, async (t, vice) => check(await observe(vice)));
 const text = (rows) => rows.join("\n");
 
 knowledgeTest(["DRV-097"], "every assembly block of the drive document assembles alike with the built-in assembler and 64tass, every BASIC block tokenizes", (t) => {
@@ -119,11 +118,13 @@ knowledgeTest(["DRV-097"], "every assembly block of the drive document assembles
   }
 });
 
-driveTest(["DRV-096"], "the BASIC status block prints the power-up message once and then 0", (o) => {
+viceKnowledgeTest(["DRV-096"], "the BASIC status block prints the power-up message once and then 0", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.match(text(o.statusTwice), /73 CBM DOS V2\.6 1541 0 {2}0\n 0 OK 0 {2}0/);
 });
 
-driveTest(["DRV-094", "DRV-098", "KRN-032"], "the SAVE block replaces the file; a refused SAVE returns with the carry clear, READST $80 and status 63, and the old content stays; an absent drive gives A = 5", (o) => {
+viceKnowledgeTest(["DRV-094", "DRV-098", "KRN-032"], "the SAVE block replaces the file; a refused SAVE returns with the carry clear, READST $80 and status 63, and the old content stays; an absent drive gives A = 5", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.deepEqual([o.save1.carry, o.save1.a, o.save2.carry, o.save2.a], [0, 0, 0, 0]);
   assert.deepEqual([o.load.carry, o.load.x, o.load.y], [0, 0x03, 0xc0], "X/Y is the address after the last byte");
   assert.deepEqual(o.loaded.slice(0, 3), [7, 8, 9], "the second save replaced the first");
@@ -134,11 +135,13 @@ driveTest(["DRV-094", "DRV-098", "KRN-032"], "the SAVE block replaces the file; 
   assert.deepEqual([o.loadMissing.carry, o.loadMissing.a], [1, 4]);
 });
 
-driveTest(["DRV-099"], "part 1, loaded from the disk, loads part 2 and starts it", (o) => {
+viceKnowledgeTest(["DRV-099"], "part 1, loaded from the disk, loads part 2 and starts it", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.match(text(o.parts), /PART 2 RUNS/);
 });
 
-driveTest(["DRV-100", "DRV-101"], "the sequential file blocks write and read back their data; ST is 64 at the last item; a missing file ends with status 62", (o) => {
+viceKnowledgeTest(["DRV-100", "DRV-101"], "the sequential file blocks write and read back their data; ST is 64 at the last item; a missing file ends with status 62", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.match(text(o.seqBasic), /^ 100\n 200\n 300\nREADY\./);
   assert.match(text(o.seqBasicMissing), /^ 62 FILE NOT FOUND\nREADY\./);
   assert.match(text(o.seqBasicAppend), /100 {2}0\n200 {2}0\n300 {2}0\nA 64\nREADY\./, "INPUT# keeps the text before the comma and drops the rest of the appended line");
@@ -148,24 +151,28 @@ driveTest(["DRV-100", "DRV-101"], "the sequential file blocks write and read bac
   assert.equal(o.seqAsmRegs.carry, 0);
 });
 
-driveTest(["DRV-095"], "closing channel 15 closes the data file of the drive; without that the write succeeds", (o) => {
+viceKnowledgeTest(["DRV-095"], "closing channel 15 closes the data file of the drive; without that the write succeeds", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.match(text(o.close15), /^ONE\nREADY\./, "the second PRINT# is lost");
   assert.match(text(o.keep15), /^ONE\nTWO\nREADY\./);
 });
 
-driveTest(["DRV-102"], "both directory programs list the files and the BASIC one stays in memory; LOAD\"$\",8:LIST on one line lists nothing", (o) => {
+viceKnowledgeTest(["DRV-102"], "both directory programs list the files and the BASIC one stays in memory; LOAD\"$\",8:LIST on one line lists nothing", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   for (const rows of [o.directoryBasic, o.directoryAsm, o.directoryTwoLines]) assert.match(text(rows), /0 "WORK {12}" 01 2A\n *1 {4}"HELLO" {12}PRG\n *1 {4}"SECOND" {11}PRG\n[^]*\d+ BLOCKS FREE\./);
   assert.equal(o.directoryAsmRegs.carry, 0);
   assert.match(text(o.directoryBasicList), /10 OPEN 1,8,0,"\$0"/);
   assert.doesNotMatch(text(o.directoryOneLine), /HELLO/);
 });
 
-driveTest(["DRV-103"], "the BASIC program loads the file once, to the address in its header, and goes on", (o) => {
+viceKnowledgeTest(["DRV-103"], "the BASIC program loads the file once, to the address in its header, and goes on", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.match(text(o.basicLoad), /LOADED\nREADY\./);
   assert.deepEqual(o.basicLoadData, [11, 22, 33]);
 });
 
-driveTest(["BAS-073"], "OPEN without a name and CLOSE leave ST = 0 for a present drive and a negative ST for an absent one, and the program goes on", (o) => {
+viceKnowledgeTest(["BAS-073"], "OPEN without a name and CLOSE leave ST = 0 for a present drive and a negative ST for an absent one, and the program goes on", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
   assert.doesNotMatch(text(o.probe), /NO DRIVE|ERROR/);
   assert.match(text(o.probe), /READY\.$/);
   assert.match(text(o.probe9), /NO DRIVE 9\nREADY\.$/);

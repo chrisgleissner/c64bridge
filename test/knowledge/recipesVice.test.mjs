@@ -51,7 +51,6 @@ function observe(vice) {
   if (process.env.KNOWLEDGE_VICE_DEBUG) observations.then((o) => console.error(JSON.stringify({ ...o, source: 0, target: 0, fillEnd: 0, fillStart: 0 }, null, 1)), (error) => console.error(error));
   return observations;
 }
-const recipeTest = (ids, title, check) => viceKnowledgeTest(ids, title, { display: true }, async (t, vice) => check(await observe(vice)));
 
 knowledgeTest(["GDEV-804"], "every recipe assembles to the same bytes with the built-in assembler and 64tass", (t) => {
   const blocks = servedBlocks(RECIPES);
@@ -63,18 +62,21 @@ knowledgeTest(["GDEV-804"], "every recipe assembles to the same bytes with the b
   }
 });
 
-recipeTest(["KRN-034"], "the line input returns the edited text without the prompt, an empty line, and at most 38 characters", (o) => {
+viceKnowledgeTest(["KRN-034"], "the line input returns the edited text without the prompt, an empty line, and at most 38 characters", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
   assert.equal(o.input.text, "GET LAMP, 1:2");
   assert.equal(o.empty.text, "");
   assert.equal(o.long.text, "ABCDEFGHIJ".repeat(5).slice(0, 38));
 });
 
-recipeTest(["BAS-074"], "the string and the number are printed: 12345, 0 and 65535", (o) => {
+viceKnowledgeTest(["BAS-074"], "the string and the number are printed: 12345, 0 and 65535", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
   assert.equal(o.number[0], "SCORE: 12345");
   assert.deepEqual(o.numbers.map((rows) => rows[0]), ["SCORE: 0", "SCORE: 65535"]);
 });
 
-recipeTest(["GDEV-804", "GDEV-805"], "fill writes exactly 1000 cells, copy moves exactly 2100 bytes", (o) => {
+viceKnowledgeTest(["GDEV-804", "GDEV-805"], "fill writes exactly 1000 cells, copy moves exactly 2100 bytes", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
   assert.ok(o.fillStart.every((b) => b === 0x66));
   assert.ok(o.fillEnd.slice(0, 0xe8).every((b) => b === 0x66));
   assert.notEqual(o.fillEnd[0xe8], 0x66, "the bytes behind the screen stay");
@@ -82,10 +84,12 @@ recipeTest(["GDEV-804", "GDEV-805"], "fill writes exactly 1000 cells, copy moves
   assert.ok(new Set(o.source).size > 100, "the BASIC ROM is not uniform");
 });
 
-recipeTest(["GDEV-804"], "string comparison: Z for equal, C=0 when the first string is earlier", (o) => {
+viceKnowledgeTest(["GDEV-804"], "string comparison: Z for equal, C=0 when the first string is earlier", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
   assert.deepEqual(o.compare, { shorter: [0, 0], equal: [1, 1], later: [0, 1], emptyBoth: [0, 0] });
 });
 
-recipeTest(["GDEV-806"], "the parser returns verb and noun numbers, accepts synonyms and spaces, and gives 0 for unknown, longer, shorter and missing words", (o) => {
+viceKnowledgeTest(["GDEV-806"], "the parser returns verb and noun numbers, accepts synonyms and spaces, and gives 0 for unknown, longer, shorter and missing words", { display: true }, async (t, vice) => {
+  const o = await observe(vice);
   assert.deepEqual(o.parse, { "GET LAMP": [2, 0x11], "TAKE LAMP": [2, 0x11], "GO  NORTH": [1, 0x10], NORTH: [0x10, 0], "GOAT NORTH": [0, 0x10], "GE LAMP": [0, 0x11], "": [0, 0], "  TAKE XYZZY": [2, 0] });
 });

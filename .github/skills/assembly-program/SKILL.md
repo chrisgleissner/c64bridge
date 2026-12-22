@@ -1,6 +1,6 @@
 ---
 name: assembly-program
-description: Use when the user wants a C64 program other than a game written in 6502/6510 assembly or C, such as a routine, tool, file or disk utility, text adventure, demo or intro, terminal or network client, cartridge or multi-part disk; or raster, sprite, IRQ, SID or VIC code in assembly.
+description: Use for programs in 6502 assembly or C other than games, such as a routine, tool, disk utility, text adventure, demo, intro, network client, cartridge or multi-part disk, and for raster, sprite, IRQ, SID or VIC code.
 ---
 
 ## Intent

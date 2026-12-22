@@ -62,17 +62,17 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 /**
- * Starts x64sc in warp mode (true drive 8, optional disk) and runs `fn(machine)`. The VICE lock is held for the whole run.
+ * Starts x64sc (true drive 8, optional disk; warp mode, which does not render every frame, unless `warp` is false) and runs `fn(machine)`. The VICE lock is held for the whole run.
  * `ready` tells when the start-up screen is complete (a cartridge does not print READY.).
  * machine.basic(source) and machine.asm(source) reset the C64, start the program as upload_run_basic and upload_run_asm do
  * (RUN, or SYS with the entry address) and return the screen rows once BASIC is READY again.
  */
-export async function withMachine(vice, { d64, args = [], ready = (rows) => rows.at(-1) === "READY." } = {}, fn) {
+export async function withMachine(vice, { d64, args = [], warp = true, ready = (rows) => rows.at(-1) === "READY." } = {}, fn) {
   // On a loaded computer x64sc can take more than the client's 10 s to answer its first request.
   process.env.C64BRIDGE_VICE_REQUEST_TIMEOUT_MS ??= "120000";
   const release = await acquireViceLock();
   const port = await freePort();
-  const launch = viceCommand(vice, ["-default", ...VICE_DRIVE_ARGS, "-drive8truedrive", ...(d64 ? ["-8", d64] : []), ...args, "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", "-warp"], { lock: false });
+  const launch = viceCommand(vice, ["-default", ...VICE_DRIVE_ARGS, "-drive8truedrive", ...(d64 ? ["-8", d64] : []), ...args, "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", ...(warp ? ["-warp"] : [])], { lock: false });
   const child = spawn(launch.command, launch.args, { stdio: "ignore", detached: true, env: launch.env });
   const client = new ViceClient();
   try {

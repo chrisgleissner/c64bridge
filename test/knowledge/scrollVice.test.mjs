@@ -125,8 +125,7 @@ highs:  .byte ${Array.from({ length: 25 }, (_, r) => (r * 40) >> 8).join(",")}
 
 let observations;
 function observe(vice) {
-  observations ??= withMachine(vice, {}, async (m) => {
-    await m.client.resourceSet("WarpMode", 0); // warp mode does not render every frame
+  observations ??= withMachine(vice, { warp: false }, async (m) => {
     const picture = async () => {
       const d = await m.client.displayGet();
       await m.client.exitMonitor();
@@ -145,13 +144,9 @@ function observe(vice) {
       }
     };
     const run = async (source, steps) => {
-      await m.client.resourceSet("WarpMode", 1);
       await m.client.memSet(STEP, Buffer.from([0]));
       await m.asm(source, { wait: false });
-      await new Promise((r) => setTimeout(r, 1500));
-      await m.client.resourceSet("WarpMode", 0);
-      await m.client.memSet(STEP, Buffer.from([0]));
-      await m.client.exitMonitor();
+      while (((await m.peek(0xd01a))[0] & 1) === 0) await new Promise((r) => setTimeout(r, 100)); // the program has set up its raster interrupt
       const frames = [];
       for (let i = 0; i < steps; i += 1) frames.push(await step());
       return frames;
