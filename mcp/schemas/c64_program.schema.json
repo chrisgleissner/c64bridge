@@ -12,7 +12,8 @@
         "batch_run",
         "bundle_run",
         "cross_platform_greeting",
-        "lint"
+        "lint",
+        "run_and_check"
       ]
     },
     "path": {
@@ -135,6 +136,21 @@
     },
     "cycles": {
       "type": "boolean"
+    },
+    "frames": {
+      "type": "integer",
+      "description": "Default 500 (10 s)."
+    },
+    "script": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Steps in order: {at: frame | after: frames | waitFor: \"text\", joy1|joy2: \"fire left\", hold: frames, key: \"Y\", expect: {text: \"GAME OVER\", noText, lives: 2, \"$D021\": 6, score: \">=10\"}}."
+    },
+    "bothStandards": {
+      "type": "boolean",
+      "description": "Also run on NTSC; adds what is wrong only there."
     }
   },
   "required": [

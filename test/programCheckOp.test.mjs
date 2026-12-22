@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
 import { buildForCheck, looksLikeBasic, otherStandard, sourceLines } from "../src/tools/programReview.js";
+import { publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { getProgramImage, getSymbolAddress } from "../src/tools/translation/symbolRegistry.js";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
@@ -31,7 +32,14 @@ async function check(source, args, { platform = "vice" } = {}) {
   return { result, monitors, text: result.content.filter(({ type }) => type === "text").map(({ text }) => text).join("\n") };
 }
 
-test("run_and_check answers with one short text and one image, and registers the labels", async () => {
+test("a model finds run_and_check in the tool list, with its parameters", () => {
+  const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
+  assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
+  for (const name of ["program", "path", "frames", "script", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
+  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*every fault/);
+});
+
+test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
   const { bad } = CHECKED.torn_sprite;
   const { result, text } = await check(bad, { program: bad, frames: 60 });
   assert.equal(result.isError ?? false, false, text);

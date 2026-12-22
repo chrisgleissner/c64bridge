@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, autoFix?): Run BASIC V2 source. To save it as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run. To save: as BASIC.\n- batch_run(programs, continueOnError?, durationMs?, outputPath?): Run programs in turn and check assertions.\n- bundle_run(runId, outputPath, captureScreen?, memoryRanges?, captureDebugReg?): Save screen, memory and debug registers to a folder.\n- cross_platform_greeting(platforms?, messageTemplate?, verify?, captureScreenshot?, outputPath?, restoreActiveBackend?, timeoutMs?): Show a greeting on each backend, with screenshots.\n- lint(source?, path?, rules?, cycles?): Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
+      "description": "Run programs: BASIC or assembly source, PRG and CRT files, batches with checks.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG. machine: run profile, kept until c64_config restore (restoreHandle).\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, autoFix?): Run BASIC V2 source. To save it as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax; .include/.incbin read host files) and run. To save: as BASIC.\n- batch_run(programs, continueOnError?, durationMs?, outputPath?): Run programs in turn and check assertions.\n- bundle_run(runId, outputPath, captureScreen?, memoryRanges?, captureDebugReg?): Save screen, memory and debug registers to a folder.\n- cross_platform_greeting(platforms?, messageTemplate?, verify?, captureScreenshot?, outputPath?, restoreActiveBackend?, timeoutMs?): Show a greeting on each backend, with screenshots.\n- lint(source?, path?, rules?, cycles?): Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.\n- run_and_check(program?, path?, symbolsFile?, frames?, script?, bothStandards?) [vice]: Build (source, PRG or project folder), start, play script, run frames in warp; reports every fault found (crash, code, timing, raster, sprites, sound, memory, script expect) with label and line, and one image. Use it after each change instead of run, wait, read and screenshot.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -18,7 +18,8 @@
               "batch_run",
               "bundle_run",
               "cross_platform_greeting",
-              "lint"
+              "lint",
+              "run_and_check"
             ]
           },
           "path": {
@@ -141,6 +142,21 @@
           },
           "cycles": {
             "type": "boolean"
+          },
+          "frames": {
+            "type": "integer",
+            "description": "Default 500 (10 s)."
+          },
+          "script": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Steps in order: {at: frame | after: frames | waitFor: \"text\", joy1|joy2: \"fire left\", hold: frames, key: \"Y\", expect: {text: \"GAME OVER\", noText, lives: 2, \"$D021\": 6, score: \">=10\"}}."
+          },
+          "bothStandards": {
+            "type": "boolean",
+            "description": "Also run on NTSC; adds what is wrong only there."
           }
         },
         "required": [

@@ -8,11 +8,14 @@ const PER_LINE = 63;
 const LINES = 312;
 export const FRAME = PER_LINE * LINES;
 
-/** Our own routines at the addresses of the KERNAL entries that programs and the debugger use. */
+/**
+ * Our own routines at the addresses of the KERNAL entries that programs and the debugger use. The interrupt changes the
+ * zero page as with a key down: without one the KERNAL leaves $F5 and $F6 alone, but clears $C0 each time.
+ */
 const KERNAL = [
   "*=$e000\n rts",
   "*=$e5cd\nwait: lda $c6\n sta $cc\n sta $0292\n beq wait\n jmp wait",
-  "*=$ea31\n inc $a2\n bne scan\n inc $a1\n bne scan\n inc $a0\nscan: ldy #0\n sty $c0\n lda #$40\n sta $cb\n lda #0\n sta $028d\n lda $dc01\n cmp #$ff\n beq done\n lda #$81\n sta $f5\n lda #$eb\n sta $f6\ndone: jmp $ea7e",
+  "*=$ea31\n inc $a2\n bne scan\n inc $a1\n bne scan\n inc $a0\nscan: ldy #0\n sty $c0\n lda #$40\n sta $cb\n lda #0\n sta $028d\n lda #$81\n sta $f5\n lda #$eb\n sta $f6\n lda $dc01\n jmp $ea7e",
   "*=$ea7e\n lda $dc0d\n pla\n tay\n pla\n tax\n pla\n rti",
   "*=$fe43\n sei\n jmp ($0318)\n pha\n txa\n pha\n tya\n pha\n lda #$7f\n sta $dd0d\n ldy $dd0d\n pla\n tay\n pla\n tax\n pla\n rti",
   "*=$fe66\n jmp $e5cd",

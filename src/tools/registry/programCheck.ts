@@ -42,7 +42,7 @@ const schema = objectSchema({
 
 export const runAndCheckOperation: GroupedOperationConfig = {
   op: "run_and_check",
-  schema: schema as unknown as GroupedOperationConfig["schema"],
+  schema: schema.jsonSchema,
   handler: async (rawArgs, ctx) => {
     try {
       const args = schema.parse(rawArgs) as CheckArgs;

@@ -14,7 +14,7 @@ import { judged } from "./helpers/replayModel.mjs";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 
 for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
-  test(`run_and_check names the planted fault ${name}, and nothing without it`, () => {
+  test(`[A:TOOL-960r] run_and_check names the planted fault ${name}, and nothing without it`, () => {
     const { report } = judged(bad);
     assert.match([report.summary, ...report.faults].join("\n"), named);
     assert.deepEqual(judged(good).report.faults, []);

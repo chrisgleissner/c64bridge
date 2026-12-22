@@ -37,7 +37,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       batch_run: "Run programs in turn and check assertions.",
       bundle_run: "Save screen, memory and debug registers to a folder.",
       cross_platform_greeting: "Show a greeting on each backend, with screenshots.",
-      run_and_check: "VICE: build (source, PRG or project folder), start, play script, run frames in warp; reports every fault found (crash, code, timing, raster, sprites, sound, memory, script expect) with label and line, and one image. Use it after each change instead of run, wait, read and screenshot.",
+      run_and_check: "Build (source, PRG or project folder), start, play script, run frames in warp; reports every fault found (crash, code, timing, raster, sprites, sound, memory, script expect) with label and line, and one image. Use it after each change instead of run, wait, read and screenshot.",
       lint: "Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
     },
     params: {
