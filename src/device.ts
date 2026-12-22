@@ -2632,7 +2632,7 @@ export class ViceBackend implements C64Facade {
 
   async configGet(_category: string, item?: string): Promise<unknown> {
     if (!item) {
-      if (_category !== "VICE") throw new Error(`Unknown VICE configuration category '${_category}'`);
+      if (_category !== "VICE") throw new Error(`Unknown VICE configuration category '${_category}'; the only one is 'VICE'`);
       const inventory = await this.configsList() as { categories: Array<{ items: string[] }> };
       return this.withClient(async (client) => {
         const values: Record<string, string | number> = {};

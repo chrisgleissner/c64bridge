@@ -131,7 +131,8 @@ export class KeyboardQueueDrainTimeoutError extends Error {
       ? ""
       : delivered === 0
         ? ` The keyboard queue still holds ${pending} byte(s) from earlier input, so nothing was queued.`
-        : ` ${pending} of them are still queued and are typed when the machine reads the keyboard; do not send them again.`;
+        // More than this call queued: keys that were typed at the machine meanwhile.
+        : ` ${pending > delivered ? `The queue holds ${pending} byte(s), keys from another source included; they` : `${pending} of them`} are still queued and are typed when the machine reads the keyboard; do not send them again.`;
     const rest = requested - delivered;
     super(`Keyboard queue did not drain after ${timeoutMs}ms; delivered ${delivered} of ${requested} byte(s).${queued} ${rest > 0 ? `Resume the machine, then send only the remaining ${rest} byte(s).` : "There is nothing left to send; resume the machine if it is paused."}`);
     this.name = "KeyboardQueueDrainTimeoutError";

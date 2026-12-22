@@ -10,6 +10,7 @@ import path from "node:path";
 import { buildD64, directoryLines, nameToText, readDirectory, readDiskFile } from "../src/disk/cbmDisk.js";
 import { ViceBackend } from "../src/device.js";
 import { diskModuleGroup } from "../src/tools/registry/disk.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
 import { context, withMocks } from "./helpers/gd2Mocks.mjs";
 import { g64Of, SECTORS, START } from "./helpers/gcrDisk.mjs";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
@@ -259,4 +260,10 @@ test("[A:TOOL-973 A:TOOL-974] x64sc: a program loads the files of a built disk, 
     assert.deepEqual(drive.directory, ['1 "AA" PRG', '1 "SCORES" SEQ', '1 "BEST" SEQ']);
     assert.equal(drive.blocksFree, 661);
   }));
+});
+
+test("create_image on VICE points to build_image", async () => {
+  const ctx = { client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
+  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "create_image", format: "d64", path: "/USB0/new.d64" }, ctx), /On VICE, use build_image/);
+  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "file_info", path: "/USB0/new.d64" }, ctx), (error) => error.code === "unsupported_platform");
 });

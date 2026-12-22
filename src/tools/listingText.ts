@@ -213,7 +213,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       location: "host: upload a host file; not with verify.",
       driveMode: "Set the drive type first.",
       verify: "Power on, reset and check the mount.",
-      path: "On the Ultimate.",
+      path: "On the Ultimate; build_image, read_image: on the host.",
       diskname: "Up to 16 characters.",
       tracks: "d64: 35-41; required for dnp.",
       inputPath: "Host file or folder.",

@@ -1,7 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { Buffer } from "node:buffer";
-import { C64Client } from "../src/c64Client.js";
+import { C64Client, KeyboardQueueDrainTimeoutError } from "../src/c64Client.js";
 
 process.env.C64_TEST_TARGET = process.env.C64_TEST_TARGET ?? "stub";
 
@@ -263,4 +263,9 @@ test("HARD03-029 uploadAndRunAsm surfaces the queued and drained keyboard-feed s
   const drained = await makeClient(facadeWithFeed({ delivered: 9, status: "drained", pending: 0 })).uploadAndRunAsm("* = $C000\n  RTS\n");
   assert.equal(drained.success, true);
   assert.equal(drained.details.keyboard.status, "drained");
+});
+
+test("the message of a drain timeout names queued bytes as sent only when they can be", () => {
+  assert.match(new KeyboardQueueDrainTimeoutError(4, 6, 60, 3).message, /delivered 4 of 6 byte\(s\)\. 3 of them are still queued/);
+  assert.match(new KeyboardQueueDrainTimeoutError(1, 1, 60, 8).message, /delivered 1 of 1 byte\(s\)\. The queue holds 8 byte\(s\), keys from another source included; they are still queued/);
 });
