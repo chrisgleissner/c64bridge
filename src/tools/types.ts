@@ -338,6 +338,11 @@ export function publishedInputSchema(
   return { ...published, properties } as JsonSchema;
 }
 
+/** " [vice]" for a tool or operation that does not run on every backend; the mark of an operation counts before the one of its tool. */
+function backendMark(platforms: readonly PlatformId[] | undefined): string {
+  return platforms && platforms.length > 0 && !ALL_PLATFORMS.every((id) => platforms.includes(id)) ? ` [${platforms.join(", ")}]` : "";
+}
+
 /**
  * Returns the tool description as published on the wire: the summary and one line per operation in
  * the form "- op(required, optional?) [backends] [destructive]: what it does". It is not in the
@@ -346,7 +351,7 @@ export function publishedInputSchema(
 export function publishedToolDescription(tool: ToolDescriptor): string {
   const operations = (tool.inputSchema as { [OPERATIONS_KEY]?: readonly OperationInputMetadata[] } | undefined)?.[OPERATIONS_KEY];
   const text = ownValue(LISTING_TEXT, tool.name);
-  const summary = text?.description ?? tool.description;
+  const summary = `${text?.description ?? tool.description}${backendMark(tool.metadata.platforms)}`;
   if (!operations) return summary;
   const { operationPlatforms, operationEffects } = tool.metadata;
   const lines = operations.map(({ op, description, required, optional }) => {
@@ -354,9 +359,8 @@ export function publishedToolDescription(tool: ToolDescriptor): string {
     const parameters = [...required, ...listed.map((name) => `${name}?`)].join(", ");
     const purpose = ownValue(text?.ops, op) ?? description;
     const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
-    const limited = platforms && platforms.length > 0 && !ALL_PLATFORMS.every((id) => platforms.includes(id));
     const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
-    return `- ${op}${parameters ? `(${parameters})` : ""}${limited ? ` [${platforms.join(", ")}]` : ""}`
+    return `- ${op}${parameters ? `(${parameters})` : ""}${backendMark(platforms)}`
       + `${effect === "destructive" ? " [destructive]" : ""}${purpose ? `: ${purpose}` : ""}`;
   });
   return [summary, ...lines].join("\n");

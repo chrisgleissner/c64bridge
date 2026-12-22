@@ -59,7 +59,7 @@ test("MCP-3 initialize returns instructions for the client", async () => {
     const instructions = client.getInstructions?.();
     assert.equal(typeof instructions, "string");
     assert.match(instructions, /`op`/);
-    assert.match(instructions, /c64:\/\/platform\/status/);
+    assert.match(instructions, /Active backend: \w+; configured: /);
     assert.match(instructions, /c64:\/\/skills\//);
     assert.match(instructions, /c64:\/\/gamedev\/index/);
     assert.match(instructions, /location: "host"/);

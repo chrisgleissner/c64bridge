@@ -111,15 +111,14 @@ export class Session {
   }
 }
 
-/** Parse the per-backend unsupported tools/ops from the c64://platform/status resource. */
+/** The tools and operations that the active backend lacks, from the c64://platform/status resource. */
 export function parseCompat(statusText) {
-  const out = {};
-  const sections = statusText.split(/^### /m).slice(1);
-  for (const sec of sections) {
-    const name = sec.split("\n")[0].trim().toLowerCase();
-    const tools = (sec.match(/Unsupported tools \(\d+\): (.*)/)?.[1] ?? "").match(/`([^`]+)`/g)?.map((s) => s.slice(1, -1)) ?? [];
-    const ops = (sec.match(/Unsupported operations of supported tools \(\d+\): (.*)/)?.[1] ?? "").match(/`([^`]+)`/g)?.map((s) => s.slice(1, -1)) ?? [];
-    out[name] = { tools, ops };
+  const platform = /Current platform: `(\w+)`/.exec(statusText)?.[1];
+  const tools = [];
+  const ops = [];
+  for (const [, tool, list] of statusText.matchAll(/^- `(c64_\w+)`(?:: (.*))?$/gm)) {
+    if (list === undefined) tools.push(tool);
+    else ops.push(...list.split(", ").map((op) => `${tool}.${op}`));
   }
-  return out;
+  return platform ? { [platform]: { tools, ops } } : {};
 }
