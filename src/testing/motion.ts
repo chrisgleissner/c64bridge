@@ -2,6 +2,7 @@
 // frames one at a time, so a 2000 frame sequence never has to be held in memory. No file or device access here.
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { ToolValidationError } from "../tools/errors.js";
+import { RowActivity, rowRanges, type AreaReport } from "./motionAreas.js";
 
 export interface IndexedFrame {
   readonly width: number;
@@ -27,6 +28,8 @@ export interface MotionOptions {
   readonly scroll?: boolean;
   /** Largest scroll step per frame searched, in pixels (default 8). */
   readonly maxShift?: number;
+  /** Analyse only this part of the frame: x, y, width, height. Rows and columns are still reported for the whole frame. */
+  readonly region?: Box;
   /** Frames the video stream lost after each captured frame (from sequence.json). */
   readonly streamGaps?: ReadonlyArray<{ readonly afterIndex: number; readonly missing: number }>;
 }
@@ -54,6 +57,10 @@ export interface MotionReport {
     readonly judderFrames: JudderFrame[];
     readonly unmatchedFrames: number[];
   };
+  /** Rows that move in nearly every frame with a step of their own, as in a parallax split. */
+  readonly bands?: Array<{ readonly rows: [number, number]; readonly vector: [number, number] }>;
+  /** Rows that never change, and how the others change. */
+  readonly areas: AreaReport;
   readonly tearing?: Array<{ readonly frame: number; readonly rows: Array<[number, number]> }>;
   readonly sprites?: Array<{
     readonly name: string; readonly visibleFrames: number; readonly percent: number;
@@ -65,6 +72,11 @@ const SCROLL_ACCEPT = 0.02;
 const SCROLL_REJECT = 0.5;
 const TORN_ROW_MISMATCH = 0.125;
 const ROW_MATCH = 0.02;
+/** A step that a row takes in this share of the frames, and in at least BAND_MIN_FRAMES, is its own speed. */
+const BAND_SHARE = 0.8;
+const BAND_MIN_FRAMES = 3;
+/** Rows of a band that do not show its step, for example empty ones, do not split it. */
+const BAND_GAP = 8;
 
 function countChanged(a: Uint8Array, b: Uint8Array): number {
   let n = 0;
@@ -72,7 +84,7 @@ function countChanged(a: Uint8Array, b: Uint8Array): number {
   return n;
 }
 
-interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
 /** The rectangle around every pixel that differs, or null when none does. */
 function changedBox(a: IndexedFrame, b: IndexedFrame): Box | null {
@@ -160,6 +172,11 @@ export function estimateShift(prev: IndexedFrame, cur: IndexedFrame, hint: reado
 
 /** Rows of `cur` that do not follow the frame's shift but match `prev` under another horizontal shift. */
 export function tornRows(prev: IndexedFrame, cur: IndexedFrame, vector: readonly [number, number], maxShift = 8): Array<[number, number]> {
+  return rowRanges([...rowShifts(prev, cur, vector, maxShift).keys()]);
+}
+
+/** As tornRows: for each such row all horizontal shifts that match, the smallest first. A repeating pattern matches several. */
+function rowShifts(prev: IndexedFrame, cur: IndexedFrame, vector: readonly [number, number], maxShift: number): Map<number, number[]> {
   const { width: w, height: h } = cur;
   const [dx, dy] = vector;
   const rowRate = (y: number, sx: number): number => {
@@ -171,24 +188,14 @@ export function tornRows(prev: IndexedFrame, cur: IndexedFrame, vector: readonly
     for (let x = x0; x < x1; x += 1) if (cur.pixels[y * w + x] !== prev.pixels[py * w + x - sx]) bad += 1;
     return bad / (x1 - x0);
   };
-  const rows: number[] = [];
+  const others = Array.from({ length: 2 * maxShift + 1 }, (_, i) => i - maxShift).filter((s) => s !== dx).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+  const rows = new Map<number, number[]>();
   for (let y = 0; y < h; y += 1) {
-    const own = rowRate(y, dx);
-    if (own < TORN_ROW_MISMATCH) continue;
-    for (let s = -maxShift; s <= maxShift; s += 1) {
-      if (s !== dx && rowRate(y, s) >= 0 && rowRate(y, s) <= ROW_MATCH) { rows.push(y); break; }
-    }
+    if (rowRate(y, dx) < TORN_ROW_MISMATCH) continue;
+    const matching = others.filter((s) => { const rate = rowRate(y, s); return rate >= 0 && rate <= ROW_MATCH; });
+    if (matching.length > 0) rows.set(y, matching);
   }
-  return rowRanges(rows);
-}
-
-function rowRanges(rows: readonly number[]): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
-  for (const y of rows) {
-    const last = ranges[ranges.length - 1];
-    if (last && y === last[1] + 1) last[1] = y; else ranges.push([y, y]);
-  }
-  return ranges;
+  return rows;
 }
 
 /** Incremental analysis: `push` each frame in order, then `finish`. */
@@ -202,9 +209,13 @@ export class MotionAnalyzer {
   private readonly changed: number[] = [];
   private readonly shifts: Array<[number, number] | null> = [];
   private readonly unmatched: number[] = [];
-  /** Rows that changed in any frame; a row that never changes is still, not torn. */
-  private readonly movingRows = new Set<number>();
-  private readonly tears: Array<{ frame: number; rows: Array<[number, number]> }> = [];
+  private readonly activity = new RowActivity();
+  /** Frame number of the last frame, counting those that the stream lost. */
+  private time = 0;
+  /** Rows that did not follow the shift of their frame, with the shifts they match. */
+  private readonly strays: Array<{ frame: number; rows: Map<number, number[]> }> = [];
+  /** Changed frames with a measured shift. */
+  private measured = 0;
   private readonly spriteVisible: boolean[][];
   private readonly gapAfter = new Map<number, number>();
 
@@ -213,19 +224,20 @@ export class MotionAnalyzer {
     for (const gap of options.streamGaps ?? []) this.gapAfter.set(gap.afterIndex, gap.missing);
   }
 
-  push(frame: IndexedFrame): void {
-    if (this.index === 0) { this.width = frame.width; this.height = frame.height; }
-    else if (frame.width !== this.width || frame.height !== this.height) throw new ToolValidationError(`Frame ${this.index} is ${frame.width}x${frame.height}, expected ${this.width}x${this.height}.`, { path: "$.sequenceDir" });
-    (this.options.sprites ?? []).forEach((s, i) => {
-      let seen = false;
-      for (let y = Math.max(0, s.y); y < Math.min(frame.height, s.y + s.height) && !seen; y += 1) {
-        for (let x = Math.max(0, s.x); x < Math.min(frame.width, s.x + s.width); x += 1) {
-          if (frame.pixels[y * frame.width + x] === s.color) { seen = true; break; }
-        }
+  push(whole: IndexedFrame): void {
+    const { region } = this.options;
+    if (this.index === 0) {
+      this.width = whole.width;
+      this.height = whole.height;
+      if (region && (region.x + region.width > whole.width || region.y + region.height > whole.height)) {
+        throw new ToolValidationError(`region reaches outside the ${whole.width}x${whole.height} frame.`, { path: "$.region" });
       }
-      this.spriteVisible[i]!.push(seen);
-    });
+    } else if (whole.width !== this.width || whole.height !== this.height) throw new ToolValidationError(`Frame ${this.index} is ${whole.width}x${whole.height}, expected ${this.width}x${this.height}.`, { path: "$.sequenceDir" });
+    this.countSprites(whole);
+    const frame = region ? crop(whole, region) : whole;
     const prev = this.prev;
+    if (this.index > 0) this.time += 1 + (this.gapAfter.get(this.index - 1) ?? 0);
+    this.activity.push(prev, frame, this.time);
     if (prev) {
       const changed = countChanged(prev.pixels, frame.pixels);
       this.changed.push(changed);
@@ -237,10 +249,6 @@ export class MotionAnalyzer {
         // screen would outweigh a scroller of one text row. The margin keeps every changed pixel in the comparison.
         const maxShift = this.options.maxShift ?? 8;
         const area = grown(changedBox(prev, frame)!, maxShift, frame);
-        for (let y = 0; y < frame.height; y += 1) {
-          const from = y * frame.width;
-          if (!this.movingRows.has(y) && countChanged(prev.pixels.subarray(from, from + frame.width), frame.pixels.subarray(from, from + frame.width)) > 0) this.movingRows.add(y);
-        }
         const { vector } = estimateShift(crop(prev, area), crop(frame, area), this.hint, maxShift);
         const mismatch = shiftMismatch(prev, frame, vector[0], vector[1], 1, 1);
         if (mismatch > SCROLL_REJECT) {
@@ -249,9 +257,10 @@ export class MotionAnalyzer {
         } else {
           this.shifts.push(vector);
           if (vector[0] !== 0 || vector[1] !== 0) this.hint = vector;
+          this.measured += 1;
           if (mismatch > 0) {
-            const rows = tornRows(prev, frame, vector, maxShift);
-            if (rows.length > 0) this.tears.push({ frame: this.index, rows });
+            const rows = rowShifts(prev, frame, vector, maxShift);
+            if (rows.size > 0) this.strays.push({ frame: this.index, rows });
           }
         }
       }
@@ -261,6 +270,18 @@ export class MotionAnalyzer {
     }
     this.prev = frame;
     this.index += 1;
+  }
+
+  private countSprites(frame: IndexedFrame): void {
+    (this.options.sprites ?? []).forEach((s, i) => {
+      let seen = false;
+      for (let y = Math.max(0, s.y); y < Math.min(frame.height, s.y + s.height) && !seen; y += 1) {
+        for (let x = Math.max(0, s.x); x < Math.min(frame.width, s.x + s.width); x += 1) {
+          if (frame.pixels[y * frame.width + x] === s.color) { seen = true; break; }
+        }
+      }
+      this.spriteVisible[i]!.push(seen);
+    });
   }
 
   finish(): MotionReport {
@@ -273,7 +294,8 @@ export class MotionAnalyzer {
         min: tail.length ? Math.min(...tail) : 0, max: tail.length ? Math.max(...tail) : 0,
         mean: tail.length ? Math.round(tail.reduce((a, b) => a + b, 0) / tail.length) : 0, perFrame: changed,
       },
-      ...(this.options.scroll ? { scroll: this.scrollReport(), tearing: this.tearReport() } : {}),
+      areas: this.areaReport(),
+      ...(this.options.scroll ? this.shiftReport() : {}),
       ...(this.options.sprites ? {
         sprites: this.options.sprites.map((s, i) => {
           const visible = this.spriteVisible[i]!;
@@ -291,12 +313,66 @@ export class MotionAnalyzer {
     return report;
   }
 
-  private tearReport(): Array<{ frame: number; rows: Array<[number, number]> }> {
-    return this.tears.flatMap(({ frame, rows }) => {
-      const moving: number[] = [];
-      for (const [first, last] of rows) for (let y = first; y <= last; y += 1) if (this.movingRows.has(y)) moving.push(y);
-      return moving.length > 0 ? [{ frame, rows: rowRanges(moving) }] : [];
+  private areaReport(): AreaReport {
+    const { still, changing } = this.activity.report();
+    const x = this.options.region?.x ?? 0;
+    return {
+      still: still.map((rows) => this.onFrame(rows)),
+      changing: changing.map((area) => ({ ...area, rows: this.onFrame(area.rows), columns: [area.columns[0] + x, area.columns[1] + x] })),
+    };
+  }
+
+  /** Rows of the analysed region as rows of the frame. */
+  private onFrame([first, last]: [number, number]): [number, number] {
+    const y = this.options.region?.y ?? 0;
+    return [first + y, last + y];
+  }
+
+  private shiftReport(): Pick<MotionReport, "scroll" | "bands" | "tearing"> {
+    const scroll = this.scrollReport();
+    const speeds = this.bandSpeeds();
+    const tearing = this.strays.flatMap(({ frame, rows }) => {
+      // A row that never changes is still, not torn, and a row that takes the step of its band is in place.
+      const torn = [...rows].filter(([y, shifts]) => !this.activity.isStill(y) && !(speeds.has(y) && shifts.includes(speeds.get(y)!))).map(([y]) => y);
+      return torn.length > 0 ? [{ frame, rows: rowRanges(torn).map((range) => this.onFrame(range)) }] : [];
     });
+    const bands: Array<{ rows: [number, number]; vector: [number, number] }> = [];
+    for (const [y, step] of speeds) {
+      const last = bands[bands.length - 1];
+      if (last && last.rows[1] === y - 1 && last.vector[0] === step) last.rows[1] = y;
+      else bands.push({ rows: [y, y], vector: [step, scroll!.vector?.[1] ?? 0] });
+    }
+    return { scroll, bands: bands.map((band) => ({ ...band, rows: this.onFrame(band.rows) })), tearing };
+  }
+
+  /** The horizontal step of every row that keeps a step of its own, in row order. */
+  private bandSpeeds(): Map<number, number> {
+    const counts = new Map<number, Map<number, number>>();
+    for (const { rows } of this.strays) {
+      for (const [y, shifts] of rows) {
+        if (this.activity.isStill(y)) continue;
+        const row = counts.get(y) ?? new Map<number, number>();
+        counts.set(y, row);
+        for (const shift of shifts) row.set(shift, (row.get(shift) ?? 0) + 1);
+      }
+    }
+    // A repeating pattern matches several steps; the one that most rows share is their speed, the smaller one when equal.
+    const usual = new Map<number, number[]>();
+    const votes = new Map<number, number>();
+    for (const [y, row] of counts) {
+      const steps = [...row].filter(([, count]) => count >= BAND_MIN_FRAMES && count >= BAND_SHARE * this.measured).map(([step]) => step);
+      if (steps.length > 0) usual.set(y, steps);
+      for (const step of steps) votes.set(step, (votes.get(step) ?? 0) + 1);
+    }
+    const speeds = new Map<number, number>();
+    let last: number | undefined;
+    for (const y of [...usual.keys()].sort((a, b) => a - b)) {
+      const step = usual.get(y)!.reduce((best, other) => (votes.get(other)! - votes.get(best)! || Math.abs(best) - Math.abs(other)) > 0 ? other : best);
+      if (last !== undefined && y - last <= BAND_GAP + 1 && speeds.get(last) === step) for (let gap = last + 1; gap < y; gap += 1) speeds.set(gap, step);
+      speeds.set(y, step);
+      last = y;
+    }
+    return speeds;
   }
 
   private scrollReport(): NonNullable<MotionReport["scroll"]> {

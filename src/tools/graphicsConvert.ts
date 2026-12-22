@@ -16,9 +16,9 @@ import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
 import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
 
-const inputPath = stringSchema({ description: "Source image." });
-const outputDir = stringSchema({ description: "Output directory." });
-const assetName = stringSchema({ description: "File base name and label prefix." });
+const inputPath = stringSchema({ description: "Source file." });
+const outputDir = stringSchema({});
+const assetName = stringSchema({ description: "File and label name." });
 const color = numberSchema({ integer: true });
 const colorIndex = (value: readonly number[] | undefined): void => {
   if (value && value.length !== 2) throw new ToolValidationError("sharedColors needs exactly two colour indexes.", { path: "$.sharedColors" });
@@ -55,7 +55,7 @@ const convertFontArgs = objectSchema({
   description: "8x8 glyph image to charset, screen-code order. Offline.",
   properties: {
     op: literalSchema("convert_font"), inputPath, outputDir, name: assetName, overwrite,
-    background: optionalSchema(stringSchema({ description: "Paper: 0-15 or transparent." })),
+    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
   },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
@@ -85,14 +85,14 @@ const convertLedArgs = objectSchema({
 });
 
 const convertTilesArgs = objectSchema({
-  description: "Image to charset, tiles, map; mode default hires. Offline.",
+  description: "Image to charset, tiles, map.",
   properties: {
     op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
-    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink colour per character or per tile." }),
-    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8, default 8." })),
+    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink per char or tile." }),
+    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
-    background: optionalSchema(stringSchema({})),
+    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
     sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
   },

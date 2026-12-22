@@ -559,3 +559,7 @@ TOOL-971	test	bridge	test:test/findVariable.test.mjs	2026-12-22	searches in src/
 TOOL-985	test	bridge	test:test/assetInputProtected.test.mjs	2026-12-22	`checkOutputTargets` in src/assets/output.ts compares the resolved input paths with the targets
 TOOL-986	test	bridge	test:test/convertTilesColors.test.mjs	2026-12-22	`choosePalette` in src/assets/tiles.ts; the oracle is a drawing with one clash-free paper colour
 TOOL-987	test	bridge	test:test/convertTilesColors.test.mjs	2026-12-22	the test decodes the written files with the bit pair rules of multicolor text mode, and compares the shared colours with all combinations
+TOOL-988	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	`bandSpeeds` in src/testing/motion.ts; synthetic frames with known speeds per row
+TOOL-989	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	src/testing/motionAreas.ts; synthetic frames with a known rhythm per row; a real program in test/knowledge/mediaVice.test.mjs
+TOOL-990	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	`region` in src/testing/motion.ts
+TOOL-991	test	vice	test:test/knowledge/mediaVice.test.mjs	2026-12-22	a program changes $D021 on raster line 100, and row 99 of the canvas changes; the line of the first row of a C64U or U64 stream frame is not measured, so the tool reports none
