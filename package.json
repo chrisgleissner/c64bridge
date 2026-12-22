@@ -86,7 +86,7 @@
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
     "6502-toolkit": "^0.10.0",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "basic-ftp": "^6.2.6",
     "jimp": "^1.6.1",
     "libsidplayfp-wasm": "1.1.1",
@@ -102,7 +102,7 @@
   },
   "overrides": {
     "zod": "^4.6.6",
-    "hono": "^4.13.16"
+    "hono": "^4.13.26"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
