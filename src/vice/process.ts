@@ -16,6 +16,8 @@ export interface ViceProcessOptions {
   extraArgs?: string[];
   /** When true, skip Xvfb: for a VICE built with the headless UI (configure --enable-headlessui), which needs no display. */
   headless?: boolean;
+  /** When false, a VICE that nobody sees gets a window on Xvfb instead of the console mode. Default: `usesConsole`. */
+  console?: boolean;
 }
 
 export interface ViceProcessHandle {
@@ -38,6 +40,29 @@ const DEFAULT_DISPLAY = ":99";
  * spawned, so a server that exits while VICE is still starting (before a ViceProcessHandle exists) can stop it.
  */
 const liveChildren = new Set<ChildProcess>();
+
+/** The full path of a program that this computer can start, or undefined. */
+function executablePath(program: string): string | undefined {
+  const folders = program.includes("/") ? [""] : (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  return folders.map((folder) => path.join(folder, program)).find((file) => {
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The command that makes Linux end a program together with this process, even when this process is killed and cannot
+ * stop it. A VICE that nobody sees would otherwise run on and use a processor until somebody finds it. A program that
+ * does not exist keeps its own command, so that the start fails with the usual error.
+ */
+export function endsWithServer(program: string, args: readonly string[]): [string, string[]] {
+  const setpriv = process.platform === "linux" && executablePath(program) !== undefined ? executablePath("setpriv") : undefined;
+  return setpriv === undefined ? [program, [...args]] : [setpriv, ["--pdeathsig", "KILL", "--", program, ...args]];
+}
 
 function trackChild(child: ChildProcess): ChildProcess {
   liveChildren.add(child);
@@ -141,6 +166,19 @@ export function shouldUseXvfb(visible: boolean | undefined): { useXvfb: boolean;
   return { useXvfb: true, display: process.env.VICE_XVFB_DISPLAY ?? DEFAULT_DISPLAY };
 }
 
+/**
+ * Whether VICE runs without a window (`-console`) where it would otherwise get one on Xvfb. On Xvfb the window is drawn by a
+ * software renderer, which takes about half of the processor time of VICE. FORCE_XVFB=1 asks for the window.
+ */
+export function usesConsole(visible: boolean | undefined): boolean {
+  return process.env.FORCE_XVFB !== "1" && shouldUseXvfb(visible).useXvfb;
+}
+
+/** VICE without a window ended with a signal: it cannot show a message box there (g_error in GTK) and does not go on without. */
+class ConsoleCrash extends Error {}
+let consoleCrashed = false;
+const CRASHES: ReadonlySet<string | null> = new Set(["SIGTRAP", "SIGABRT", "SIGSEGV"]);
+
 export async function waitForPort(host: string, port: number, timeoutMs = 4000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -157,60 +195,10 @@ export async function waitForPort(host: string, port: number, timeoutMs = 4000):
       });
       return;
     } catch {
-      await delay(50);
+      await delay(10);
     }
   }
   throw new Error(`Timeout waiting for VICE monitor at ${host}:${port}`);
-}
-
-async function sendResumeMonitorCommand(host: string, port: number, timeoutMs = 1_500): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  let lastError: unknown;
-
-  while (Date.now() < deadline) {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const socket = net.connect({ host, port });
-        const cleanup = () => {
-          socket.removeAllListeners();
-          socket.destroy();
-        };
-        const packet = Buffer.alloc(11);
-        packet[0] = 0x02;
-        packet[1] = 0x02;
-        packet.writeUInt32LE(0, 2);
-        packet.writeUInt32LE(1, 6);
-        packet[10] = 0xaa;
-
-        socket.setTimeout(500, () => {
-          cleanup();
-          reject(new Error(`Timed out sending VICE monitor resume command to ${host}:${port}`));
-        });
-        socket.once("error", (error) => {
-          cleanup();
-          reject(error);
-        });
-        socket.once("connect", () => {
-          socket.write(packet, (error) => {
-            cleanup();
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve();
-          });
-        });
-      });
-      return;
-    } catch (error) {
-      lastError = error;
-      await delay(50);
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error(`Failed to resume VICE monitor at ${host}:${port}`);
 }
 
 async function waitForXvfb(display: string, timeoutMs = 5_000): Promise<void> {
@@ -274,14 +262,31 @@ export async function assertMonitorPortFree(host: string, port: number): Promise
   });
 }
 
+/**
+ * Starts VICE and waits until its monitor accepts connections. A VICE that nobody sees runs in console mode; when it crashes
+ * there, this start and the later ones use a window on Xvfb.
+ */
 export async function startViceProcess(options: ViceProcessOptions): Promise<ViceProcessHandle> {
+  const withoutWindow = options.console ?? (options.headless !== true && process.env.VICE_HEADLESS !== "1" && usesConsole(options.visible));
+  if (!withoutWindow) return launch(options, false);
+  // Without Xvfb there is no other way than the console, whatever has crashed VICE.
+  if (consoleCrashed && options.console !== true) return launch(options, false).catch(() => launch(options, true));
+  try {
+    return await launch(options, true);
+  } catch (error) {
+    if (!(error instanceof ConsoleCrash) || options.console) throw error;
+    return launch(options, false).catch(() => { throw error; });
+  }
+}
+
+async function launch(options: ViceProcessOptions, withoutWindow: boolean): Promise<ViceProcessHandle> {
   await assertMonitorPortFree(options.host, options.port);
   const debugEnabled = process.env.VICE_DEVICE_TEST_DEBUG === "1";
   // headless: skip Xvfb for a VICE built with the headless UI. VICE has no -headless command-line option, so none is passed.
   const useHeadless = options.headless === true || process.env.VICE_HEADLESS === "1";
   let useXvfb: boolean;
   let display: string;
-  if (useHeadless) {
+  if (useHeadless || withoutWindow) {
     useXvfb = false;
     display = "";
   } else {
@@ -302,6 +307,10 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
       writeDiagnosticEvent("vice_state_directory_unavailable", { stateHome, error: String(error) });
     }
   }
+  if (withoutWindow) {
+    delete viceEnv.DISPLAY;
+    delete viceEnv.WAYLAND_DISPLAY;
+  }
   let xvfb: ChildProcess | null = null;
   const xvfbOutput = createOutputTailCapture("xvfb");
   const viceOutput = createOutputTailCapture("vice");
@@ -312,6 +321,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     display,
     extraArgs: options.extraArgs ?? [],
     headless: useHeadless,
+    console: withoutWindow,
     host: options.host,
     port: options.port,
     useXvfb,
@@ -324,7 +334,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     if (debugEnabled) {
       console.error("[vice-process] launching Xvfb", { display });
     }
-    xvfb = trackChild(spawn("Xvfb", [display, "-screen", "0", "640x480x24"], { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) }));
+    xvfb = trackChild(spawn(...endsWithServer("Xvfb", [display, "-screen", "0", "640x480x24"]), { stdio: ["ignore", "pipe", "pipe"], env: viceChildEnvironment(process.env) }));
     if (debugEnabled) {
       console.error("[vice-process] Xvfb pid", { pid: xvfb.pid });
     }
@@ -356,7 +366,6 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     xvfbFailed.catch(() => {}); // observed below; avoids an unhandled rejection when the wait already ended
     try {
       await Promise.race([waitForXvfb(display), xvfbFailed]);
-      await Promise.race([delay(300), xvfbFailed]);
     } catch (err) {
       await terminateProcess(xvfb, "SIGTERM", 500);
       await terminateProcess(xvfb, "SIGKILL", 200);
@@ -365,10 +374,14 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
   }
 
   const args = [
+    // VICE reads these two only in front of all others. An empty configuration file would open a message box instead.
+    ...(withoutWindow ? ["-console"] : []),
+    "-default",
     "-binarymonitor",
     "-binarymonitoraddress", `${options.host}:${options.port}`,
     "-sounddev", "dummy",
-    "-config", "/dev/null",
+    // By default VICE draws its window at every stop, which takes 20 ms on Xvfb.
+    ...(options.visible === false ? ["+refreshonbreak"] : []),
     ...(options.directory ? ["-directory", options.directory] : []),
     ...(options.extraArgs ?? []),
   ];
@@ -385,7 +398,9 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
 
   const spawnOptions: SpawnOptions = { stdio: ["ignore", "pipe", "pipe"], env: viceEnv };
   let spawnError: Error | null = null;
-  const child = trackChild(spawn(options.binary, args, spawnOptions));
+  // A window that the user sees stays: it may show the program that they work on.
+  const [command, commandArgs] = withoutWindow || useXvfb ? endsWithServer(options.binary, args) : [options.binary, args];
+  const child = trackChild(spawn(command, commandArgs, spawnOptions));
   if (debugEnabled) {
     console.error("[vice-process] VICE pid", { pid: child.pid });
   }
@@ -397,7 +412,9 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     viceOutput.pushStderr(chunk);
     if (debugEnabled) console.error("[vice-process][vice stderr]", chunk.toString().trim());
   });
+  let stopping = false;
   child.once("exit", (code, signal) => {
+    if (withoutWindow && CRASHES.has(signal) && !stopping) consoleCrashed = true;
     writeDiagnosticEvent("vice_process_exit", {
       code,
       signal,
@@ -410,8 +427,9 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     await new Promise<void>((resolve, reject) => {
       const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         child.removeListener("error", onError);
+        const message = `VICE process exited before monitor became ready (code=${code}, signal=${signal ?? "null"})`;
         if (spawnError) reject(spawnError);
-        else reject(new Error(`VICE process exited before monitor became ready (code=${code}, signal=${signal ?? "null"})`));
+        else reject(withoutWindow && CRASHES.has(signal) ? new ConsoleCrash(message) : new Error(message));
       };
       const onError = (err: Error) => {
         child.removeListener("exit", onExit);
@@ -421,8 +439,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
       child.once("error", onError);
       // On a busy computer the start takes much longer than usual; an emulator that ends early ends the wait.
       waitForPort(options.host, options.port, 20_000)
-        .then(async () => {
-          await sendResumeMonitorCommand(options.host, options.port);
+        .then(() => {
           if (debugEnabled) {
             console.error("[vice-process] monitor port is ready", { host: options.host, port: options.port });
           }
@@ -477,6 +494,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
   }
 
   const stop = async (stopOptions: { exitGraceMs?: number } = {}): Promise<boolean> => {
+    stopping = true;
     if (debugEnabled) {
       console.error("[vice-process] stopping VICE/xvfb");
     }
@@ -501,7 +519,9 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     return exitedByItself;
   };
 
-  const stopSync = (): void => { // Runs from signal handlers: no later tick to observe SIGTERM, so go straight to SIGKILL.
+  const stopSync = (): void => {
+    stopping = true;
+    // Runs from signal handlers: no later tick to observe SIGTERM, so go straight to SIGKILL.
     for (const process of [child, xvfb]) {
       if (!process || process.exitCode !== null || process.signalCode !== null) continue;
       try { process.kill("SIGKILL"); } catch {}

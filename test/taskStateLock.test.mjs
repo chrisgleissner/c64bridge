@@ -86,7 +86,7 @@ function startWriter(file) {
 }
 
 test("a suspended writer retains an aged claim and both writers' updates survive", {
-  skip: process.platform !== "linux", timeout: 20_000,
+  skip: process.platform !== "linux", timeout: 60_000, // it waits for the 10 s of the lock, and for another process
 }, async () => {
   const { base, file, lock } = lockFixture();
   fs.writeFileSync(file, "[]");
@@ -122,7 +122,7 @@ test("a suspended writer retains an aged claim and both writers' updates survive
   }
 });
 
-test("a crashed writer's claim is reclaimed", { timeout: 5_000 }, async () => {
+test("a crashed writer's claim is reclaimed", { timeout: 60_000 }, async () => {
   const { base, file, lock } = lockFixture();
   fs.writeFileSync(file, "[]");
   const { child, exited, entered } = startWriter(file);

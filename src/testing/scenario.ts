@@ -340,6 +340,8 @@ export interface ScenarioDriver {
   /** Modes this driver can run; the first is used for "auto". */
   readonly modes: readonly ResolvedMode[];
   readonly observer: MachineObserver;
+  /** Reads of the observer may be started together: the assertions of a frame then cost one round trip instead of one each. */
+  readonly readsTogether?: boolean;
   /** Loads and starts the program with the frame clock armed, so that the next stop is frame 0. */
   start(plan: ScenarioPlan): Promise<void>;
   /**
@@ -490,11 +492,12 @@ export async function runScenario(steps: readonly Step[], driver: ScenarioDriver
       for (const text of actions?.keys ?? []) await driver.typeKeys(text);
 
       const cache = new FrameReadCache(driver.observer);
-      for (const entry of pending) {
-        if (entry.done) continue;
+      const due = pending.filter(({ done, scheduled }) => !done && Math.abs(frame - scheduled.frame) <= scheduled.window);
+      const evaluate = ({ scheduled }: PendingAssert) => evaluateAssert(scheduled.assert, cache, symbols);
+      const together = driver.readsTogether ? await Promise.all(due.map(evaluate)) : undefined;
+      for (const [index, entry] of due.entries()) {
         const { scheduled } = entry;
-        if (frame < scheduled.frame - scheduled.window || frame > scheduled.frame + scheduled.window) continue;
-        const outcome = await evaluateAssert(scheduled.assert, cache, symbols);
+        const outcome = together?.[index] ?? await evaluate(entry);
         if (frame === scheduled.frame) entry.nominal = outcome;
         if (outcome.passed) settle(entry, outcome, frame);
         else if (frame === scheduled.frame + scheduled.window) settle(entry, entry.nominal ?? outcome, scheduled.frame);

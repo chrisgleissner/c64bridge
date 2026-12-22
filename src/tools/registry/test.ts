@@ -710,6 +710,8 @@ const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecution
     const steps = await loadTimeline(scenario, scenario.maxFrames);
     await checkProgram(scenario, ctx);
     const every = Math.max(diffEvery ?? 1, Math.ceil(scenario.maxFrames / MAX_TRACE_SAMPLES));
+    // The trace serves the comparison of backends only, and costs a stop, a picture and 2 KB of memory in each frame.
+    const compared = new Set(configs.map((config) => config.backend)).size > 1;
     const report = await runMatrix(configs, async (config) => {
       if (config.backend !== "vice") {
         throw new UnavailableConfiguration(`pending (U64): c64_test has no ${config.backend} scenario driver yet; the configuration was not run and no device was contacted.`);
@@ -717,7 +719,7 @@ const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecution
       const trace: TraceSample[] = [];
       let result: Awaited<ReturnType<typeof runScenario>> | undefined;
       const run = async () => {
-        result = (await execute(scenario, ctx, steps, { trace: { every, onVisit: async (frame, observer) => { trace.push(await sampleFrame(frame, observer)); } } })).result;
+        result = (await execute(scenario, ctx, steps, compared ? { trace: { every, onVisit: async (frame, observer) => { trace.push(await sampleFrame(frame, observer)); } } } : {})).result;
         return jsonResult({ passed: result.passed }, { success: true });
       };
       const profile = profileOf(config);

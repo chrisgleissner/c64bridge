@@ -11,7 +11,10 @@ import { unknownErrorResult } from "../src/tools/errors.js";
 
 const DESCRIPTION_LIMIT = 4096;
 const SCHEMA_LIMIT = 5000;
-const LISTING_LIMIT = 50_000;
+const LISTING_LIMIT = 42_000;
+/** The tools of a usual session. Measured: a schema has about 2 characters per token, so this is about 5,500 tokens. */
+const CORE_TOOLS = ["c64_program", "c64_memory", "c64_debug", "c64_graphics"];
+const CORE_LIMIT = 11_000;
 
 const tools = toolRegistry.list().map((tool) => ({
   tool,
@@ -21,7 +24,7 @@ const tools = toolRegistry.list().map((tool) => ({
 }));
 const typesOf = (schema) => [schema.type ?? []].flat();
 
-test("every tool listing fits the limits of the clients, and all together stay below 50,000 bytes", () => {
+test("every tool listing fits the limits of the clients, and all together stay below 42,000 bytes", () => {
   let total = 0;
   for (const { tool, description, schema } of tools) {
     const schemaBytes = Buffer.byteLength(JSON.stringify(schema));
@@ -31,6 +34,9 @@ test("every tool listing fits the limits of the clients, and all together stay b
     assert.ok(schemaBytes <= SCHEMA_LIMIT, `${tool.name} schema: ${schemaBytes}`);
   }
   assert.ok(total <= LISTING_LIMIT, `listing: ${total} bytes`);
+  const core = tools.filter(({ tool }) => CORE_TOOLS.includes(tool.name))
+    .reduce((sum, { tool, description, schema }) => sum + JSON.stringify({ name: tool.name, description, parameters: schema }).length, 0);
+  assert.ok(core <= CORE_LIMIT, `the core tools: ${core} characters`);
 });
 
 test("listing texts name only operations and parameters that exist, and are not longer than the registry text", () => {
@@ -40,8 +46,15 @@ test("listing texts name only operations and parameters that exist, and are not 
     const ops = entry.operations.map(({ op }) => op);
     for (const op of Object.keys(text.ops ?? {})) assert.ok(ops.includes(op), `${name}.${op}`);
     const properties = Object.keys(entry.tool.inputSchema.properties);
-    for (const param of [...Object.keys(text.params ?? {}), ...(text.unlisted ?? [])]) assert.ok(properties.includes(param), `${name} parameter ${param}`);
-    for (const param of text.unlisted ?? []) {
+    const general = (text.unlisted ?? []).filter((param) => !param.includes("."));
+    for (const param of [...Object.keys(text.params ?? {}), ...Object.keys(text.help ?? {}), ...general]) assert.ok(properties.includes(param), `${name} parameter ${param}`);
+    for (const param of Object.keys(text.params ?? {})) assert.ok(param in entry.schema.properties, `${name}.${param} has a text but is not listed`);
+    for (const op of (text.rare ?? []).flat()) assert.ok(ops.includes(op), `${name}.${op}`);
+    for (const entryName of (text.unlisted ?? []).filter((param) => param.includes("."))) {
+      const [op, param] = entryName.split(".");
+      assert.ok(entry.operations.find((operation) => operation.op === op)?.optional.includes(param), `${name}.${entryName}`);
+    }
+    for (const param of general) {
       assert.ok(entry.operations.every(({ required }) => !required.includes(param)), `${name} hides the required parameter ${param}`);
       assert.ok(!(param in entry.schema.properties), `${name} lists ${param}`);
     }
@@ -67,11 +80,11 @@ test("the listing states the forms of a call that its names do not show", () => 
   assert.match(schemaOf("c64_debug").description, /trace\(address.*several: "irq1,irq2"/);
   assert.match(schemaOf("c64_debug").description, /delete_checkpoint\(id\): id 0: all/);
   assert.match(schemaOf("c64_sound").description, /audition_sfx\(.*includeScore\?\).*score/);
-  assert.match(property("c64_program", "path"), /source file \(instead of program\)/);
+  assert.match(property("c64_program", "path"), /for a source \(instead of program\)/);
   assert.match(property("c64_test", "frameClock"), /counter/);
-  assert.match(property("c64_memory", "condition"), /comparison/);
+  assert.match(property("c64_memory", "condition"), /comparison: c64:\/\/help\/c64_memory#wait_until$/);
+  assert.match(property("c64_program", "listing"), /label, line, line-line or \$C020, with commas/);
   assert.match(property("c64_graphics", "region"), /width, height/);
-  assert.match(property("c64_sidwave", "grid"), /import/);
 });
 
 test("the shapes that c64_test lists for a timeline step and a unit case pass its validators", async () => {

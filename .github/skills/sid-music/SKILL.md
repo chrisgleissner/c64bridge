@@ -37,13 +37,17 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
    Use `stereo_echo` and `ultisid_orchestra` for multiple SIDs. <!-- A:SWV-014 -->
    `wall_of_sid` has nine SIDs: it needs an Ultimate, `configure: true` and a fitted socket SID, and does not play on VICE. <!-- A:SWV-015 -->
    Use the `drums` pattern with `lib:kick`, `lib:snare` and `lib:hat` for breaks. Share that voice with `lib:filter_bass` in grooves. Use `lib:chip_arp_major` or `lib:chip_arp_minor` for harmony on one voice. <!-- A:SWV-016 -->
-4. Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
-   Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in `c64://sound/sidwave/spec#instruments`: a pitched ring note needs a harmonic source pitch and a free source channel.
-   Check the resolved arrangement and table state, and inspect a full render's spectrum and harmony.
-   Keep filter ownership and all three voices in mind.
-   `lib:bell_ring` and `lib:sync_lead` remain useful for deliberately inharmonic sound design; choose their source notes intentionally. Use octave jumps for variation and a delayed copy when a spare voice is available.
+4. Vibrato, legato, ring modulation and sync: `#sound-design`.
 5. Use `c64_sound` with `op: "generate"`, `op: "compile_play"`, or `op: "pipeline"` as appropriate. <!-- A:SWV-018 -->
 6. Use `.github/skills/basic-program/SKILL.md` only when the user explicitly wants BASIC-driven playback.
+
+## Sound design
+
+Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
+Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in `c64://sound/sidwave/spec#instruments`: a pitched ring note needs a harmonic source pitch and a free source channel.
+Check the resolved arrangement and table state, and inspect a full render's spectrum and harmony.
+Keep filter ownership and all three voices in mind.
+`lib:bell_ring` and `lib:sync_lead` remain useful for deliberately inharmonic sound design; choose their source notes intentionally. Use octave jumps for variation and a delayed copy when a spare voice is available.
 
 ## Offline operations
 

@@ -27,6 +27,7 @@ Use `c64_project` for several source files, binary data, another assembler or C:
 
 1. Read more only when the program needs it: `c64://memory/map` or `c64://memory/zero-page-and-workspace` to place code and data, `c64://assembly/6510-spec#cycle-and-opcode-tables` for exact cycles, the `c64://ultimate/*` document of a feature that only an Ultimate has. `c64_rag` with `op: "asm"` finds a single passage.
 2. Write the source with labels and one place for all addresses, then call `c64_program` `op: "upload_run_asm"`. It lists every assembly error with its line. For a source that you will change and run again, write it to a file and pass `path` instead of `program`. <!-- A:TOOL-712b -->
+   To know an address, the bytes of a label or the cycles of a loop, add `listing: "label,120-140"`: the result has only these lines, and names the files with the PRG, its labels and the whole listing. <!-- A:TOOL-996 -->
    Text that the program writes to screen RAM: `!scr "hello"` in lower case; the other directives are in `c64://assembly/6510-spec#minimal-directives`. <!-- A:CPU-046 --> In a 64tass project: capitals after `.enc "screen"`. <!-- A:TCH-002b -->
    With `verify: true` a program that shows nothing on the screen and does not return ends in an error with `undecided: true`. That is not a sign of a crash: read one of its variables or take a screenshot. <!-- A:TOOL-714c --> Code cannot start under a ROM: begin below `$A000` or at `$C000-$CFFF`, change `$01`, then jump. <!-- A:TOOL-714e -->
 3. To run with turbo, REU, Command Interface, more SIDs or a video standard on an Ultimate, pass a `machine` profile to `c64_program` `run_prg`. `upload_run_asm` takes no `machine` profile: write a PRG file with `c64_disk` `build_image` and start that. <!-- A:TOOL-105 -->
@@ -34,6 +35,7 @@ Use `c64_project` for several source files, binary data, another assembler or C:
 
 ## Validation
 
+On VICE check the program after each change with one call: `c64_program` `op: "run_and_check"` with `path` (source, PRG or project folder) and a `script` of inputs and expectations builds and starts the program on VICE, runs 500 frames without a gap and reports crashes, missed frames, raster jitter, torn or flickering objects, wrong notes, stray stores and unmet expectations with label and line, and one image. <!-- A:TOOL-960r -->
 A test that can be repeated: `c64_test`, `op: "run_scenario"` for input and checks per frame (`c64://gamedev/workflow#2`) and `op: "unit"` for one routine (`#3`).
 Check visible output with `c64_memory` `op: "read_screen"` or `c64_graphics` `op: "capture_frame"`, and code, vectors or registers with `c64_memory` `op: "read"`.
 

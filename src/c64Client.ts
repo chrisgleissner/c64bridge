@@ -814,6 +814,11 @@ export class C64Client {
     return backend.withExclusiveMonitor(fn);
   }
 
+  /** Runs `fn` on a VICE of its own that is stopped afterwards; see ViceBackend.withSecondEmulator. */
+  async viceSecondEmulator<T>(options: { readonly args?: readonly string[] }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
+    return (await this.requireViceBackend()).withSecondEmulator(options, fn);
+  }
+
   /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
   async viceInspect<T>(fn: (client: ViceClient, saveSnapshot: (file: string) => Promise<void>) => Promise<T>): Promise<T> {
     const backend = await this.requireViceBackend();

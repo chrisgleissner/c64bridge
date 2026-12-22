@@ -133,7 +133,7 @@ knowledgeTest(["TOOL-067"], "effects of start_task, audio capture, record, selec
   for (const name of ["c64_program", "c64_memory", "c64_graphics", "c64_sound", "c64_system", "c64_config", "c64_rag", "c64_extract"]) {
     assert.ok(tool(name).inputSchema.properties.op.enum.length > 0, name);
   }
-  assert.match(SERVER_INSTRUCTIONS, /Every grouped tool \(c64_program, c64_memory, c64_system, c64_config, \.\.\.\) needs an `op` argument; never call one with \{\}/);
+  assert.match(SERVER_INSTRUCTIONS, /Every grouped tool \(c64_program, c64_memory, \.\.\.\) needs an `op` argument; never call one with \{\}/);
   assert.match(SERVER_INSTRUCTIONS, /c64_select_backend \{op:"select", backend:"c64u"\|"u2"\|"vice"\}; it is allowed in read-only mode/);
 });
 

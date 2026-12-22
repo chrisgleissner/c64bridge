@@ -8,11 +8,14 @@ const PER_LINE = 63;
 const LINES = 312;
 export const FRAME = PER_LINE * LINES;
 
-/** Our own routines at the addresses of the KERNAL entries that programs and the debugger use. */
+/**
+ * Our own routines at the addresses of the KERNAL entries that programs and the debugger use. The interrupt changes the
+ * zero page as with a key down: without one the KERNAL leaves $F5 and $F6 alone, but clears $C0 each time.
+ */
 const KERNAL = [
   "*=$e000\n rts",
   "*=$e5cd\nwait: lda $c6\n sta $cc\n sta $0292\n beq wait\n jmp wait",
-  "*=$ea31\n inc $a2\n bne scan\n inc $a1\n bne scan\n inc $a0\nscan: lda #$81\n sta $f5\n lda #$eb\n sta $f6\n lda #$40\n sta $cb\n lda #0\n sta $028d\n lda $dc01\n jmp $ea7e",
+  "*=$ea31\n inc $a2\n bne scan\n inc $a1\n bne scan\n inc $a0\nscan: ldy #0\n sty $c0\n lda #$40\n sta $cb\n lda #0\n sta $028d\n lda #$81\n sta $f5\n lda #$eb\n sta $f6\n lda $dc01\n jmp $ea7e",
   "*=$ea7e\n lda $dc0d\n pla\n tay\n pla\n tax\n pla\n rti",
   "*=$fe43\n sei\n jmp ($0318)\n pha\n txa\n pha\n tya\n pha\n lda #$7f\n sta $dd0d\n ldy $dd0d\n pla\n tay\n pla\n tax\n pla\n rti",
   "*=$fe66\n jmp $e5cd",
@@ -68,10 +71,10 @@ function createCia(onStart = {}) {
 }
 
 /**
- * Runs `source` from its first address as after SYS. `frames` lists the moments at which the machine is read; the
- * result has one input for diagnose() for each, with the last `instructions` as the history.
+ * The machine at the first instruction of `source`, as after SYS. `step` executes one instruction and enters a pending
+ * interrupt before it, `read` gives what diagnose() reads, and `joystick` is the active-low byte that $DC00 shows.
  */
-export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8192 } = {}) {
+export function createC64(source, { instructions = 8192 } = {}) {
   const { prg, symbols } = assemblyToPrgDetailed(source);
   const load = prg[0] | (prg[1] << 8);
   const ram = new Uint8Array(0x10000);
@@ -107,6 +110,9 @@ export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8
 
   const hidden = [];
   let banked = false;
+  // What a replay of the whole history needs: the memory before the first instruction.
+  const start = { ram: Uint8Array.from(ram), rom: Uint8Array.from(rom), io: Uint8Array.from(io), line: 0, cycle: 0 };
+  const machine = { joystick: 0xff };
   const cpu = new Cpu6502(mem, {
     read(address) {
       if (address < 0xd000 || address > 0xdfff || visible(address) !== "io") return undefined;
@@ -114,7 +120,7 @@ export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8
       if (register === 0x11) return (io[0x11] & 0x7f) | (rasterLine > 255 ? 0x80 : 0);
       if (register === 0x12) return rasterLine & 0xff;
       if (register === 0x19) return vicFlags | (vicFlags & io[0x1a] ? 0xf0 : 0x70);
-      if (register >= 0xc00 && register < 0xd00) return cia1.read(register & 15) ?? 0xff;
+      if (register >= 0xc00 && register < 0xd00) return cia1.read(register & 15) ?? ((register & 15) === 0 ? machine.joystick : 0xff);
       if (register >= 0xd00 && register < 0xe00) return cia2.read(register & 15) ?? io[register];
       return io[register];
     },
@@ -181,11 +187,23 @@ export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8
       },
       ram: Uint8Array.from(ram), io: seen,
       chips: { vicMask: io[0x1a] & 0x0f, vicPending: vicFlags, rasterLine: io[0x12] | ((io[0x11] & 0x80) << 1), cia1: cia1.state(), cia2: cia2.state() },
-      image, symbols: symbolMap, stopped: false, complete: executed <= instructions, lines: 0, frameCycles: FRAME,
+      image, symbols: symbolMap, stopped: false, complete: executed <= instructions, lines: 0, frameCycles: FRAME, start,
     };
   };
+  /** A write from outside, as a monitor does it. */
+  const poke = (address, bytes) => { ram.set(bytes, address); if (visible(address) === "ram") mem.set(bytes, address); };
+  return Object.assign(machine, { cpu, step, read, poke, history, prg, symbols, executed: () => executed, beam: () => ({ line: rasterLine, cycle: cpu.cycles % PER_LINE }) });
+}
+
+/**
+ * Runs `source` from its first address as after SYS. `frames` lists the moments at which the machine is read; the
+ * result has one input for diagnose() for each, with the last `instructions` as the history, and the memory at the
+ * start in "start".
+ */
+export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8192 } = {}) {
+  const machine = createC64(source, { instructions });
   return frames.map((frame) => {
-    while (cpu.cycles < frame * FRAME && !cpu.jammed) step();
-    return read();
+    while (machine.cpu.cycles < frame * FRAME && !machine.cpu.jammed) machine.step();
+    return machine.read();
   });
 }

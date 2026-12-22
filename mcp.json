@@ -53,8 +53,12 @@
       "default": "200"
     },
     "C64BRIDGE_STRUCTURED_CONTENT": {
-      "description": "Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result is always complete",
+      "description": "Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result states every fact",
       "default": ""
+    },
+    "C64BRIDGE_MAX_RESULT_CHARS": {
+      "description": "Characters of the text of one tool result (500 or more); a longer text goes to a file below C64BRIDGE_STATE_DIR/runs, and the result has its beginning, its end and the path; 0 returns every text complete, for a client that cannot read files of the server",
+      "default": "4000"
     },
     "C64BRIDGE_VERBOSE_SCHEMA": {
       "description": "Set to 1 to include full per-operation schemas in tools/list",
@@ -169,7 +173,7 @@
       "default": "6502"
     },
     "VICE_VISIBLE": {
-      "description": "Launch VICE as a desktop window when true; use headless/Xvfb managed launch when false",
+      "description": "Launch VICE as a desktop window when true; without a window when false",
       "default": "true"
     },
     "VICE_WARP": {
@@ -189,7 +193,7 @@
       "default": "0"
     },
     "DISABLE_XVFB": {
-      "description": "Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb",
+      "description": "Set to 1 to use the current display also for VICE_VISIBLE=false and when no graphical session is detected, instead of a VICE without a window; `FORCE_XVFB=1` still starts Xvfb",
       "default": "0"
     },
     "VICE_HEADLESS": {

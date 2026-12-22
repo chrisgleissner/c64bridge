@@ -159,7 +159,7 @@ if (args[0] === 'view') {
       fs.writeFileSync(path.join(bin, 'seq'), '#!/bin/sh\nprintf "1\\n2\\n3\\n"\n', { mode: 0o755 });
       fs.writeFileSync(path.join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
       const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
-        cwd: dir, encoding: 'utf8', timeout: 10000,
+        cwd: dir, encoding: 'utf8', timeout: 60_000, // only against a script that never ends
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, PACKAGE_VERSION: '1.2.3', PACKAGE_SOURCE: 'npm', RELEASE_TARBALL: path.join(dir, 'artifact.tgz'), GITHUB_OUTPUT: path.join(dir, 'output'), EXPECTED_INTEGRITY: `sha512-${createHash('sha512').update(archive).digest('base64')}`, TEST_MODE: mode },
       });
       assert.equal(result.status === 0, success, result.stderr);

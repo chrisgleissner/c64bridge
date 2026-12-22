@@ -34,11 +34,11 @@ import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
   detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
-  planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, ShortenedResult, writeArtifacts, writeScore,
+  planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, shortenedWithFile, ShortenedResult, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
 import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
-import { shownAnalysis, shownChange, shownContract } from "./sidwaveText.js";
+import { shownAnalysis, shownChange, shownContract, shownReport } from "./sidwaveText.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -281,7 +281,9 @@ const definitions: Definition[] = [
         throw new ToolValidationError("Unknown transform action", { path: "$.action", details: { allowed: Object.keys(actions) } });
       }
       const result = actions[args.action as keyof typeof actions]();
-      return { action: args.action, report: result.report, ...(await writeScore(args, input, args.action!, result.text, ctx)) };
+      const written = { action: args.action, report: result.report, ...(await writeScore(args, input, args.action!, result.text, ctx)) };
+      const report = shownReport({ ...result.report });
+      return report.changed === result.report.changed ? new ShortenedResult(written, {}) : shortenedWithFile("transform", written, { report });
     },
   },
   {
@@ -370,7 +372,7 @@ const definitions: Definition[] = [
         ...rest, motifs: shownMotifs.items, techniques: shownTechniques.items,
         omitted: { motifs: shownMotifs.omitted, techniques: shownTechniques.omitted },
       };
-      return new ShortenedResult(data, shownAnalysis(data));
+      return shortenedWithFile("analysis", data, shownAnalysis(data));
     },
   },
   {

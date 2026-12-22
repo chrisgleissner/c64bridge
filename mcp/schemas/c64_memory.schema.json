@@ -20,10 +20,7 @@
       ]
     },
     "address": {
-      "type": [
-        "string",
-        "integer"
-      ],
+      "type": "string",
       "description": "$C000, 49152, a loaded label or a system name (screen, CHROUT); label+2, label-1."
     },
     "length": {
@@ -49,14 +46,6 @@
       "type": "boolean",
       "description": "Read back and compare."
     },
-    "expected": {
-      "type": "string",
-      "description": "Hex before the write."
-    },
-    "mask": {
-      "type": "string",
-      "description": "Hex; only set bits are compared."
-    },
     "pattern": {
       "type": "string",
       "description": "Text or regex (^ $ per row); fill and search: hex."
@@ -64,78 +53,23 @@
     "isRegex": {
       "type": "boolean"
     },
-    "caseInsensitive": {
-      "type": "boolean",
-      "default": true
-    },
     "timeoutMs": {
       "type": "integer"
     },
     "condition": {
       "type": "object",
-      "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind: exec, load, store}; mask and value: $80 or 128"
+      "description": "{type: equals|not_equals, address, bytes} | {type: masked, address, mask, value: $80 or 128} | {type: changed, address, length} | {type: screen_text, text} | {type: screen_changed} | {type: checkpoint}; also range, threshold with comparison: c64://help/c64_memory#wait_until"
     },
     "includeIo": {
       "type": "boolean",
-      "description": "Ultimate: also $D000-$DFFF; reading I/O can clear interrupts."
-    },
-    "instructionCount": {
-      "type": "integer",
-      "description": "Instead of length."
-    },
-    "source": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
-    "dest": {
-      "type": [
-        "string",
-        "integer"
-      ]
+      "description": "Ultimate: for $D000-$DFFF; reading I/O can clear interrupts."
     },
     "startAddress": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
-    "endAddress": {
-      "type": [
-        "string",
-        "integer"
-      ],
-      "description": "Inclusive."
-    },
-    "maxResults": {
-      "type": "integer"
-    },
-    "address1": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
-    "address2": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
-    "maxDiffs": {
-      "type": "integer"
-    },
-    "filePath": {
       "type": "string"
     },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "asPrg": {
-      "type": "boolean",
-      "default": true,
-      "description": "Prepend the load address."
+    "endAddress": {
+      "type": "string",
+      "description": "Inclusive."
     },
     "test": {
       "type": "string",

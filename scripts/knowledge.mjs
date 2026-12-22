@@ -1879,6 +1879,8 @@ export async function loadServedUris() {
   for (const d of fs.existsSync(path.join(REPO, ".github/skills")) ? fs.readdirSync(path.join(REPO, ".github/skills")) : []) {
     if (d !== "pr-converge" && fs.existsSync(path.join(REPO, ".github/skills", d, "SKILL.md"))) set.add(`c64://skills/${d}`);
   }
+  // c64://help/<tool>, which src/tools/toolHelp.ts generates and which resources/list leaves out
+  for (const { name } of JSON.parse(fs.readFileSync(path.join(REPO, "mcp/tools.json"), "utf8")).tools) set.add(`c64://help/${name}`);
   return set;
 }
 

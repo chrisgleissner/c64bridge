@@ -22,6 +22,7 @@ import {
   addressNumberSchema, arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema,
 } from "./schema.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult } from "./errors.js";
+import { writeSessionArtifact } from "../runArtifacts.js";
 import { jsonResult } from "./responses.js";
 import type { ToolEffect } from "./access.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
@@ -408,6 +409,14 @@ export const capped = <T>(items: readonly T[], limit: number) => (items.length >
 /** The data of a result together with shorter forms of some of its keys for the text (ResultWireText.shown). */
 export class ShortenedResult {
   constructor(readonly data: Record<string, unknown>, readonly shown: Record<string, unknown>) {}
+}
+
+/** A shortened result whose text names a file with all data as JSON; without a place for the file the text has all data. */
+export function shortenedWithFile(name: string, data: Record<string, unknown>, shown: Record<string, unknown>): ShortenedResult {
+  let file: string;
+  try { file = writeSessionArtifact(`${name}.json`, JSON.stringify(data, null, 1)); }
+  catch { return new ShortenedResult(data, {}); }
+  return new ShortenedResult({ ...data, completeFile: file }, shown);
 }
 
 type Run = (args: Args, ctx: ToolExecutionContext) => Promise<Record<string, unknown> | ShortenedResult>;

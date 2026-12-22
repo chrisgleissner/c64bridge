@@ -103,8 +103,10 @@ tools; new work keeps it that way.
   operation may add at most 450 bytes to `tools/list` (description line, `op`
   enum entry and properties no other operation uses), and the whole listing
   stays below 96,000 bytes. Names, descriptions and schemas together stay below
-  50,000 bytes, a description below 4,096 characters and a schema below 5,000
-  bytes (`toolListingText.test.mjs`). A tool's remainder (shared properties, tool
+  42,000 bytes, a description below 4,096 characters and a schema below 5,000
+  bytes (`toolListingText.test.mjs`). Give an argument that most calls do not need
+  to `unlisted`, and a rare operation to `rare` in `listingText.ts`: the line then
+  ends with `...`, and `c64://help/<tool>#<op>` states them from the registry. A tool's remainder (shared properties, tool
   description, annotations, `_meta`) may grow by at most 450 bytes over its
   baseline; a new tool's remainder is limited to 900 bytes. `mcpServerToolsSuite.mjs` enforces this against
   `test/fixtures/tools-list-operation-bytes.json`; shorten a description
@@ -121,7 +123,9 @@ tools; new work keeps it that way.
   field, name the field in `covers`; `test/wireResultCompleteness.test.mjs`
   checks that no other fact is lost. Leave out bulk data unless asked for (for example raw pixels only
   with `includePixels: true`), cap large results, and mark cut-short results
-  (`truncated: true`).
+  (`truncated: true`). A client sends every result again with each later request,
+  so a text has at most 4,000 characters (`src/mcp/resultLimit.ts` writes a longer
+  one to a file): state the answer first, and let the caller name the part it needs.
 - **Actionable errors.** Invalid arguments return a tool error (`isError`,
   through `ToolValidationError`) naming the argument and the fix. An
   operation unavailable on the active backend names the backends that

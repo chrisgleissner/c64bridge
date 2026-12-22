@@ -1,0 +1,80 @@
+import { ScenarioValidationError } from "../../testing/scenario.js";
+import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
+import { CHECK_FRAMES, checkProgram, MOST_CHECK_FRAMES, type CheckArgs } from "../programReview.js";
+import { arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
+import { withStartLock } from "../startLock.js";
+import type { GroupedOperationConfig } from "./utils.js";
+
+function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
+  return { jsonSchema, parse: (value, p) => schema.parse(value, p) };
+}
+
+const frame = numberSchema({ integer: true, minimum: 0, maximum: MOST_CHECK_FRAMES });
+/** `"fire left"` or `["fire", "left"]`; the names are checked with the script. */
+const joystick: Schema<string | readonly string[]> = {
+  jsonSchema: {},
+  parse: (value, path = "$") => Array.isArray(value) ? arraySchema(stringSchema({ maxLength: 8 }), { maxItems: 5 }).parse(value, path) : stringSchema({ maxLength: 40 }).parse(value, path),
+};
+const text = stringSchema({ minLength: 1, maxLength: 200 });
+const step = objectSchema({
+  properties: {
+    at: optionalSchema(frame), after: optionalSchema(frame), waitFor: optionalSchema(text),
+    joy1: optionalSchema(joystick), joy2: optionalSchema(joystick), hold: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MOST_CHECK_FRAMES })), key: optionalSchema(text),
+    expect: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })),
+  },
+  additionalProperties: false,
+});
+
+const rule = objectSchema({
+  properties: {
+    if: optionalSchema(stringSchema({ minLength: 1, maxLength: 400 })), joy1: optionalSchema(joystick), joy2: optionalSchema(joystick), key: optionalSchema(text),
+    shot: optionalSchema(stringSchema({ minLength: 1, maxLength: 40 })), set: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), end: optionalSchema(booleanSchema()),
+  },
+  additionalProperties: false,
+});
+
+const schema = objectSchema({
+  description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}) in warp and reports each fault with label and line, plus one image.`,
+  properties: {
+    op: literalSchema("run_and_check"),
+    program: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
+    path: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
+    script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
+    pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
+    watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
+    bothStandards: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
+  },
+  required: ["op"],
+  additionalProperties: false,
+});
+
+/** Plays test/fixtures/pilot/bee.asm: a title, a bee on joystick 2, flowers for 10 points and a wasp. */
+export const PILOT_EXAMPLE = {
+  op: "run_and_check", path: "bee.asm", bothStandards: true,
+  pilot: [
+    { if: "state == 0 && frame % 20 < 5", joy2: "fire" },
+    { if: "abs(waspx-beex) < 24 && abs(waspy-beey) < 30", joy2: "up" },
+    { if: "beex < flowerx-2", joy2: "right" }, { if: "beex > flowerx+2", joy2: "left" },
+    { if: "beey < flowery-2", joy2: "down" }, { if: "beey > flowery+2", joy2: "up" },
+    { if: "word(score) >= 30", shot: "30 points" },
+    { if: "state == 2", shot: "level 2", set: { lives: 1 } },
+    { if: "state == 3", end: true },
+  ],
+  watch: ["word(score)", "lives", "xs[flower & 7]"],
+};
+
+export const runAndCheckOperation: GroupedOperationConfig = {
+  op: "run_and_check",
+  schema: schema.jsonSchema,
+  handler: async (rawArgs, ctx) => {
+    try {
+      const args = schema.parse(rawArgs) as CheckArgs;
+      return await withStartLock(ctx.client, ctx.signal, () => checkProgram(args, ctx));
+    } catch (error) {
+      if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
+      return error instanceof ToolError ? toolErrorResult(error) : unknownErrorResult(error);
+    }
+  },
+};

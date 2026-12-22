@@ -204,6 +204,14 @@ there: rts`, { instructions: 4 });
   assert.match(text, /\$00 byte \(BRK\) at .*from JMP .* at jump .*modified by STA jump\+2|modified by STA .* at start\+2/);
 });
 
+test("an interrupt that saves a variable, uses it and puts it back is no race; one that leaves another value is", () => {
+  const main = "main: lda count\n clc\n adc #1\n sta count\n jmp main";
+  const saved = record(IRQ("pha\n lda count\n sta kept\n lda #9\n sta count\n lda kept\n sta count\n sta $d019\n pla", `kept: .byte 0\n${main}`), { irqEvery: 11 });
+  assert.deepEqual(faults(saved).filter(({ kind }) => /lost_update|race/.test(kind)), []);
+  const changed = record(IRQ("pha\n lda count\n sta kept\n lda #9\n sta count\n sta $d019\n pla", `kept: .byte 0\n${main}`), { irqEvery: 11 });
+  assert.match(one(changed, "lost_update"), /count .*STA count at irq/);
+});
+
 test("an update that an interrupt overwrites is found, and a protected one is not", () => {
   const handler = "pha\n inc count\n sta $d019\n pla";
   const main = "main: lda count\n clc\n adc #1\n sta count\n jmp main";

@@ -1,7 +1,7 @@
 /**
- * The assembler of the `6502-toolkit` package with three additions that are made in the source text before it is assembled:
+ * The assembler of the `6502-toolkit` package with additions that are made in the source text before it is assembled:
  * `<>` and `><` mean "not equal" (ca65, 64tass and ACME; the toolkit reads `a <> b` as `a < (>b)`), the anonymous labels
- * `+` and `-` of 64tass and ACME, and `.null` of 64tass. Line numbers stay the same, and the texts of the results are those
+ * `+` and `-` of 64tass and ACME, and `.null` and `.weak` ... `.endweak` of 64tass. Line numbers stay the same, and the texts of the results are those
  * of the original source.
  */
 import {
@@ -30,6 +30,8 @@ const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\+
 const EQUATE = /^\s*(?:([A-Za-z_][\w.]*)\s*(?:=|\.equ\b)|\.equ\s+([A-Za-z_][\w.]*)\s*,)(.+)$/i;
 /** `*` where a value stands is the program counter; behind a value it multiplies. */
 const PROGRAM_COUNTER = /(?:^|[-+*\/%(<>&|^~,=!])\s*\*/;
+const WEAK_OPEN = /^\s*\.weak\s*$/i;
+const WEAK_CLOSE = /^\s*\.endweak\s*$/i;
 const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
 
 /** Answer to the screen-code directives of 64tass and ca65. */
@@ -73,7 +75,7 @@ class SourceRewriter {
 
   rewrite(source: string, file: string): string {
     const lines = source.replace(/\r\n?/g, "\n").split("\n");
-    const result = this.anonymousLabels(lines).map((line, index) => {
+    const result = this.weakDefinitions(this.anonymousLabels(lines)).map((line, index) => {
       const rewritten = this.rewriteLine(line);
       if (rewritten !== lines[index]) {
         const key = `${file}:${index + 1}`;
@@ -82,6 +84,36 @@ class SourceRewriter {
       return rewritten;
     });
     return result.join("\n");
+  }
+
+  /**
+   * A definition between `.weak` and `.endweak` is a default: it is left out when the sources read so far (the whole main
+   * source and the files included before) define the name with `=`. A `.weak` without its end stays and is an error.
+   */
+  private weakDefinitions(lines: readonly string[]): string[] {
+    const out = [...lines];
+    const bares = lines.map((line) => splitLine(line).bare);
+    if (!bares.some((bare) => WEAK_OPEN.test(bare))) return out;
+    const weak = new Set<number>();
+    for (let open = bares.findIndex((bare) => WEAK_OPEN.test(bare)); open >= 0;) {
+      const length = bares.slice(open).findIndex((bare) => WEAK_CLOSE.test(bare));
+      if (length < 0) break;
+      for (let line = open; line <= open + length; line += 1) weak.add(line);
+      out[open] = "";
+      out[open + length] = "";
+      const next = bares.slice(open + length).findIndex((bare) => WEAK_OPEN.test(bare));
+      open = next < 0 ? -1 : open + length + next;
+    }
+    const defined = new Set(this.equates.keys());
+    for (const [line, bare] of bares.entries()) {
+      const name = weak.has(line) ? undefined : EQUATE.exec(bare);
+      if (name) defined.add((name[1] ?? name[2])!);
+    }
+    for (const line of weak) {
+      const name = EQUATE.exec(bares[line]!);
+      if (name && defined.has((name[1] ?? name[2])!)) out[line] = "";
+    }
+    return out;
   }
 
   private rewriteLine(line: string): string {
@@ -156,6 +188,7 @@ class SourceRewriter {
       })
       .replace(/Anonymous labels \(\+ and -, as in 64tass and ACME\) are not supported/, "An anonymous label (+ or -) needs its counterpart in the same file, outside macro and repeat bodies")
       .replace(".text/.ascii ;", ".text/.ascii/.null ;")
+      .replace("name = value ;", "name = value ; .weak defaults .endweak ;")
       .replace(/(unsupported directive \.(?:enc|scrcode));(.*?)(?: \(a local label needs a trailing ":"\))?$/s, `$1 (${SCREEN_CODES});$2`);
   }
 

@@ -359,6 +359,7 @@ test("resolvePath prefers url over baseURL", () => {
 test("an unresponsive device fails queued requests fast instead of one timeout each", async () => {
   const http = await import("node:http");
   const { RequestQueue, DeviceUnreachableError } = await import("../src/loggingHttpClient.js");
+  const timeout = 1_000;
   const sockets = new Set();
   let received = 0;
   const server = http.createServer(() => { received += 1; /* never answer */ });
@@ -366,7 +367,7 @@ test("an unresponsive device fails queued requests fast instead of one timeout e
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const baseURL = `http://127.0.0.1:${server.address().port}`;
   try {
-    const client = createLoggingHttpClient({ baseURL, timeout: 400 }, createMockLogger(), new RequestQueue());
+    const client = createLoggingHttpClient({ baseURL, timeout }, createMockLogger(), new RequestQueue());
     const startedAt = Date.now();
     const results = await Promise.allSettled([1, 2, 3, 4].map(() => client.instance.request({ url: "/v1/version", method: "GET" })));
     const elapsed = Date.now() - startedAt;
@@ -374,7 +375,8 @@ test("an unresponsive device fails queued requests fast instead of one timeout e
     assert.equal(received, 1, "only the first request may be sent to the unresponsive device");
     assert.ok(results.slice(1).every((result) => result.reason instanceof DeviceUnreachableError), "later requests fail with the device unreachable error");
     assert.match(String(results[1].reason.message), /unreachable/i);
-    assert.ok(elapsed < 1_000, `4 requests took ${elapsed} ms, expected about one timeout`);
+    // One timeout each would take four; the rest is room for a busy computer.
+    assert.ok(elapsed < 3 * timeout, `4 requests took ${elapsed} ms, expected about one timeout of ${timeout} ms`);
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));

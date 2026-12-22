@@ -700,8 +700,19 @@ export async function startMockC64Server(options = {}) {
       state.streams.audio.packetsSent += 1;
     };
 
-    sendAudioPacket();
-    runtime.interval = setInterval(sendAudioPacket, 4);
+    // A packet has 4 ms of sound. A device sends them by its own clock, so a timer that comes late on a busy computer sends
+    // what is due by then. The limit keeps a burst within the receive buffer of a socket.
+    const startedAt = performance.now();
+    let sent = 0;
+    const sendDuePackets = () => {
+      const due = Math.floor((performance.now() - startedAt) / 4) + 1;
+      for (let burst = 0; sent < due && burst < 50; burst += 1) {
+        sendAudioPacket();
+        sent += 1;
+      }
+    };
+    sendDuePackets();
+    runtime.interval = setInterval(sendDuePackets, 4);
   }
 
   const server = createServer(async (req, res) => {

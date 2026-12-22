@@ -27,7 +27,7 @@ const KINDS = [
 
 test("the skill list and the server instructions send every kind of program to the assembly skill, whose table names existing documents", () => {
   const { description } = listSkillResources().find((skill) => skill.uri === SKILL);
-  assert.match(SERVER_INSTRUCTIONS, /start with c64:\/\/skills\/assembly-program/);
+  assert.match(SERVER_INSTRUCTIONS, /Optional recipes: c64:\/\/skills\/<name> \(assembly-program for demos, disk programs, cartridges and C;/);
   const { text } = readSkillResource(SKILL);
   const rows = text.split("\n").filter((line) => line.startsWith("|"));
   const known = new Set(listKnowledgeResources().map((resource) => resource.uri));

@@ -10,6 +10,7 @@ import { MACHINE_ARG_SCHEMA } from "./config.js";
 import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
+import { PILOT_EXAMPLE, runAndCheckOperation } from "./programCheck.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -106,6 +107,7 @@ const programOperations: GroupedOperationConfig[] = [
     handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx)),
   },
   lintOperation,
+  runAndCheckOperation,
 ];
 
 const programOperationHandlers = createOperationHandlers(programOperations);
@@ -135,8 +137,9 @@ export const programModule = defineToolModule({
       }),
       operationEffects: {
         load_prg: "write", run_prg: "write", run_crt: "write", upload_run_basic: "write",
-        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read",
+        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read", run_and_check: "write",
       },
+      operationPlatforms: { run_and_check: ["vice"] },
       tags: ["programs", "execution", "grouped"],
       operationToolNames: {
         load_prg: "load_prg",
@@ -159,6 +162,11 @@ export const programModule = defineToolModule({
           name: "Show greeting on both backends",
           description: "Render a platform-specific greeting on VICE and C64U with screenshot verification",
           arguments: { op: "cross_platform_greeting" },
+        },
+        {
+          name: "Play a game with rules",
+          description: "Fly to the flowers, avoid the wasp, and take pictures of two moments, on PAL and NTSC",
+          arguments: PILOT_EXAMPLE,
         },
       ],
       execute: async (args, ctx) => {

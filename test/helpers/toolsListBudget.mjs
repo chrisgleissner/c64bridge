@@ -12,6 +12,9 @@ export function readBaseline() {
   return JSON.parse(readFileSync(BASELINE_URL, "utf8"));
 }
 
+/** The operations of a line: "- op(...)" or, for similar rare operations, "- op, op(...)", which share the bytes of the line. */
+const namesOf = (line) => line.slice(2).split(/[(:]/)[0].split(/, | \[/);
+
 const bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
 
 /**
@@ -43,12 +46,12 @@ export function measureListing(listedTools, registeredTools) {
     for (const operation of ops) {
       const id = `${listed.name}.${operation.op}`;
       if (/[\r\n]/.test(operation.description ?? "")) problems.push(`${id} description contains a newline`);
-      const line = lines.find((entry) => entry === `- ${operation.op}` || entry.startsWith(`- ${operation.op}:`) || entry.startsWith(`- ${operation.op} `) || entry.startsWith(`- ${operation.op}(`));
+      const line = lines.find((entry) => namesOf(entry).includes(operation.op));
       if (line === undefined) {
         problems.push(`${id} has no description line in tools/list`);
         continue;
       }
-      let bytes = bytesOf(line) + bytesOf(operation.op) + 1;
+      let bytes = Math.ceil(bytesOf(line) / namesOf(line).length) + bytesOf(operation.op) + 1;
       for (const [key, owners] of users) {
         if (owners.length === 1 && owners[0] === operation.op) {
           bytes += bytesOf(key) + bytesOf(listed.inputSchema.properties[key] ?? {}) + 2;

@@ -35,7 +35,20 @@ async function reset(t) {
   await fs.rm(root, { recursive: true, force: true });
   Object.assign(process.env, config);
   const embed = LocalMiniHashEmbedding.prototype.embed;
+  // A retriever refreshes its index on a timer for as long as the server runs. Here it must end with its test: otherwise
+  // it writes into the folder while the folder is deleted.
+  const startTimer = globalThis.setInterval;
+  const timers = [];
+  const refreshes = [];
+  globalThis.setInterval = (callback, ...rest) => {
+    const timer = startTimer(() => { refreshes.push(callback()); }, ...rest);
+    timers.push(timer);
+    return timer;
+  };
   t.after(async () => {
+    globalThis.setInterval = startTimer;
+    timers.forEach((timer) => clearInterval(timer));
+    await Promise.allSettled(refreshes);
     LocalMiniHashEmbedding.prototype.embed = embed;
     process.env.RAG_REINDEX_INTERVAL_MS = "0";
     await fs.rm(root, { recursive: true, force: true });
