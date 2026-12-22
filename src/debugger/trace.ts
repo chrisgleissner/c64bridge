@@ -293,7 +293,7 @@ function within(range: { readonly start: number; readonly end: number }, hit: Tr
 
 const PAL_FRAME = 312 * 63;
 /** Measured on x64sc 3.10 with a store to $D020 (test/debuggerVice.test.mjs). */
-const PICTURE = "capture_frame (PAL): row = line - 1, column = 8 x cycle + 8; with area displayed: row = line - 16, column = 8 x cycle - 96";
+const PICTURE = "capture_frame (PAL) shows a new colour from row = line - 1, column = 8 x cycle + 9; with area displayed: row = line - 16, column = 8 x cycle - 95";
 
 const isVicRegister = (address: number) => address >= 0xd000 && address <= 0xd02e;
 
