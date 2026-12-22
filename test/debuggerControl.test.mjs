@@ -140,11 +140,11 @@ test("the hits per frame count only the frames in which a place was watched", as
   assert.match(report.perFrame.find((line) => line.includes("few")), /^1x line 10\d cycle/);
   assert.match(report.perFrame.find((line) => line.includes("many")), /^in all 7x /, "its share was used up in the first frame");
   assert.doesNotMatch(report.perFrame.join(), /0-/);
-  // Two of the seven hits come in each frame, so the fourth frame is not complete.
-  const twice = fakeVice("*=$c000\nmain: lda $d012\n cmp #100\n bne main\n sta $3000\nw: lda $d012\n cmp #150\n bne w\nagain: sta $3000\nnext: lda $d012\n cmp #150\n beq next\n jmp main");
+  // Two hits come in each frame, so the seven are used up in the fourth, while the other place is watched for seven.
+  const twice = fakeVice("*=$c000\nmain: lda $d012\n cmp #100\n bne main\n sta $3000\nw: lda $d012\n cmp #150\n bne w\nagain: sta $3000\nfew: sta $3100\nnext: lda $d012\n cmp #150\n beq next\n jmp main");
   twice.live(0xd012, () => Math.floor(twice.cpu.cycles / 63) % 312 & 0xff);
-  const pair = await trace(twice, { start: 0x3000, end: 0x3000, starts: [0x3000, 0x4000], frames: 12, maxHits: 14 });
-  assert.deepEqual(pair.report.perFrame.map((line) => /^(\S+) line 1/.exec(line)?.[1]), ["1x", "1x"], pair.report.perFrame.join("\n"));
+  const pair = await trace(twice, { start: 0x3000, end: 0x3000, starts: [0x3000, 0x3100], frames: 12, maxHits: 14 });
+  assert.deepEqual(pair.report.perFrame.map((line) => /^(\S+) line 1/.exec(line)?.[1]), ["1x", "1x", "1x"], pair.report.perFrame.join("\n"));
 });
 
 test("a stop that the trace did not cause ends it and leaves the CPU stopped; a bad condition removes the checkpoint", async () => {
