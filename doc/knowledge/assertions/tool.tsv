@@ -563,3 +563,5 @@ TOOL-988	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	`bandSpeed
 TOOL-989	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	src/testing/motionAreas.ts; synthetic frames with a known rhythm per row; a real program in test/knowledge/mediaVice.test.mjs
 TOOL-990	test	bridge	test:test/analyzeMotionAreas.test.mjs	2026-12-22	`region` in src/testing/motion.ts
 TOOL-991	test	vice	test:test/knowledge/mediaVice.test.mjs	2026-12-22	a program changes $D021 on raster line 100, and row 99 of the canvas changes; the line of the first row of a C64U or U64 stream frame is not measured, so the tool reports none
+TOOL-992	test	bridge	test:test/importGrid.test.mjs	2026-12-22	src/tools/sidwaveGrid.ts; note starts of the imported score compared with those of the MIDI, MusicXML and ABC file
+TOOL-993	test	bridge	test:test/importGrid.test.mjs	2026-12-22	src/tools/sidwaveGrid.ts; loss code timing.quantised

@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import YAML from "yaml";
 import {
-  compileSidwaveBytes, compileSidwave, completeScore, convert, describeSidwave,
+  compileSidwaveBytes, compileSidwave, completeScore, describeSidwave,
   renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
   parseSonglengths, parseStil, PROFILES, queryStil, sidInfo, validationFailure,
   DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle, type SidwaveAssembler, type SidwaveGameOptions, type SidwaveSymbolFormat,
@@ -33,10 +33,11 @@ import { auditionSfxDefinition } from "./sidwaveSfx.js";
 import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
-  approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
+  detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
   planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
+import { convertOnGrid } from "./sidwaveGrid.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -111,8 +112,8 @@ const definitions: Definition[] = [
     },
   },
   {
-    op: "convert", effect: "write", description: "Convert between music formats.",
-    optional: [...SCORE, "to", "from", "outputPath", "overwrite", "strict", "verify", "song", "voices", "sids", "system", "model", "durationSeconds", "includeScore", "driverPath"],
+    op: "convert", effect: "write", description: "Convert music formats.",
+    optional: [...SCORE, "to", "from", "outputPath", "overwrite", "strict", "verify", "song", "voices", "sids", "grid", "system", "model", "durationSeconds", "includeScore", "driverPath"],
     run: async (args, ctx) => {
       const input = await readInput(args);
       const target = resolveTarget(args.to, args.outputPath === undefined ? undefined : basename(args.outputPath));
@@ -128,8 +129,8 @@ const definitions: Definition[] = [
       const driver = args.driverPath === undefined ? undefined : await readFileInput(args.driverPath);
       const output = planOutput(args, input.stem, target.extensions[0]!, [input.file, driver?.file]);
       const notices: string[] = [];
-      const result = await convert(input.bytes, {
-        inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
+      const result = await convertOnGrid(input.bytes, detectInput(input, args.from).format.id, {
+        grid: args.grid, inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
         model: args.model, seconds: args.durationSeconds, verify: args.verify === true, readOptions: input.read,
         createEngine: engineFactory(ctx), signal: ctx.signal, notice: (message) => notices.push(message),
         ...(driver ? { driver: driver.bytes } : {}),

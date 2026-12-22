@@ -99,6 +99,8 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 3. To get WAV audio of the song, execute `c64_sound` with `op: "render"` and the same `inputPath` (`outputPath` ending in `.wav`), then `action: "stems"` with `outputDir` for one WAV per voice. Report the conversion losses of the result. <!-- A:SWV-051 -->
 4. To change the music, execute `c64_sound` with `op: "convert"` and `to: "sidwave"` (or use the score `play` saved), then `op: "transform"` (`transpose` with `semitones`, `set_tempo` with `bpm`) or `op: "complete"` (`continue` with `bars`; `accompany` with `bass` or `drums` writes only to a voice that does not play yet). Each call writes a new score: pass its `outputPath` on, then `op: "play"` and `op: "render"` it. <!-- A:SWV-052 -->
 5. The importer keeps three voices per SID. For a module with more channels, `sids` in `op: "play"` and `op: "convert"` imports onto that many SIDs (a loss message that names `--sids` means this argument); playing more than one SID needs a machine or VICE set up for them (`configure: true` on an Ultimate). `voices` only lowers the number of voices kept. <!-- A:SWV-053 -->
+6. A MIDI, MusicXML or ABC import uses the coarsest grid that holds every note start: 1/4 beat, or 1/3, 1/6, 1/8, 1/12, 1/16 or 1/24 beat for triplets and short notes. <!-- A:TOOL-992 -->
+   For a recorded performance no such grid exists: the notes move to 1/4 beat, and a loss gives their number and the largest move. Set `grid` (in beats, for example `0.083333` for 1/12) in `op: "play"` or `op: "convert"` when a finer one sounds better. <!-- A:TOOL-993 -->
 
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 

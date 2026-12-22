@@ -3,7 +3,7 @@
  * backend with the same deployment functions as `compile_play`.
  */
 import { randomUUID } from "node:crypto";
-import { compileSidwaveToPrg, convert, parseSidFile, parseSidwave, type ConvertResult } from "sidwave";
+import { compileSidwaveToPrg, parseSidFile, parseSidwave, type ConvertResult } from "sidwave";
 import { loadConfig } from "../config.js";
 import { effectiveViceArgs } from "../device.js";
 import { defaultHostOutputDir, resolveHostPath } from "../hostPaths.js";
@@ -16,6 +16,7 @@ import {
   approximation, backendOf, detectInput, engineFactory, lossReport, parseScore, planOutput, readInput, scoreText, SCORE,
   type Args, type Definition, type Input,
 } from "./sidwaveShared.js";
+import { convertOnGrid } from "./sidwaveGrid.js";
 
 type Facade = Parameters<typeof resolveSidSystem>[2];
 
@@ -75,8 +76,8 @@ async function playSid(args: Args, input: Input, ctx: ToolExecutionContext, back
 
 export const playDefinition: Definition = {
   op: "play", effect: "write",
-  description: "Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): detects, converts, runs, reports losses.",
-  optional: [...SCORE, "from", "song", "voices", "sids", "system", "durationSeconds", "configure", "outputDir"],
+  description: "Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): converts, runs, reports losses.",
+  optional: [...SCORE, "from", "song", "voices", "sids", "grid", "system", "durationSeconds", "configure", "outputDir"],
   run: async (args, ctx) => {
     const input = await readInput(args);
     const detected = detectInput(input, args.from);
@@ -102,8 +103,8 @@ export const playDefinition: Definition = {
     let converted: ConvertResult | undefined;
     const notices: string[] = [];
     if (!native) {
-      converted = await convert(input.bytes, {
-        inputName: input.name, to: "sidwave", from: format.id, song: args.song || undefined, voices: args.voices, sids: args.sids,
+      converted = await convertOnGrid(input.bytes, format.id, {
+        grid: args.grid, inputName: input.name, to: "sidwave", from: format.id, song: args.song || undefined, voices: args.voices, sids: args.sids,
         mode: machine.system, seconds: args.durationSeconds ?? (format.id === "sid" ? SID_HORIZON_SECONDS : undefined),
         title: format.id === "sid" ? parseSidFile(input.bytes).name || undefined : undefined,
         readOptions: input.read, createEngine: engineFactory(ctx),
