@@ -1,5 +1,6 @@
 /** Reads the state of a stopped CPU in one round trip and describes it the way a monitor user reads it. */
 import type { ViceCheckpoint, ViceClient, ViceCpuHistoryEntry, ViceRegisterMetadata, ViceRegisterValue } from "../vice/viceClient.js";
+import { endsRun } from "./code.js";
 import { analyzeFlow, effectText, hex2, hex4, instructionAt, instructionText, isIndexed, JSR, place, registerText, type Executed } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
@@ -140,6 +141,8 @@ export function nextInstructions(memory: Uint8Array, pc: number, symbols: Symbol
   for (let index = 0; index < count; index += 1) {
     const { text, size } = instructionAt(memory, address, 0, symbols);
     lines.push(text);
+    // What follows is data or another routine.
+    if (endsRun(memory[address]!)) break;
     address = (address + size) & 0xffff;
   }
   return lines.join(" / ");

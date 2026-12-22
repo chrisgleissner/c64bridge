@@ -1,5 +1,9 @@
 /** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
-import { analyzeFlow, place } from "./flow.js";
+import { hasOwnHandler, programCode, type ProgramImage } from "./code.js";
+import { analyzeFlow, place, type Flow } from "./flow.js";
+import { findLogicFaults } from "./logic.js";
+import { findSetupFaults } from "./setup.js";
+import { summarizeWrites } from "./writes.js";
 import { readBasic, type BasicReport } from "./basic.js";
 import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
@@ -7,7 +11,7 @@ import { describeVic } from "./vic.js";
 import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
 import { diagnoseCrash, type CrashInput, type CrashVerdict } from "../testing/crashDiagnosis.js";
 
-export type DiagnosisVerdict = CrashVerdict | "stopped_at_checkpoint" | "fault_found" | "not_running";
+export type DiagnosisVerdict = CrashVerdict | "stopped_at_checkpoint" | "fault_found" | "not_running" | "ended";
 
 export interface DiagnosisInput {
   readonly view: MachineView;
@@ -18,7 +22,12 @@ export interface DiagnosisInput {
   /** Interrupt sources, when a snapshot could be read. */
   readonly chips?: ChipState;
   /** The program as it was loaded. */
-  readonly image?: Parameters<typeof damagedCode>[0];
+  readonly image?: ProgramImage;
+  /** The history starts with the first instruction of the program or routine. */
+  readonly complete?: boolean;
+  /** Memory before the first instruction of the history, and the history's analysis, when the caller has them. */
+  readonly before?: Uint8Array;
+  readonly flow?: Flow;
   readonly symbols: Symbols;
   readonly stopped: boolean;
   /** Text of the checkpoint hit that holds the CPU. */
@@ -34,9 +43,11 @@ export interface Diagnosis extends Partial<StopReport> {
   readonly verdict: DiagnosisVerdict;
   /** What is wrong, most important first. */
   readonly faults?: readonly string[];
-  /** Self-modifying code, when no fault was found. */
+  /** What is not a fault: a normal end, self-modifying code, a doubtful carry. */
   readonly notes?: readonly string[];
   readonly loop?: string;
+  /** What the program stored, per instruction. */
+  readonly writes?: readonly string[];
   readonly irq: string;
   readonly vic: string;
   readonly basic?: Omit<BasicReport, "findings">;
@@ -52,7 +63,7 @@ const FRAME_CYCLES = 19656;
 export function diagnose(input: DiagnosisInput): Diagnosis {
   const { view, symbols, ram } = input;
   const { memory, registers } = view;
-  const flow = analyzeFlow(view.history ?? [], memory);
+  const flow = input.flow ?? analyzeFlow(view.history ?? [], memory);
   const main = flow.steps.filter((step) => !interruptOf(flow, step));
   const idle = main.length > 0 && main.slice(-8).every((step) => isInputLoop(step.pc));
   const crash = diagnoseCrash({
@@ -64,10 +75,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
   const outside = crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
+  const code = programCode(flow, memory, input.image);
+  const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
   const faults: Finding[] = [
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
     ...(basic?.findings ?? []),
     ...findFaults(flow, symbols, memory),
+    ...logic.faults,
+    ...findSetupFaults(input.io, flow, code, symbols, input.complete ?? false),
     ...vic.findings,
   ];
   const stuck = loop !== undefined && loop.start === loop.end;
@@ -75,7 +90,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const disabled = ((main[main.length - 1] ?? registers).p & 4) !== 0;
   // An interrupt handler of the program's own may do all the work.
   const driven = !disabled && flow.frames.some((frame) => frame.kind !== "main" && frame.kind !== "jsr" && !handlerName(flow, frame, symbols).includes("KERNAL"));
-  if (stuck && !driven) faults.unshift({ kind: "stuck_pc", text: `The program jumps to itself at ${place(loop.start, symbols)}${disabled ? " with interrupts disabled" : ""}.` });
+  // A jump to itself is the usual end of a test program and no fault.
+  const ended = stuck && !driven;
   const sources = input.chips ? interruptSources(input.chips) : undefined;
   if (loop?.hang && !stuck) {
     const silent = sources?.irq.length === 0 && sources.nmi.length === 0 ? " No interrupt source is enabled in the VIC or the CIAs." : "";
@@ -103,8 +119,11 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (failed) faults.unshift(...damage);
   const verdict: DiagnosisVerdict = input.reason ? "stopped_at_checkpoint"
     : crash.verdict !== "running" && !outside ? crash.verdict
-      : stuck && !driven ? "stuck_pc" : faults.length ? "fault_found" : idle ? "not_running" : "running";
+      : faults.length ? "fault_found" : ended ? "ended" : idle ? "not_running" : "running";
+  const entry = image ? symbols.get(image.entry) ?? `$${image.entry.toString(16).toUpperCase()}` : undefined;
   const notes = [
+    ...(ended && !input.complete ? [`The program has ended: it jumps to itself at ${place(loop.start, symbols)}.${disabled ? " Interrupts are disabled, so if this is not its normal end, it is a trap." : ""}${!entry ? "" : ` try_run with address "${entry}" shows what it did.`}`] : []),
+    ...logic.remarks.map((note) => note.text),
     ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
     ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),
   ];
@@ -112,14 +131,18 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
   const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, flow.port);
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
+  // The loop line already holds what a folded loop would repeat.
+  const repeats = loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;
+  const writes = summarizeWrites(flow, symbols, input.before).lines;
   const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
   return {
     verdict,
     ...(faults.length ? { faults: faults.slice(0, 5).map((fault) => fault.text) } : {}),
     ...(notes.length ? { notes } : {}),
-    ...(loop ? { loop: loop.text } : {}),
+    ...(loop && !ended ? { loop: loop.text } : {}),
+    ...(writes.length ? { writes } : {}),
     ...where,
-    ...(rom ? {} : { next, ...(calls ? { calls } : {}), ...(last ? { last } : {}) }),
+    ...(rom ? {} : { next, ...(calls ? { calls } : {}), ...(last && !repeats ? { last } : {}) }),
     irq: `${registers.p & 4 ? "disabled (I=1)" : "enabled"}, ${handlers} in the history${sources ? `; sources: ${[...sources.irq, ...sources.nmi.map((source) => `NMI ${source}`)].join(", ") || "none"}` : ""}${input.chips && registers.p & 4 && pendingInterrupts(input.chips).length ? `; waiting: ${pendingInterrupts(input.chips).join(", ")}` : ""}; ${memory[1]! & 2 ? `$0314 ${place(word(0x0314), symbols)}` : `$FFFE ${place(word(0xfffe), symbols)}`}${word(0x0318) === 0xfe47 ? "" : `, NMI $0318 ${place(word(0x0318), symbols)}`}`,
     vic: vic.summary.replace(/^VIC: /, ""),
     ...(basic ? { basic: { state: basic.state, ...(basic.line ? { line: basic.line } : {}), ...(basic.variables ? { variables: basic.variables } : {}) } } : {}),

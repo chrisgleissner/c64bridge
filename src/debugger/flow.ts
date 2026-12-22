@@ -162,6 +162,12 @@ function decode(entry: ViceCpuHistoryEntry): Executed {
   };
 }
 
+/** The instruction in memory, with registers of 0: only its opcode, operand and size mean something. */
+export function decodeAt(memory: Uint8Array, address: number): Executed {
+  const at = (offset: number) => memory[(address + offset) & 0xffff] ?? 0;
+  return decode({ pc: address, a: 0, x: 0, y: 0, sp: 0, flags: 0, cycle: 0n, bytes: [at(0), at(1), at(2)] });
+}
+
 /** Own cycles of an instruction: table value, page crossing and taken branch included. */
 function ownCycles(step: Executed): number {
   const timing = OPCODE_CYCLES[step.op]!;
@@ -181,7 +187,9 @@ function ownCycles(step: Executed): number {
 class MemoryTrack {
   private readonly known = new Map<number, number>();
   private readonly writtenLater: Map<number, number>;
-  constructor(private readonly final: Uint8Array | undefined, steps: readonly Executed[]) {
+  /** Written with a value that is not known. */
+  private readonly lost = new Set<number>();
+  constructor(private readonly final: Uint8Array | undefined, private readonly initial: Uint8Array | undefined, steps: readonly Executed[]) {
     this.writtenLater = new Map();
     steps.forEach((step, index) => {
       if (step.ea !== undefined && step.access !== "load" && step.access !== undefined) this.writtenLater.set(step.ea, index);
@@ -191,20 +199,27 @@ class MemoryTrack {
   at(address: number, index: number): number | undefined {
     const value = this.known.get(address);
     if (value !== undefined) return value;
+    if (this.initial && !this.lost.has(address)) return this.initial[address];
     const last = this.writtenLater.get(address);
     return last === undefined || last < index ? this.final?.[address] : undefined;
   }
 
   set(address: number, value: number | undefined): void {
-    if (value === undefined) this.known.delete(address);
+    if (value === undefined) {
+      this.known.delete(address);
+      this.lost.add(address);
+    }
     else this.known.set(address, value);
   }
 }
 
-/** `memory` is the 64 KB the CPU sees after the last instruction; it resolves pointers and is optional. */
-export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Uint8Array): Flow {
+/**
+ * `memory` is the 64 KB the CPU sees after the last instruction, `initial` the same before the first one, when it is
+ * known. They resolve pointers and values and are optional.
+ */
+export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Uint8Array, initial?: Uint8Array): Flow {
   const steps = entries.map(decode);
-  resolveMemory(steps, memory);
+  resolveMemory(steps, memory, initial);
 
   const frames: CallFrame[] = [{ kind: "main", entry: -1, target: steps[0]?.pc ?? 0, from: -1, parent: -1, sp: 0x1ff }];
   const oddReturns: OddReturn[] = [];
@@ -267,8 +282,8 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
   return { steps, frames, oddReturns, stackWriters, port: memory?.[1] ?? 0x37 };
 }
 
-function resolveMemory(steps: Executed[], memory: Uint8Array | undefined): void {
-  const track = new MemoryTrack(memory, steps);
+function resolveMemory(steps: Executed[], memory: Uint8Array | undefined, initial: Uint8Array | undefined): void {
+  const track = new MemoryTrack(memory, initial, steps);
   steps.forEach((step, index) => {
     if (step.access && step.ea === undefined) {
       const zero = step.mode === Mode.IndX ? (step.operand + step.x) & 0xff : step.operand;

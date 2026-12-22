@@ -2,6 +2,7 @@
  * Faults that the executed instructions prove or strongly suggest. Each finding names the instruction
  * that causes it, so the caller does not have to search the history. Pure functions over `Flow`.
  */
+import { walkCode, type ProgramImage } from "./code.js";
 import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
@@ -368,25 +369,11 @@ export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
 const isIndexedRead = (step: Executed) => step.mode === "absoluteX" || step.mode === "absoluteY" || step.mode === "indirectY" || step.mode === "indirectX";
 
 /** Instructions of the loaded program that no longer hold their opcode, found by following the code from its entry. */
-export function damagedCode(image: { readonly address: number; readonly bytes: Uint8Array; readonly entry: number }, memory: Uint8Array, symbols: Symbols): Finding[] {
+export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Symbols): Finding[] {
   const original = new Uint8Array(0x10000);
   original.set(image.bytes, image.address);
   const end = image.address + image.bytes.length;
-  const seen = new Set<number>();
-  const open = [image.entry];
-  while (open.length) {
-    let address = open.pop()!;
-    while (address >= image.address && address < end && !seen.has(address)) {
-      seen.add(address);
-      const op = original[address]!;
-      const word = original[address + 1]! | (original[address + 2]! << 8);
-      const next = address + instructionAt(original, address, 0, symbols).size;
-      if (op === 0 || op === RTS || op === RTI || op === 0x6c) break;
-      if (op === JSR) open.push(word);
-      if (isBranch(op)) open.push((address + 2 + (original[address + 1]! << 24 >> 24)) & 0xffff);
-      address = op === 0x4c ? word : next;
-    }
-  }
+  const seen = walkCode(original, [image.entry], 0x30, (address) => address >= image.address && address < end).keys();
   const changed = [...seen].filter((address) => memory[address] !== original[address]).sort((a, b) => a - b);
   if (changed.length === 0) return [];
   const first = changed[0]!;

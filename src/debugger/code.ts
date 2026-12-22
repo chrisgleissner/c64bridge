@@ -1,0 +1,66 @@
+/** The program's instructions, found by following the code from known places instead of disassembling data. */
+import { decodeAt, isBranch, JSR, RTI, RTS, type Executed, type Flow } from "./flow.js";
+import { interruptOf, isSystemCode } from "./findings.js";
+
+export interface ProgramImage {
+  readonly address: number;
+  readonly bytes: Uint8Array;
+  readonly entry: number;
+}
+
+export type Code = ReadonlyMap<number, Executed>;
+
+const BRK = 0x00;
+export const JMP = 0x4c;
+export const JMP_INDIRECT = 0x6c;
+const LIMIT = 6000;
+
+/** True when the instruction after this one is not reached from here. */
+export const endsRun = (op: number) => op === BRK || op === RTS || op === RTI || op === JMP || op === JMP_INDIRECT;
+
+/** Every instruction that is reachable from `seeds`, without ROM; `inside` limits it to a program image. */
+export function walkCode(memory: Uint8Array, seeds: Iterable<number>, port = 0x37, inside: (address: number) => boolean = () => true): Map<number, Executed> {
+  const code = new Map<number, Executed>();
+  const open = [...seeds];
+  while (open.length && code.size < LIMIT) {
+    let address = open.pop()!;
+    while (!code.has(address) && inside(address) && !isSystemCode(address, port)) {
+      const step = decodeAt(memory, address);
+      code.set(address, step);
+      if (step.op === JSR || isBranch(step.op)) open.push(step.operand);
+      if (step.op === JMP) address = step.operand;
+      else if (endsRun(step.op)) break;
+      else address = (address + step.size) & 0xffff;
+    }
+  }
+  return code;
+}
+
+export interface ProgramCode {
+  /** Reachable from the entry and from what the main program executed. */
+  readonly main: Code;
+  /** Reachable from what interrupt handlers executed. */
+  readonly handlers: Code;
+}
+
+/** The program's code as it is in memory now, split by who runs it. */
+export function programCode(flow: Flow, memory: Uint8Array, image: ProgramImage | undefined): ProgramCode {
+  const main = new Set<number>(image && image.bytes[image.entry - image.address] === memory[image.entry] ? [image.entry] : []);
+  const handlers = new Set<number>();
+  for (const step of flow.steps) (interruptOf(flow, step) ? handlers : main).add(step.pc);
+  return { main: walkCode(memory, main, flow.port), handlers: walkCode(memory, handlers, flow.port) };
+}
+
+/** Jumps and branches to themselves: where a test program ends. */
+export function selfJumps(code: Code): number[] {
+  return [...code.values()].filter((step) => (step.op === JMP || isBranch(step.op)) && step.operand === step.pc).map((step) => step.pc);
+}
+
+/** True when the program has installed an interrupt or NMI handler of its own. */
+export function hasOwnHandler(memory: Uint8Array, interruptsDisabled: boolean): boolean {
+  const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
+  const kernal = (memory[1]! & 2) !== 0;
+  const irq = kernal ? word(0x0314) !== 0xea31 : word(0xfffe) !== 0xff48;
+  const nmi = kernal ? word(0x0318) !== 0xfe47 : word(0xfffa) !== 0xfe43;
+  return nmi || (irq && !interruptsDisabled);
+}
