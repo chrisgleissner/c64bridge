@@ -157,17 +157,17 @@ main:   jmp main            ; your program
 warm:   jmp $febc           ; RESTORE key: restore the registers and return
 text:   .text "CARTRIDGE RUNS"
         .byte 0
-        .fill $a000-*, $ff  ; cartconv accepts only full ROM sizes
+        .fill $a000-*, $ff  ; cartconv needs a full ROM size
 ```
-Call `c64_disk` with this, which also fills up a shorter file: <!-- A:TCH-110d -->
+Call `c64_disk`: <!-- A:TCH-110d -->
 
 ```json
-{"op": "build_image", "path": "build/cart.crt", "diskname": "MY GAME", "files": [{"path": "build/cart.prg"}]}
+{"op": "build_image", "path": "build/cart.crt", "files": [{"path": "build/cart.prg"}]}
 ```
-In a build script, the first line writes the same file:
+In a script:
 
 ```sh
-cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
+cartconv -t normal -i build/cart.prg -o build/cart.crt -n cart
 x64sc -cartcrt build/cart.crt
 ```
 `c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
@@ -207,13 +207,13 @@ ramend:
 Call `c64_disk` with the banks in order; each file begins a new bank, and missing banks are filled up with `$FF`: <!-- A:TCH-112b -->
 
 ```json
-{"op": "build_image", "path": "build/game.crt", "diskname": "MY GAME", "files": [{"path": "build/cart.prg"}, {"path": "build/bank1.bin"}, {"path": "build/bank2.bin"}, {"path": "build/bank3.bin"}]}
+{"op": "build_image", "path": "build/game.crt", "files": [{"path": "build/cart.prg"}, {"path": "build/bank1.bin"}, {"path": "build/bank2.bin"}, {"path": "build/bank3.bin"}]}
 ```
-In a build script, these lines write the same file:
+In a script:
 
 ```sh
 { tail -c +3 build/cart.prg; cat build/bank1.bin build/bank2.bin build/bank3.bin; } > build/all.bin
-cartconv -t md -i build/all.bin -o build/game.crt -n "MY GAME"
+cartconv -t md -i build/all.bin -o build/game.crt -n game
 ```
 For `cartconv` each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
 
