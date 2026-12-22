@@ -1181,6 +1181,36 @@ test("HARD03-021 upload_run_basic verify:true reports not verified when the prog
   assert.match(JSON.stringify(result.metadata?.error ?? {}), /not loaded/);
 });
 
+test("upload_run_asm judges the load before the start, and registers the program that is in memory", async () => {
+  const memory = new Uint8Array(0x10000);
+  const run = (started, load = true) => programRunnersModule.invoke("upload_run_asm", { program: "* = $C000\nfresh: inc $c000\n jmp fresh\n" }, {
+    platform: { id: "vice" },
+    client: {
+      async uploadAndRunAsm(_program, assembled, onLoaded) {
+        if (load) memory.set(assembled.prg.subarray(2), 0xc000);
+        await onLoaded();
+        memory.fill(0xff, 0xc000, 0xc100); // the program overwrites itself
+        return started ? { success: true } : { success: false, details: { error: "no" } };
+      },
+      async readMemoryRaw(address, length) { return memory.slice(address, address + length); },
+    },
+    logger: createLogger(),
+  });
+  try {
+    for (const started of [true, false]) {
+      setViceSymbols([["old", 0xc000]]);
+      const result = await run(started);
+      assert.equal(result.isError, started ? undefined : true, result.content[0].text);
+      assert.equal(getViceSymbol(0xc000), "fresh", "the memory holds the new program, started or not");
+      assert.equal(getProgramImage().entry, 0xc000);
+      if (started) assert.equal(result.structuredContent.data.loadCheck, "matched");
+    }
+    assert.match((await run(true, false)).content[0].text, /does not contain the assembled program/);
+  } finally {
+    clearViceSymbols();
+  }
+});
+
 test("HARD03-029 upload_run_asm reports a queued SYS command in the text and structured content", async () => {
   const ctx = {
     platform: { id: "vice" },

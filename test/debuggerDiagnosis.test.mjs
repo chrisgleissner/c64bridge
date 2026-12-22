@@ -10,6 +10,7 @@ import { describeVic } from "../src/debugger/vic.js";
 import { basicToPrg } from "../src/tools/translation/basicTokenizer.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { record } from "./helpers/cpuHistory.mjs";
+import { KERNAL } from "./helpers/randomProgram.mjs";
 
 /** I/O area as after power-on: bank 0, screen $0400, characters from ROM. */
 function chips(values = {}) {
@@ -30,6 +31,15 @@ test("a wait for a byte that nobody writes is a hang, and names the byte and the
   const result = report(record("*=$c000\nstart: sei\nwait: lda flag\n beq wait\n rts\nflag: .byte 0", { instructions: 1000 }));
   assert.equal(result.verdict, "fault_found");
   assert.match(result.faults[0], /waits in wait \(\$C001\) for flag \(\$C007\) to change, but interrupts are disabled/);
+});
+
+test("a handler that took longer than a frame is named with how often and how long it did", () => {
+  // 20 times 256 passes of 5 cycles; with the guard only the first call does it.
+  const source = (guard) => `*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: ${guard}\n ldy #20\nouter: ldx #0\ninner: dex\n bne inner\n dey\n bne outer\nout: lda #1\n sta $d019\n rti`;
+  const notes = (guard, instructions) => (report(record(source(guard), { instructions, irqEvery: 4000, memory: { 0xfffe: [0x07, 0xc0] } })).notes ?? []).filter((note) => /handler/.test(note)).join();
+  assert.match(notes("bit $02\n bmi out\n dec $02", 24_000), /IRQ handler .* took 1\.3 frames in one of \d+ calls\. The main program stands still meanwhile/);
+  assert.match(notes("nop", 40_000), /took 1\.3 frames \(more than one in \d of \d calls\)\./);
+  assert.match(notes("nop", 13_500), /took 1\.\d frames so far\./);
 });
 
 test("a wait that an interrupt handler ends is no fault", () => {
@@ -83,6 +93,18 @@ test("repeated loops are folded, and a loop longer than the limit shows its end"
   const long = foldedHistory(steps, run.symbols, 4);
   assert.match(long[0], /a loop of 6 instruction\(s\), \d+ passes; the end of the last pass/);
   assert.equal(long.length, 5);
+});
+
+test("the KERNAL's interrupt entry takes one line, unless the CPU is in it", () => {
+  const run = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: lda #1\n sta $d019\n jmp $ea81", { instructions: 60, irqEvery: 40, memory: { ...KERNAL, 0x0314: [0x07, 0xc0] } });
+  const { steps } = analyzeFlow(run.entries, run.memory);
+  const first = steps.findIndex((step) => step.pc === 0xff48);
+  const inside = steps.findIndex((step) => step.pc === 0xff58);
+  assert.ok(first > 0 && inside > first);
+  const after = foldedHistory(steps.slice(0, inside + 3), run.symbols, 4);
+  assert.match(after[0], new RegExp(`^-- the KERNAL's interrupt entry, ${inside - first + 1} instructions at \\$FF48-\\$FF58$`));
+  assert.match(after[1], /irq .*LDA #\$01/);
+  assert.doesNotMatch(foldedHistory(steps.slice(0, inside + 1), run.symbols, 4).join(), /entry/);
 });
 
 test("the call chain lists real JSRs only and leaves the ROM callers of SYS out", () => {
@@ -155,21 +177,43 @@ test("BASIC variables are decoded: float, integer and string", () => {
 
 test("the VIC report names an empty character set, an empty sprite and a sprite in character ROM", () => {
   const ram = new Uint8Array(0x10000);
+  const at = { 0: 100, 1: 100, 2: 100, 3: 100 };
   const texts = (io) => describeVic(io, ram).findings.map((finding) => finding.kind);
   assert.deepEqual(texts(chips()), []);
+  // Blank characters behind an empty screen are a background for sprites; behind a text they are a mistake.
+  assert.deepEqual(texts(chips({ 0xd00: 0x96 })), []);
+  ram[0x4400] = 1;
   assert.deepEqual(texts(chips({ 0xd00: 0x96 })), ["vic_empty_charset"]);
+  assert.deepEqual(texts(chips({ 0xd00: 0x96, 0x11: 0x0b })), [], "the display is off");
   ram[0x07f8] = 0x40;
   ram[0x07f9] = 0x0d;
-  assert.deepEqual(texts(chips({ 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
+  assert.deepEqual(texts(chips({ ...at, 1: 255, 0x15: 1 })), [], "a sprite outside the picture");
   ram[0x0340] = 1;
   assert.deepEqual(texts(chips({ 0x15: 2 })), []);
   // The pattern of RAM after power-on is no picture, also with a flipped bit; a hollow box of $FF and $00 is one.
   for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = (n + 2) & 4 ? 0xff : 0;
   ram[0x2007] = 0x80;
   ram[0x07f8] = 0x80;
-  assert.deepEqual(texts(chips({ 0x15: 1 })), ["vic_empty_sprite"]);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 1 })), ["vic_empty_sprite"]);
   for (let n = 0; n < 63; n += 1) ram[0x2000 + n] = n < 3 || n >= 60 || n % 3 !== 1 ? 0xff : 0;
-  assert.deepEqual(texts(chips({ 0x15: 1 })), []);
+  assert.deepEqual(texts(chips({ ...at, 0x15: 1 })), []);
+});
+
+test("an empty screen is a fault only for a program that writes its text to another one", () => {
+  const boot = { 0x0400: new Array(1000).fill(0x20), 0x5008: new Array(64).fill(0x3c) };
+  const faults = (source, io, options = {}) => report(record(source, { instructions: 3000, memory: { ...boot, ...options.memory } }), { io: chips(io), ...options.input }).faults;
+  const clear = (page) => `*=$c000\nstart: ldx #0\n txa\nl: sta ${page},x\n inx\n bne l\nm: jsr sub\n jmp m\nsub: inc $d000\n rts`;
+  // An own character set with an empty character 0, and a screen that is cleared with it.
+  assert.equal(faults(clear("$4800"), { 0xd00: 0x96, 0x18: 0x25 }), undefined);
+  // A multicolour bitmap with black colours.
+  assert.equal(faults(clear("$4400"), { 0xd00: 0x96, 0x18: 0x18, 0x11: 0x3b, 0x16: 0xd8 }), undefined);
+  // The screen was moved, and the text still goes to $0400: by an own store, by a store below it with an index, and with CHROUT.
+  for (const source of [clear("$0400"), clear("$03f0")]) assert.match(faults(source, { 0xd00: 0x96, 0x18: 0x25 })[0], /shows the screen at \$4800 .* holds no text; \$0400 does/);
+  const print = "*=$c000\nstart: lda #65\n jsr $ffd2\n jmp start";
+  const kernal = { 0xffd2: [0x60], 0x0288: [4] };
+  assert.match(faults(print, { 0xd00: 0x96, 0x18: 0x25 }, { memory: kernal })[0], /holds no text/);
+  assert.equal(faults(print, { 0xd00: 0x96, 0x18: 0x25 }, { memory: { ...kernal, 0x0288: [0x48] } }), undefined);
 });
 
 test("a trace groups its hits by instruction and caller, with values and raster lines", () => {
@@ -329,4 +373,26 @@ test("a main loop that jumps to itself is no fault when the program's interrupt 
   assert.equal(driven.faults, undefined);
   assert.match(driven.notes[0], /display is switched off/);
   assert.equal(report(record(source, { instructions: 2000 })).verdict, "ended");
+});
+
+test("a KERNAL file call that failed is named also when its beginning is no longer in the history", () => {
+  // A LOAD of 3,000 instructions that ends with error 4.
+  const kernal = { 0xffd5: [0xa2, 0, 0xa0, 10, 0xca, 0xd0, 0xfd, 0x88, 0xd0, 0xfa, 0x38, 0xa9, 4, 0x60], 0xffc6: [0x18, 0x60] };
+  const text = (rest, { keep = 60, instructions = 8000, crash = false } = {}) => {
+    const run = record(`*=$c000\nstart: jsr $ffd5\n${rest}`, { instructions, memory: kernal });
+    const back = run.entries.findIndex(({ pc }) => pc === 0xc003);
+    const entries = run.entries.slice(back - 20, back + keep);
+    if (crash) entries.length = entries.findIndex(({ pc }) => pc === 0x2000) + 1;
+    return (report({ ...run, entries, cpu: { ...run.cpu, pc: entries.at(-1).pc, sp: entries.at(-1).sp, status: () => 0x21 } }).notes ?? []).filter((note) => /without a test of the carry/.test(note));
+  };
+  const copy = "copy: ldx #0\nq: lda $2000,x\n sta $0400,x\n inx\n bne q\nend: jmp end";
+  const named = /^LOAD at start \(\$C000\) failed with error 4 \(file not found\), and the program goes on without a test of the carry/;
+  assert.match(text(copy, { keep: 400 })[0], named);
+  assert.match(text(" jmp $2000", { crash: true })[0], named);
+  // Not decided yet, tested at once, tested later, tested by number, and tested in the status.
+  assert.deepEqual(text(copy, { keep: 20 }), []);
+  assert.deepEqual(text(" bcs start\nend: jmp end"), []);
+  assert.deepEqual(text(" sta $fb\n stx $fc\n sty $fd\n lda #0\n sta $d020\n lda #1\n sta $d021\n nop\n nop\n bcs start\nend: jmp end"), []);
+  assert.deepEqual(text(" cmp #4\nend: jmp end"), []);
+  assert.deepEqual(text(" clc\n lda $90\nend: jmp end"), []);
 });

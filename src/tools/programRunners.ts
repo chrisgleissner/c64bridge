@@ -965,7 +965,20 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       catch (error) { ctx.logger.debug("Unable to capture pre-run ASM screen baseline", { error }); }
     }
     const probe = shouldVerify ? await prepareStart(ctx.client, ctx.logger, ctx.platform?.id) : {};
-    const result = await ctx.client.uploadAndRunAsm(program, asmResult);
+    const expected = { address: loadAddress, bytes: prg.subarray(2) };
+    // The memory holds the new program from the moment it is loaded, also when its start fails afterwards. Its labels and
+    // its image are valid from then on, and those of the program before are not.
+    let loaded: Awaited<ReturnType<typeof checkAsmProgramLoaded>> | undefined;
+    const register = (): void => {
+      setViceSymbols(asmResult.symbols.entries());
+      setProgramImage({ address: loadAddress, bytes: prg.subarray(2), entry: entryAddress });
+    };
+    const result = await ctx.client.uploadAndRunAsm(program, asmResult, async () => {
+      const check = await checkAsmProgramLoaded(ctx.client, ctx.logger, expected);
+      if (check.loadCheck !== "matched" || check.load) return; // judged again after the start, as for a client without this call
+      loaded = check;
+      register();
+    });
     const keyboardFeed = toRecord(result.details)?.keyboard as { status?: string; pending?: number; stoppedAt?: number } | undefined;
     // A checkpoint that stops the CPU inside the loaded program means SYS reached the program: it
     // started and is held at the checkpoint. A stop anywhere else (BASIC or KERNAL while SYS was
@@ -988,10 +1001,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
         ),
       );
     }
-    // Replace the registered symbols only once the program has started, so a
-    // failed run keeps the previous table.
-    setViceSymbols(asmResult.symbols);
-    setProgramImage({ address: loadAddress, bytes: prg.subarray(2), entry: entryAddress });
+    if (!loaded) register();
     const symbolEntries = [...asmResult.symbols.entries()].sort((a, b) => a[1] - b[1]);
     // fromEntries defines own properties, so a label named __proto__ is kept like any other.
     const symbolList: Record<string, string> = Object.fromEntries(
@@ -1007,7 +1017,6 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     let loadCheck: string | undefined;
     let loadNote = "";
     let halt: CpuHalt | undefined;
-    const expected = { address: loadAddress, bytes: prg.subarray(2) };
     if (stoppedInProgram) {
       // The CPU is held at a checkpoint inside the program: that is evidence of execution, and
       // polling the screen of a stopped machine would only wait.
@@ -1017,9 +1026,9 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       let outcome: AsmPollResult;
       if (shouldVerify) {
         const restarted = await wasRestarted(ctx.client, ctx.logger, probe, result.details);
-        outcome = await pollForProgramOutcome("ASM", ctx.client, ctx.logger, undefined, expected, baselineScreen, { restarted }) as AsmPollResult;
+        outcome = await pollForProgramOutcome("ASM", ctx.client, ctx.logger, undefined, expected, baselineScreen, { restarted, loaded }) as AsmPollResult;
       } else {
-        const check = await checkAsmProgramLoaded(ctx.client, ctx.logger, expected);
+        const check = loaded ?? await checkAsmProgramLoaded(ctx.client, ctx.logger, expected);
         outcome = check.load
           ? { status: "not_loaded", type: "ASM", reason: `memory at ${hexAddress(check.load.address)} does not contain the assembled program`, ...check }
           : { status: "ok", type: "ASM", ...check };

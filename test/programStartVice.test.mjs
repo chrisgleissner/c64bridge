@@ -89,6 +89,13 @@ test("real VICE: program starts report what happened", async (t) => {
     assert.equal(await running(call), "running");
     assert.equal(await counts(), true);
 
+    // $C6 is an ordinary address for a program that switches the KERNAL off.
+    for (const origin of ["*=$c000\n", ""]) {
+      await asm(`${origin}start: sei\n lda #1\n sta $c6\nloop: lda $d012\n cmp #250\n bne loop\n inc $c6\n jmp loop`, false);
+      const { outcome, writes } = await call("c64_debug", { op: "try_run", address: "start", frames: 3 });
+      assert.match(`${outcome} ${writes}`, /^still running after 3\.\d frames .*\$00C6=/);
+    }
+
     // A program with a cartridge signature in RAM does not take over the next start.
     await asm("*=$8000\n .word start,start\n .byte $c3,$c2,$cd,$38,$30\nstart: inc $d020\n jmp start", false);
     assert.equal((await basic('10 PRINT "FREE"')).verified, true);

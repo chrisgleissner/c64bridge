@@ -39,7 +39,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseChipState, type ChipState } from "../debugger/chips.js";
-import { CYCLES_PER_MS } from "../debugger/pace.js";
+import { Recording } from "../debugger/recording.js";
 import { cyclesPerFrame, describeTimeline, videoTiming } from "../debugger/timeline.js";
 import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -443,11 +443,12 @@ async function stepResult(
   const unfinished = outcome !== undefined && outcome.stopped === false;
   const early = !unfinished && outcome !== undefined && (outcome.jammed || (outcome.checkpointIds?.length ?? 0) > 0);
   const { cpu: _cpu, ...report } = await reportCpu(ctx, {
-    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}) },
+    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}), ...(outcome?.memspace ? { memspace: outcome.memspace } : {}) },
     ...(options.last !== undefined ? { last: options.last } : {}),
   });
   const pc = report.pc ?? (outcome?.pc === undefined ? undefined : formatAddress(outcome.pc));
-  const where = pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
+  const drive = report.steppedDrive;
+  const where = drive ? ` with the CPU of drive ${drive.drive} at PC=${drive.pc}, which is the one that steps now; the C64 is at PC=${pc}` : pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
   if (unfinished) {
     return textResult(`${what} did not finish within the wait; the tool stopped the CPU${where}.`, { success: false, stopped: false, ...options.extra, ...report, ...(pc ? { pc } : {}) });
   }
@@ -1125,17 +1126,21 @@ async function frameTimeline(ctx: DebugCtx, frames: number) {
   return await ctx.client.viceControlCpu(async (client, cpu) => {
     const metadata = await cachedRegisterMetadata(client, 0);
     const timing = await videoTiming(client);
-    // A frame holds at most 9,828 instructions of 2 cycles.
-    const wanted = (frames + 2) * 9828;
     const depth = await startFreshHistory(client);
+    // Wherever the run begins, one frame more holds `frames` complete ones.
+    const recording = new Recording(client, cpu, metadata, timing, frames + 1);
     try {
-      const stop = await cpu.run(Math.ceil((frames + 1.5) * cyclesPerFrame(timing) / CYCLES_PER_MS));
-      const view = await readMachine(client, metadata, { history: Math.min(65535, wanted) });
+      const deadline = Date.now() + 10_000;
+      let stop = await recording.run();
+      while (!stop.stopped && !recording.over && Date.now() < deadline) stop = await recording.run();
+      const { entries: history } = await recording.result();
+      const view = { ...await readMachine(client, metadata, { history: 0 }), history };
       if (stop.stopped) cpu.leaveStopped(stop);
-      if (!view.history?.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
+      if (!view.history.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
       const { line = 0, cycle = 0 } = view.registers;
       return { ...describeTimeline(view.history, view.memory, { line, cycle }, timing, getViceSymbols()), ...(stop.stopped ? { stoppedAt: stop.checkpointIds } : {}) };
     } finally {
+      await recording.close();
       if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth);
     }
   });

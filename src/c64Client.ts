@@ -1211,7 +1211,12 @@ export class C64Client {
    * to the entry point: the target of a leading SYS stub at $0801, or else
    * the first assembled instruction.
    */
-  async uploadAndRunAsm(program: string, assembledProgram?: ReturnType<typeof assemblyToPrgDetailed>): Promise<RunBasicResult> {
+  async uploadAndRunAsm(
+    program: string,
+    assembledProgram?: ReturnType<typeof assemblyToPrgDetailed>,
+    /** Called when the program is in memory and has not started yet: what is read here, the program cannot have changed. */
+    onLoaded?: () => Promise<void>,
+  ): Promise<RunBasicResult> {
     try {
       const assembled = assembledProgram ?? assemblyToPrgDetailed(program);
       const prg = Buffer.from(assembled.prg);
@@ -1235,8 +1240,9 @@ export class C64Client {
       if (!loadResult.success) {
         return { success: false, details: loadResult.details };
       }
+      await onLoaded?.();
       const sysCommand = Buffer.from(`SYS${entryAddress}\r`, "ascii");
-      const injectResult = await this.injectKeyboardQueue(sysCommand, { pinnedFacade: facade });
+      const injectResult = await this.injectKeyboardQueue(sysCommand, { pinnedFacade: facade, entry: entryAddress });
       const keyboard = injectResult.status === undefined
         ? undefined
         : {
@@ -3583,6 +3589,8 @@ export class C64Client {
       readonly pinnedFacade?: C64Facade;
       /** Stops waiting for the queue to drain (and aborts the VICE feed) when the request is cancelled. */
       readonly signal?: AbortSignal;
+      /** The keys start the program with this entry. It may use $00C6 for its own data, so a value there is no waiting key. */
+      readonly entry?: number;
     },
   ): Promise<{ delivered: number; status?: "drained" | "queued" | "stopped"; pending?: number; stoppedAt?: number }> {
     const data = Buffer.isBuffer(bytes)
@@ -3601,7 +3609,7 @@ export class C64Client {
         // VICE counts the bytes it queues (a NUL is dropped) and needs about 150 ms per key at least.
         const queuedBytes = data.reduce((count, byte) => count + (byte === 0 ? 0 : 1), 0);
         const timeoutMs = Math.max(50, options?.drainTimeoutMs ?? Math.max(2_000, queuedBytes * 150));
-        const fed = await facade.feedKeyboard(data, { drainTimeoutMs: timeoutMs, ...(options?.signal ? { signal: options.signal } : {}) });
+        const fed = await facade.feedKeyboard(data, { drainTimeoutMs: timeoutMs, ...(options?.signal ? { signal: options.signal } : {}), ...(options?.entry === undefined ? {} : { entry: options.entry }) });
         if (fed.status === "timeout") {
           throw new KeyboardQueueDrainTimeoutError(fed.delivered, data.length, timeoutMs, fed.pending);
         }
@@ -3645,6 +3653,12 @@ export class C64Client {
         // Drain before another write. Overwriting a non-empty KERNAL queue loses
         // user input, so a timeout is an explicit partial-delivery failure.
         pending = await waitForEmptyQueue();
+        if (pending > 0 && options?.entry !== undefined && delivered === data.length) {
+          // The KERNAL moves the queue down for each key that it reads. When the queue is no longer as it was written, the
+          // keys were read, and the program that they started has changed $00C6.
+          const queue = await facade.readMemory(KEYD, slice.length);
+          if (!slice.equals(queue)) return { delivered };
+        }
         if (pending > 0) {
           throw new KeyboardQueueDrainTimeoutError(delivered, data.length, totalTimeoutMs, pending);
         }
@@ -3876,13 +3890,14 @@ export class C64Client {
       pc?: number;
       checkpointIds?: readonly number[];
       jammed?: boolean;
+      memspace?: ViceMemspace;
     }> {
       const backend = await this.requireViceBackend();
       const state = await backend.debugStopOperation(async (client) => {
         const stopped = await execute(client);
-        if (!stopped) return { stopped };
-        const { checkpointIds, jammed } = await backend.waitForStop(0);
-        return { stopped, checkpointIds, jammed };
+        const { checkpointIds, jammed, memspace } = await backend.waitForStop(0);
+        if (!stopped) return { stopped, memspace };
+        return { stopped, checkpointIds, jammed, memspace };
       });
       if (state.stopped) return state;
 

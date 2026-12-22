@@ -19,7 +19,7 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 import { screenText } from "../mcp/resultText.js";
-import { disassemble, formatDisassembly } from "./translation/disassembler.js";
+import { disassemble, formatDisassembly, opcodeMetadata } from "./translation/disassembler.js";
 import { getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 import { stripHexByteSeparators } from "./hex.js";
@@ -715,11 +715,19 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
 
     validateRangeWithinAddressSpace(address, length, "$.address");
 
-    const bytes = parsed.bank === undefined
-      ? await ctx.client.readMemoryRaw(address, length)
-      : (await readNamedBank(ctx, address, length, parsed.bank)).bytes;
+    const read = async (from: number, count: number) => (parsed.bank === undefined
+      ? ctx.client.readMemoryRaw(from, count)
+      : (await readNamedBank(ctx, from, count, parsed.bank)).bytes);
+    let bytes = await read(address, length);
     const symbols = getViceSymbols();
-    const lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    let lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    // A length that ends inside an instruction: only its missing bytes are read as well, because a read can change an I/O register.
+    const cut = lines[lines.length - 1];
+    const missing = cut?.mnemonic === ".byte" ? opcodeMetadata(cut.bytes[0]!).size - cut.bytes.length : 0;
+    if (missing > 0 && address + bytes.length + missing <= 0x10000) {
+      bytes = Uint8Array.from([...bytes, ...await read(address + bytes.length, missing)]);
+      lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    }
     const text = formatDisassembly(lines);
 
     const addrHex = `$${address.toString(16).toUpperCase().padStart(4, "0")}`;

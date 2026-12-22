@@ -1,6 +1,10 @@
 // Seeded faults on a real VICE: each is found by the calls an agent makes first (VICE_TEST_TARGET=vice VICE_AVAILABLE=1).
 import test from "#test/runner";
 import assert from "#test/assert";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ViceClient } from "../src/vice/viceClient.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
@@ -300,4 +304,145 @@ test("real VICE: a trial leaves the machine as it was, a JAM is no dead end, and
     assert.match((await debug("try_run", { address: "setup" })).outcome, /returned/, "a halted CPU is woken for a trial");
     assert.match(JSON.stringify(await debug("diagnose")), /JAM/);
   });
+});
+
+/** Starts the program and returns when it has reached `label`. No fixed time: the computer may be busy. */
+async function startUntil(call, program, label) {
+  await call("c64_program", { op: "upload_run_asm", program });
+  const { hit } = await call("c64_debug", { op: "create_checkpoint", address: label, temporary: true, waitMs: 60_000 });
+  assert.equal(hit, true, `the program reaches ${label}`);
+  await call("c64_debug", { op: "continue_execution" });
+}
+
+const COUNTER = `*=$c000
+start: sei
+ lda #$7f
+ sta $dc0d
+ lda $dc0d
+ lda #<irq
+ sta $0314
+ lda #>irq
+ sta $0315
+ lda #100
+ sta $d012
+ lda #$1b
+ sta $d011
+ lda #1
+ sta $d01a
+ cli
+main: jmp main
+irq: asl $d019
+ inc frames
+ jmp $ea81
+clear: lda #0
+ sta $fb
+ lda #$20
+ sta $fc
+ ldx #$60
+ ldy #0
+ lda #$55
+c1: sta ($fb),y
+ iny
+ bne c1
+ inc $fc
+ dex
+ bne c1
+ rts
+restart: ldx #$ff
+ txs
+ sei
+ cld
+ lda #0
+ sta frames
+ cli
+ jmp main
+frames: .byte 0`;
+
+test("real VICE: a trial counts every store of its frames, names only used addresses, and a restart does not return", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6593, display: ":193" }, async (call) => {
+    const tryRun = (args) => call("c64_debug", { op: "try_run", ...args });
+    await startUntil(call, COUNTER, "irq");
+    for (const frames of [3, 8, 10, 25]) {
+      const { outcome, writes, notes } = await tryRun({ frames });
+      const text = writes.join("\n");
+      const [, old, now, count] = /frames=\$(..)->\$(..) \((\d+)x\)/.exec(text) ?? [];
+      assert.equal((parseInt(now, 16) - parseInt(old, 16)) & 0xff, Number(count), text);
+      assert.ok(Math.abs(Number(count) - frames) <= 1, `${frames} frames: ${text}`);
+      assert.equal(notes, undefined);
+      assert.match(outcome, new RegExp(`^still running after ${frames}\\.[01] frames$`));
+    }
+    const { returned, writes } = await tryRun({ address: "clear", frames: 50 });
+    assert.equal(returned, true);
+    assert.match(writes[0], /^STA \(\$FB\),Y at c1: 24576x to \$2000-\$7FFF, value \$55$/, writes.join("\n"));
+    const restart = await tryRun({ address: "restart", frames: 5 });
+    assert.deepEqual([restart.returned, restart.cycles], [false, undefined], JSON.stringify(restart));
+    assert.match(restart.outcome, /^still running after 5\.[01] frames$/);
+    // A stopped CPU gives the same.
+    await call("c64_system", { op: "pause" });
+    assert.match((await tryRun({ frames: 6 })).writes.join(), /frames=\S+ \([567]x\)/);
+    assert.equal((await tryRun({ address: "restart", frames: 3 })).returned, false);
+  });
+});
+
+test("real VICE: after a checkpoint in the drive, step moves the drive and says so", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6592, display: ":192", viceArgs: "-drive8type 1541 -drive8truedrive" }, async (call) => {
+    const debug = (op, args = {}) => call("c64_debug", { op, ...args });
+    await startUntil(call, "*=$c000\nstart: inx\n iny\n nop\n inc $0400\n jmp start", "start");
+    // The main loop of the 1541 passes $EC00 in each turn.
+    const { hit, checkpoint } = await debug("create_checkpoint", { address: "$EC00", memspace: 1, waitMs: 60_000 });
+    assert.equal(hit, true);
+    const before = await debug("get_monitor_state");
+    // The drive runs on for some instructions before the machine stops.
+    assert.equal(before.steppedDrive.drive, 8);
+    assert.match(before.steppedDrive.pc, /^\$E[BC]/, JSON.stringify(before));
+    const stepped = await debug("step");
+    assert.equal(stepped.steppedDrive.drive, 8);
+    assert.notEqual(stepped.steppedDrive.pc, before.steppedDrive.pc);
+    assert.equal(stepped.steppedDrive.pc, (await debug("get_monitor_state")).steppedDrive.pc);
+    await debug("delete_checkpoint", { id: checkpoint?.id ?? 2 });
+    await debug("create_checkpoint", { address: "start", waitMs: 60_000 });
+    const computer = await debug("step");
+    assert.deepEqual([computer.steppedDrive, computer.at], [undefined, "start+1 ($C001)"], JSON.stringify(computer));
+  });
+});
+
+test("real VICE: a LOAD of a file that is not on the disk is named by try_run, also when the program then crashes", { skip: !realVice }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "debugger-disk-"));
+  const image = path.join(directory, "empty.d64");
+  execFileSync("c1541", ["-format", "test,id", "d64", image]);
+  const program = (rest) => `*=$c000
+main: jmp main
+start: lda #name_end-name
+ ldx #<name
+ ldy #>name
+ jsr $ffbd
+ lda #1
+ ldx #8
+ ldy #0
+ jsr $ffba
+ lda #0
+ ldx #0
+ ldy #$20
+load: jsr $ffd5
+${rest}
+name: .byte "MISSING"
+name_end: .byte 0`;
+  try {
+    await realViceSession({ port: 6591, display: ":191", viceArgs: "-drive8type 1541 -drive8truedrive" }, async (call) => {
+      await call("c64_disk", { op: "mount", drive: "drive8", image });
+      for (const rest of [" ldx #0\nq: lda $2000,x\n sta $0400,x\n inx\n bne q\nend: jmp end", " jmp $2000"]) {
+        await call("c64_program", { op: "upload_run_asm", program: program(rest) });
+        // The program start resets the drive as well. Until its own start is over it answers as a device that is not present;
+        // after that it goes round in its idle loop at $EC00.
+        const { hit, checkpoint } = await call("c64_debug", { op: "create_checkpoint", address: "$EC00", memspace: 1, waitMs: 60_000 });
+        assert.ok(hit, "the drive is ready");
+        await call("c64_debug", { op: "delete_checkpoint", id: checkpoint.id });
+        await call("c64_system", { op: "resume" });
+        const result = await call("c64_debug", { op: "try_run", address: "start", frames: 600 });
+        assert.match(JSON.stringify(result), /LOAD at load .* failed with error 4 \(file not found\)/, JSON.stringify(result));
+      }
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });

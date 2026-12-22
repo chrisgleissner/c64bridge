@@ -3,6 +3,7 @@
  */
 import net from "node:net";
 import { type CiaRegisterCache, type CiaTimers, ioVisible, readsCiaRegisters, readWithoutCiaMirrors } from "./ciaRead.js";
+import { MOST_HISTORY } from "./cpuHistory.js";
 
 type ViceDataChunk = string | Uint8Array<ArrayBufferLike>;
 
@@ -90,31 +91,33 @@ export function parseCpuHistory(frame: Buffer, metadata?: readonly ViceRegisterM
   const count = body.readUInt32LE(0);
   const idOf = (...names: string[]) =>
     metadata?.find((register) => names.includes(register.name.toUpperCase()))?.id ?? DEFAULT_REGISTER_IDS[names[0]!]!;
-  const ids = { a: idOf("A"), x: idOf("X"), y: idOf("Y"), pc: idOf("PC"), sp: idOf("SP"), flags: idOf("FL", "SR", "ST") };
+  // Up to 65,535 items: the registers go through one small array instead of a map and a buffer view for each item.
+  const slots = new Uint8Array(256);
+  [idOf("A"), idOf("X"), idOf("Y"), idOf("PC"), idOf("SP"), idOf("FL", "SR", "ST")].forEach((id, index) => { slots[id] = index + 1; });
+  const values = new Uint16Array(7);
   const entries: ViceCpuHistoryEntry[] = [];
   let offset = 4;
   for (let index = 0; index < count; index += 1) {
     const itemLength = body[offset];
-    if (itemLength === undefined || offset + 1 + itemLength > body.length) {
+    const end = offset + 1 + (itemLength ?? 0);
+    if (itemLength === undefined || end > body.length) {
       throw new Error(`VICE CPU history item ${index} of ${count} is truncated.`);
     }
-    const item = body.subarray(offset + 1, offset + 1 + itemLength);
-    const registers = new Map<number, number>();
-    const registerCount = item.readUInt16LE(0);
-    let at = 2;
+    const registerCount = body.readUInt16LE(offset + 1);
+    let at = offset + 3;
+    values.fill(0);
     for (let r = 0; r < registerCount; r += 1) {
-      const size = item[at] ?? 0;
-      if (size < 3 || at + 1 + size > item.length) throw new Error(`VICE CPU history item ${index} has a malformed register block.`);
-      registers.set(item[at + 1]!, item.readUInt16LE(at + 2));
+      const size = body[at] ?? 0;
+      if (size < 3 || at + 1 + size > end) throw new Error(`VICE CPU history item ${index} has a malformed register block.`);
+      values[slots[body[at + 1]!]!] = body[at + 2]! | (body[at + 3]! << 8);
       at += 1 + size;
     }
-    if (at + 9 > item.length) throw new Error(`VICE CPU history item ${index} has no cycle count.`);
-    const cycle = item.readBigUInt64LE(at);
-    const instructionLength = item[at + 8]!;
-    const bytes = [...item.subarray(at + 9, at + 9 + Math.min(instructionLength, 3))];
-    const get = (id: number) => registers.get(id) ?? 0;
-    entries.push({ pc: get(ids.pc), a: get(ids.a) & 0xff, x: get(ids.x) & 0xff, y: get(ids.y) & 0xff, sp: get(ids.sp) & 0xff, flags: get(ids.flags) & 0xff, cycle, bytes });
-    offset += 1 + itemLength;
+    if (at + 9 > end) throw new Error(`VICE CPU history item ${index} has no cycle count.`);
+    const cycle = body.readBigUInt64LE(at);
+    const bytes: number[] = [];
+    for (let byte = at + 9; byte < Math.min(end, at + 9 + Math.min(body[at + 8]!, 3)); byte += 1) bytes.push(body[byte]!);
+    entries.push({ a: values[1]! & 0xff, x: values[2]! & 0xff, y: values[3]! & 0xff, pc: values[4]!, sp: values[5]! & 0xff, flags: values[6]! & 0xff, cycle, bytes });
+    offset = end;
   }
   return entries;
 }
@@ -779,12 +782,13 @@ export class ViceClient {
 
   /**
    * The last `count` executed instructions, oldest first (BM 0x86, VICE 3.10 and later). VICE 3.9
-   * answers with "unknown command". The CPU is held in the monitor while the history is read.
+   * answers with "unknown command". The CPU is held in the monitor while the history is read. A larger `count` than
+   * VICE can return gives the last {@link MOST_HISTORY} instructions.
    */
   async cpuHistoryGet(count: number, memspace: ViceMemspace = 0, metadata?: readonly ViceRegisterMetadata[]): Promise<ViceCpuHistoryEntry[]> {
     const body = Buffer.alloc(5);
     body[0] = memspace & 0xff;
-    body.writeUInt32LE(count, 1);
+    body.writeUInt32LE(Math.min(count, MOST_HISTORY), 1);
     const frame = await this.send(CPU_HISTORY_RESPONSE, body, { responseType: CPU_HISTORY_RESPONSE });
     return parseCpuHistory(frame, metadata);
   }

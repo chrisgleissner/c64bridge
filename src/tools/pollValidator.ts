@@ -141,6 +141,8 @@ export interface StartEvidence {
   readonly machineCode?: boolean;
   /** The Ultimate typed RUN although the PRG does not load at $0801, so only output of the program itself counts. */
   readonly runWithoutBasic?: boolean;
+  /** The bytes of the program were seen in memory before the start, so memory that the program changed later says nothing. */
+  readonly loaded?: LoadEvidence;
 }
 
 const NOT_RESTARTED = `the start request did not restart the machine (a marker written to $0334 before the start is still there), so the program was not started`;
@@ -549,8 +551,8 @@ async function pollAsmOutcome(
   start: StartEvidence = {},
 ): Promise<AsmPollResult> {
   if (start.restarted === false) return { status: "not_started", type: "ASM", reason: NOT_RESTARTED };
-  let load: LoadEvidence = { loadCheck: "skipped" };
-  if (program) {
+  let load: LoadEvidence = start.loaded ?? { loadCheck: "skipped" };
+  if (program && !start.loaded) {
     load = await checkProgramLoaded(client, logger, program);
     if (load.load) {
       return {

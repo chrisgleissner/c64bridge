@@ -53,6 +53,17 @@ export function programCode(flow: Flow, memory: Uint8Array, image: ProgramImage 
   return { main: walkCode(memory, main, flow.port), handlers: walkCode(memory, handlers, flow.port) };
 }
 
+/** Whether the program writes into the range: seen in the history, found in its code, or as text that it prints with the KERNAL. */
+export function storesTo(flow: Flow, code: ProgramCode, ram: Uint8Array, start: number, end: number, atPrompt: boolean): boolean {
+  const within = (address: number | undefined) => address !== undefined && address >= start && address <= end;
+  const own = [...code.main.values(), ...code.handlers.values()];
+  const stores = (step: Executed) => (step.access === "store" || step.access === "rmw");
+  if (flow.steps.some((step) => stores(step) && within(step.ea) && !isSystemCode(step.pc, step.port ?? flow.port))) return true;
+  // An indexed store can begin up to 255 bytes below the range.
+  if (own.some((step) => stores(step) && (within(step.operand) || (step.mode.startsWith("absolute") && step.mode !== "absolute" && within(step.operand + 0xff))))) return true;
+  return within(ram[0x0288]! << 8) && (atPrompt || own.some((step) => step.op === JSR && step.operand === 0xffd2));
+}
+
 /** Bytes that the KERNAL interrupt changes: clock, keyboard state and buffer. */
 export const isKernalInput = (address: number) => (address >= 0x91 && address <= 0xa2) || (address >= 0xc5 && address <= 0xcb) || (address >= 0x0277 && address <= 0x028d);
 

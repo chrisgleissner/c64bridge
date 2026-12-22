@@ -6,8 +6,8 @@ import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js"
 export const REGISTERS = [["A", 0], ["X", 1], ["Y", 2], ["PC", 3], ["SP", 4], ["FL", 5], ["LIN", 53], ["CYC", 54], ["00", 55], ["01", 56]]
   .map(([name, id]) => ({ name, id, bits: name === "PC" ? 16 : 8, size: name === "PC" ? 2 : 1 }));
 
-/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from; `standard` is VICE's MachineVideoStandard. */
-export function fakeVice(source, { memory = {}, idle = false, history = true, standard = 1 } = {}) {
+/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from; `standard` is VICE's MachineVideoStandard; `speed` 0.3 is an emulator on a busy computer; `irqEvery` cycles pass between two interrupt requests. */
+export function fakeVice(source, { memory = {}, idle = false, history = true, standard = 1, speed = 1, irqEvery = 0 } = {}) {
   const { prg, symbols } = assemblyToPrgDetailed(source);
   const load = prg[0] | (prg[1] << 8);
   const mem = new Uint8Array(0x10000);
@@ -33,9 +33,17 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
   const ringSize = () => Math.max(ring.lines, 10140) * 5 + 1;
   const checkpoints = new Map();
   let next = 1;
+  const [lines, cyclesPerLine] = [[312, 63], [263, 65], [262, 64], [312, 65]][standard - 1];
+  const beamLine = () => Math.floor(cpu.cycles / cyclesPerLine) % lines;
   const holds = (condition) => {
     const match = /^SP == \$([0-9A-F]+)$/.exec(condition ?? "");
-    return match ? cpu.sp === parseInt(match[1], 16) : true;
+    if (match) return cpu.sp === parseInt(match[1], 16);
+    // The raster beam: `( RL >= $0010 ) && ( RL < $0018 )`, or with || across the end of the frame.
+    const beam = /^\( RL >= \$([0-9A-F]{4}) \) (&&|\|\|) \( RL < \$([0-9A-F]{4}) \)$/.exec(condition ?? "");
+    if (!beam) return true;
+    const line = beamLine();
+    const [above, below] = [line >= parseInt(beam[1], 16), line < parseInt(beam[3], 16)];
+    return beam[2] === "&&" ? above && below : above || below;
   };
   const hits = (kind, address) => [...checkpoints.values()].filter((entry) => entry.operations[kind] && address >= entry.start && address <= entry.end && holds(entry.condition)).map((entry) => entry.id);
   const client = {
@@ -55,7 +63,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
     async checkpointDelete(id) { checkpoints.delete(id); },
     async checkpointGet(id) { return checkpoints.get(id); },
     async registersGet() {
-      const values = { A: cpu.a, X: cpu.x, Y: cpu.y, PC: cpu.pc, SP: cpu.sp, FL: cpu.status() & 0xef, LIN: Math.floor(cpu.cycles / 63) % 312, CYC: cpu.cycles % 63, "00": mem[0], "01": mem[1] };
+      const values = { A: cpu.a, X: cpu.x, Y: cpu.y, PC: cpu.pc, SP: cpu.sp, FL: cpu.status() & 0xef, LIN: beamLine(), CYC: cpu.cycles % cyclesPerLine, "00": mem[0], "01": mem[1] };
       return REGISTERS.map(({ id, name, size }) => ({ id, size, value: values[name] }));
     },
     async registersSet(writes) {
@@ -67,7 +75,9 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
     async cpuHistoryGet(count) {
       if (!history) throw new Error("VICE command 0x86 failed (0x8f)");
       if (ring.stored % ringSize() === ringSize() - 1) throw new Error("VICE 3.10 hangs: the newest entry is in the last slot of the ring buffer");
-      return executed.slice(-count);
+      // The count is a uint16_t (monitor_binary.c:1457).
+      if ((count & 0xffff) === 0) throw new Error("VICE command 0x86 failed (0x81)");
+      return executed.slice(-(count & 0xffff));
     },
     async memGet(start, end) { return Buffer.from(mem.subarray(start, end + 1)); },
     async memGetBank(start, end) { return Buffer.from(mem.subarray(start, end + 1)); },
@@ -85,8 +95,21 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
   };
   const chips = new Map();
   let kept;
+  // VICE checks the checkpoints on the next instruction again unless one of them has just stopped the CPU before it.
+  let checked = false;
   const registers = ["a", "x", "y", "sp", "pc", "cycles", "jammed"];
   let saved;
+  let total = 0;
+  const interrupts = { next: irqEvery, pending: false };
+  const interrupt = () => {
+    if (irqEvery && cpu.cycles >= interrupts.next) {
+      interrupts.pending = true;
+      interrupts.next += irqEvery;
+    }
+    const taken = interrupts.pending && cpu.irq() > 0;
+    if (taken) interrupts.pending = false;
+    return taken;
+  };
   const control = {
     wasStopped: false,
     calls: [],
@@ -108,13 +131,16 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
     },
     leaveStopped(stop) { kept = stop ?? {}; },
     async run(timeoutMs) {
-      const until = cpu.cycles + timeoutMs * 985;
-      let first = true;
-      while (cpu.cycles < until) {
+      const until = cpu.cycles + timeoutMs * 985 * speed;
+      let first = checked;
+      checked = true;
+      while (!cpu.jammed && cpu.cycles < until) {
+        if (interrupt()) first = false;
         const before = first ? [] : hits("execute", cpu.pc);
         if (before.length) return { stopped: true, checkpointIds: before, jammed: false };
         first = false;
         ring.stored += 1;
+        total += 1;
         executed.push({ pc: cpu.pc, a: cpu.a, x: cpu.x, y: cpu.y, sp: cpu.sp, flags: cpu.status() & 0xef, cycle: BigInt(cpu.cycles), bytes: [mem[cpu.pc], mem[(cpu.pc + 1) & 0xffff], mem[(cpu.pc + 2) & 0xffff]] });
         for (const [address, read] of chips) mem[address] = read();
         const found = new Set();
@@ -122,11 +148,18 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
         cpu.bus = (address, data, isWrite) => { if (address < operand || address > operand + 2) for (const id of hits(isWrite ? "store" : "load", address)) found.add(id); };
         cpu.step();
         cpu.bus = undefined;
-        if (cpu.jammed) return { stopped: true, checkpointIds: [], jammed: true };
+        if (cpu.jammed) continue;
         if (found.size) return { stopped: true, checkpointIds: [...found], jammed: false };
       }
+      // With the default JAMAction the clock runs on at the opcode, no history is recorded, and checkpoints there are hit.
+      for (; cpu.jammed && cpu.cycles < until; cpu.cycles += 2) {
+        const ids = hits("execute", cpu.pc);
+        if (ids.length) return { stopped: true, checkpointIds: ids, jammed: false };
+      }
+      if (cpu.jammed) return { stopped: true, checkpointIds: [], jammed: true };
+      checked = false;
       return { stopped: false, checkpointIds: [], jammed: false };
     },
   };
-  return { live: (address, read) => chips.set(address, read), ring, client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; }, get history() { return executed; } };
+  return { interrupt, interrupts, live: (address, read) => chips.set(address, read), ring, client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; }, get history() { return executed; }, /** All instructions so far. */ get total() { return total; } };
 }

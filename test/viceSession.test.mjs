@@ -93,6 +93,38 @@ test("a step leaves the CPU stopped across later calls", async () => {
   });
 });
 
+test("after a checkpoint of a drive the report shows the CPU of the drive, which a step moves then", async () => {
+  await withClient(async (client, server) => {
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const run = async (op, args = {}) => {
+      const result = await toolRegistry.invoke("c64_debug", { op, ...args }, { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform });
+      return { text: result.content[0].text, ...result.structuredContent.data };
+    };
+    const previous = getPlatformStatus().id;
+    setPlatform("vice");
+    try {
+      const drive = await client.viceCheckpointCreate({ start: 0xec00, memspace: 1 });
+      const computer = await client.viceCheckpointCreate({ start: 0xc000 });
+      assert.ok(server.hitCheckpoint(drive.id));
+      await client.viceWaitForStop(3_000);
+      const stop = await run("get_monitor_state");
+      assert.deepEqual([stop.steppedDrive.drive, stop.steppedDrive.pc], [8, "$EC00"]);
+      assert.match(stop.reason, /^checkpoint \d+: drive 8 execute \$EC00, hit 1$/);
+      const stepped = await run("step");
+      assert.match(stepped.text, /CPU of drive 8 at PC=\$EC03, which is the one that steps now; the C64 is at PC=\$0000/);
+      assert.deepEqual([stepped.steppedDrive.pc, stepped.pc], ["$EC03", "$0000"]);
+      // It stays so until a checkpoint of the C64 stops.
+      await run("continue_execution");
+      assert.ok(server.hitCheckpoint(computer.id));
+      await client.viceWaitForStop(3_000);
+      const after = await run("step");
+      assert.deepEqual([after.steppedDrive, after.pc], [undefined, "$C003"]);
+    } finally {
+      setPlatform(previous);
+    }
+  });
+});
+
 test("continue resumes the CPU and a later checkpoint hit is observed by wait_for_state", async () => {
   await withClient(async (client, server) => {
     const created = await client.viceCheckpointCreate({ start: 0xc013 });
@@ -430,6 +462,24 @@ test("feedKeyboard stops at a checkpoint hit and does not resume the CPU past it
     const exitsAfterFeed = server.commands.slice(server.commands.findIndex(([cmd]) => cmd === 0x72)).filter(([cmd]) => cmd === 0xaa);
     assert.equal(exitsAfterFeed.length, 1, "the monitor was exited once, before the hit, and never again");
     assert.equal(backend.sessionInfo().debugStop, true);
+  });
+});
+
+test("feedKeyboard with an entry is over when the CPU executes it, whatever the program then stores in $C6", async () => {
+  await withBackend(async (backend, server) => {
+    server.poke(0xc6, [9]);
+    const feeding = backend.feedKeyboard(new TextEncoder().encode("SYS49152\r"), { entry: 0xc000 });
+    let id;
+    await waitUntil(() => {
+      id = server.commands.length && [...server.checkpoints.values()].find(({ start }) => start === 0xc000)?.id;
+      return id !== undefined && server.hitCheckpoint(id);
+    }, "the CPU reaches the entry");
+    assert.deepEqual(await feeding, { delivered: 9, status: "drained", pending: 0 });
+    assert.equal(server.running, true, "the checkpoint does not stop the program");
+    assert.equal(server.checkpoints.size, 0);
+    // Without the entry the keys count as waiting, and the checkpoint does not stay behind.
+    assert.equal((await backend.feedKeyboard(new TextEncoder().encode("A"), { entry: 0xc000, drainTimeoutMs: 100 })).status, "timeout");
+    assert.equal(server.checkpoints.size, 0);
   });
 });
 

@@ -1,6 +1,6 @@
 /** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
-import { handlerMayChange, programCode, type ProgramImage } from "./code.js";
-import { analyzeFlow, JSR, place, type Flow } from "./flow.js";
+import { handlerMayChange, programCode, storesTo, type ProgramImage } from "./code.js";
+import { analyzeFlow, hex2, JSR, place, type Flow } from "./flow.js";
 import { findLogicFaults } from "./logic.js";
 import { findSetupFaults } from "./setup.js";
 import { summarizeWrites } from "./writes.js";
@@ -34,6 +34,8 @@ export interface DiagnosisInput {
   readonly stopped: boolean;
   /** Text of the checkpoint hit that holds the CPU. */
   readonly reason?: string;
+  /** A checkpoint holds the CPU before the instruction at the PC, which has not been executed. */
+  readonly atCheckpoint?: boolean;
   readonly codeRange?: CrashInput["codeRange"];
   readonly segments?: CrashInput["segments"];
   /** A counter that the program increments once per frame. */
@@ -79,10 +81,12 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   });
   const code = programCode(flow, memory, input.image);
   const loop = idle ? undefined : hotLoop(flow, symbols, (address, disabled) => handlerMayChange(flow, code, memory, address, disabled));
-  const vic = describeVic(input.io, ram);
+  const vic = describeVic(input.io, ram, (start, end) => storesTo(flow, code, ram, start, end, idle));
   const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
-  const outside = input.returned === true || crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
+  // A JAM that a checkpoint holds back has not halted anything.
+  const unexecuted = crash.verdict === "jam" && (input.reason !== undefined || input.atCheckpoint === true);
+  const outside = unexecuted || input.returned === true || crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
   const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
   const hints = findHints(flow, code, symbols, memory, { crashed: crash.verdict !== "running" && !outside, frameCycles, ...(input.chips ? { chips: input.chips } : {}) });
   const found = findFaults(flow, symbols, memory, input);
@@ -122,7 +126,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const called = image !== undefined && Array.from({ length: Math.max(0, 0xfe - registers.sp) }, (_, offset) => 0x101 + registers.sp + offset)
     .map((address) => ((memory[address]! | (memory[address + 1]! << 8)) - 2) & 0xffff)
     .some((site) => site >= image.address && site < image.address + image.bytes.length && memory[site] === JSR);
-  if (image && !called && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, flow.port))) {
+  if (image && !called && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, step.port ?? flow.port))) {
     faults.push({ kind: "left_program", text: `None of the last ${flow.steps.length} instructions belongs to the program (${place(image.address, new Map())}-${place(image.address + image.bytes.length - 1, new Map())}); only ROM code runs. The program returned or crashed: try_run with its start address shows where.` });
   }
   const counter = input.frameCounter;
@@ -139,6 +143,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       : faults.length ? "fault_found" : ended ? "ended" : idle ? "not_running" : "running";
   const entry = image ? symbols.get(image.entry) ?? `$${image.entry.toString(16).toUpperCase()}` : undefined;
   const notes = [
+    ...(unexecuted ? [`The next instruction is a JAM opcode ($${hex2(memory[registers.pc]!)} at ${place(registers.pc, symbols)}): the CPU halts when it executes it.`] : []),
     ...(ended && !input.complete ? [`The program has ended: it jumps to itself at ${place(loop.start, symbols)}.${disabled ? " Interrupts are disabled, so if this is not its normal end, it is a trap." : ""}${!entry ? "" : ` try_run with address "${entry}" shows what it did.`}`] : []),
     ...[...hints.remarks, ...logic.remarks, ...found.filter(isPossibleOnly)].map((note) => note.text),
     ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
@@ -147,7 +152,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   ];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
-  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, flow.port);
+  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, registers.port ?? flow.port);
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
   // The loop line already holds what a folded loop would repeat.
   const repeats = !input.showLast && loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;

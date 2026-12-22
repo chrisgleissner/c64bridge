@@ -119,7 +119,7 @@ function endlessLoop(flow: Flow, code: ProgramCode, symbols: Symbols): Finding[]
   for (const step of code.handlers.values()) if (step.access !== undefined && step.access !== "load" && !INDIRECT.has(step.mode)) shared.add(step.operand);
   for (let end = main.length - 1; end >= Math.max(0, main.length - 300); end -= 1) {
     const branch = main[end]!;
-    if (!isBranch(branch.op) || seen.has(branch.pc) || !NEVER[branch.mnemonic] || isSystemCode(branch.pc, flow.port)) continue;
+    if (!isBranch(branch.op) || seen.has(branch.pc) || !NEVER[branch.mnemonic] || isSystemCode(branch.pc, branch.port ?? flow.port)) continue;
     seen.add(branch.pc);
     if (branch.operand >= branch.pc || !branchTaken(branch)) continue;
     const values: number[] = [];
@@ -173,7 +173,7 @@ function overwrites(flow: Flow, frame: CallFrame): Map<number, Overwrite> {
   const stored = new Map<number, Overwrite & { reused: boolean }>();
   for (let index = frame.entry; index <= frame.exit!; index += 1) {
     const step = flow.steps[index]!;
-    if (isSystemCode(step.pc, flow.port)) continue;
+    if (isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const uses = INDIRECT.has(step.mode) ? [step.operand, (step.operand + 1) & 0xff] : step.access !== "store" && step.ea !== undefined ? [step.ea] : [];
     for (const address of uses) {
       const known = stored.get(address);
@@ -215,7 +215,7 @@ function handlerClash(flow: Flow, symbols: Symbols): { readonly faults: Finding[
       if (known && entry.value !== undefined && known.value !== undefined && entry.value !== known.value) known.clash = entry;
       else if (known) known.clash = undefined;
     }
-    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
+    if (interruptOf(flow, step) || isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const pointer = INDIRECT.has(step.mode);
     for (const address of pointer ? [step.operand, (step.operand + 1) & 0xff] : step.access !== "store" && step.ea !== undefined ? [step.ea] : []) {
       const known = own.get(address);
@@ -253,7 +253,7 @@ function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] 
   let tested = false;
   for (const [index, step] of flow.steps.entries()) {
     if (interruptOf(flow, step)) continue;
-    if (isSystemCode(step.pc, flow.port)) { known = true; setter = undefined; continue; }
+    if (isSystemCode(step.pc, step.port ?? flow.port)) { known = true; setter = undefined; continue; }
     if (step.mnemonic === "BCC" || step.mnemonic === "BCS") tested = true;
     if (step.mnemonic === "ADC" || step.mnemonic === "SBC") {
       const add = step.mnemonic === "ADC";
@@ -276,7 +276,7 @@ function pointerWrap(flow: Flow, symbols: Symbols): Finding[] {
   const steps = flow.steps;
   for (let index = 0; index < steps.length; index += 1) {
     const step = steps[index]!;
-    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
+    if (interruptOf(flow, step) || isSystemCode(step.pc, step.port ?? flow.port)) continue;
     if (step.ea !== undefined && step.access !== undefined && step.access !== "load") {
       wrapped.delete(step.ea);
       wrapped.delete(step.ea - 1);
