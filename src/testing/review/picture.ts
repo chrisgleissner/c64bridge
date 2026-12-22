@@ -57,7 +57,9 @@ function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; not
   const shaky: Array<Finding & { width: number }> = [];
   const notes: Finding[] = [];
   let steady = 0;
-  for (const { pc, register, positions } of splits(replay)) {
+  // A program that waits for nothing and has no interrupt draws stripes wherever the beam is.
+  const follows = [...replay.waits.values()].some(({ left }) => left.length > 0) || [...replay.handlers.keys()].some((pc) => !inSystem(pc, 7));
+  for (const { pc, register, positions } of follows ? splits(replay) : []) {
     if (positions.length < 20) continue;
     const from = percentile(positions, 0.05);
     const to = percentile(positions, 0.95);
@@ -130,7 +132,7 @@ function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; not
   const flicker = [...screen.flicker.values()].filter(({ pc }) => !inSystem(pc, 7)).sort((left, right) => right.frames.size - left.frames.size)[0];
   if (flicker && flicker.frames.size >= 5) {
     // One or two characters are the counter or the cursor of a loop that does not wait.
-    (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers or is missing: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${count(flicker.cells / flicker.frames.size)} characters each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
+    (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers or is missing: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${times(flicker.cells / flicker.frames.size, "character")} each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
   }
   const steps = screen.steps.filter(({ frame, rows }) => frame >= START && (rows & screen.scrolling) !== 0);
   const byMove = new Map<string, number>();

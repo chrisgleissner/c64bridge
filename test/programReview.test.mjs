@@ -21,6 +21,12 @@ for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   });
 }
 
+test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
+  // Its loop takes one cycle more than a frame, with the screen off: the border changes one cycle later each time.
+  const free = `*=$c000\n sei\n lda #$0b\n sta $d011\n ldx #0\nw1: dex\n bne w1\n ldx #128\nw2: dex\n bne w2\nmain: inc $d020\n ldy #177\nd2: ldx #21\nd1: dex\n bne d1\n dey\n bne d2\n jmp main`;
+  assert.deepEqual(judged(free, 75).report.faults, []);
+});
+
 /** A run through the runner, with the model behind the monitor. */
 async function run(source, { script = [], frames = 60, patience = 50, monitor = reviewMonitor(source), ...options } = {}) {
   const { prg, symbols } = monitor.machine;

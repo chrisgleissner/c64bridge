@@ -36,7 +36,7 @@ test("a model finds run_and_check in the tool list, with its parameters", () => 
   const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
   assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
   for (const name of ["program", "path", "frames", "script", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
-  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*every fault/);
+  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*each fault/);
 });
 
 test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
