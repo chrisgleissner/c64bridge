@@ -14,7 +14,7 @@
     },
     "text": {
       "type": "string",
-      "description": "ASCII, \\n for RETURN, {CLR} {F1} {UP}, colour names, {$1D}; up to 512."
+      "description": "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512."
     },
     "delayMs": {
       "type": "integer"

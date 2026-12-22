@@ -26,6 +26,14 @@ function rejects(value, pathText, maxFrames = 100) {
   assert.throws(() => parseTimeline(value, maxFrames), (error) => error instanceof ScenarioValidationError && error.path === pathText, `expected an error at ${pathText}`);
 }
 
+test("parseTimeline reads one byte when a memory assertion names no type", () => {
+  assert.equal(parseTimeline([{ frame: 0, assert: [{ memory: { at: "$0400", equals: 1 } }] }], 10)[0].assert[0].memory.type, "u8");
+});
+
+test("parseTimeline takes a doubly escaped newline in key as RETURN", () => {
+  assert.equal(parseTimeline([{ frame: 0, input: { key: "RUN\\n" } }], 10)[0].input.key, "RUN\r");
+});
+
 test("parseTimeline accepts every step kind and keeps the given order", () => {
   const steps = parseTimeline([
     { frame: 5, input: { joy2: ["fire", "up", "fire"], key: "Y" } },

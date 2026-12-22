@@ -450,7 +450,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       state: "Held keys and controls.",
     },
     params: {
-      text: "ASCII, \\n for RETURN, {CLR} {F1} {UP}, colour names, {$1D}; up to 512.",
+      text: "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512.",
       key: "Character or RETURN, F1, UP. STOP does not break a program; use keyboard run_stop.",
       durationMs: "key: between presses; tap: hold time.",
       controls: { type: "array", items: { type: "string", enum: ["up", "down", "left", "right", "fire", "fire2", "fire3"] } },
@@ -478,7 +478,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Tests by frame number, unit tests of a routine, automated play.",
     searchHint: "automated game test, scenario assertions, replay record input, regression, unit test, fuzz random play",
     ops: {
-      run_scenario: "Inputs and checks per frame.",
+      run_scenario: "Inputs and checks per frame. Step format: c64://gamedev/workflow#2.",
       unit: "Call a routine.",
       replay: "Replay a recorded timeline.",
       record: "Record input.",

@@ -122,6 +122,14 @@ test("c64_input.write_text works the same way under VICE", async () => {
   assert.equal(inject.bytes.length, 4);
 });
 
+test("c64_input.write_text takes a doubly escaped newline as RETURN", async () => {
+  const { ctx, writes } = createInputContext({ platformId: "vice" });
+  const result = await toolRegistry.invoke("c64_input", { op: "write_text", text: "RUN\\nA\\r\\nB\nC{$5C}" }, ctx);
+  assert.equal(result.isError, undefined);
+  const inject = writes.find((w) => w.kind === "kbd_queue");
+  assert.deepEqual(Array.from(inject.bytes), [0x52, 0x55, 0x4e, 13, 0x41, 13, 0x42, 13, 0x43, 0x5c]);
+});
+
 test("c64_input.write_text expands numeric PETSCII tokens", async () => {
   const { ctx, writes } = createInputContext({ platformId: "c64u" });
   const result = await toolRegistry.invoke("c64_input", {

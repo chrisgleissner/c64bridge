@@ -118,7 +118,7 @@ function parseInput(value: unknown, path: string): StepInput {
   const input: { joy1?: JoyDirection[]; joy2?: JoyDirection[]; key?: string } = {};
   if (value.joy1 !== undefined) input.joy1 = parseJoy(value.joy1, `${path}.joy1`);
   if (value.joy2 !== undefined) input.joy2 = parseJoy(value.joy2, `${path}.joy2`);
-  if (value.key !== undefined) input.key = nonEmptyString(value.key, `${path}.key`, MAX_KEY_LENGTH);
+  if (value.key !== undefined) input.key = nonEmptyString(value.key, `${path}.key`, MAX_KEY_LENGTH).replace(/\\r\\n|\\[nr]/g, "\r"); // a doubly escaped RETURN: the C64 has no backslash
   if (Object.keys(input).length === 0) fail(path, "needs joy1, joy2 or key");
   return input;
 }
@@ -141,7 +141,7 @@ function parseAssert(value: unknown, path: string): Assert {
       onlyKeys(body, ["at", "type", "bytes", "equals", "min", "max", "mask"], where);
       const at = typeof body.at === "number" ? String(integer(body.at, `${where}.at`, 0, 0xffff)) : nonEmptyString(body.at, `${where}.at`, 64);
       if (!ADDRESS_TEXT.test(at)) fail(`${where}.at`, "must be $HHHH, 0xHHHH, a decimal address or a label");
-      const type = body.type;
+      const type = body.type ?? "u8";
       if (type !== "u8" && type !== "u16" && type !== "bcd") fail(`${where}.type`, "must be u8, u16 or bcd");
       if (body.bytes !== undefined && type !== "bcd") fail(`${where}.bytes`, "is only allowed with type bcd");
       const bytes = optionalInteger(body.bytes, `${where}.bytes`, 1, 4);

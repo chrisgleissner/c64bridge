@@ -52,7 +52,8 @@ function validTokenNames(): string[] {
 // ASCII a-z are shifted graphics characters in PETSCII, so typed "print" would
 // reach BASIC as graphics and give ?SYNTAX ERROR. Literal letters are therefore
 // sent as the unshifted PETSCII letters $41-$5A; {tokens} keep their codes.
-// Newline is RETURN. Any other character without a PETSCII equivalent, and any
+// Newline is RETURN, also when it arrives as the two characters \n: a caller that escapes its JSON twice sends that, and
+// the C64 has no backslash ({$5C} types the pound sign). Any other character without a PETSCII equivalent, and any
 // unknown {TOKEN}, is rejected instead of being typed as something else.
 function describeChar(char: string): string {
   const codePoint = char.codePointAt(0) ?? 0;
@@ -63,9 +64,9 @@ function describeChar(char: string): string {
 const KEY_ALIASES = new Map([["SPACE", 0x20], ["ENTER", 0x0d]]);
 
 function expandPetsciiTokens(text: string): string {
-  return text.replace(/\{([^}]+)\}|\r\n|[\s\S]/gu, (match: string, token: string | undefined, offset: number) => {
+  return text.replace(/\{([^}]+)\}|\r\n|\\r\\n|\\[nr]|[\s\S]/gu, (match: string, token: string | undefined, offset: number) => {
     if (token === undefined) {
-      if (match === "\n" || match === "\r" || match === "\r\n") {
+      if (/^(?:[\r\n]+|(?:\\[nr])+)$/.test(match)) {
         return String.fromCharCode(13);
       }
       const code = match.codePointAt(0) ?? 0;
