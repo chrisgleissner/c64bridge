@@ -144,20 +144,24 @@ done:   rts
 
 ## 3. Smooth scrolling
 - Hardware fine scroll: `$D016` bits 0-2 (X), `$D011` bits 0-2 (Y). Use 38-column mode (`$D016` bit 3 = 0) and 24-row mode (`$D011` bit 3 = 0) so new data enters under the border. <!-- A:GDEV-044 A:GDEV-045 -->
-- Horizontal loop: fine X goes 7 down to 0 (scrolling left); when it wraps, shift screen RAM left by one character and set X back to 7 (or reverse). Keep the new column prepared in advance from the tile map (a 2x2 or 4x4 character metatile per map cell).
-- Fine-scroll step, once per frame from the top IRQ (content moves left one pixel per frame; `shift_left` copies screen RAM one column left into the other screen and writes the new column, spread over the 8 steps): <!-- A:GDEV-046 -->
+- Horizontal loop, content moving left: fine X goes from 7 down to 0. The frame after 0 needs two changes at once: fine X back to 7, and a screen whose characters are one column further left. Prepare that screen in advance, hidden (`$C400` while `$C000` is shown, and the reverse), with its new right column from the tile map (a 2x2 or 4x4 character metatile per map cell).
+- Fine-scroll step, called once per frame from an IRQ in the border (content moves left one pixel in every frame): <!-- A:GDEV-802 -->
 ```
 scroll: lda $d016
         and #$07
-        beq wrap            ; fine X reached 0
-        dec $d016           ; 7..1: one pixel left
-        rts
-wrap:   lda $d016
-        ora #$07            ; back to 7
+        beq wrap
+        dec $d016           ; fine X 7..1: one pixel left
+        jmp shift_left      ; A = 7..1: this part of the copy into the hidden screen
+wrap:   lda $d016           ; fine X is 0 and the hidden screen is complete:
+        ora #$07            ; back to 7 ...
         sta $d016
-        jmp shift_left      ; then flip $D018 to the other screen at the next top IRQ
+        lda $d018
+        eor #$10            ; ... and show that screen ($C000 or $C400) in the same frame
+        sta $d018
+        rts
 ```
-- Double-buffer screen RAM (two screens at `$C000`/`$C400`, flip `$D018` and sprite pointers on the wrap). Spread the shift over the 8 fine steps (for example 3 rows per frame) so no frame overruns. An unrolled `lda abs,x / sta abs,x` copy costs 9 cycles per byte (4 + 5; 1 more when the load crosses a page): 24 rows (960 bytes) cost 8,640 cycles. <!-- A:GDEV-047 -->
+- `shift_left` copies the visible screen one column left into the hidden one, a seventh of the rows per call (rows 4(A-1) to 4(A-1)+3, up to row 24), and writes the new right column. Flipping `$D018` one frame later than `$D016` makes the picture jump 7 pixels back for a frame. <!-- A:GDEV-803 -->
+- Double-buffer screen RAM (two screens at `$C000`/`$C400`, sprite pointers at the end of each), so that no frame overruns. An unrolled `lda abs,x / sta abs,x` copy costs 9 cycles per byte (4 + 5; 1 more when the load crosses a page): 24 rows (960 bytes) cost 8,640 cycles. <!-- A:GDEV-047 -->
 - Colour RAM `$D800` exists once and cannot be double-buffered. Options: (a) give the whole scrolling area one colour RAM value and take the other colours from `$D021-$D023` in multicolour mode, so colour RAM never moves; (b) copy it row by row just behind the raster beam; (c) shift it in the same split steps; (d) bitmap mode, where screen RAM holds two of the colours. <!-- A:GDEV-048 -->
 - Vertical: same with `$D011` bits 0-2 and a row shift; YSCROLL selects which lines are bad lines (Bauer 3.5), so it moves the CPU stalls that cycle-exact code depends on. A HUD band sets its own `$D016`/`$D018` at a raster IRQ. <!-- A:GDEV-049 -->
 - Not covered here: FLD (delaying bad lines with `$D011`, Bauer 3.14.2) and DMA delay or VSP (Bauer 3.14.6). Both need cycle-exact code at 1 MHz. VSP is reported to crash some C64s; that report is not verified. <!-- A:GDEV-051 -->

@@ -410,16 +410,62 @@ knowledgeTest(["GDEV-072"], "the NTSC play-call skip pattern calls play 50 times
   assert.equal(skips, 10);
 });
 
-knowledgeTest(["GDEV-046"], "the fine-scroll step moves $D016 down 7..0 and calls shift_left once per 8 frames without touching bits 3-7", (t) => {
-  if (noAsm) return skipOrFail64tass(t, noAsm);
-  const body = blockWith(doc, "scroll: lda $d016");
-  const { prg, labels } = assemble64tass(`shifts = $02\n* = $0810\n${body}\nshift_left: inc shifts\n        rts\n`);
+/** Runs the scroll step 80 times; returns the pixel position of a marker on the visible screen after each frame, and the A of each shift_left call. */
+function scrollPositions(body) {
+  // shift_left model: the last of its seven calls copies row 12 of the visible screen one column left into the hidden one
+  const { prg, labels } = assemble64tass(`steps = $c800\n* = $0810\n${body}
+shift_left: ldy $02
+        sta steps,y
+        inc $02
+        cmp #1
+        bne out
+        ldx #0
+        lda $d018
+        and #$10
+        bne back
+fore:   lda $c000+481,x
+        sta $c400+480,x
+        inx
+        cpx #39
+        bne fore
+        rts
+back:   lda $c400+481,x
+        sta $c000+480,x
+        inx
+        cpx #39
+        bne back
+out:    rts
+`);
   const cpu = cpuWithPrg(prg);
   cpu.mem[0xd016] = 0xc8 | 7;
-  const seen = [];
-  for (let frame = 0; frame < 80; frame += 1) { cpu.call(labels.get("scroll"), {}); seen.push(cpu.mem[0xd016] & 7); assert.equal(cpu.mem[0xd016] & 0xf8, 0xc8); }
-  assert.deepEqual(seen.slice(0, 8), [6, 5, 4, 3, 2, 1, 0, 7]);
-  assert.equal(cpu.mem[0x02], 10);
+  cpu.mem[0xd018] = 0x04; // screen $C000 of VIC bank 3
+  cpu.mem[0xc000 + 480 + 30] = 1;
+  const positions = [];
+  for (let frame = 0; frame < 80; frame += 1) {
+    cpu.call(labels.get("scroll"), {});
+    assert.equal(cpu.mem[0xd016] & 0xf8, 0xc8, "bits 3-7 stay");
+    const screen = cpu.mem[0xd018] & 0x10 ? 0xc400 : 0xc000;
+    const column = cpu.mem.subarray(screen + 480, screen + 520).indexOf(1);
+    assert.ok(column >= 0, `the marker is on the visible screen in frame ${frame}`);
+    positions.push(8 * column + (cpu.mem[0xd016] & 7));
+  }
+  return { positions, calls: [...cpu.mem.subarray(0xc800, 0xc800 + cpu.mem[0x02])] };
+}
+
+knowledgeTest(["GDEV-802", "GDEV-803"], "the fine-scroll step moves the visible picture left by exactly one pixel in each of 80 frames, and shift_left gets 7..1", (t) => {
+  if (noAsm) return skipOrFail64tass(t, noAsm);
+  const body = blockWith(doc, "scroll: lda $d016");
+  const { positions, calls } = scrollPositions(body);
+  assert.deepEqual(positions, Array.from({ length: 80 }, (_, i) => 8 * 30 + 7 - 1 - i));
+  assert.deepEqual(calls.slice(0, 8), [7, 6, 5, 4, 3, 2, 1, 7]);
+  const rows = new Set([7, 6, 5, 4, 3, 2, 1].flatMap((a) => [0, 1, 2, 3].map((i) => 4 * (a - 1) + i)).filter((r) => r <= 24));
+  assert.equal(rows.size, 25, "the seven parts cover the screen");
+  // the old recipe: $D018 changes at the next call
+  const flip = "        lda $d018\n        eor #$10            ; ... and show that screen ($C000 or $C400) in the same frame\n        sta $d018\n";
+  assert.ok(body.includes(flip));
+  const late = body.replace(flip, "        inc $03\n").replace("scroll: ", "scroll: lda $03\n        beq now\n        lda #0\n        sta $03\n        lda $d018\n        eor #$10\n        sta $d018\nnow:    ");
+  const old = scrollPositions(late).positions;
+  assert.ok(old.some((x, i) => i > 0 && x - old[i - 1] === 7), "the late flip jumps back 7 pixels");
 });
 
 knowledgeTest(["GDEV-060"], "the joystick edge snippet reports newly pressed bits once and the current state", (t) => {
