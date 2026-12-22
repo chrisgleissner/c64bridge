@@ -151,6 +151,11 @@ function parseBasicRuntimeErrors(screen: string): readonly BasicRuntimeError[] {
   return errors;
 }
 
+/** The text of a numbered line; of two lines with one number the program holds the last. */
+function basicSourceLine(program: string, line: number): string | undefined {
+  return program.split(/\r\n?|\n/).filter((text) => Number.parseInt(/^\s*(\d+)/.exec(text)?.[1] ?? "", 10) === line).pop()?.trim();
+}
+
 function attemptAutoFixBasicProgram(
   program: string,
   errors: readonly BasicRuntimeError[],
@@ -643,12 +648,15 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
 
       const normalizedErrors = normalizeRuntimeErrors(errors);
       const errorFields = { message: outcome.message, line: outcome.line };
+      // The client has the program; only the failing line is worth its bytes.
+      const failingLine = basicSourceLine(originalProgram, errors[0]!.line);
+      const failingSource = failingLine === undefined ? {} : { source: failingLine };
       const fixAttempt = parsed.autoFix === false ? undefined : attemptAutoFixBasicProgram(activeProgram, errors);
       if (!fixAttempt) {
         const data = {
           kind: "basic_runtime_error" as const,
           ...errorFields,
-          programSource: originalProgram,
+          ...failingSource,
           errors: normalizedErrors,
           ...(screenOutput ? { screen: screenOutput } : {}),
           autoFix: {
@@ -675,7 +683,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
         const data = {
           kind: "basic_runtime_error" as const,
           ...errorFields,
-          programSource: originalProgram,
+          ...failingSource,
           errors: normalizedErrors,
           ...(screenOutput ? { screen: screenOutput } : {}),
           autoFix: {
@@ -705,7 +713,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
         const data = {
           kind: "basic_runtime_error" as const,
           ...errorFields,
-          programSource: originalProgram,
+          ...failingSource,
           errors: normalizedErrors,
           ...(screenOutput ? { screen: screenOutput } : {}),
           autoFix: {
