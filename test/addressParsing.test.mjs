@@ -104,7 +104,7 @@ test("memory_dump_to_file rejects malformed addresses and accepts $, 0x/0X and d
   }
   for (const [address, expected] of WELL_FORMED) {
     const reads = [];
-    const result = await metaModule.invoke("memory_dump_to_file", { address, length: 4, outputPath: file, format: "binary" }, createReadCtx(reads));
+    const result = await metaModule.invoke("memory_dump_to_file", { address, length: 4, outputPath: file, format: "binary", overwrite: true }, createReadCtx(reads));
     assert.equal(result.isError, undefined, `address ${JSON.stringify(address)} should be accepted`);
     assert.equal(reads[0], `$${expected.toString(16).toUpperCase().padStart(4, "0")}`, `address ${JSON.stringify(address)}`);
   }
