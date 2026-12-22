@@ -85,6 +85,24 @@ test("a trace from the program's entry loads the program again, so it sees the s
   assert.match(report.by[0], /STA lives at start\+2/);
 });
 
+test("a trace and a trial of a routine while the program is at a JAM count their frames from the call", async () => {
+  const atJam = async () => {
+    const vice = fakeVice("*=$c000\nstart: nop\nhalted: .byte $02\nsub: lda #1\n sta $0401\n rts\nslow: ldy #100\nl: dex\n bne l\n dey\n bne l\n rts");
+    await vice.control.run(5);
+    assert.equal(vice.cpu.jammed, true);
+    vice.cpu.cycles += 50 * 19656; // the clock runs on at the JAM
+    return vice;
+  };
+  const vice = await atJam();
+  const { record } = await trace(vice, { start: 0x0401, end: 0x0401, entry: vice.names.get("sub"), frames: 3 });
+  assert.deepEqual([record.hits.length, record.unreturned, record.ended, record.stop?.jammed], [1, undefined, "stopped", true]);
+  const jammed = await atJam();
+  assert.equal((await trial(jammed, { address: jammed.names.get("sub") })).faults, undefined, "the JAM is where the program was");
+  const slow = await trial(jammed, { address: jammed.names.get("slow"), frames: 10 });
+  assert.equal(slow.outcome, "returned", JSON.stringify(slow));
+  assert.ok(slow.cycles > 100_000 && slow.cycles < 150_000, `${slow.cycles}`);
+});
+
 test("a trace that runs out of time before its frames says so", async () => {
   const vice = fakeVice(GAME);
   const now = Date.now;

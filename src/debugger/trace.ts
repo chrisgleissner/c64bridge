@@ -68,7 +68,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   const { start, access } = options;
   const watched = await client.memGet(start, start);
   const [first] = await client.cpuHistoryGet(1, 0, metadata);
-  const startCycle = Number(first?.cycle ?? 0);
+  let startCycle: number | undefined = Number(first?.cycle ?? 0);
   const timing = await videoTiming(client);
   const frameCycles = cyclesPerFrame(timing);
   const budget = options.frames * frameCycles;
@@ -94,7 +94,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       if (options.condition) await client.checkpointSetCondition(id, options.condition);
     }
     // Before the history starts, because VICE resets the CPU for a moment to wake it.
-    if (options.entry !== undefined) await cpu.wake();
+    // The clock ran on at the JAM without a history, so the time counts from the first instruction after it.
+    if (options.entry !== undefined && await cpu.wake()) startCycle = undefined;
     depth = await startFreshHistory(client);
     if (options.entry !== undefined) {
       const program = options.image?.entry === options.entry;
@@ -108,6 +109,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       const [values, history, stack] = await Promise.all([client.registersGet(0), client.cpuHistoryGet(HISTORY, 0, metadata), client.memGet(0x100, 0x1ff)]);
       const registers = cpuRegisters(values, metadata);
       const newest = history[history.length - 1];
+      startCycle ??= Number(history[0]?.cycle ?? 0);
       if (newest) cycles = Number(newest.cycle) - startCycle;
       pace.reached(cycles);
       const returned = called !== undefined && stop.checkpointIds.includes(called.trap);

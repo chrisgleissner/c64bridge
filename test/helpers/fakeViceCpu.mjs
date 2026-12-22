@@ -101,7 +101,9 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
     },
     async wake() {
       control.calls.push("wake");
+      const woken = cpu.jammed;
       cpu.jammed = false;
+      return woken;
     },
     leaveStopped(stop) { kept = stop ?? {}; },
     async run(timeoutMs) {

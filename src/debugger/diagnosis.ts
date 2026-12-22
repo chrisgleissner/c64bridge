@@ -40,6 +40,8 @@ export interface DiagnosisInput {
   readonly frameCounter?: number;
   /** Cycles of a video frame; PAL when it is not given. */
   readonly frameCycles?: number;
+  /** A trial has returned: the CPU stands where the trial began, which says nothing about the routine. */
+  readonly returned?: boolean;
   readonly lines: number;
   /** The caller asked for the instructions, so they are shown although the loop repeats them. */
   readonly showLast?: boolean;
@@ -80,9 +82,9 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const vic = describeVic(input.io, ram);
   const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
   const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
-  const outside = crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
+  const outside = input.returned === true || crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
   const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
-  const hints = findHints(flow, code, symbols, memory, { crashed: crash.verdict !== "running", frameCycles, ...(input.chips ? { chips: input.chips } : {}) });
+  const hints = findHints(flow, code, symbols, memory, { crashed: crash.verdict !== "running" && !outside, frameCycles, ...(input.chips ? { chips: input.chips } : {}) });
   const faults: Finding[] = [
     ...hints.faults,
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),

@@ -87,7 +87,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       throw new Error(`VICE could not save the machine, so try_run could not take its changes back (${messageOf(error)}). With keep: true it runs without that.`);
     });
   }
-  await cpu.wake();
+  const woken = await cpu.wake();
   const created: number[] = [];
   const trap = async (address: number, condition?: string) => {
     const { id } = await client.checkpointCreate({ start: address, end: address, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations: { execute: true, load: false, store: false } });
@@ -118,7 +118,8 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     for (const address of selfJumps(walkCode(initial, [from], initial[1])).filter((address) => address !== from).slice(0, 16)) halts.set(await trap(address), address);
     depth = await startFreshHistory(client);
 
-    const startCycle = Number(before.view.history?.[0]?.cycle ?? 0);
+    // At a JAM the clock ran on without a history, so the time counts from the first instruction of the trial.
+    let startCycle = woken ? Number.NaN : Number(before.view.history?.[0]?.cycle ?? 0);
     const budget = options.frames * frameCycles;
     const pace = paced(cpu, budget);
     let cycles = 0;
@@ -132,6 +133,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       // Short runs find an early end; later ones cost less.
       const stop = await pace.run(cycles > 10 * frameCycles ? 100 : 21);
       const [entry] = (await client.cpuHistoryGet(1, 0, metadata)).slice(-1);
+      if (Number.isNaN(startCycle)) startCycle = Number((await client.cpuHistoryGet(10_000, 0, metadata))[0]?.cycle ?? 0) - 1;
       cycles = Math.max(0, Number(entry?.cycle ?? startCycle) - startCycle);
       pace.reached(cycles);
       if (stop.jammed) outcome = "crashed: JAM opcode executed";
@@ -170,7 +172,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const complete = whole && options.address !== undefined && own[0]?.pc === options.address;
     // The memory at the start says nothing about the first instruction of a history that begins later.
     const flow = analyzeFlow(own, after.view.memory, whole ? initial : undefined);
-    const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
+    const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
     const stored = summarizeWrites(flow, symbols, { ...(whole ? { before: before.view.memory } : {}), now: after.view.memory, loops: 4, chips: 12, single: 8 });
     const partial = !whole && !crashed && own.length > 0
       ? [`The history holds only the last ${(Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1)} frames of the trial, so writes and faults are from these; changed compares the memory before and after the whole trial. Fewer frames show what the program did first.`] : [];

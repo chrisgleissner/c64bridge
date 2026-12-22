@@ -96,7 +96,7 @@ export interface CpuControl {
   readonly save: () => Promise<void>;
   readonly restore: () => Promise<void>;
   /** Lets a CPU that a JAM has halted run again. Otherwise only a reset would, which loses the program's labels. */
-  readonly wake: () => Promise<void>;
+  readonly wake: () => Promise<boolean>;
 }
 
 /** Runs `fn` and fails when it has not called its argument within `timeoutMs`. */
@@ -1472,13 +1472,14 @@ export class ViceBackend implements C64Facade {
             },
             wake: async () => {
               const { pc } = cpuRegisters(await client.registersGet(0), await cachedRegisterMetadata(client, 0));
-              if (!JAM_OPCODES.has((await client.memGet(pc, pc))[0]!)) return;
+              if (!JAM_OPCODES.has((await client.memGet(pc, pc))[0]!)) return false;
               const directory = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-jam-"));
               try {
                 const file = path.join(directory, "machine.vsf");
                 await this.saveSnapshot(client, file);
                 await repairSnapshotFile(file);
                 await this.loadSnapshot(client, file, true);
+                return true;
               } finally {
                 await fs.promises.rm(directory, { recursive: true, force: true });
               }
