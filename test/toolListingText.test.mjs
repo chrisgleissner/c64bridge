@@ -6,6 +6,7 @@ import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { LISTING_TEXT } from "../src/tools/listingText.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta } from "../src/tools/types.js";
+import { parseTimeline } from "../src/testing/scenario.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 
 const DESCRIPTION_LIMIT = 4096;
@@ -71,6 +72,25 @@ test("the listing states the forms of a call that its names do not show", () => 
   assert.match(property("c64_memory", "condition"), /comparison/);
   assert.match(property("c64_graphics", "region"), /width, height/);
   assert.match(property("c64_sidwave", "grid"), /import/);
+});
+
+test("the shapes that c64_test lists for a timeline step and a unit case pass its validators", async () => {
+  const { schema } = tools.find(({ tool }) => tool.name === "c64_test");
+  const samples = { frame: 5, at: "$C000", equals: 1, text: "READY.", index: 0, a: 1, x: 2, y: 3, name: "start" };
+  /** "{frame, input: {joy2: [fire]}}" as JSON: a name without a value gets a sample, a bare word is a text. */
+  const example = (key) => JSON.parse(schema.properties[key].description
+    .replace(/([{,]\s*)(\w+)(?=\s*[,}])/g, (_, before, name) => `${before}${name}: ${JSON.stringify(samples[name])}`)
+    .replace(/([[:]\s*)([a-z]+)(?=\s*[\],}])/g, (all, before, word) => (word === "true" ? all : `${before}"${word}"`))
+    .replace(/([{,]\s*)(\w+):/g, '$1"$2":'));
+  const step = example("timeline");
+  assert.deepEqual(step.input, { joy2: ["fire"], key: "text" });
+  assert.deepEqual(step.assert.map((entry) => Object.keys(entry)[0]), ["memory", "screenText", "sprite"]);
+  assert.equal(parseTimeline([step], 100).length, 1);
+  const testCase = example("cases");
+  const ctx = { client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
+  const source = "* = $1000\nroutine: ldx #2\n ldy #3\n sta $c000\n cmp #1\n rts\n";
+  const { structuredContent } = await toolRegistry.invoke("c64_test", { op: "unit", source, entry: "routine", cases: [testCase] }, ctx);
+  assert.deepEqual([structuredContent.data.passed, structuredContent.data.total], [true, 1], JSON.stringify(structuredContent.data));
 });
 
 test("a refused call states the correct form, because the listing does not hold the limits", async () => {

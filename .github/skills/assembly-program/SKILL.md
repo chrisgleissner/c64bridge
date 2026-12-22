@@ -33,6 +33,7 @@ Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_projec
 
 ## Validation
 
+A test that can be repeated: `c64_test`, `op: "run_scenario"` for input and checks per frame (`c64://gamedev/workflow#2`) and `op: "unit"` for one routine (`#3`).
 Check visible output with `c64_memory` `op: "read_screen"` or `c64_graphics` `op: "capture_frame"`, and code, vectors or registers with `c64_memory` `op: "read"`.
 
 ## Safety

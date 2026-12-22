@@ -2905,7 +2905,7 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step format: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, prgPath?, symbolsFile?): Call a routine.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
+      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step forms: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, prgPath?, symbolsFile?): Call a routine without a machine: no ROM or I/O. All case forms: c64://gamedev/workflow#3.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2938,7 +2938,8 @@
             "type": "array",
             "items": {
               "type": "object"
-            }
+            },
+            "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}, {sprite: {index, x, y}}], capture: {name}}"
           },
           "timelinePath": {
             "type": "string"
@@ -2968,7 +2969,7 @@
           },
           "cases": {
             "type": "array",
-            "description": "{in, expect}"
+            "description": "{in: {a}, expect: {a, x, y, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
           },
           "frames": {
             "type": "integer"
