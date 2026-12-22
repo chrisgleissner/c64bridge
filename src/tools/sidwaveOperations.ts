@@ -37,6 +37,7 @@ import {
   planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
+import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
 
@@ -236,10 +237,11 @@ const definitions: Definition[] = [
       const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path));
       if (existing) throw existsError(existing.path, "$.outputDir");
       const files = await writeArtifacts(planned, args.overwrite === true, ctx);
-      const { entryPoints, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, songs, effects, system } = build.contract;
+      const { entryPoints, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
       return {
         outputDir: directory, files, ...target,
-        contract: { system, entryPoints, registers, memory, zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, songs, effects },
+        contract: { system, entryPoints, registers, memory, zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects },
+        callRules: gameCallRules(build.contract),
         cycles: build.cycles, durationSeconds: build.durationSeconds, warnings: [...build.warnings, ...warnings],
         ...(relocation ? {
           relocation: { playerOffsets: relocation.player.length, dataOffsets: relocation.data.length, granularity: relocation.granularity },
