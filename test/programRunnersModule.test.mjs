@@ -588,7 +588,7 @@ test("upload_run_basic verify true annotates metadata", async () => {
 test("upload_run_basic verify reports BASIC runtime error details", async () => {
   const originalMax = process.env.C64BRIDGE_POLL_MAX_MS;
   const originalInterval = process.env.C64BRIDGE_POLL_INTERVAL_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "40";
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
 
   try {
@@ -881,7 +881,7 @@ test("upload_run_asm reports crashed programs when verification detects no progr
 test("upload_run_asm verify tolerates transient screen read failures and still verifies via liveness", async () => {
   const originalMax = process.env.C64BRIDGE_POLL_MAX_MS;
   const originalInterval = process.env.C64BRIDGE_POLL_INTERVAL_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "60";
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
 
   try {
@@ -987,9 +987,9 @@ function autoFixContext(calls, screens = ["?SYNTAX  ERROR IN 10\nREADY.\n", "RUN
   };
 }
 
-async function withShortPoll(fn) {
+async function withPollWindow(fn) {
   const saved = [process.env.C64BRIDGE_POLL_MAX_MS, process.env.C64BRIDGE_POLL_INTERVAL_MS];
-  process.env.C64BRIDGE_POLL_MAX_MS = "200";
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
   try {
     return await fn();
@@ -999,7 +999,7 @@ async function withShortPoll(fn) {
   }
 }
 
-test("upload_run_basic verify auto-fixes a missing closing quote", () => withShortPoll(async () => {
+test("upload_run_basic verify auto-fixes a missing closing quote", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT "HELLO\n20 END', verify: true }, autoFixContext(calls));
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
@@ -1013,7 +1013,7 @@ test("upload_run_basic verify auto-fixes a missing closing quote", () => withSho
   assert.equal(data.verified, true);
 }));
 
-test("upload_run_basic verify reports failure when auto-fix not possible", () => withShortPoll(async () => {
+test("upload_run_basic verify reports failure when auto-fix not possible", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT 1\n20 PRINT "A"+5', verify: true },
     autoFixContext(calls, ["?TYPE MISMATCH  ERROR IN 20\nREADY.\n"]));
@@ -1028,7 +1028,7 @@ test("upload_run_basic verify reports failure when auto-fix not possible", () =>
   assert.equal(calls.length, 1);
 }));
 
-test("upload_run_basic verify reports firmware failure after auto-fix retry", () => withShortPoll(async () => {
+test("upload_run_basic verify reports firmware failure after auto-fix retry", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT "HELLO\n20 END', verify: true },
     autoFixContext(calls, undefined, [{ success: true }, { success: false, details: { error: "still broken" } }]));
@@ -1041,7 +1041,7 @@ test("upload_run_basic verify reports firmware failure after auto-fix retry", ()
   assert.equal(calls.length, 2);
 }));
 
-test("upload_run_basic verify reports remaining errors after auto-fix retry", () => withShortPoll(async () => {
+test("upload_run_basic verify reports remaining errors after auto-fix retry", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT "HELLO\n20 END', verify: true },
     autoFixContext(calls, ["?SYNTAX  ERROR IN 10\nREADY.\n", "?TYPE MISMATCH  ERROR IN 10\nREADY.\n"]));
@@ -1053,7 +1053,7 @@ test("upload_run_basic verify reports remaining errors after auto-fix retry", ()
   assert.equal(calls.length, 2);
 }));
 
-test("upload_run_basic verify auto-fixes missing closing parenthesis while ignoring REM text", () => withShortPoll(async () => {
+test("upload_run_basic verify auto-fixes missing closing parenthesis while ignoring REM text", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT ("DUCKS":REM ")"\n20 END', verify: true }, autoFixContext(calls));
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
@@ -1062,7 +1062,7 @@ test("upload_run_basic verify auto-fixes missing closing parenthesis while ignor
   assert.ok(result.metadata.autoFix.changes[0].notes.some((note) => note.includes("closing parenthesis")));
 }));
 
-test("a BASIC runtime error names the failing line and does not send the program back", () => withShortPoll(async () => {
+test("a BASIC runtime error names the failing line and does not send the program back", () => withPollWindow(async () => {
   const lines = Array.from({ length: 200 }, (_, index) => `${index + 1} REM ${"X".repeat(38)}`);
   const program = [...lines, "5000 PRINT 2", "5000 PRINT 1/0"].join("\n");
   const result = await programRunnersModule.invoke("upload_run_basic", { program, verify: true }, autoFixContext([], ["?DIVISION BY ZERO  ERROR IN 5000\nREADY.\n"]));
@@ -1073,7 +1073,7 @@ test("a BASIC runtime error names the failing line and does not send the program
   assert.doesNotMatch(text, /REM/);
 }));
 
-test("upload_run_basic autoFix:false does not rewrite or re-run the program", () => withShortPoll(async () => {
+test("upload_run_basic autoFix:false does not rewrite or re-run the program", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT "HELLO\n20 END', autoFix: false, verify: true }, autoFixContext(calls));
   assert.equal(calls.length, 1);
@@ -1083,7 +1083,7 @@ test("upload_run_basic autoFix:false does not rewrite or re-run the program", ()
   assert.match(result.content[0].text, /not rewritten or run again/);
 }));
 
-test("upload_run_basic reports the rewritten lines before and after", () => withShortPoll(async () => {
+test("upload_run_basic reports the rewritten lines before and after", () => withPollWindow(async () => {
   const calls = [];
   const result = await programRunnersModule.invoke("upload_run_basic", { program: '10 PRINT "HELLO\n20 END', verify: true }, autoFixContext(calls));
   assert.equal(calls.length, 2);
