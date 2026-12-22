@@ -8,6 +8,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const freePort = () => new Promise((resolve, reject) => {
@@ -110,4 +111,56 @@ test("[A:GDEV-619b] real VICE: a joystick tap lasts as many frames as asked, alt
   const stopped = await tap(1000);
   assert.equal(stopped.interrupted, "checkpoint", JSON.stringify(stopped));
   assert.equal((await call("c64_debug", { op: "get_monitor_state" })).cpu, "stopped");
+}));
+
+// Starts from the reset vector and counts frames in $C000.
+const CARTRIDGE = `* = $8000
+ .word cold, cold
+ .byte $c3,$c2,$cd,$38,$30
+cold: stx $d016
+ jsr $fda3
+ jsr $fd50
+ jsr $fd15
+ jsr $ff5b
+ sei
+ lda #0
+ sta $c000
+line: lda #251
+wait: cmp $d012
+ bne wait
+again: cmp $d012
+ beq again
+tick: inc $c000
+ jmp line
+ .fill $a000-*, $ff`;
+
+test("[A:TCH-110b A:TCH-110c] real VICE: a cartridge runs with its labels, and a scenario tests it from a snapshot", onVice(async (call) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "journey-cartridge-"));
+  const { prg, symbols } = assemblyToPrgDetailed(CARTRIDGE);
+  const file = (name) => path.join(dir, name);
+  // An 8 KB cartridge: the header (EXROM low, GAME high), then one CHIP packet for $8000.
+  const header = Buffer.alloc(0x50);
+  header.write("C64 CARTRIDGE   ", 0, "latin1");
+  header.writeUInt32BE(0x40, 0x10);
+  header.writeUInt16BE(0x0100, 0x14);
+  header[0x19] = 1;
+  header.write("CHIP", 0x40, "latin1");
+  header.writeUInt32BE(0x2010, 0x44);
+  header.writeUInt16BE(0x8000, 0x4c);
+  header.writeUInt16BE(0x2000, 0x4e);
+  fs.writeFileSync(file("cart.crt"), Buffer.concat([header, prg.subarray(2)]));
+  fs.writeFileSync(file("cart.prg"), prg);
+  fs.writeFileSync(file("cart.lbl"), [...symbols].map(([name, address]) => `al C:${address.toString(16)} .${name}\n`).join(""));
+  await call("c64_program", { op: "run_crt", path: file("cart.crt"), symbolsFile: file("cart.lbl") });
+  // The first frames after the start are the memory test of the KERNAL.
+  await call("c64_memory", { op: "wait_until", condition: { type: "changed", address: "$C000", length: 1 }, timeoutMs: 20_000 });
+  const traced = await call("c64_debug", { op: "trace", address: "tick", access: "execute", frames: 5 });
+  assert.ok(traced.hits >= 4, JSON.stringify(traced));
+
+  await call("c64_vice", { op: "snapshot_save", path: file("cart.vsf") });
+  const result = await call("c64_test", {
+    op: "run_scenario", snapshot: file("cart.vsf"), program: { prgPath: file("cart.prg"), symbolsFile: file("cart.lbl") },
+    frameClock: { label: "tick" }, maxFrames: 40, timeline: [{ frame: 30, assert: [{ memory: { at: "$8009", equals: 0x8e } }] }],
+  });
+  assert.equal(result.passed, true, JSON.stringify(result));
 }));

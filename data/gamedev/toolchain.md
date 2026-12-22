@@ -164,6 +164,8 @@ cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
 x64sc -cartcrt build/cart.crt
 ```
 `c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+Pass its label file as `symbolsFile`: `run_crt` ends the labels of the program before it. <!-- A:TCH-110b -->
+To test the cartridge on VICE with `c64_test`, call `run_crt` and `c64_vice` `snapshot_save`, then `run_scenario` with that file as `snapshot` and `program: { prgPath, symbolsFile }` of the assembled program. <!-- A:TCH-110c -->
 
 ### Cartridge image larger than 16 KB: Magic Desk bank switching
 Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->

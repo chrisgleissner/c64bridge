@@ -16,7 +16,7 @@ import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegiste
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { directoryLines, readDirectory } from "./disk/cbmDisk.js";
-import { ViceCartridgeSlot } from "./vice/cartridge.js";
+import { readPrgFile, ViceCartridgeSlot } from "./vice/cartridge.js";
 import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
 import { assertDiskImageFile } from "./vice/diskImageCheck.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
@@ -1754,12 +1754,12 @@ export class ViceBackend implements C64Facade {
   }
 
   async loadPrgFile(prgPath: string): Promise<RunResult> {
-    const data = await readHostFile(prgPath);
+    const data = await readPrgFile(prgPath, "$.path");
     return this.loadPrg(data);
   }
 
   async runPrgFile(prgPath: string): Promise<RunResult> {
-    const data = await readHostFile(prgPath);
+    const data = await readPrgFile(prgPath, "$.path");
     return await this.injectPrg(data);
   }
 
