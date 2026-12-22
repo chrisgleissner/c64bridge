@@ -532,7 +532,7 @@ Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultim
 | --- | --- | --- | --- | --- | --- | --- |
 | `continue_execution` | Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit). | — | — |  |  | ✅ |
 | `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled`, `temporary=false`, `label`, `condition`, `waitMs`, `operations`, `memspace` |  |  | ✅ |
-| `delete_checkpoint` | Remove a checkpoint by id; 0 removes all. | `id` | — |  |  | ✅ |
+| `delete_checkpoint` | Remove by id; id 0: all. | `id` | — |  |  | ✅ |
 | `diagnose` | Name the fault of a failing program; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
 | `get_checkpoint` | Fetch a single checkpoint by id. | `id` | — |  |  | ✅ |
 | `get_monitor_state` | Read CPU registers and return the current monitor state. | — | `memspace` |  |  | ✅ |

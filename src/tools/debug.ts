@@ -213,7 +213,7 @@ const createCheckpointArgsSchema = objectSchema({
 });
 
 const deleteCheckpointArgsSchema = objectSchema({
-  description: "Remove a checkpoint by id; 0 removes all.",
+  description: "Remove by id; id 0: all.",
   properties: {
     op: literalSchema("delete_checkpoint"),
     id: listed(numberSchema({ integer: true, minimum: 0 }), checkpointIdSchema.jsonSchema),
