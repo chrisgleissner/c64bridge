@@ -175,12 +175,23 @@ function prepare<T extends AssembleOptions>(source: string, options: T | undefin
   };
 }
 
+const LOOSE_LABEL = /^(.*:\d+): "([^"]+)" in column 0 is taken as a label without a colon/;
+
+/** The entry label and data labels are often referred to by nothing: one warning names all labels without a colon. */
+function mergeLooseLabels(warnings: readonly string[]): string[] {
+  const loose = warnings.filter((warning) => LOOSE_LABEL.test(warning));
+  if (loose.length < 2) return [...warnings];
+  const names = loose.slice(0, 20).map((warning) => { const [, at, name] = LOOSE_LABEL.exec(warning)!; return `${name} (line ${at!.slice(at!.lastIndexOf(":") + 1)})`; });
+  const merged = `${loose.length} names in column 0 are taken as labels without a colon, and nothing refers to them: ${names.join(", ")}${loose.length > 20 ? ", ..." : ""}. If one is a misspelt instruction, that instruction is missing; a colon behind a name silences this`;
+  return warnings.filter((warning) => warning === loose[0] || !loose.includes(warning)).map((warning) => (warning === loose[0] ? merged : warning));
+}
+
 /** Assembles and throws the first AssemblyError. */
 export function assemblyToPrgDetailed(source: string, options?: AssembleOptions): AssemblyResult {
   const { rewriter, text, options: prepared } = prepare(source, options);
   try {
     const result = toolkitDetailed(text, prepared);
-    return { ...result, symbols: rewriter.symbols(result.symbols), warnings: result.warnings.map((warning) => rewriter.message(warning)) };
+    return { ...result, symbols: rewriter.symbols(result.symbols), warnings: mergeLooseLabels(result.warnings.map((warning) => rewriter.message(warning))) };
   } catch (error) {
     throw error instanceof AssemblyError ? rewriter.error(error) : error;
   }

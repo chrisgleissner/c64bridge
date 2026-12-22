@@ -89,3 +89,10 @@ test("branches that cross a page give one warning that names their lines", () =>
   assert.match(merged.message, /^3 branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only \(lines 3, 4, 5\)$/);
   assert.equal(crossing(assemble(0)).length, 0);
 });
+
+test("one warning names all labels without a colon that nothing refers to", () => {
+  const { warnings } = assemblyToPrgDetailed("* = $c000\nstart lda #1\nframe rts\nl2 nop\n");
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], /^3 names in column 0.*start \(line 2\), frame \(line 3\), l2 \(line 4\)/);
+  assert.match(assemblyToPrgDetailed("* = $c000\nstart lda #1\n rts\n").warnings[0], /"start" in column 0 is taken as a label/);
+});
