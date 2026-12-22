@@ -102,9 +102,9 @@ test("[A:SWV-064] includeScore returns the preset as a score whose effect goes i
   const build = compileSidwave(parseSidwave(`${song.trimEnd()}\n${effects}`), { target: "game", origin: 0x3000, measure: false });
   assert.deepEqual(build.contract.effects.map((effect) => effect.name), ["shot"]);
   assert.equal((await audition({ sfxPreset: "shot" })).data.sidwave, undefined);
-  for (const skill of ["sid-music", "game-development"]) {
-    const text = fs.readFileSync(path.join(root, ".github/skills", skill, "SKILL.md"), "utf8");
-    assert.ok(!text.includes("data/sound/sfx"), `${skill} names files that no tool can read`);
+  for (const file of [".github/skills/sid-music/SKILL.md", "data/gamedev/workflow.md"]) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    assert.ok(!text.includes("data/sound/sfx"), `${file} names files that no tool can read`);
     assert.match(text, /audition_sfx[\s\S]*includeScore: true/);
   }
 });
