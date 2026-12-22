@@ -3,7 +3,10 @@
 // Skipped without VICE (see test/helpers/knowledgeVice.mjs).
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
@@ -12,13 +15,13 @@ const freePort = () => new Promise((resolve, reject) => {
   socket.listen(0, "127.0.0.1", () => { const { port } = socket.address(); socket.close(() => resolve(port)); });
 });
 
-/** Registers a test that runs `body(call, t)` on a private VICE. */
-function viceTest(name, body) {
+/** Registers a test that runs `body(call)` on a private VICE; `tools` are the external commands that it needs. */
+function viceTest(name, body, { tools = [] } = {}) {
   test(`real VICE: ${name}`, async (t) => {
-    const vice = gateVice(t, { display: true });
+    const vice = gateVice(t, { display: true, tools });
     if (!vice) return;
     const port = await freePort();
-    await withViceLock(() => realViceSession({ port, display: ":155", vice }, (call) => body(call, t)));
+    await withViceLock(() => realViceSession({ port, display: ":155", vice }, body));
   });
 }
 
@@ -45,3 +48,18 @@ viceTest("profile_frame finds the end of a routine and names an exit that is not
   assert.match(routines[2].note, /exit \$[0-9A-F]{4} was not reached/);
   assert.equal(routines[0].note, undefined);
 });
+
+viceTest("a zero-page variable defined with = in a 64tass project is known by its name", async (call) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "journey-project-"));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "src", "main.asm"), "lives = $02\n * = $c000\nstart lda #3\n sta lives\nl inc lives\n jmp l\n");
+  fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify({
+    name: "vars", toolchain: { kind: "64tass" }, sources: ["src/main.asm"], entry: "src/main.asm",
+    segments: [{ name: "code", start: 0xc000, end: 0xcfff, kind: "code" }],
+  }));
+  const built = await call("c64_project", { op: "build", dir });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  await call("c64_program", { op: "run_prg", path: built.prgPath });
+  const traced = await call("c64_debug", { op: "trace", address: "lives", maxHits: 5 });
+  assert.match(JSON.stringify(traced), /INC .*l\b/, "the store to the variable is traced by its name");
+}, { tools: ["64tass"] });

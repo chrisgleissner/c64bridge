@@ -255,7 +255,7 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
   };
   if (ok && output.prg) {
     writeFileAtomic(prgFile, output.prg);
-    writeFileAtomic(labelsFile, viceLabelText(output.labels));
+    writeFileAtomic(labelsFile, viceLabelText(output.labels, output.constants));
     result.prgPath = prgFile;
     result.labelsPath = labelsFile;
     if (described) result.start = described.start;
