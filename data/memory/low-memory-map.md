@@ -89,7 +89,17 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$00C7` | 199 | RVS | Reverse‑video flag | — | — | — | CHR$(18)/CHR$(146) toggle; clears on CR. |
 | `$00C8–$00CA` | 200–202 | INDX/LXSP | Input line end / start X,Y | — | — | — | Logical lines. |
 | `$00CB` | 203 | SFDX | Current key matrix code | — | keyboard | — | Used with KEYTAB tables. |
-| `$00D1` | 209 | — | Ptr: current screen line | — | — | — | USER ($F3) follows color RAM. |
+| `$00CC` | 204 | **BLNSW** | Cursor switch | — | — | — | 0 = the cursor blinks, other = off. | <!-- A:MEM-129 -->
+| `$00CD–$00CE` | 205–206 | BLNCT/GDBLN | Blink countdown / character under the cursor | — | — | — | — | <!-- A:MEM-129 -->
+| `$00CF` | 207 | BLNON | Blink phase | — | — | — | 1 = the character under the cursor is shown reversed. | <!-- A:MEM-129 -->
+| `$00D0` | 208 | CRSW | CHRIN source | — | — | — | 0 = keyboard; other = the entered screen line is being read. | <!-- A:MEM-011 -->
+| `$00D1–$00D2` | 209–210 | PNT | Ptr: current screen line | — | — | — | USER ($F3) follows color RAM. |
+| `$00D3` | 211 | **PNTR** | Cursor column | — | — | — | 0–79 in the logical line. Set column and row with PLOT (`$FFF0`). | <!-- A:MEM-130 -->
+| `$00D4` | 212 | CITSW | Quote mode | — | — | — | 0 = off; else control characters print as symbols. | <!-- A:MEM-130 -->
+| `$00D5` | 213 | LNMX | Last column of the logical line | — | — | — | 39 or 79. | <!-- A:MEM-011 -->
+| `$00D6` | 214 | **TBLX** | Cursor row | — | — | — | 0–24. | <!-- A:MEM-130 -->
+| `$00D7` | 215 | — | Character being printed | — | — | — | Scratch of the screen editor. | <!-- A:MEM-130 -->
+| `$00D8` | 216 | INSRT | Pending inserts (INST) | — | — | — | — | <!-- A:MEM-011 -->
 | `$00D9–$00F2` | 217–242 | LDTB1 | **Screen line link table** | — | — | — | 26 bytes: 25 line entries at `$D9-$F1` plus a 26th entry at `$F2` that no screen line uses; the high bit marks the first line of a logical line. |
 | `$00F3–$00F6` | 243–246 | **USER/KEYTAB** | Color RAM ptr / keyboard table vector | — | — | — | KEYTAB→tables at $EB81/$EBC2/$EC03/$EC78. |
 | `$00F7–$00FA` | 247–250 | **RIBUF/ROBUF** | RS‑232 input/output buffer ptrs | — | — | — | 256‑byte rings at top of RAM. |
@@ -114,7 +124,20 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$026D–$0276` | 621–630 | **SAT** | Table: secondary address per LFN | — | — | — | 10 entries. |
 | `$0277–$0280` | 631–640 | **KEYD** | **Keyboard buffer (FIFO)** | — | IRQ keyboard | dequeued chars | Max length set by $0289 (649). Supports “dynamic keyboard”. |
 | `$0281–$0284` | 641–644 | **MEMSTR/MEMSIZ** | OS bottom/top of memory pointers | — | RAMTAS | — | Set by RAM test; RS‑232 OPEN lowers the top by 512 for buffers. |
+| `$0285` | 645 | TIMOUT | Timeout flag for IEEE cards | — | — | — | — |
+| `$0286` | 646 | **COLOR** | Current text colour | — | — | — | 0–15; the colour of the next printed characters. | <!-- A:MEM-130 -->
+| `$0287` | 647 | GDCOL | Colour under the cursor | — | — | — | — |
 | `$0288–$0289` | 648–649 | HIBASE/XMAX | Screen page base / max KEYD size | — | — | — | Screen base page used with $ECF0 low‑byte table. |
+| `$028A` | 650 | **RPTFLG** | Key repeat | — | — | — | 0 = cursor, INST/DEL and space keys, `$80` = all keys, `$40` = none. | <!-- A:MEM-131 -->
+| `$028B–$028C` | 651–652 | KOUNT/DELAY | Key repeat speed / delay counters | — | — | — | — |
+| `$028D` | 653 | **SHFLAG** | Keys held now | — | — | — | Bit 0 = SHIFT, bit 1 = C=, bit 2 = CTRL. | <!-- A:MEM-131 -->
+| `$028E–$0290` | 654–656 | — | Previous SHFLAG / vector to the keyboard decoding (default `$EB48`) | — | — | — | — | <!-- A:MEM-131 -->
+| `$0291` | 657 | **MODE** | Character set switch by SHIFT and C= | — | — | — | 0 = allowed, `$80` = locked. | <!-- A:MEM-131 -->
+| `$0292` | 658 | AUTODN | Scroll at the last line | — | — | — | 0 = on. |
+| `$0293–$02A1` | 659–673 | M51CTR/ENABL | RS‑232, tape and CIA 2 NMI state | — | — | — | — |
+| `$02A2–$02A5` | 674–677 | — | Tape and screen editor scratch | — | — | — | — |
+| `$02A6` | 678 | — | Video standard | — | — | — | 1 = PAL, 0 = NTSC, set at reset. | <!-- A:MEM-015 -->
+| `$02A7–$02FF` | 679–767 | — | Unused | — | — | — | 89 bytes free. |
 
 ### Page 3 — KERNAL/BASIC Vectors & **Cassette Buffer** <!-- A:MEM-016 -->
 
@@ -123,10 +146,58 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$0300–$030B` | 768–779 | **BASIC RAM vectors** | Pointers to BASIC core routines (editable) | — | — | — | Copied from ROM @ $E447; used for wedges/overrides. |
 | `$030C–$030F` | 780–783 | SAREG/SXREG/SYREG/SPREG | A, X, Y, P loaded before and saved after `SYS` | — | — | — | — |
 | `$0310–$0312` | 784–786 | USRPOK/USRADD | `JMP` opcode + address called by `USR` | — | — | — | Default address `$B248` (ILLEGAL QUANTITY). |
-| `$0314–$0333` | 788–819 | **KERNAL RAM vectors** | CHRIN/CHROUT/STOP/GETIN/etc. | — | — | — | IOPEN/ICLOSE/ICHKIN/ICKOUT/ICLRCH/IBASIN/IBSOUT/ISTOP/IGETIN/ICLALL/USRCMD/ILOAD/ISAVE. |
+| `$0314–$0333` | 788–819 | **KERNAL RAM vectors** | IRQ, BRK, NMI and the KERNAL file and I/O routines | — | — | — | One address each: table below. |
 | `$0334–$033B` | 820–827 | — | Unused | — | — | — | 8 bytes free. |
 | `$033C–$03FB` | 828–1019 | **TBUFFER** | **Cassette buffer** (192 bytes) | — | tape I/O | — | Reusable if **no tape**: ML stash or VIC‑II data (sprites **13** @ $0340–$037F, **14** @ $0380–$03BF). Header/data block formats; id byte at $033C. |
 | `$03FC–$03FF` | 1020–1023 | — | Unused | — | — | — | 4 free bytes. |
+
+### KERNAL RAM vectors: address of each hook (IRQ, NMI, CHROUT, STOP, LOAD) <!-- A:MEM-132 -->
+
+The low byte is at the address shown, the high byte follows. The defaults are the same in 901227-02 and -03; `RESTOR` (`$FF8A`) writes them back.
+
+| Address | Name | Used by | Default |
+|:--|:--|:--|:--|
+| `$0314` | CINV | IRQ | `$EA31` |
+| `$0316` | CBINV | BRK | `$FE66` |
+| `$0318` | NMINV | NMI (RESTORE key) | `$FE47` |
+| `$031A` | IOPEN | OPEN `$FFC0` | `$F34A` |
+| `$031C` | ICLOSE | CLOSE `$FFC3` | `$F291` |
+| `$031E` | ICHKIN | CHKIN `$FFC6` | `$F20E` |
+| `$0320` | ICKOUT | CHKOUT `$FFC9` | `$F250` |
+| `$0322` | ICLRCH | CLRCHN `$FFCC` | `$F333` |
+| `$0324` | IBASIN | CHRIN `$FFCF` | `$F157` |
+| `$0326` | IBSOUT | CHROUT `$FFD2` | `$F1CA` |
+| `$0328` | ISTOP | STOP `$FFE1` | `$F6ED` |
+| `$032A` | IGETIN | GETIN `$FFE4` | `$F13E` |
+| `$032C` | ICLALL | CLALL `$FFE7` | `$F32F` |
+| `$032E` | USRCMD | unused | `$FE66` |
+| `$0330` | ILOAD | LOAD `$FFD5` | `$F4A5` |
+| `$0332` | ISAVE | SAVE `$FFD8` | `$F5ED` |
+
+### Disable RUN/STOP and RUN/STOP+RESTORE <!-- A:KRN-035 -->
+
+Point the STOP vector at a routine that reports "not pressed". BASIC and the KERNAL NMI routine both ask through it.
+
+```asm
+        lda #<nostop
+        sta $0328
+        lda #>nostop
+        sta $0329
+        rts
+nostop: lda #$ff            ; Z = 0: not pressed
+        rts
+```
+
+RESTORE alone still causes an NMI: see `c64://io/cia/spec`. <!-- A:GDEV-670 -->
+
+### Key repeat, SHIFT and CONTROL, cursor
+
+These work while the KERNAL IRQ runs.
+
+- Make all keys repeat: `lda #$80 / sta $028a` (BASIC `POKE 650,128`). <!-- A:MEM-131 -->
+- Detect SHIFT, C= or CONTROL held without another key: `lda $028d`, then `and #1`, `and #2` or `and #4`. <!-- A:MEM-131 -->
+- Lock the upper/lower case switch by SHIFT and C=: `lda #$80 / sta $0291`. <!-- A:MEM-131 -->
+- Turn the cursor on while your program waits for a key with GETIN: `lda #0 / sta $cc`. Turn it off with `lda #1 / sta $cc` while `$CF` is 0; in the other phase a reversed character stays on the screen. <!-- A:MEM-129 -->
 
 ---
 
