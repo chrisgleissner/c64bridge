@@ -643,7 +643,7 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 | `save_memory` | Save memory to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `search_memory` | Search memory for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `wait_for_text` | Poll the screen for a substring or regex. | `pattern` | `isRegex=false`, `caseInsensitive=true`, `timeoutMs=3000`, `intervalMs=100` | ✅ | ✅ | ✅ |
-| `wait_until` | Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
+| `wait_until` | Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
 | `write` | Write hex bytes into RAM. Supports verification. | `address`, `bytes` | `verify=false`, `expected`, `mask`, `abortOnMismatch=true` | ✅ | ✅ | ✅ |
 
 #### c64_printer
@@ -669,8 +669,8 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
 | `run_prg` | Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Supports verification. | `path` | `location`, `symbolsFile`, `verify=false`, `machine` | ✅ | ✅ | ✅ |
-| `upload_run_asm` | Assemble 6502/6510 source (program, or path of a host file; ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | — | `program`, `path`, `verify=false`, `listing` | ✅ | ✅ | ✅ |
-| `upload_run_basic` | Tokenize BASIC v2 source (program, or path of a host file), upload and run it; verify:true reports BASIC errors with their line. Supports verification. | — | `program`, `path`, `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
+| `upload_run_asm` | Assemble 6502/6510 (program or a host path; ACME, ca65, 64tass syntax; .include/.incbin read host files) and run it. Supports verification. | — | `program`, `path`, `verify=false`, `listing` | ✅ | ✅ | ✅ |
+| `upload_run_basic` | Tokenize BASIC v2 (program or a host path), upload and run it; verify:true reports errors with their line. Supports verification. | — | `program`, `path`, `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
 
 #### c64_project
 
