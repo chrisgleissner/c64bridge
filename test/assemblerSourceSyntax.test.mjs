@@ -1,0 +1,80 @@
+// What src/tools/translation/assembler.ts adds to the assembler of 6502-toolkit in the source text: <> and ><, the anonymous
+// labels + and -, and .null. The bytes are compared with 64tass where it is installed.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { AssemblyError, assembleWithDiagnostics, assemblyToPrg, assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
+
+const HAVE_64TASS = !spawnSync("64tass", ["--version"]).error;
+const bytes = (source, options) => Buffer.from(assemblyToPrg(`* = $c000\n${source}`, options)).subarray(2).toString("hex");
+
+/** Sources that 64tass and the built-in assembler must assemble to the same bytes. */
+const SAME = {
+  "not equal": [".byte 3 <> 4, 3 <> 3, 3 >< 4, 3 >< 3", "01000100"],
+  "conditional assembly": ["MODE = 2\n .if MODE <> 1\n .byte $aa\n .else\n .byte $bb\n .endif", "aa"],
+  "byte selectors and comparisons keep their meaning": ["v = $1234\n .byte <v, >v, (1 < 2), (1 > 2), (1 <= 1), <(v+1) ; a <> b\n .text \"<>\"", "341201000135" + "3c3e"],
+  "anonymous labels": ["-\tlda $d012\n\tbne -\n\tbeq +\n\tnop\n+\trts\n-\n-\tnop\n\tjmp --\n\tbcc ++\n+\tnop\n+\trts", undefined],
+  "anonymous labels and named ones": ["start\tldx #2\n-\tdex\n\tbne -\nnext\tbne -\n\tbeq +\nlast\tnop\n+\trts", undefined],
+  "terminated text": ["\t.null \"HI\" ; two letters\nx:\t.null \"A;B\", 13\n\t.byte 1", "4849004" + "13b420d0001"],
+};
+
+test("<>, anonymous labels and .null give the bytes of 64tass", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asm-syntax-"));
+  for (const [name, [source, expected]] of Object.entries(SAME)) {
+    if (expected !== undefined) assert.equal(bytes(source), expected, name);
+    if (!HAVE_64TASS) continue;
+    const file = path.join(dir, "a.asm");
+    fs.writeFileSync(file, `* = $c000\n${source}\n`);
+    const run = spawnSync("64tass", ["-q", "-C", "-o", path.join(dir, "a.prg"), file], { encoding: "utf8" });
+    assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+    assert.equal(bytes(source), fs.readFileSync(path.join(dir, "a.prg")).subarray(2).toString("hex"), name);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a source that defines -- or ++ uses the labels of ACME, where the number of signs is part of the name", () => {
+  assert.equal(bytes("--\tnop\n-\tnop\n\tbne --\n\tbne -\n\tbeq ++\n+\tnop\n++\trts"), "eaead0fcd0fbf001ea60");
+});
+
+test("anonymous labels do not end the scope of local labels", () => {
+  assert.equal(bytes("s:\tnop\n.l:\tnop\n-\tbne -\n\tbne .l\n\trts"), "eaead0fed0fb60");
+});
+
+test("results show the original text and no generated label", () => {
+  const source = "* = $c000\n.if 1 <> 2\n- lda $d012 ; x <> y\n bne -\n.fi\n .null \"A\"\nend: rts";
+  const { symbols } = assemblyToPrgDetailed(source);
+  assert.deepEqual([...symbols], [["end", 0xc007]]);
+  const result = assembleWithDiagnostics(source);
+  assert.deepEqual([...result.symbols.keys()], ["end"]);
+  assert.deepEqual(result.listing.map((entry) => entry.text.trim()), ["- lda $d012 ; x <> y", "bne -", '.null "A"', "end: rts"]);
+  assert.deepEqual(result.listing[0].labels, [".anonymous"]);
+});
+
+test("errors name the original source, and only the first one lists the directives", () => {
+  const failing = " .foo\n .if 1 <> q\n .endif\n .bar";
+  const { diagnostics } = assembleWithDiagnostics(failing);
+  assert.deepEqual(diagnostics.filter((d) => d.line === 2)[0].text, ".if 1 <> q");
+  const lists = diagnostics.filter((d) => /supported: \.org/.test(d.message));
+  assert.deepEqual(lists.map((d) => d.line), [1]);
+  assert.match(lists[0].message, /\.null/);
+  assert.match(diagnostics.find((d) => d.line === 4).message, /^unsupported directive \.bar/);
+  assert.throws(() => assemblyToPrg(" .if q <> 1\n .endif", { fileName: "a.asm" }), (error) => error instanceof AssemblyError
+    && /a\.asm:1/.test(error.message) && /\.if q <> 1/.test(error.message) && error.location.text === " .if q <> 1");
+  assert.throws(() => assemblyToPrg(" .include \"x\"", { resolveInclude: () => { throw new TypeError("no"); } }), /no/);
+});
+
+test("an anonymous label that cannot be resolved for certain is an error, not another address", () => {
+  const message = (source, options) => assembleWithDiagnostics(source, options).diagnostics.filter((d) => d.severity === "error").map((d) => d.message).join(" | ");
+  assert.match(message(" bne -"), /needs its counterpart in the same file/);
+  assert.match(message(".macro m\n- nop\n bne -\n.endmacro\n m"), /outside macro and repeat bodies/);
+  const include = { resolveInclude: () => "- nop\n bne -\n" };
+  assert.match(message("- nop\n .include \"x\"\n bne -", include), /needs its counterpart in the same file/);
+  assert.equal(message("- nop\n bne -\n .include \"x\"\n .include \"x\"", include), "");
+  // The nearest label lies in a branch that .if leaves out.
+  assert.match(message("- nop\n .if 0\n- nop\n .fi\n bne -"), /Undefined symbol the anonymous label - of line 3/);
+  assert.match(message("s: nop\n.l: nop\n- nop\nt: bne -"), /Undefined symbol the anonymous label - of line 3/);
+  assert.equal(message("- nop\n .include \"y\"\n bne +\n+ rts", { resolveInclude: () => ({ contents: " .byte 1 <> 2", fileName: "y.asm" }) }), "");
+});

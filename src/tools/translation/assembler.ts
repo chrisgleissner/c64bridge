@@ -1,1 +1,217 @@
+/**
+ * The assembler of the `6502-toolkit` package with three additions that are made in the source text before it is assembled:
+ * `<>` and `><` mean "not equal" (ca65, 64tass and ACME; the toolkit reads `a <> b` as `a < (>b)`), the anonymous labels
+ * `+` and `-` of 64tass and ACME, and `.null` of 64tass. Line numbers stay the same, and the texts of the results are those
+ * of the original source.
+ */
+import {
+  AssemblyError,
+  assembleWithDiagnostics as toolkitDiagnostics,
+  assemblyToPrgDetailed as toolkitDetailed,
+  type AssembleOptions,
+  type AssembleWithDiagnosticsOptions,
+  type AssemblyResult,
+  type DiagnosticsResult,
+} from "6502-toolkit/assembler";
+
 export * from "6502-toolkit/assembler";
+
+type SourceLocation = AssemblyError["location"];
+
+const BLOCK_OPEN = /^\s*(?:[A-Za-z_.][\w.]*:?\s+)*\.(?:macro|mac|repeat|rept)\b/i;
+const BLOCK_CLOSE = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*\.(?:endmacro|endmac|endm|endrepeat|endrep|endrept)\b/i;
+const INCLUDE = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*(?:\.?include\b|!source\b|!src\b)/i;
+const LOCAL_LABEL = /^\s*\.[\w.]+:/m;
+const DEFINITION = /^(\s*)(\++|-+)(?=\s|$)/;
+const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\++|-+)(\s*)$/;
+const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
+
+const SUPPORTED_LIST = /; supported: \.org.*?(?= \(a local label|$)/s;
+
+/** Splits a source line into its code and its comment, with every string blanked out in `bare`, which has the length of `code`. */
+function splitLine(line: string): { code: string; bare: string; comment: string } {
+  let bare = "";
+  let quote: string | undefined;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quote) {
+      if (char === "\\" && index + 1 < line.length) { bare += "__"; index += 1; continue; }
+      if (char === quote) quote = undefined;
+      bare += "_";
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      bare += "_";
+    } else if (char === ";" || (char === "/" && line[index + 1] === "/")) {
+      return { code: line.slice(0, index), bare, comment: line.slice(index) };
+    } else bare += char;
+  }
+  return { code: line, bare, comment: "" };
+}
+
+/** Rewrites the sources of one assembly and turns the texts of its results back into those of the original. */
+class SourceRewriter {
+  private count = 0;
+  private readonly labels = new Map<string, { sign: string; line: number }>();
+  /** Changed lines by `file:line`; a file that is included twice has two versions of a line. */
+  private readonly changed = new Map<string, Array<{ from: string; to: string }>>();
+
+  rewrite(source: string, file: string): string {
+    const lines = source.replace(/\r\n?/g, "\n").split("\n");
+    const result = this.anonymousLabels(lines).map((line, index) => {
+      const rewritten = this.rewriteLine(line);
+      if (rewritten !== lines[index]) {
+        const key = `${file}:${index + 1}`;
+        this.changed.set(key, [...(this.changed.get(key) ?? []), { from: lines[index]!, to: rewritten }]);
+      }
+      return rewritten;
+    });
+    return result.join("\n");
+  }
+
+  private rewriteLine(line: string): string {
+    const { code, bare, comment } = splitLine(line);
+    let text = code;
+    for (const match of bare.matchAll(/<>|></g)) text = `${text.slice(0, match.index)}!=${text.slice(match.index + 2)}`;
+    const terminated = /\.null\b/i.test(bare) ? NULL_TEXT.exec(text) : null;
+    if (terminated) text = `${terminated[1]}.text${terminated[2]}, 0${terminated[3]}`;
+    return text + comment;
+  }
+
+  /**
+   * Gives every anonymous label outside a macro or repeat body a name and puts the names into the branches and jumps to it.
+   * In 64tass `--` is the second `-` before; in ACME it is a label written `--`, which a source shows by defining one.
+   * A reference that needs a label from another file, or from beyond an include, stays as it is and is an error.
+   */
+  private anonymousLabels(lines: readonly string[]): string[] {
+    const parts = lines.map(splitLine);
+    if (!parts.some(({ bare }) => DEFINITION.test(bare))) return [...lines];
+    const prefix = parts.some(({ bare }) => LOCAL_LABEL.test(bare)) ? "." : "";
+    const definitions: Array<{ line: number; signs: string; name: string }> = [];
+    const includes: number[] = [];
+    const inBlock: boolean[] = [];
+    let depth = 0;
+    for (const [line, { bare }] of parts.entries()) {
+      if (BLOCK_CLOSE.test(bare)) depth = Math.max(0, depth - 1);
+      else if (BLOCK_OPEN.test(bare)) depth += 1;
+      inBlock.push(depth > 0);
+      if (depth > 0) continue;
+      if (INCLUDE.test(bare)) includes.push(line);
+      const signs = DEFINITION.exec(bare)?.[2];
+      if (!signs) continue;
+      const name = `${prefix}anon__${(this.count += 1)}`;
+      definitions.push({ line, signs, name });
+      this.labels.set(name, { sign: signs, line: line + 1 });
+    }
+    const acme = definitions.some(({ signs }) => signs.length > 1);
+    const names = new Map(definitions.map(({ line, name }) => [line, name]));
+    const find = (line: number, signs: string): string | undefined => {
+      const back = signs[0] === "-";
+      const candidates = definitions.filter((d) => (acme ? d.signs === signs : d.signs === signs[0]) && (back ? d.line <= line : d.line > line));
+      const distance = acme ? 1 : signs.length;
+      const found = back ? candidates[candidates.length - distance] : candidates[distance - 1];
+      if (!found) return undefined;
+      const [from, to] = back ? [found.line, line] : [line, found.line];
+      return includes.some((include) => include > from && include < to) ? undefined : found.name;
+    };
+    return parts.map(({ code, comment }, line) => {
+      if (inBlock[line]) return lines[line]!;
+      const name = names.get(line);
+      const named = name ? code.replace(DEFINITION, `$1${name}:`) : code;
+      const reference = REFERENCE.exec(named);
+      const target = reference && find(line, reference[2]!);
+      return (target ? `${reference[1]}${target}${reference[3]}` : named) + comment;
+    });
+  }
+
+  /** The original text of a line; `text` may be trimmed. */
+  original(file: string, line: number, text: string): string {
+    const known = this.changed.get(`${file}:${line}`);
+    const exact = known?.find(({ to }) => to === text);
+    return exact?.from ?? known?.find(({ to }) => to.trim() === text)?.from.trim() ?? text;
+  }
+
+  message(text: string): string {
+    return text
+      .replace(/"?\.?anon__\d+"?/g, (name) => {
+        const label = this.labels.get(name.replace(/"/g, ""));
+        return label ? `the anonymous label ${label.sign} of line ${label.line}` : name;
+      })
+      .replace(/Anonymous labels \(\+ and -, as in 64tass and ACME\) are not supported/, "An anonymous label (+ or -) needs its counterpart in the same file, outside macro and repeat bodies")
+      .replace(".text/.ascii ;", ".text/.ascii/.null ;");
+  }
+
+  isGenerated(name: string): boolean { return this.labels.has(name); }
+
+  error(error: AssemblyError): AssemblyError {
+    const { location } = error;
+    const where: SourceLocation = { ...location, text: this.original(location.file, location.line, location.text) };
+    const result = new AssemblyError(this.message(error.detail), where);
+    if (error.suggestions) result.suggestions = error.suggestions;
+    result.fatal = error.fatal;
+    return result;
+  }
+
+  symbols(symbols: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+    return new Map([...symbols].filter(([name]) => !this.isGenerated(name)));
+  }
+}
+
+function prepare<T extends AssembleOptions>(source: string, options: T | undefined): { rewriter: SourceRewriter; text: string; options: T } {
+  const rewriter = new SourceRewriter();
+  const text = rewriter.rewrite(source, options?.fileName ?? "(input)");
+  const include = options?.resolveInclude;
+  return {
+    rewriter, text,
+    options: {
+      ...options,
+      ...(include ? {
+        resolveInclude: (requested: string, from: string) => {
+          const resolved = include(requested, from);
+          if (typeof resolved === "string") return rewriter.rewrite(resolved, requested);
+          return { ...resolved, contents: rewriter.rewrite(resolved.contents, resolved.fileName ?? requested) };
+        },
+      } : {}),
+    } as T,
+  };
+}
+
+/** Assembles and throws the first AssemblyError. */
+export function assemblyToPrgDetailed(source: string, options?: AssembleOptions): AssemblyResult {
+  const { rewriter, text, options: prepared } = prepare(source, options);
+  try {
+    const result = toolkitDetailed(text, prepared);
+    return { ...result, symbols: rewriter.symbols(result.symbols), warnings: result.warnings.map((warning) => rewriter.message(warning)) };
+  } catch (error) {
+    throw error instanceof AssemblyError ? rewriter.error(error) : error;
+  }
+}
+
+export function assemblyToPrg(source: string, options?: AssembleOptions): Uint8Array {
+  return assemblyToPrgDetailed(source, options).prg;
+}
+
+/** Assembles and collects all errors. The list of supported directives is only in the first message that needs it. */
+export function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult {
+  const { rewriter, text, options: prepared } = prepare(source, options);
+  const result = toolkitDiagnostics(text, prepared);
+  let listed = false;
+  const diagnostics = result.diagnostics.map((diagnostic) => {
+    let message = rewriter.message(diagnostic.message);
+    if (SUPPORTED_LIST.test(message)) {
+      if (listed) message = message.replace(SUPPORTED_LIST, "");
+      listed = true;
+    }
+    return { ...diagnostic, message, text: rewriter.original(diagnostic.file, diagnostic.line, diagnostic.text) };
+  });
+  return {
+    ...result,
+    diagnostics,
+    ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
+    listing: result.listing.map((entry) => ({
+      ...entry,
+      text: rewriter.original(entry.file, entry.line, entry.text),
+      // A name with a leading dot is a local label for the cycle analysis, which does not begin a new routine.
+      ...(entry.labels ? { labels: entry.labels.map((label) => (rewriter.isGenerated(label) ? ".anonymous" : label)) } : {}),
+    })),
+  };
+}

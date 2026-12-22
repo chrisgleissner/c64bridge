@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "6502-toolkit/assembler";
+import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "../../tools/translation/assembler.js";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
 import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
