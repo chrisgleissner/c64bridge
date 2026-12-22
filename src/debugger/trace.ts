@@ -39,6 +39,8 @@ export interface TraceHit {
   readonly value?: number;
   readonly from?: string;
   readonly cycle: number;
+  /** Which of the watched places it hit, from 0. */
+  readonly place?: number;
 }
 
 export interface TraceRecord {
@@ -49,6 +51,8 @@ export interface TraceRecord {
   readonly before: number;
   readonly after: number;
   readonly ended: "frames" | "hits" | "stopped" | "time";
+  /** The clock when a place had its share of the hits and was no longer watched, by place. */
+  readonly unwatched?: ReadonlyMap<number, number>;
   /** A stop that the trace did not cause: the user's own checkpoint or a JAM. The CPU stays stopped there. */
   readonly stop?: ControlledStop;
   /** The routine that was called first has not returned. */
@@ -78,6 +82,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   const pace = paced(cpu, budget);
   /** Checkpoints with the number of their hits. */
   const watching = new Map<number, number>();
+  const placeOf = new Map<number, number>();
+  const unwatched = new Map<number, number>();
   const unwatch = async (ids: Iterable<number> = [...watching.keys()]) => { for (const id of ids) { await client.checkpointDelete(id); watching.delete(id); } };
   // A place that runs all the time must not use up the hits of the others.
   const each = Math.ceil(options.maxHits / rangesOf(options).length);
@@ -94,6 +100,7 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
     for (const [index, range] of rangesOf(options).entries()) {
       const { id } = await client.checkpointCreate({ ...range, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations });
       watching.set(id, 0);
+      placeOf.set(id, index);
       if (options.condition) await client.checkpointSetCondition(id, options.condition);
     }
     // Before the history starts, because VICE resets the CPU for a moment to wake it.
@@ -123,9 +130,11 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       }
       if (stop.checkpointIds.some((id) => watching.has(id)) && ended !== "hits") {
         const hit = await describeHit(client, registers, history, stack, options, symbols, cache);
-        if (hit) hits.push(hit);
+        if (hit) hits.push({ ...hit, place: placeOf.get(stop.checkpointIds.find((id) => watching.has(id))!)! });
         for (const id of stop.checkpointIds) if (hit && watching.has(id)) watching.set(id, watching.get(id)! + 1);
-        await unwatch([...watching].filter(([, count]) => count >= each).map(([id]) => id));
+        const done = [...watching].filter(([, count]) => count >= each).map(([id]) => id);
+        for (const id of done) unwatched.set(placeOf.get(id)!, hit?.cycle ?? 0);
+        await unwatch(done);
         if (watching.size === 0) ended = "hits";
       }
       if (returned) {
@@ -147,7 +156,13 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   }
   if (foreign) cpu.leaveStopped(foreign);
   const after = await client.memGet(start, start);
-  return { hits, cycles, frameCycles, cyclesPerLine: timing.cyclesPerLine, before: watched[0]!, after: after[0]!, ended, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
+  return { hits, cycles, frameCycles, cyclesPerLine: timing.cyclesPerLine, before: watched[0]!, after: after[0]!, ended, unwatched, ...(foreign ? { stop: foreign } : {}), ...(called && options.entry !== options.image?.entry ? { unreturned: true } : {}) };
+}
+
+/** The clock at the first instruction since the history was emptied. */
+async function firstCycle(client: TraceMonitor, metadata: readonly ViceRegisterMetadata[]): Promise<number | undefined> {
+  const [first] = await client.cpuHistoryGet(FIRST_SLICE, 0, metadata);
+  return first && Number(first.cycle);
 }
 
 export interface CalledRoutine {
