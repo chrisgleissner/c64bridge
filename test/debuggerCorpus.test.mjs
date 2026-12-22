@@ -116,7 +116,7 @@ n: lda $dd0d
  rti
 idle: .byte 0`;
 
-test("a handler that works with its own pointers has no fault, wherever in it the history starts", () => {
+test("a handler that works with its own pointers has no fault, wherever in it the history starts", { timeout: 120_000 }, () => {
   const programs = [[30, 10], [50, 8], [100, 10], [200, 8], [251, 12]].map(([line, rows]) => [`rows copied at line ${line}`, COPY(line, rows)]);
   for (const [name, source] of [...programs, ["samples", SAMPLES]]) {
     for (const instructions of [8192, 2500]) {

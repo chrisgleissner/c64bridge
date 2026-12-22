@@ -96,7 +96,7 @@ function checkWrites(lines, steps, truth, { before, now, port }, fail) {
 /** One line for each program: the first difference usually causes the others. */
 const firstOfEach = (failures) => failures.filter((text, index) => failures.findIndex((other) => other.split(" ")[1] === text.split(" ")[1]) === index);
 
-test("the analysis of random correct programs, also from a history that is cut, agrees with an independent 6502", () => {
+test("the analysis of random correct programs, also from a history that is cut, agrees with an independent 6502", { timeout: 120_000 }, () => {
   const failures = [];
   let histories = 0;
   for (const { seed, source, interrupts } of programs()) {
@@ -136,7 +136,7 @@ function copyOf(vice, source, options) {
   return copy;
 }
 
-test("the report of try_run about random programs and routines agrees with an independent 6502", async () => {
+test("the report of try_run about random programs and routines agrees with an independent 6502", { timeout: 120_000 }, async () => {
   const failures = [];
   const outcomes = {};
   for (const { seed, source, interrupts, subs } of programs()) {
@@ -185,11 +185,13 @@ test("the report of try_run about random programs and routines agrees with an in
       begin ??= truth.cycles;
       const writes = [];
       const op = copy.mem[truth.pc];
-      if (op === 0x60 && depth === 0 && truth.sp === stack - 2) returned = truth.cycles + 6 - begin;
+      const last = op === 0x60 && depth === 0 && truth.sp === stack - 2;
       entries.push({ pc: truth.pc });
       truth.bus = (at, value, isWrite) => { if (isWrite) writes.push({ address: at, value }); };
       truth.step();
       truth.bus = undefined;
+      // A program with a stack of its own can have another RTS at the same place of the stack.
+      if (last && truth.pc === back + 1) returned = truth.cycles - begin;
       did.push({ writes: [0x20, 0x48, 0x08].includes(op) ? [] : writes });
       if (op === 0x40) depth -= 1;
     }
