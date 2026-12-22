@@ -269,12 +269,12 @@ test("pictures of one moment with one title have files of their own", async () =
 
 test("a doubt of the assembler stands in both reports, and a program with an error starts no emulator", async () => {
   const doubtful = `* = $c000\nFLAGS = 4\n lda #FLAGS & 4 == 4\nloop: jmp loop\n`;
-  for (const args of [{ cases: [{}] }, { frames: 50 }]) {
+  for (const args of [{ cases: [{}] }, { frames: 50, disk: { files: [] } }]) {
     const { result, text } = await check({ ...args, program: doubtful });
     assert.equal(result.isError ?? false, false, text);
     assert.match(text, /\nLine 3: assemblers read "#FLAGS & 4 == 4" differently: .*Write parentheses\./);
   }
-  for (const args of [{ cases: [{}] }, { frames: 50 }]) {
+  for (const args of [{ cases: [{}] }, { frames: 50, disk: { files: [] } }]) {
     const { result, emulators, text } = await check({ ...args, program: `* = $c000\nloop: jmp nowhere\n` });
     assert.equal(result.isError, true, text);
     assert.match(text, /nowhere/);
