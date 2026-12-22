@@ -39,8 +39,9 @@ export function handlerName(flow: Flow, frame: CallFrame, symbols: Symbols): str
   return `${frame.kind.toUpperCase()} handler ${place(handlerStart(flow, frame), symbols)}`;
 }
 
-/** BASIC and KERNAL ROM and the CHRGET routine in the zero page: code that the program did not write. */
-export const isSystemCode = (pc: number) => (pc >= 0xa000 && pc < 0xc000) || pc >= 0xe000 || (pc >= 0x73 && pc < 0x8b);
+/** BASIC and KERNAL ROM, where the CPU port `port` switches them on, and the CHRGET routine: code that the program did not write. */
+export const isSystemCode = (pc: number, port = 0x37) =>
+  (pc >= 0xa000 && pc < 0xc000 && (port & 3) === 3) || (pc >= 0xe000 && (port & 2) !== 0) || (pc >= 0x73 && pc < 0x8b);
 
 function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   const groups = new Map<string, { count: number; text: string }>();
@@ -102,7 +103,7 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
     const writers = odd.writers.map((index) => flow.steps[index]!);
     const pushes = writers.filter((writer) => writer.op !== JSR);
     // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS.
-    if (writers.every((writer) => isSystemCode(writer.pc))) continue;
+    if (writers.every((writer) => isSystemCode(writer.pc, flow.port))) continue;
     const table = pushes.length === writers.length && odd.writers.length === 2 && odd.at - Math.min(...odd.writers) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
@@ -116,14 +117,17 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
 }
 
 function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
-  const visits = new Map<number, { first: Executed; last: Executed; count: number; falling: boolean; rising: boolean }>();
+  const visits = new Map<number, { first: Executed; last: Executed; count: number; total: number; falling: boolean; rising: boolean }>();
   for (const step of flow.steps) {
-    if (interruptOf(flow, step) || isSystemCode(step.pc)) continue;
+    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
     const seen = visits.get(step.pc);
-    if (!seen) visits.set(step.pc, { first: step, last: step, count: 1, falling: true, rising: true });
+    if (!seen) visits.set(step.pc, { first: step, last: step, count: 1, total: 0, falling: true, rising: true });
     else {
-      seen.falling &&= step.sp < seen.last.sp;
-      seen.rising &&= step.sp > seen.last.sp;
+      // SP wraps from $00 to $FF, so the shorter way round is the change.
+      const change = (step.sp - seen.last.sp) << 24 >> 24;
+      seen.falling &&= change < 0;
+      seen.rising &&= change > 0;
+      seen.total += change;
       seen.last = step;
       seen.count += 1;
     }
@@ -131,14 +135,14 @@ function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
   const drifting = [...visits.values()].filter((visit) => visit.count >= 4 && (visit.falling || visit.rising));
   if (drifting.length === 0) return [];
   const visit = drifting.reduce((best, entry) => (entry.count > best.count ? entry : best));
-  const perPass = (visit.last.sp - visit.first.sp) / (visit.count - 1);
+  const perPass = visit.total / (visit.count - 1);
   const live = new Map<number, number>();
   for (const index of flow.stackWriters) if (index !== undefined) live.set(flow.steps[index]!.pc, (live.get(flow.steps[index]!.pc) ?? 0) + 1);
   const [writer, bytes] = [...live].sort((a, b) => b[1] - a[1])[0] ?? [];
   const culprit = writer === undefined ? undefined : flow.steps.find((step) => step.pc === writer);
   return [{
     kind: "stack_drift",
-    text: `The stack ${perPass < 0 ? "grows" : "shrinks"} by ${Math.abs(Math.round(perPass * 10) / 10)} byte(s) each time the program passes ${place(visit.first.pc, symbols)} (SP $${hex2(visit.first.sp)} -> $${hex2(visit.last.sp)} in ${visit.count} passes)${culprit && perPass < 0 && bytes! >= 3 ? `; ${bytes} bytes left there come from ${at(culprit, symbols)}` : ""}.`,
+    text: `The stack ${perPass < 0 ? "grows" : "shrinks"} by ${Math.abs(Math.round(perPass * 10) / 10)} byte(s) each time the program passes ${place(visit.first.pc, symbols)} (SP $${hex2(visit.first.sp)} -> $${hex2(visit.last.sp)} in ${visit.count} passes${Math.abs(visit.total) > 0xff ? ", around the whole stack page" : ""})${culprit && perPass < 0 && bytes! >= 3 ? `; ${bytes} bytes left there come from ${at(culprit, symbols)}` : ""}.`,
   }];
 }
 
@@ -190,7 +194,7 @@ export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   for (const step of flow.steps) for (let offset = 0; offset < step.size; offset += 1) code.set(step.pc + offset, step);
   const writes = new Map<number, { step: Executed; count: number }>();
   for (const step of flow.steps) {
-    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc)) continue;
+    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, flow.port)) continue;
     const seen = writes.get(step.pc);
     writes.set(step.pc, { step, count: (seen?.count ?? 0) + 1 });
   }

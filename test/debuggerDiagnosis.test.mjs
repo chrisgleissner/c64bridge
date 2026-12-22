@@ -205,6 +205,42 @@ test("overwritten opcodes are a fault of a program that fails, and a remark abou
   assert.match(failed.faults[0], /code was overwritten/);
 });
 
+test("an NMI that the handler never acknowledged is named, because no further one comes", () => {
+  const run = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nnmi: rti", { instructions: 3000, memory: { 0x0318: [0x07, 0xc0] } });
+  const cia = (extra) => ({ mask: 0, pending: 0, controlA: 0, controlB: 0, latchA: 0, latchB: 0, ...extra });
+  const state = (cia2) => ({ vicMask: 0, vicPending: 0, rasterLine: 0, cia1: cia({}), cia2: cia(cia2) });
+  const stuck = report(run, { chips: state({ mask: 1, pending: 1, controlA: 1, latchA: 1024 }) });
+  assert.match(stuck.faults[0], /NMI of CIA2 .* nmi \(\$C007\) .*read \$DD0D/);
+  assert.equal(report(run, { chips: state({ mask: 1, controlA: 1, latchA: 1024 }) }).verdict, "running");
+});
+
+test("a program that left its own code while the ROM goes on running is named", () => {
+  const run = record("*=$c000\nstart: jmp $e100", { instructions: 3000, memory: { 0xe100: [0xee, 0, 4, 0x4c, 0, 0xe1] } });
+  const image = { address: 0xc000, bytes: run.memory.slice(0xc000, 0xc003), entry: 0xc000 };
+  const gone = { ...run, entries: run.entries.slice(500) };
+  const result = report(gone, { image });
+  assert.equal(result.verdict, "fault_found");
+  assert.match(result.faults[0], /None of the last 2500 instructions belongs to the program \(\$C000-\$C002\)/);
+  assert.equal(report(run, { image }).verdict, "running");
+});
+
+test("code in the RAM below the switched-off KERNAL is the program's own and is checked like any other", () => {
+  const source = "*=$e000\nstart: sei\n ldx #0\nmain: pha\n inc $0400\n jmp main";
+  const run = record(source, { instructions: 300 });
+  run.memory[1] = 0x35;
+  const names = () => report(run).faults?.some((fault) => /The stack grows by 1 byte.* PHA at main/.test(fault));
+  assert.ok(names(), report(run).faults.join("\n"));
+  const image = { address: 0xe000, bytes: run.memory.slice(0xe000, 0xe00a), entry: 0xe000 };
+  assert.ok(!report(run, { image }).faults.some((fault) => /None of the last/.test(fault)));
+  run.memory[1] = 0x37;
+  assert.ok(!names(), "with the KERNAL switched on it would be ROM code");
+});
+
+test("a leak that runs around the whole stack page is still a leak", () => {
+  const result = report(record("*=$c000\nstart: sei\nmain: pha\n inc $0400\n jmp main", { instructions: 1500 }));
+  assert.ok(result.faults.some((fault) => /The stack grows by 1 byte.* 500 passes, around the whole stack page/.test(fault)), result.faults.join("\n"));
+});
+
 test("a main loop that jumps to itself is no fault when the program's interrupt does the work; a dark display is mentioned", () => {
   const source = "*=$c000\nstart: cli\nmain: jmp main\nirq: inc $0400\n rti";
   const run = record(source, { instructions: 2000, irqEvery: 500, memory: { 0xfffe: [0x04, 0xc0] } });

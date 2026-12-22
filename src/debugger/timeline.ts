@@ -71,7 +71,7 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
     const entry = steps[frame.entry];
     if (!entry || !inFrames(entry)) return;
     if (frame.kind === "jsr") {
-      if (isSystemCode(frame.from)) return;
+      if (isSystemCode(frame.from, flow.port)) return;
       const known = calls.get(frame.target) ?? { count: 0, cycles: 0, longest: 0, waits: waiting.has(frame.target) };
       calls.set(frame.target, { ...known, count: known.count + 1, cycles: known.cycles + total[index]!, longest: Math.max(known.longest, total[index]!) });
       return;
@@ -83,7 +83,7 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
   });
   for (const step of steps) {
     if (!inFrames(step) || step.cycles === undefined || step.frame !== 0) continue;
-    const name = routineName(step.pc, symbols);
+    const name = routineName(step.pc, symbols, flow.port);
     const known = mainTime.get(name) ?? { cycles: 0, waits: false };
     mainTime.set(name, { cycles: known.cycles + step.cycles, waits: known.waits || waiting.has(step.pc) });
   }
@@ -106,8 +106,8 @@ export function describeTimeline(history: readonly ViceCpuHistoryEntry[], memory
 }
 
 /** Name of the routine around an address: local labels such as `loop1` stay with the code above them. */
-function routineName(pc: number, symbols: Symbols): string {
-  return isSystemCode(pc) ? "ROM" : symbolAt(pc, symbols)?.replace(/\+\d+$/, "") ?? place(pc, symbols);
+function routineName(pc: number, symbols: Symbols, port: number): string {
+  return isSystemCode(pc, port) ? "ROM" : symbolAt(pc, symbols)?.replace(/\+\d+$/, "") ?? place(pc, symbols);
 }
 
 /** Addresses of short loops that only read and compare: the program waits there. */
@@ -141,8 +141,8 @@ function segments(flow: Flow, steps: readonly Executed[], waiting: ReadonlySet<n
     let index = step.frame;
     if (!interrupt) while (index > 0 && (flow.frames[index]!.parent > 0 || flow.frames[index]!.entry < 0)) index = flow.frames[index]!.parent;
     const name = interrupt ? handlerName(flow, interrupt, symbols)
-      : waiting.has(step.pc) ? `wait in ${routineName(step.pc, symbols)}`
-        : index > 0 ? place(flow.frames[index]!.target, symbols).replace(/ \(.*/, "") : routineName(step.pc, symbols);
+      : waiting.has(step.pc) ? `wait in ${routineName(step.pc, symbols, flow.port)}`
+        : index > 0 ? place(flow.frames[index]!.target, symbols).replace(/ \(.*/, "") : routineName(step.pc, symbols, flow.port);
     const previous = list[list.length - 1];
     if (previous?.name === name) { previous.to = step.cycle; previous.cycles += step.cycles ?? 0; } else list.push({ name, from: step.cycle, to: step.cycle, cycles: step.cycles ?? 0 });
   }

@@ -84,6 +84,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (input.chips && input.chips.vicMask & 1 && input.chips.rasterLine > 311) {
     faults.push({ kind: "raster_line_unreachable", text: `The raster interrupt waits for line ${input.chips.rasterLine}, which does not exist ($D012 and bit 7 of $D011): it never comes.` });
   }
+  if (input.chips && input.chips.cia2.mask & input.chips.cia2.pending && !flow.frames.some((frame) => frame.kind === "nmi")) {
+    const vector = memory[1]! & 2 ? 0x0318 : 0xfffa;
+    faults.push({ kind: "nmi_not_acknowledged", text: `The NMI of CIA2 stays pending, so no further NMI comes: the handler ${place(memory[vector]! | (memory[vector + 1]! << 8), symbols)} must read $DD0D to acknowledge it.` });
+  }
+  const { image } = input;
+  if (image && !idle && !basic && flow.steps.length >= 1000 && flow.steps.every((step) => isSystemCode(step.pc, flow.port))) {
+    faults.push({ kind: "left_program", text: `None of the last ${flow.steps.length} instructions belongs to the program (${place(image.address, new Map())}-${place(image.address + image.bytes.length - 1, new Map())}); only ROM code runs. The program returned or crashed: try_run with its start address shows where.` });
+  }
   const counter = input.frameCounter;
   const counted = counter === undefined ? 0 : flow.steps.filter((step) => step.ea === counter && step.access !== "load").length;
   if (counter !== undefined && counted === 0 && cycles > FRAME_CYCLES * 1.2) {
@@ -102,7 +110,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   ];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
-  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc);
+  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, flow.port);
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
   const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
   return {

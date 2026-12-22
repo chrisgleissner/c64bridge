@@ -66,6 +66,8 @@ export interface Flow {
   readonly oddReturns: OddReturn[];
   /** Index of the instruction that wrote each stack byte that is still in use ($0100-$01FF by low byte). */
   readonly stackWriters: ReadonlyArray<number | undefined>;
+  /** The CPU port at the end: which ROMs are switched on. */
+  readonly port: number;
 }
 
 const BRANCHES: Readonly<Record<number, readonly [mask: number, set: boolean]>> = {
@@ -262,7 +264,7 @@ export function analyzeFlow(entries: readonly ViceCpuHistoryEntry[], memory?: Ui
     step.cycles = elapsed;
     step.stolen = Math.max(0, elapsed - ownCycles(step));
   }
-  return { steps, frames, oddReturns, stackWriters };
+  return { steps, frames, oddReturns, stackWriters, port: memory?.[1] ?? 0x37 };
 }
 
 function resolveMemory(steps: Executed[], memory: Uint8Array | undefined): void {
