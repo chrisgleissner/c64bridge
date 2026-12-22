@@ -172,8 +172,6 @@ function pathsOf(body: readonly Instr[]): Path[] {
 }
 
 function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number>, marked: (e: ListingEntry) => boolean): Handler[] {
-  const names = new Map<number, string>();
-  for (const [name, address] of symbols) if (!names.has(address)) names.set(address, name);
   const addresses = new Map<number, { name: string; entry: Entry; nmiOnly: boolean }>();
   const note = (address: number, name: string, entry: Entry | undefined, nmi: boolean) => {
     const old = addresses.get(address);
@@ -209,7 +207,7 @@ function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number
   const handlers: Handler[] = [];
   for (const [address, info] of addresses) {
     const from = all.findIndex((i) => i.entry.address === address);
-    if (from >= 0) handlers.push({ name: names.get(address) ?? info.name, start: all[from]!, body: collectBody(all, from), entry: info.entry, nmiOnly: info.nmiOnly });
+    if (from >= 0) handlers.push({ name: info.name, start: all[from]!, body: collectBody(all, from), entry: info.entry, nmiOnly: info.nmiOnly });
   }
   return handlers;
 }

@@ -10,7 +10,7 @@ import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
 import { addressSchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
 import { assemblyToPrgDetailed } from "./translation/assembler.js";
-import { getProgramImage, getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
+import { getProgramImage, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext } from "./types.js";
 
 /** Publishes a short JSON schema; the full checks and their messages stay in the parser. */
@@ -101,7 +101,7 @@ function patchBytes(address: number, text: unknown, path: string): { bytes: Uint
   const hex = text.trim().replace(/^\$/, "").replace(/\s+/g, "");
   if (/^([0-9a-f]{2})+$/i.test(hex)) return { bytes: Uint8Array.from(Buffer.from(hex, "hex")) };
   const names = new Set(text.match(/[A-Za-z_][\w]*/g) ?? []);
-  const labels = [...getViceSymbols()].filter(([, name]) => names.has(name)).map(([value, name]) => `${name} = $${value.toString(16)}`);
+  const labels = [...getViceSymbolNames()].filter(([name]) => names.has(name)).map(([name, value]) => `${name} = $${value.toString(16)}`);
   const source = [...labels, `*=$${address.toString(16)}`, ...text.split(/\n/).map((line) => (/^\s/.test(line) || /^\S+:/.test(line) ? line : ` ${line}`))].join("\n");
   return { bytes: assemblyToPrgDetailed(source).prg.slice(2), code: true };
 }

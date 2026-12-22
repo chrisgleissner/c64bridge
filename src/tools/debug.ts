@@ -1179,12 +1179,6 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; show
   return { verdict, ...state, ...(reason ? { reason } : {}), ...rest };
 }
 
-/** The address of the label `crash_record` in the loaded symbols. */
-function crashRecordSymbol(symbols: ReadonlyMap<number, string>): number | undefined {
-  for (const [address, name] of symbols) if (name === "crash_record") return address;
-  return undefined;
-}
-
 /**
  * Hardware path (Ultimate 64, C64 Ultimate, U2 family). The REST API has no register read, so the
  * report comes from the `crash_record` block that the program writes (roadmap section 3.1). The
@@ -1198,7 +1192,7 @@ async function diagnoseHardware(
 ) {
   const symbols = getViceSymbols();
   const given = parsed.crashRecord as string | undefined;
-  const address = given !== undefined ? parseAddress(given, "crashRecord") : crashRecordSymbol(symbols);
+  const address = given !== undefined ? parseAddress(given, "crashRecord") : getSymbolAddress("crash_record");
   if (address === undefined) {
     return jsonResult(
       {

@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { CrashReport } from "./crashDiagnosis.js";
+import { constantsOf } from "../tools/translation/symbolRegistry.js";
 import { nearestSymbol } from "./crashDiagnosis.js";
 import { resolveAddress } from "./assertions.js";
 import {
@@ -267,7 +268,8 @@ function summariseCoverage(
   if (!symbols || symbols.size === 0) return { ...base, note: `No label file was given, so coverage is not grouped by symbol. ${caveat}` };
   const inRange = (address: number) => codeRange === undefined || (address >= codeRange.start && address <= codeRange.end);
   const names = new Map<number, string>();
-  for (const [name, address] of symbols) if (inRange(address) && !names.has(address)) names.set(address, name);
+  const constants = constantsOf(symbols);
+  for (const [name, address] of symbols) if (!constants.has(name) && inRange(address) && !names.has(address)) names.set(address, name);
   const byName = new Map<string, number>();
   for (const address of addresses) {
     const symbol = nearestSymbol(address, names);

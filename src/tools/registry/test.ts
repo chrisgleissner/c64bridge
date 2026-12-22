@@ -26,7 +26,7 @@ import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../../hostPa
 import { readPrgFile } from "../../vice/cartridge.js";
 import { BUILD_DIR, loadManifest, manifestSegments, resolveProjectDir } from "../../project/build.js";
 import { MANIFEST_FILE } from "../../project/manifest.js";
-import { parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
+import { namesByAddress, parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import {
   MAX_FRAMES_LIMIT,
@@ -450,13 +450,6 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
-/** Labels by address, for reports; the first label of an address wins. */
-function labelsByAddress(symbols: ReadonlyMap<string, number>): Map<number, string> {
-  const labels = new Map<number, string>();
-  for (const [name, address] of symbols) if (!labels.has(address)) labels.set(address, name);
-  return labels;
-}
-
 /** The run starts a program: its labels and segments replace those of an earlier program. */
 function registerProgram(symbols: Map<string, number>, segments: readonly ProgramSegment[] = []): void {
   setViceSymbols(symbols);
@@ -568,7 +561,7 @@ async function execute(
       bootToBasic: tools.bootToBasic,
       loadSnapshot: tools.loadSnapshot,
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
-      addressSymbols: labelsByAddress(symbols),
+      addressSymbols: namesByAddress(symbols),
       ...(parsed.hardReset ? { hardReset: true } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
@@ -630,7 +623,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
       const reports = fs.existsSync(outputDir) ? fs.readdirSync(outputDir).filter((name) => /^run-\d+-(?:crash|softlock)-f\d+\.json$/.test(name)) : [];
       refuseInputAsOutput(reports.map((name) => path.join(outputDir, name)), [...inputs, snapshotPath], "$.outputDir");
-      const addressSymbols = labelsByAddress(symbols);
+      const addressSymbols = namesByAddress(symbols);
       const codeRange = prg && prg.length >= 3
         ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
         : undefined;
@@ -833,7 +826,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           clock,
           bootToBasic: tools.bootToBasic,
           captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
-          addressSymbols: labelsByAddress(symbols),
+          addressSymbols: namesByAddress(symbols),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         return recordScenario(driver, {

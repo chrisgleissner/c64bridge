@@ -20,7 +20,7 @@ import {
 } from "./errors.js";
 import { screenText } from "../mcp/resultText.js";
 import { disassemble, formatDisassembly } from "./translation/disassembler.js";
-import { getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
+import { getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 import { stripHexByteSeparators } from "./hex.js";
 import { resolveHostPath } from "../hostPaths.js";
@@ -804,7 +804,7 @@ function editDistance(a: string, b: string): number {
 
 /** Names the closest loaded labels, so a typo can be corrected without listing every label. */
 function unknownSymbolMessage(name: string): string {
-  const loaded = [...new Set(getViceSymbols().values())];
+  const loaded = [...getViceSymbolNames().keys()];
   if (loaded.length === 0) {
     return `Unknown address or symbol: ${name}; no such symbol is loaded. No program labels are loaded (upload_run_asm, or run_prg/load_prg with symbolsFile, load them). Documented names such as screen or CHROUT also work.`;
   }

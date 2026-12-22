@@ -50,19 +50,34 @@ test("real VICE: profile_frame finds the end of a routine and names an exit that
   assert.equal(routines[0].note, undefined);
 }));
 
-test("real VICE: a zero-page variable defined with = in a 64tass project is known by its name", onVice(async (call) => {
+/** Builds a 64tass project with one source for $C000-$CFFF. */
+async function buildTass(call, source) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "journey-project-"));
   fs.mkdirSync(path.join(dir, "src"));
-  fs.writeFileSync(path.join(dir, "src", "main.asm"), "lives = $02\n * = $c000\nstart lda #3\n sta lives\nl inc lives\n jmp l\n");
+  fs.writeFileSync(path.join(dir, "src", "main.asm"), source);
   fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify({
     name: "vars", toolchain: { kind: "64tass" }, sources: ["src/main.asm"], entry: "src/main.asm",
     segments: [{ name: "code", start: 0xc000, end: 0xcfff, kind: "code" }],
   }));
   const built = await call("c64_project", { op: "build", dir });
   assert.equal(built.ok, true, JSON.stringify(built));
+  return built;
+}
+
+test("real VICE: a zero-page variable defined with = in a 64tass project is known by its name", onVice(async (call) => {
+  const built = await buildTass(call, "lives = $02\n * = $c000\nstart lda #3\n sta lives\nl inc lives\n jmp l\n");
   await call("c64_program", { op: "run_prg", path: built.prgPath });
   const traced = await call("c64_debug", { op: "trace", address: "lives", maxHits: 5 });
   assert.match(JSON.stringify(traced), /INC .*l\b/, "the store to the variable is traced by its name");
+}, { tools: ["64tass"] }));
+
+test("real VICE: a crash is reported at the routine and not at a constant with a value below the address", onVice(async (call) => {
+  const built = await buildTass(call, "BONUS = $c010\n * = $c000\nstart jmp draw\ndraw ldx #0\n .fill 32, $ea\n .byte $02\n");
+  // The start reports the crash as an error.
+  await assert.rejects(call("c64_program", { op: "run_prg", path: built.prgPath }), /draw\+34/);
+  const report = JSON.stringify(await call("c64_debug", { op: "diagnose" }));
+  assert.match(report, /draw\+34/);
+  assert.doesNotMatch(report, /BONUS/);
 }, { tools: ["64tass"] }));
 
 // $C000 counts the frames in which fire is held on port 2, $C001 the presses.
