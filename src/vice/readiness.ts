@@ -352,11 +352,12 @@ export async function waitForBootedPrompt(
   const gap = Math.max(1, options.gapMs ?? 250);
   const stops = await BootStops.set(bm);
   try {
-    for (;;) {
+    for (let stop: "own" | "other" | undefined; ;) {
       const { pointersOk, promptOk } = evaluateBootState(await bm.memGet(BASIC_STATE_START, BASIC_STATE_END));
       if (promptOk || msSince(start) >= options.timeoutMs) return { pointersOk, promptOk };
+      if (stop) await stops.remove(); // the KERNAL waits for a key without the prompt and would stop here all the time
       await exitMonitorIfNeeded(bm);
-      await stops.wait(gap);
+      stop = await stops.wait(gap);
     }
   } finally {
     await stops.remove();

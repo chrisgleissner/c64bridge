@@ -86,6 +86,9 @@ test("a stop at the key wait without the prompt does not end the wait, and polli
   const machine = bootingMachine({ prompt: false });
   assert.deepEqual(await resetAndWaitForBasic(machine, WAIT), { pointersOk: true, promptOk: true });
   assert.equal(machine.checkpoints.size, 0);
+  const booted = bootingMachine({ prompt: false });
+  assert.equal((await waitForBootedPrompt(booted, { timeoutMs: 2_000, gapMs: 1 })).promptOk, true);
+  assert.ok(booted.waits.length <= 3, `the machine does not stop there again and again: ${booted.waits.length} waits`);
   const silent = bootingMachine({ silent: true });
   assert.equal((await waitForBootedPrompt(silent, { timeoutMs: 2_000, gapMs: 1 })).promptOk, true, "a KERNAL that never comes to the address");
   assert.equal(silent.checkpoints.size, 0);

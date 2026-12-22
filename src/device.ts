@@ -916,7 +916,7 @@ export class ViceBackend implements C64Facade {
   private lastProcessStart = 0;
   /** The number of the running operation, and of the one that has started VICE. */
   private operation = 0;
-  private startedIn = 0;
+  private startedIn = -1;
   /**
    * The long-lived monitor session, or null. See ViceSession. Without one, every
    * operation connects, runs its commands, lets the CPU run (exit) and disconnects.
