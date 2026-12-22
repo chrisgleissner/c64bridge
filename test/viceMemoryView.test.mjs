@@ -219,10 +219,10 @@ test("range operations read the RAM below ROM with bank ram, and say so when the
       return result;
     };
     const file = path.join(dir, "ram.bin");
-    const save = { op: "save_memory", startAddress: "$E500", endAddress: "$E503", filePath: file, asPrg: false };
+    const save = { op: "save_memory", startAddress: "$E500", endAddress: "$E503", filePath: file, asPrg: false, overwrite: true };
     await ok("c64_memory", { ...save, bank: "ram" });
     assert.deepEqual([...fs.readFileSync(file)], data);
-    const rom = await ok("c64_memory", { ...save, overwrite: true });
+    const rom = await ok("c64_memory", save);
     assert.deepEqual([...fs.readFileSync(file)], new Array(4).fill(MOCK_ROM_BYTE));
     assert.match(rom.content[0].text, /KERNAL ROM \(\$E000-\$FFFF\).*bank: "ram"/);
 
@@ -238,7 +238,7 @@ test("range operations read the RAM below ROM with bank ram, and say so when the
     const dump = path.join(dir, "dump.bin");
     await ok("c64_extract", { op: "memory_dump", address: "$E500", length: 4, outputPath: dump, format: "binary", bank: "ram" });
     assert.deepEqual([...fs.readFileSync(dump)], data);
-    const romDump = await ok("c64_extract", { op: "memory_dump", address: "$E500", length: 4, outputPath: dump, format: "binary" });
+    const romDump = await ok("c64_extract", { op: "memory_dump", address: "$E500", length: 4, outputPath: dump, format: "binary", overwrite: true });
     assert.match(JSON.stringify(romDump.structuredContent), /KERNAL ROM/);
 
     mock.poke(0x0001, 0x35, RAM); // KERNAL and BASIC banked out: the CPU reads the RAM, so there is nothing to note
