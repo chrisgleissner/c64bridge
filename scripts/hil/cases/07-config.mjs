@@ -81,6 +81,9 @@ export default {
       const r = await c.must("c64_config", { op: "snapshot", path: f });
       const j = JSON.parse(fs.readFileSync(f, "utf8"));
       assert.ok(r.val.itemCount > 0 && J(j).includes(probeItem(c).item));
+      const again = await c.call("c64_config", { op: "snapshot", path: f });
+      assert.ok(!again.ok && /overwrite: true/.test(again.text), "an existing snapshot file is refused");
+      await c.must("c64_config", { op: "snapshot", path: f, overwrite: true });
     },
   },
   "c64_config.diff": {

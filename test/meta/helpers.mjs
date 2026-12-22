@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -10,7 +11,10 @@ export function createLogger() {
 
 export function tmpPath(subdir, name) {
   const dir = path.join(ROOT, subdir);
-  return { dir, file: path.join(dir, name) };
+  const file = path.join(dir, name);
+  // A file that an earlier run left would be refused as an existing snapshot.
+  rmSync(file, { recursive: true, force: true });
+  return { dir, file };
 }
 
 export async function waitForTaskCompletion(metaModule, name, ctx, { timeoutMs = 10000, pollIntervalMs = 20 } = {}) {

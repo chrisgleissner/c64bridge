@@ -4,7 +4,7 @@ import { cancelledResult, type ToolDefinition } from "../types.js";
 import { objectSchema, stringSchema, arraySchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
-import { sleepUnlessAborted } from "./util.js";
+import { sleep, sleepUnlessAborted } from "./util.js";
 
 // Reusable collators to avoid repeated instantiation overhead
 const CASE_INSENSITIVE_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
@@ -240,6 +240,23 @@ function baseName(candidate: string): string {
   return candidate.split(/[\\/#]/).pop() ?? candidate;
 }
 
+/** Added to a back-off period, so that a timer that fires early does not send the next request into it. */
+const BACKOFF_MARGIN_MS = 50;
+
+/**
+ * How long to wait before the next attempt. After a dropped connection the HTTP client refuses
+ * requests for a back-off period (`retryInMs`); an attempt within it would not reach the device.
+ */
+function retryDelayAfter(failure: unknown, retryDelayMs: number): number {
+  const retryInMs = (failure as { retryInMs?: unknown } | null | undefined)?.retryInMs;
+  return typeof retryInMs === "number" && retryInMs > 0 ? Math.max(retryDelayMs, retryInMs + BACKOFF_MARGIN_MS) : retryDelayMs;
+}
+
+/** The error for a search in which device requests failed, so that its empty result does not show what is on the device. */
+function searchFailedError(failures: ReadonlyArray<{ pattern: string; error: string }>): ToolExecutionError {
+  return new ToolExecutionError(`The search failed: ${failures[0]!.error}`, { details: { failedPatterns: failures } });
+}
+
 /** One directory only: the firmware does not recurse with `**`, it returns the first match of the pattern. */
 function buildSearchPattern(root: string, extension?: string, nameContains?: string): string {
   const trimmed = root.replace(/\/+$/, "");
@@ -341,6 +358,7 @@ export const tools: ToolDefinition[] = [
         const uniquePatterns = Array.from(new Set(patterns));
 
         const collected = new Map<string, FileInfoEntry>();
+        const failures: Array<{ pattern: string; error: string }> = [];
 
         for (const pattern of uniquePatterns) {
           if (ctx.signal?.aborted) return cancelledResult("filesystem_stats_by_extension was cancelled before it finished.");
@@ -362,9 +380,12 @@ export const tools: ToolDefinition[] = [
             }
           } catch (err) {
             if (err instanceof ToolError) throw err;
-            ctx.logger.warn?.("filesInfo pattern failed", { pattern, error: err instanceof Error ? err.message : String(err) });
+            const error = err instanceof Error ? err.message : String(err);
+            failures.push({ pattern, error });
+            ctx.logger.warn?.("filesInfo pattern failed", { pattern, error });
           }
         }
+        if (collected.size === 0 && failures.length > 0) throw searchFailedError(failures);
 
         const allEntries = Array.from(collected.values());
         const extensionMap = new Map<string, ExtensionAccumulator>();
@@ -429,6 +450,7 @@ export const tools: ToolDefinition[] = [
         const resultData = {
           root,
           patterns: uniquePatterns,
+          ...(failures.length > 0 ? { failedPatterns: failures } : {}),
           totals: {
             files: overall.count,
             knownSizes: overall.withSize,
@@ -478,12 +500,14 @@ export const tools: ToolDefinition[] = [
           const caseInsensitive = parsed.caseInsensitive !== false;
           assertGlobSafe("nameContains", parsed.nameContains as string);
           for (const e of (parsed.extensions ?? []) as string[]) assertGlobSafe("extensions", e);
-          const extensions = ((parsed.extensions && parsed.extensions.length > 0) ? parsed.extensions : ["prg", "crt"]) as string[];
+          const requested = ((parsed.extensions && parsed.extensions.length > 0) ? parsed.extensions : ["prg", "crt"]) as string[];
+          const extensions = Array.from(new Set(requested.map((e) => e.replace(/^\./, "").toLowerCase())));
           const needle = caseInsensitive ? (parsed.nameContains as string).toLowerCase() : parsed.nameContains as string;
           const seen = new Set<string>();
           const candidates: string[] = [];
+          const failures: Array<{ pattern: string; error: string }> = [];
 
-          for (const ext of Array.from(new Set(extensions.map((e) => e.replace(/^\./, "").toLowerCase())))) {
+          for (const ext of extensions) {
             if (ctx.signal?.aborted) return cancelledResult("Program search cancelled before launch.");
             const pattern = buildSearchPattern(root, ext, parsed.nameContains as string);
             try {
@@ -494,17 +518,20 @@ export const tools: ToolDefinition[] = [
                 if (!normalised.includes(needle)) continue;
                 if (seen.has(raw)) continue;
                 const extCandidate = extractExtension(raw);
-                if (extensions.length > 0 && !extensions.some((e) => e.toLowerCase() === extCandidate)) continue;
+                if (!extensions.includes(extCandidate)) continue;
                 seen.add(raw);
                 candidates.push(raw);
               }
             } catch (err) {
               if (err instanceof ToolError) throw err;
-              ctx.logger.warn?.("filesInfo pattern failed", { pattern, error: err instanceof Error ? err.message : String(err) });
+              const error = err instanceof Error ? err.message : String(err);
+              failures.push({ pattern, error });
+              ctx.logger.warn?.("filesInfo pattern failed", { pattern, error });
             }
           }
 
           if (candidates.length === 0) {
+            if (failures.length > 0) throw searchFailedError(failures);
             throw new ToolExecutionError(`No program with "${parsed.nameContains}" in its name found below ${root}`, { details: { root, pattern: parsed.nameContains, extensions } });
           }
 
@@ -666,9 +693,7 @@ export const tools: ToolDefinition[] = [
               } else {
                 lastMountError = mount.details;
                 log.push({ step: `mount_attempt_${attempts}`, success: false, details: mount.details });
-                if (attempt < maxRetries) {
-                  await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-                }
+                if (attempt < maxRetries) await sleep(retryDelayAfter(mount.details, retryDelayMs));
               }
             } catch (error) {
               lastMountError = error;
@@ -677,9 +702,7 @@ export const tools: ToolDefinition[] = [
                 success: false, 
                 error: error instanceof Error ? error.message : String(error) 
               });
-              if (attempt < maxRetries) {
-                await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-              }
+              if (attempt < maxRetries) await sleep(retryDelayAfter(error, retryDelayMs));
             }
           }
 

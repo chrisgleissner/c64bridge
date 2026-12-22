@@ -555,11 +555,11 @@ test("C64Client against mock server", async (t) => {
     assert.ok(src.includes("PRINT#1,CHR$(10);CHR$(13)"));
   });
 
-  await t.test("Commodore DLL builder computes m,n and prints p1..p11", () => {
+  await t.test("Commodore DLL builder computes m,n and sends each character without separators", () => {
     const src = buildCommodoreDllBasicProgram({ firstChar: 65, chars: [{ a: 0, columns: [1,2,3,4,5,6,7,8,9,10,11] }] });
     // t = (1*13)+2 = 15 => n=0, m=15
-    assert.ok(src.includes('CHR$(27);"=";CHR$(15);CHR$(0);CHR$(65);CHR$(32);CHR$(0)'));
-    assert.ok(src.includes('PRINT#1,CHR$(1),CHR$(2),CHR$(3),CHR$(4),CHR$(5),CHR$(6),CHR$(7),CHR$(8),CHR$(9),CHR$(10),CHR$(11)'));
+    assert.ok(src.includes('CHR$(27);"=";CHR$(15);CHR$(0);CHR$(20);CHR$(65);\n'));
+    assert.ok(src.includes('PRINT#1,CHR$(0);CHR$(0);CHR$(1);CHR$(2);CHR$(3);CHR$(4);CHR$(5);CHR$(6);CHR$(7);CHR$(8);CHR$(9);CHR$(10);CHR$(11);\n'));
   });
 
   await t.test("printBitmapOnCommodoreAndRun sends expected PRG", async () => {

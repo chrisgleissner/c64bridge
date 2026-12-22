@@ -52,7 +52,7 @@ import {
   screenLayoutFromRegisters,
 } from "./device.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
-import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
+import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
 import {
   analyzeStereoStream,
@@ -3751,7 +3751,13 @@ export class C64Client {
         message: error.message,
         status: error.response?.status,
         data: error.response?.data,
+        // No response arrived, and the HTTP client sends nothing more to the device for this long.
+        ...(isTransportFailure(error) ? { retryInMs: DEVICE_DOWN_BACKOFF_MS } : {}),
       };
+    }
+
+    if (error instanceof DeviceUnreachableError) {
+      return { message: error.message, retryInMs: error.retryInMs };
     }
 
     if (error instanceof Error) {
@@ -4281,6 +4287,18 @@ export function buildEpsonBitmapBasicProgram(opts: {
   return lines.join("\n");
 }
 
+/**
+ * ESC = m n: m + 256 * n bytes follow (13 per character + 2, MPS-1230 user's guide, pages 125-127).
+ * The Ultimate emulation skips exactly that many bytes and defines nothing (mps_printer_cbm.cc, case
+ * 0x3D), so there only the count matters. The order of the bytes is for a real printer and is not
+ * verified on one: the example program of the guide sends 20 and then the first character code. The
+ * guide describes 12 bytes per character (a, p1 to p11) but counts 13. It gives the command for the
+ * IBM Proprinter mode as well, and other manuals of Proprinter-compatible printers show two attribute
+ * bytes before the 11 columns; the second one is sent as 0.
+ */
+const DLL_FONT_ID = 20;
+const DLL_BYTES_PER_CHAR = 13;
+
 export function buildCommodoreDllBasicProgram(opts: {
   firstChar: number;
   chars: Array<{ a?: 0 | 1; columns: number[] }>;
@@ -4290,19 +4308,20 @@ export function buildCommodoreDllBasicProgram(opts: {
   const firstChar = Math.max(33, Math.min(126, Math.floor(opts.firstChar)));
   const numChars = Math.max(1, Math.floor(opts.chars?.length ?? 0));
   const saddr = typeof opts.secondaryAddress === "number" ? opts.secondaryAddress : 0;
-  const t = numChars * 13 + 2;
+  const t = numChars * DLL_BYTES_PER_CHAR + 2;
   const n = Math.floor(t / 256);
   const m = t - n * 256;
-  const s = 32;
-  const a = Math.max(0, Math.min(1, Math.floor(opts.chars?.[0]?.a ?? 0)));
+  // Every PRINT#1 ends with a semicolon and separates its values with semicolons: a comma would send
+  // spaces and the end of a line a carriage return, which the printer would count as glyph data.
   const lines: string[] = [];
   lines.push(`10 OPEN1,4,${saddr}`);
-  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${firstChar});CHR$(${s});CHR$(${a})`);
+  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${DLL_FONT_ID});CHR$(${firstChar});`);
   let ln = 30;
   for (let idx = 0; idx < numChars; idx += 1) {
     const cols = (opts.chars[idx]?.columns ?? []).slice(0, 11).map((v) => Math.max(0, Math.min(255, Math.floor(v))));
     while (cols.length < 11) cols.push(0);
-    lines.push(`${ln} PRINT#1${cols.map((v) => `,CHR$(${v})`).join("")}`);
+    const a = Math.max(0, Math.min(1, Math.floor(opts.chars[idx]?.a ?? 0)));
+    lines.push(`${ln} PRINT#1,${[a, 0, ...cols].map((v) => `CHR$(${v});`).join("")}`);
     ln += 10;
   }
   if (opts.formFeed !== false) {
