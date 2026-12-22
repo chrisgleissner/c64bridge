@@ -379,3 +379,25 @@ test("real VICE: a trial counts every store of its frames, names only used addre
     assert.equal((await tryRun({ address: "restart", frames: 3 })).returned, false);
   });
 });
+
+test("real VICE: after a checkpoint in the drive, step moves the drive and says so", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6592, display: ":192", viceArgs: "-drive8type 1541 -drive8truedrive" }, async (call) => {
+    const debug = (op, args = {}) => call("c64_debug", { op, ...args });
+    await startUntil(call, "*=$c000\nstart: inx\n iny\n nop\n inc $0400\n jmp start", "start");
+    // The main loop of the 1541 passes $EC00 in each turn.
+    const { hit, checkpoint } = await debug("create_checkpoint", { address: "$EC00", memspace: 1, waitMs: 60_000 });
+    assert.equal(hit, true);
+    const before = await debug("get_monitor_state");
+    // The drive runs on for some instructions before the machine stops.
+    assert.equal(before.steppedDrive.drive, 8);
+    assert.match(before.steppedDrive.pc, /^\$E[BC]/, JSON.stringify(before));
+    const stepped = await debug("step");
+    assert.equal(stepped.steppedDrive.drive, 8);
+    assert.notEqual(stepped.steppedDrive.pc, before.steppedDrive.pc);
+    assert.equal(stepped.steppedDrive.pc, (await debug("get_monitor_state")).steppedDrive.pc);
+    await debug("delete_checkpoint", { id: checkpoint?.id ?? 2 });
+    await debug("create_checkpoint", { address: "start", waitMs: 60_000 });
+    const computer = await debug("step");
+    assert.deepEqual([computer.steppedDrive, computer.at], [undefined, "start+1 ($C001)"], JSON.stringify(computer));
+  });
+});

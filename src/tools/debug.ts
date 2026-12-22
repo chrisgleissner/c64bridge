@@ -443,11 +443,12 @@ async function stepResult(
   const unfinished = outcome !== undefined && outcome.stopped === false;
   const early = !unfinished && outcome !== undefined && (outcome.jammed || (outcome.checkpointIds?.length ?? 0) > 0);
   const { cpu: _cpu, ...report } = await reportCpu(ctx, {
-    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}) },
+    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}), ...(outcome?.memspace ? { memspace: outcome.memspace } : {}) },
     ...(options.last !== undefined ? { last: options.last } : {}),
   });
   const pc = report.pc ?? (outcome?.pc === undefined ? undefined : formatAddress(outcome.pc));
-  const where = pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
+  const drive = report.steppedDrive;
+  const where = drive ? ` with the CPU of drive ${drive.drive} at PC=${drive.pc}, which is the one that steps now; the C64 is at PC=${pc}` : pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
   if (unfinished) {
     return textResult(`${what} did not finish within the wait; the tool stopped the CPU${where}.`, { success: false, stopped: false, ...options.extra, ...report, ...(pc ? { pc } : {}) });
   }

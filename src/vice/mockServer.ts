@@ -308,7 +308,8 @@ export class ViceMockServer {
     if (!checkpoint || !this.running || !checkpoint.enabled) return false;
     checkpoint.hitCount += 1;
     // An execution checkpoint is hit when the CPU is about to execute its start address, so VICE reports that PC.
-    if (checkpoint.execute) this.registerValues.set(REG_PC, checkpoint.start);
+    if (checkpoint.stopOnHit) this.steppedMemspace = checkpoint.memspace;
+    if (checkpoint.execute) this.setPc(checkpoint.memspace, checkpoint.start);
     const info = this.encodeCheckpoint(checkpoint, true);
     for (const socket of this.sockets) socket.write(buildResponse(0x11, UNSOLICITED, info));
     if (checkpoint.temporary) this.checkpoints.delete(id);
@@ -348,6 +349,15 @@ export class ViceMockServer {
 
   private registerList(memspace: number): readonly MockRegisterMetadata[] {
     return memspace === 0 ? MAIN_CPU_REGISTERS : DRIVE_CPU_REGISTERS;
+  }
+
+  /** The CPU that 0x71 and 0x73 step: as in VICE, the one whose checkpoint stopped last. */
+  private steppedMemspace = 0;
+
+  private setPc(memspace: number, value: number): void {
+    const registers = memspace === 0 ? this.registerValues : this.driveRegisterValues.get(memspace) ?? new Map<number, number>();
+    if (memspace !== 0) this.driveRegisterValues.set(memspace, registers);
+    registers.set(REG_PC, value & 0xffff);
   }
 
   private registerValue(memspace: number, id: number): number {
@@ -780,7 +790,7 @@ export class ViceMockServer {
         const advance = cmd === 0x71 ? 3 * body.readUInt16LE(1) : 0x10;
         const execute = () => {
           this.armedStep = null;
-          this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
+          this.setPc(this.steppedMemspace, this.registerValue(this.steppedMemspace, REG_PC) + advance);
           if (socket.destroyed) return;
           if (runsRoutine) this.running = false;
           else this.emitResumed(socket);

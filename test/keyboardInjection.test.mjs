@@ -269,3 +269,25 @@ test("the message of a drain timeout names queued bytes as sent only when they c
   assert.match(new KeyboardQueueDrainTimeoutError(4, 6, 60, 3).message, /delivered 4 of 6 byte\(s\)\. 3 of them are still queued/);
   assert.match(new KeyboardQueueDrainTimeoutError(1, 1, 60, 8).message, /delivered 1 of 1 byte\(s\)\. The queue holds 8 byte\(s\), keys from another source included; they are still queued/);
 });
+
+test("a program start succeeds when the program uses $C6 for its own data, and fails when the SYS line was not read", async () => {
+  const start = async (read) => {
+    const memory = new Uint8Array(0x10000);
+    const facade = {
+      type: "c64u",
+      async loadPrg() { return { success: true }; },
+      async readMemory(address, length) { return memory.slice(address, address + length); },
+      async writeMemory(address, bytes) {
+        memory.set(bytes, address);
+        // The KERNAL moves the queue down with each key that it reads; then the program counts in $C6.
+        if (address === 0xc6 && read) { memory.copyWithin(0x277, 0x278, 0x281); memory[0xc6] = 7; }
+      },
+    };
+    const order = [];
+    const result = await makeClient(facade).uploadAndRunAsm("*=$c000\nstart: sei\n inc $c6\n jmp start", undefined, async () => { order.push(memory[0x277]); });
+    assert.deepEqual(order, [0], "the call for the loaded program comes before SYS is typed");
+    return result;
+  };
+  assert.equal((await start(true)).success, true);
+  assert.equal((await start(false)).success, false);
+});

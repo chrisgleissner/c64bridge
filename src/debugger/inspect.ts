@@ -1,5 +1,5 @@
 /** Reads the state of a stopped CPU in one round trip and describes it the way a monitor user reads it. */
-import type { ViceCheckpoint, ViceClient, ViceCpuHistoryEntry, ViceRegisterMetadata, ViceRegisterValue } from "../vice/viceClient.js";
+import type { ViceCheckpoint, ViceClient, ViceCpuHistoryEntry, ViceMemspace, ViceRegisterMetadata, ViceRegisterValue } from "../vice/viceClient.js";
 import { endsRun } from "./code.js";
 import { analyzeFlow, effectText, hex2, hex4, instructionAt, instructionText, isIndexed, JSR, place, registerText, type Executed } from "./flow.js";
 
@@ -170,10 +170,11 @@ export function nextInstructions(memory: Uint8Array, pc: number, symbols: Symbol
 /** `checkpoint 2 "who writes lives": store to lives ($C03D)`. */
 export function describeCheckpointHit(checkpoint: ViceCheckpoint, label: string | undefined, last: Executed | undefined, symbols: Symbols): string {
   const kinds = [checkpoint.operations.execute && "execute", checkpoint.operations.load && "load", checkpoint.operations.store && "store"].filter(Boolean).join("/");
+  if (checkpoint.memspace) symbols = new Map(); // the labels are those of the C64
   const range = checkpoint.end === checkpoint.start ? place(checkpoint.start, symbols) : `${place(checkpoint.start, symbols)}-$${hex4(checkpoint.end)}`;
-  const hit = !checkpoint.operations.execute && last?.ea !== undefined && last.ea >= checkpoint.start && last.ea <= checkpoint.end && checkpoint.end !== checkpoint.start
+  const hit = !checkpoint.memspace && !checkpoint.operations.execute && last?.ea !== undefined && last.ea >= checkpoint.start && last.ea <= checkpoint.end && checkpoint.end !== checkpoint.start
     ? ` at ${place(last.ea, symbols)}` : "";
-  return `checkpoint ${checkpoint.id}${label ? ` "${label}"` : ""}: ${kinds} ${range}${hit}, hit ${checkpoint.hitCount}`;
+  return `checkpoint ${checkpoint.id}${label ? ` "${label}"` : ""}: ${checkpoint.memspace ? `drive ${checkpoint.memspace + 7} ` : ""}${kinds} ${range}${hit}, hit ${checkpoint.hitCount}`;
 }
 
 export interface StopReport {
@@ -184,6 +185,21 @@ export interface StopReport {
   readonly last?: readonly string[];
   readonly next: string;
   readonly calls?: readonly string[];
+}
+
+export interface DriveReport {
+  readonly drive: number;
+  readonly pc: string;
+  readonly regs: string;
+  readonly next: string;
+}
+
+/** The CPU of drive 8 to 11 (`memspace` 1 to 4) in its own memory. The labels of the program mean nothing there. */
+export async function readDrive(client: Pick<ViceClient, "registersGet" | "memGetBank">, metadata: readonly ViceRegisterMetadata[], memspace: ViceMemspace): Promise<DriveReport> {
+  const registers = cpuRegisters(await client.registersGet(memspace), metadata);
+  const memory = new Uint8Array(0x10000);
+  memory.set(await client.memGetBank(registers.pc, Math.min(0xffff, registers.pc + 8), 0, memspace), registers.pc);
+  return { drive: memspace + 7, pc: `$${hex4(registers.pc)}`, regs: registerText(registers), next: nextInstructions(memory, registers.pc, new Map(), 3) };
 }
 
 /** Where the CPU is, how it got there and what it does next. */
