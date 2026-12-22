@@ -195,7 +195,7 @@ class CaseRun {
       if (this.crash === undefined) player.frame(this.frame, view);
       const failures = this.crash === undefined ? player.failures : [this.crash];
       if (failures.length > 0) {
-        return { frames: this.frame, failures: failures.slice(0, 3).map((failure, index) => index === 0 ? `${player.failedAt ?? place}: ${failure} ${this.where()}` : failure), screen: view.text(), shots: this.shots };
+        return { frames: this.frame, failures: failures.slice(0, 3).map((failure, index) => index === 0 ? `${player.failedAt ?? place}: ${failure.replace(/\.$/, "")}${this.where()}` : failure), screen: view.text(), shots: this.shots };
       }
       await this.apply();
       if (player.done && this.releases.size === 0) {
@@ -254,8 +254,11 @@ class CaseRun {
       this.pc = pc;
       this.sp = named(values, "SP");
       memory.set(low, 0);
-      const origin = pc === KERNAL_BRK_HANDLER ? brkOrigin(low, this.sp) : undefined;
-      if (origin !== undefined) this.crash ??= `the program crashed: BRK at ${this.options.place(origin)}`;
+      if (pc !== KERNAL_BRK_HANDLER || this.crash) continue;
+      const seen = await client.memGet(0, 0xffff);
+      seen.set(low, 0);
+      const origin = brkOrigin(seen, this.sp);
+      if (origin !== undefined) this.crash = `the program crashed: BRK at ${this.options.place(origin)}`;
     }
     if (still > 0 && !this.crash) {
       const jam = await jamAt(client, this.pc);
@@ -271,12 +274,12 @@ class CaseRun {
 
   /** Where the CPU is: in the program, or in the ROM and from where it was called. */
   private where(): string {
-    if (this.crash) return "";
+    if (this.crash) return ".";
     const { bytes, load } = { bytes: this.options.prg.length - 2, load: prgEntry(this.options.prg).load };
     const own = (address: number) => address >= load && address < load + bytes;
-    if (own(this.pc)) return `The CPU is at ${this.options.place(this.pc)}.`;
+    if (own(this.pc)) return `; the CPU is at ${this.options.place(this.pc)}.`;
     const caller = returnAddresses(this.ram, this.sp, 12).find(own);
-    return `The CPU is at ${formatWord(this.pc)}${caller === undefined ? "" : `, called near ${this.options.place(caller)}`}.`;
+    return `; the CPU is at ${formatWord(this.pc)}${caller === undefined ? "" : `, called near ${this.options.place(caller)}`}.`;
   }
 }
 

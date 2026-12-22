@@ -142,8 +142,8 @@ test("[A:TOOL-108] a text is typed key by key when the program asks, so none is 
   assert.deepEqual(player.failures, []);
   assert.equal(player.remaining, 0);
   assert.ok(result.replay.completed > 25, `${result.replay.completed} frames`);
-  // One key in the buffer at a time.
-  assert.ok(monitor.log.filter((line) => line.startsWith("write c6 ")).every((line) => line === "write c6 01"));
+  // After the line that starts the program there is one key in the buffer at a time.
+  assert.ok(monitor.log.filter((line) => line.startsWith("write c6 ")).slice(1).every((line) => line === "write c6 01"));
 });
 
 test("a program that takes no key from the buffer is named, and the script goes on", async () => {

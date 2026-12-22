@@ -303,7 +303,7 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
     onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
   });
   const shots = results.flatMap((result) => result.shots).slice(0, MOST_SHOTS);
-  const text = [casesReport(results, { emulators, seconds: Math.round((Date.now() - began) / 1000) }), ...(shots.length > 0 ? [await savePictures(shots)] : [])].join("\n");
+  const text = [casesReport(results, { emulators, seconds: Math.round((Date.now() - began) / 1000) }), ...(built.note === undefined ? [] : [built.note]), ...(shots.length > 0 ? [await savePictures(shots)] : [])].join("\n");
   const result = textResult(text);
   return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
