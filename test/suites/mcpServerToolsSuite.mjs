@@ -2,7 +2,8 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { ListToolsResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { toolRegistry } from "../../src/tools/registry/index.js";
-import { publishedInputSchema } from "../../src/tools/types.js";
+import { publishedInputSchema, publishedToolDescription } from "../../src/tools/types.js";
+import { LISTING_TEXT } from "../../src/tools/listingText.js";
 import {
   TOOLS_LIST_TOTAL_LIMIT, budgetViolations, measureListing, readBaseline,
 } from "../helpers/toolsListBudget.mjs";
@@ -44,11 +45,11 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
         const listed = listedByName.get(descriptor.name);
         const metadata = listed?._meta;
         assert.ok(listed, `tool ${descriptor.name} should be returned`);
-        assert.equal(listed.description, descriptor.description, "description should match registry");
+        assert.equal(listed.description, publishedToolDescription(descriptor), "description should be the published form of the registry text");
         if (descriptor.inputSchema) {
           assert.deepEqual(
             stripUndefinedDeep(listed.inputSchema),
-            stripUndefinedDeep(publishedInputSchema(descriptor.inputSchema, { verbose: false })),
+            stripUndefinedDeep(publishedInputSchema(descriptor.inputSchema, { verbose: false, tool: descriptor.name })),
             "input schema should match the published form of the registry schema",
           );
         } else {
@@ -126,7 +127,7 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
       assert.equal(listed.get("c64_system").annotations.destructiveHint, true);
       assert.equal(listed.get("c64_system").annotations.readOnlyHint, false);
       assert.equal(listed.get("c64_memory").annotations.destructiveHint, true);
-      assert.match(listed.get("c64_system").inputSchema.description, /\n- poweroff \[c64u, vice\] \[destructive\]: /);
+      assert.match(listed.get("c64_system").description, /\n- poweroff \[c64u, vice\] \[destructive\]: /);
       for (const descriptor of toolRegistry.list()) {
         assert.deepEqual(listed.get(descriptor.name).annotations, descriptor.annotations, descriptor.name);
       }
@@ -144,16 +145,13 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
       for (const descriptor of toolRegistry.list()) {
         const operations = descriptor.inputSchema?.["x-c64bridge-operations"];
         if (!operations) continue;
-        const text = listed.get(descriptor.name).inputSchema.description;
+        const text = listed.get(descriptor.name).description;
+        const unlisted = LISTING_TEXT[descriptor.name]?.unlisted ?? [];
         for (const operation of operations) {
-          const line = text.split("\n").find((entry) => entry.startsWith(`- ${operation.op} `) || entry.startsWith(`- ${operation.op}:`));
-          assert.ok(line, `${descriptor.name} description should list op ${operation.op}`);
-          if (operation.required.length > 0) {
-            assert.ok(line.includes(`Required: ${operation.required.join(", ")}.`), `${descriptor.name}.${operation.op}: ${line}`);
-          }
-          for (const name of operation.optional) {
-            assert.ok(line.includes(name), `${descriptor.name}.${operation.op} should name optional ${name}`);
-          }
+          const names = [...operation.required, ...operation.optional.filter((name) => !unlisted.includes(name)).map((name) => `${name}?`)];
+          const signature = `- ${operation.op}${names.length > 0 ? `(${names.join(", ")})` : ""}`;
+          const line = text.split("\n").find((entry) => entry === signature || /^(: | \[)/.test(entry.slice(signature.length)) && entry.startsWith(signature));
+          assert.ok(line, `${descriptor.name} should list ${signature}`);
           checked += 1;
         }
       }

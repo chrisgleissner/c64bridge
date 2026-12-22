@@ -1,4 +1,5 @@
 import type { C64Facade } from "../device.js";
+import { LISTING_TEXT } from "./listingText.js";
 import type { C64Client } from "../c64Client.js";
 import type { RagRetriever } from "../rag/types.js";
 import {
@@ -136,6 +137,8 @@ export interface ResultWireText {
 
 export const OPERATION_DISCRIMINATOR = "op" as const;
 
+const OPERATIONS_KEY = "x-c64bridge-operations" as const;
+
 export const VERIFY_PROPERTY_NAME = "verify" as const;
 
 export interface VerifyOption {
@@ -271,22 +274,92 @@ export function discriminatedUnionSchema(options: DiscriminatedUnionSchemaOption
   return schema;
 }
 
+/** Keywords that only the validator needs: a refused call names the limit and the correct form. */
+const UNPUBLISHED_KEYWORDS = new Set([
+  "x-c64bridge-operations", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "format", "examples",
+]);
+
+/** One property schema as published: without null for optional values, limits, and defaults other than true. */
+function publishedPropertySchema(schema: JsonSchema): JsonSchema {
+  const published: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (UNPUBLISHED_KEYWORDS.has(key) || (key === "additionalProperties" && value === false)) continue;
+    if (key === "default" && value !== true) continue;
+    if (key === "type" && Array.isArray(value)) {
+      const types = value.filter((type) => type !== "null");
+      published.type = types.length === 1 ? types[0] : types;
+    } else if (key === "description" && typeof value === "string") {
+      const text = value.replace(` ${OP_LIMITS_NOTE}`, "").replace(OP_LIMITS_NOTE, "");
+      if (text) published.description = text;
+    } else if (key === "properties") {
+      const properties = Object.entries(value as Record<string, JsonSchema>).map(([name, property]) => [name, publishedPropertySchema(property)]);
+      if (properties.length > 0) published.properties = Object.fromEntries(properties);
+    } else if (key === "items" && value !== null && typeof value === "object" && !Array.isArray(value)) {
+      published.items = publishedPropertySchema(value as JsonSchema);
+    } else if (key === "anyOf" && Array.isArray(value)) {
+      published.anyOf = value.map((entry) => publishedPropertySchema(entry as JsonSchema));
+    } else {
+      published[key] = value;
+    }
+  }
+  return published as JsonSchema;
+}
+
 /**
- * Returns the input schema as published on the wire. The per-operation schemas in
- * "x-c64bridge-operations" duplicate the property information of the flattened
- * schema and roughly halve its size, so they are omitted unless a client opts in
- * with C64BRIDGE_VERBOSE_SCHEMA=1. The registry keeps them for documentation generators.
+ * Returns the input schema as published on the wire. Every request of a client carries the schema
+ * of each loaded tool again, so it holds what a model needs to write a call: names, types, enums and
+ * short descriptions. The operation list is in the tool description (publishedToolDescription). The
+ * validator keeps the complete schema, and its errors name the limit that a value broke. With
+ * C64BRIDGE_VERBOSE_SCHEMA=1 the complete schema is published. The registry keeps it for
+ * documentation generators.
  */
 export function publishedInputSchema(
   schema: JsonSchema | undefined,
-  options: { verbose?: boolean } = {},
+  options: { verbose?: boolean; tool?: string } = {},
 ): JsonSchema | undefined {
   const verbose = options.verbose ?? process.env.C64BRIDGE_VERBOSE_SCHEMA === "1";
-  if (!schema || verbose || !("x-c64bridge-operations" in schema)) {
+  if (!schema || verbose) {
     return schema;
   }
-  const { "x-c64bridge-operations": _operations, ...published } = schema;
-  return published;
+  const { description: _description, ...published } = publishedPropertySchema(schema) as Record<string, unknown>;
+  const text = ownValue(LISTING_TEXT, options.tool ?? "");
+  const properties: Record<string, JsonSchema> = {};
+  for (const [name, property] of Object.entries((published.properties ?? {}) as Record<string, JsonSchema>)) {
+    if (text?.unlisted?.includes(name)) continue;
+    const listed = name === OPERATION_DISCRIMINATOR ? "" : ownValue(text?.params, name);
+    if (typeof listed === "object") {
+      properties[name] = listed;
+    } else {
+      const { description, ...rest } = property;
+      const shown = listed ?? description;
+      properties[name] = shown ? { ...rest, description: shown } : rest;
+    }
+  }
+  return { ...published, properties } as JsonSchema;
+}
+
+/**
+ * Returns the tool description as published on the wire: the summary and one line per operation in
+ * the form "- op(required, optional?) [backends] [destructive]: what it does". It is not in the
+ * schema, because a client may drop the descriptions of a large schema.
+ */
+export function publishedToolDescription(tool: ToolDescriptor): string {
+  const operations = (tool.inputSchema as { [OPERATIONS_KEY]?: readonly OperationInputMetadata[] } | undefined)?.[OPERATIONS_KEY];
+  const text = ownValue(LISTING_TEXT, tool.name);
+  const summary = text?.description ?? tool.description;
+  if (!operations) return summary;
+  const { operationPlatforms, operationEffects } = tool.metadata;
+  const lines = operations.map(({ op, description, required, optional }) => {
+    const listed = optional.filter((name) => !text?.unlisted?.includes(name));
+    const parameters = [...required, ...listed.map((name) => `${name}?`)].join(", ");
+    const purpose = ownValue(text?.ops, op) ?? description;
+    const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
+    const limited = platforms && platforms.length > 0 && !ALL_PLATFORMS.every((id) => platforms.includes(id));
+    const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
+    return `- ${op}${parameters ? `(${parameters})` : ""}${limited ? ` [${platforms.join(", ")}]` : ""}`
+      + `${effect === "destructive" ? " [destructive]" : ""}${purpose ? `: ${purpose}` : ""}`;
+  });
+  return [summary, ...lines].join("\n");
 }
 
 const PUBLISHED_TOOL_META_KEYS = [
@@ -806,7 +879,7 @@ function hasOwnKey(record: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
 }
 
-function ownValue<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+function ownValue<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
   return record && hasOwnKey(record, key) ? record[key] : undefined;
 }
 

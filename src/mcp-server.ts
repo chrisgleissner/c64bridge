@@ -27,7 +27,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { publishedInputSchema, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
+import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "./platform.js";
 import { RequestQueue } from "./loggingHttpClient.js";
@@ -418,8 +418,8 @@ async function main() {
         tools: toolRegistry.list().map((tool) => ({
           name: tool.name,
           title: tool.metadata.summary,
-          description: tool.description,
-          inputSchema: publishedInputSchema(tool.inputSchema) as Tool["inputSchema"],
+          description: publishedToolDescription(tool),
+          inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name }) as Tool["inputSchema"],
           ...(tool.annotations ? { annotations: tool.annotations } : {}),
           _meta: publishedToolMeta(tool.metadata),
         })),

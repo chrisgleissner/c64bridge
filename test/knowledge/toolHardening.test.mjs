@@ -123,9 +123,9 @@ const limits = [
   [["TOOL-666"], "progress notification every 10 s", [[PROGRESS_HEARTBEAT_MS, 10000]]],  // A:TOOL-666
   [["TOOL-673b"], "result data is in the text; structuredContent only with the variable", [  // A:TOOL-673b
     [STRUCTURED_CONTENT_ENV_VAR, "C64BRIDGE_STRUCTURED_CONTENT"],
-    [toCallToolResult(jsonResult({ border: 6, rows: ["A", "B"] }), {}).content[0].text, "border: 6\nrows: A, B"],
+    [toCallToolResult(jsonResult({ border: 6, rows: ["A", "B"] }), {}).content[0].text === "border: 6\nrows: A, B", true],
     ["structuredContent" in toCallToolResult(jsonResult({ border: 6 }), {}), false],
-    [toCallToolResult(jsonResult({ border: 6 }), { C64BRIDGE_STRUCTURED_CONTENT: "1" }).structuredContent?.data?.border, 6],
+    [toCallToolResult(jsonResult({ border: 6 }), { C64BRIDGE_STRUCTURED_CONTENT: "1" }).structuredContent?.data?.border === 6, true],
   ]],
   [["TOOL-727"], "REST: 16 MiB body, 120 s total deadline, 1 MiB probe body", [[REST_MAX_RESPONSE_BYTES, 16 * MiB], [REST_TOTAL_DEADLINE_MS, 120000], [srcHas("device.ts", /maxContentLength: 1024 \* 1024/), true]]],  // A:TOOL-727
   [["TOOL-728"], "video packets: width and lines up to 512, 4096 retained packets", [[VIDEO_MAX_WIDTH, 512], [VIDEO_MAX_HEIGHT, 512], [srcNumber("videoListener.ts", "MAX_RETAINED_PACKETS"), 4096]]],  // A:TOOL-728

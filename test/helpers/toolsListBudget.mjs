@@ -43,7 +43,7 @@ export function measureListing(listedTools, registeredTools) {
     for (const operation of ops) {
       const id = `${listed.name}.${operation.op}`;
       if (/[\r\n]/.test(operation.description ?? "")) problems.push(`${id} description contains a newline`);
-      const line = lines.find((entry) => entry.startsWith(`- ${operation.op}:`) || entry.startsWith(`- ${operation.op} `));
+      const line = lines.find((entry) => entry === `- ${operation.op}` || entry.startsWith(`- ${operation.op}:`) || entry.startsWith(`- ${operation.op} `) || entry.startsWith(`- ${operation.op}(`));
       if (line === undefined) {
         problems.push(`${id} has no description line in tools/list`);
         continue;
