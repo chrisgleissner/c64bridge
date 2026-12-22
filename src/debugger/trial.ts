@@ -6,7 +6,7 @@ import { HISTORY_RESOURCE, MOST_HISTORY, startFreshHistory } from "../vice/cpuHi
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
 import { diagnose } from "./diagnosis.js";
 import { idleLoop, stayedIn } from "./idle.js";
-import { analyzeFlow, hex2, instructionAt, place, registerText } from "./flow.js";
+import { analyzeFlow, hex2, instructionAt, JSR, place, registerText } from "./flow.js";
 import { isSystemCode, type Symbols } from "./findings.js";
 import { summarizeWrites } from "./writes.js";
 import { cpuRegisters, readMachine, registersLine, type MachineView } from "./inspect.js";
@@ -228,8 +228,9 @@ const TRANSFERS = [{ name: "LOAD", start: 0xf4a5, end: 0xf5dc }, { name: "SAVE",
 /** Names the KERNAL transfer that the end of the trial has interrupted, so that nobody takes a slow drive for a hang. */
 function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number, history: readonly ViceCpuHistoryEntry[]): string[] {
   if ((memory[1]! & 2) === 0) return []; // no KERNAL ROM
-  const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8));
-  if (![pc, ...returns.slice(0, 16)].some((address) => address >= SERIAL.start && address <= SERIAL.end)) return [];
+  // The stack also holds data: two bytes are a return address only behind a JSR.
+  const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8)).filter((address) => memory[address - 2] === JSR);
+  if (![pc, ...returns.slice(0, 8)].some((address) => address >= SERIAL.start && address <= SERIAL.end)) return [];
   const call = TRANSFERS.find(({ start, end }) => returns.some((address) => address >= start && address <= end));
   const name = memory[0xbb]! | (memory[0xbc]! << 8);
   const file = String.fromCharCode(...memory.subarray(name, name + memory[0xb7]!));

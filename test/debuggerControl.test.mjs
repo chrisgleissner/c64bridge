@@ -360,13 +360,17 @@ test("a trial that ends during a KERNAL transfer names the call and the file", a
   const during = async (returnTo, options = {}, pc = 0xed5a) => {
     const vice = fakeVice("*=$c000\nstart: jmp start", { memory: {
       0xed5a: [0xad, 0x00, 0xdd, 0x4c, 0x5a, 0xed], 0x01f7: [0x5a, 0xf5].map((byte, index) => (returnTo === undefined ? 0 : index ? returnTo >> 8 : returnTo & 0xff)),
-      0xb7: [3], 0xba: [8], 0xbb: [0, 0x40], 0x4000: [0x41, 0x42, 0x31], ...options,
+      0xf4c2: [0x20], 0xf669: [0x20], 0xb7: [3], 0xba: [8], 0xbb: [0, 0x40], 0x4000: [0x41, 0x42, 0x31], ...options,
     } });
     vice.cpu.pc = pc;
     return (await trial(vice, { frames: 2 })).notes?.join(" ") ?? "";
   };
   assert.match(await during(0xf66b), /^The trial ended in the KERNAL during SAVE "AB1",8\. A disk drive needs about a second/);
   assert.match(await during(0xf4c4), /during LOAD "AB1",8\./);
+  // Data on the stack that looks like an address in the serial routines.
+  const busy = { 0x4000: [0xe6, 0x02, 0x4c, 0x00, 0x40] };
+  assert.doesNotMatch(await during(0xed40, busy, 0x4000), /serial/);
+  assert.match(await during(0xed40, { ...busy, 0xed3e: [0x20] }, 0x4000), /during a serial transfer\. /);
   assert.match(await during(undefined, { 0x4000: [1, 2, 3] }), /during a serial transfer\. /, "$BA is not the device of a program that calls LISTEN itself");
   assert.match(await during(undefined, { 0x4000: [0xa9, 9, 0x20, 0x0c, 0xed, 0x4c, 0x5a, 0xed], 0xed0c: [0x60] }, 0x4000), /during a serial transfer with device 9\./);
   assert.doesNotMatch(await during(0xf66b, { 0x01: [0x35] }), /KERNAL during/, "the program has RAM there");
