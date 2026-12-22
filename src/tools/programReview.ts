@@ -94,17 +94,19 @@ async function buildFromProject(directory: string, signal: AbortSignal | undefin
 /** The built-in assembler and 64tass give the address of each source line; without it the report has labels. */
 async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>, signal: AbortSignal | undefined): Promise<Map<number, string>> {
   const file = path.join(root, manifest.entry);
-  if (manifest.toolchain.kind === "64tass") {
-    const result = await assembleWithTass({ file, project: { dir: root, manifest } }, tmpdir(), signal);
-    return result?.ok ? sourceLines(result.listing, root) : new Map();
-  }
+  const withTass = async () => {
+    const result = await assembleWithTass({ file, project: { dir: root, manifest: manifest.toolchain.kind === "64tass" ? manifest : { ...manifest, toolchain: { kind: "64tass" } } } }, tmpdir(), signal);
+    return result?.ok ? sourceLines(result.listing, root) : new Map<number, string>();
+  };
+  if (manifest.toolchain.kind === "64tass") return await withTass();
   if (manifest.toolchain.kind !== "builtin") return new Map();
   const loadAddress = manifest.toolchain.options?.loadAddress;
   const result = assembleWithDiagnostics(await readFile(file, "utf8"), {
     ...assemblerHostResolvers, fileName: file, ...(typeof loadAddress === "number" ? { loadAddress } : {}),
     ...(manifest.segments.length > 0 ? { segments: Object.fromEntries(manifest.segments.map(({ name, start, end }) => [name, { start, end }])) } : {}),
   });
-  return result.ok ? sourceLines(result.listing, root) : new Map();
+  // The project was built, so another assembler took over a source that the built-in one rejects.
+  return result.ok ? sourceLines(result.listing, root) : await withTass();
 }
 
 /** Builds what `program` or `path` holds: a project directory, a PRG, a BASIC listing or assembly source. */

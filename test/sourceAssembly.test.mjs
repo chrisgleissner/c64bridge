@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { resolveLauncher } from "../src/project/toolchain.js";
 import { namedTassOptions, tassFlags } from "../src/project/adapters/tassOptions.js";
 import { tassArguments, withNamedOptions } from "../src/project/adapters/tass64.js";
+import { buildProject } from "../src/project/build.js";
 import { compileSource } from "../src/tools/compileSource.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { assemblyFailure } from "../src/tools/programRunners.js";
@@ -262,6 +263,20 @@ test("the assembler is chosen by what it accepts", posix, async () => {
     fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify({ name: "p", toolchain: { kind: "64tass" }, sources: ["main.asm"], entry: "main.asm", segments: [] }));
     const project = await withTool(path.join(dir, "64tass"), () => buildForCheck({ path: dir }));
     assert.equal(project.lines.get(0xc001), "3");
+    // A project that names the built-in assembler, with a source that only 64tass accepts.
+    const manifest = { name: "p", toolchain: { kind: "builtin", options: { loadAddress: 0xc000 } }, sources: ["main.asm"], entry: "main.asm", segments: [] };
+    fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify(manifest));
+    const taken = await withTool(path.join(dir, "64tass"), () => buildProject(dir));
+    assert.deepEqual([taken.ok, taken.tools.map(({ name }) => name)], [true, ["64tass"]]);
+    assert.match(taken.diagnostics.at(-1).message, /^Built with 64tass, because the built-in assembler lacks: := .*Set toolchain\.kind to 64tass/);
+    const checked = await withTool(path.join(dir, "64tass"), () => buildForCheck({ path: dir }));
+    assert.equal(checked.lines.get(0xc001), "3");
+    const refused = await withTool(NOWHERE, () => buildProject(dir));
+    assert.deepEqual([refused.ok, refused.tools.map(({ name }) => name)], [false, ["builtin"]]);
+    fs.writeFileSync(file, `${lists}; BROKEN\n`);
+    const broken2 = await withTool(path.join(dir, "64tass"), () => buildProject(dir));
+    assert.equal(broken2.ok, false);
+    assert.match(broken2.diagnostics[0].message, /:= is not supported here/);
   });
 });
 
