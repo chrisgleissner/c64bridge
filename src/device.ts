@@ -1906,8 +1906,9 @@ export class ViceBackend implements C64Facade {
       let dd00: number | undefined;
       let d011: number | undefined;
       try {
-        d011 = (await readViceBank(client, "io", 0xd011, 0xd011))[0];
-        d018 = (await readViceBank(client, "io", 0xd018, 0xd018))[0];
+        const vic = await readViceBank(client, "io", 0xd011, 0xd018);
+        d011 = vic[0];
+        d018 = vic[7];
         dd00 = (await readViceBank(client, "io", 0xdd00, 0xdd00))[0];
       } catch {
         // Keep the defaults when the VIC registers cannot be read.

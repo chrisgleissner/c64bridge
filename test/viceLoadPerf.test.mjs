@@ -81,7 +81,7 @@ test("readScreen uses one connection and three memory reads", async () => {
     const screen = await client.readScreen();
     assert.ok(screen.includes("READY."));
     assert.equal(server.connectionsOpened - connectionsBefore, 1, "one connection");
-    assert.equal(count(server, commandsBefore, CMD_MEM_GET), 3, "$D018, $DD00 and the screen; a block between the registers would disturb CIA 1");
+    assert.equal(count(server, commandsBefore, CMD_MEM_GET), 3, "$D011 to $D018, $DD00 and the screen; a block between the registers would disturb CIA 1");
   });
 });
 
