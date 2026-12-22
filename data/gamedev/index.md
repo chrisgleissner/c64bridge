@@ -85,11 +85,11 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.4 |
 | `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 21.8 |
 | `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.1 |
-| `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map, free zero page | 14.9, 13.9 |
+| `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map; low memory: free zero page, KERNAL vectors and flags | 14.9, 18.4 |
 | `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |
 | `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 9.9 |
 | `c64://assembly/6510-spec` | opcodes, cycles, addressing | 26.5 |
-| `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 37.9 |
+| `c64://vice/binary-monitor-spec` | wire protocol, only for maintainers of a VICE client | 37.9 |
 | `c64://drive/spec` | tested code for files, status, directory, next part; DOS commands and errors, disk layout | 17.5 |
 | `c64://assembly/recipes` | text input, numbers, fill, copy, compare, two-word parser | 4.8 |
 | `c64://kernal/rom-routines` | KERNAL entry points and what they return | 28.5 |
@@ -99,6 +99,6 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; `.segment` is accepted, but there is no linker, and segment ranges are checked only by `c64_project`; `data/assembly/assembly-spec.md`). Projects: `c64_project` `toolchain: "64tass"` (`builtin` when no external assembler is installed); tools and libraries: `c64://gamedev/tools`; then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`. <!-- A:TCH-019 -->
 3. Verify: `c64_memory` `read_screen`, `wait_for_text`, `read`; `c64_graphics` `capture_frame` (`format: "png"`) for screenshots; `c64_input` `joystick`/`key` to drive the game.
 4. Test: `c64_test` `run_scenario` runs frame-synced input and assertions (sprite position, memory, screen text, picture hash) keyed by frame number on VICE and, with the test hook, in exact mode on the C64U/U64 (the hardware exact mode is not run on a device yet); `record` stores played input as a timeline file and `replay` runs it; give the game the test hook (`c64://gamedev/test-hook`).
-5. Debug: breakpoints and stepping on VICE only: `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`; read `c64://vice/binary-monitor-spec` first. `diagnose` and `profile_border` also work on hardware (`c64://gamedev/crash-record`).
+5. Debug: breakpoints and stepping on VICE only: `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`; when something is wrong, start with `diagnose` and the symptom table in `c64://skills/memory-debug`. `diagnose` and `profile_border` also work on hardware (`c64://gamedev/crash-record`).
 6. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets. <!-- A:TCH-033 A:REU-070 -->
 7. Capture a frame after every hardware run.

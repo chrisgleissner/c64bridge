@@ -31,7 +31,7 @@ For a moving demo or intro (raster bars, scroller, music) use `.github/skills/as
 2. When the request needs custom loader logic, delegate code generation to `.github/skills/basic-program/SKILL.md` or `.github/skills/assembly-program/SKILL.md`.
 3. Reference `c64://graphics/vic/spec` and any character-set or PETSCII resources needed for the chosen mode. For Upic read `c64://ultimate/upic`; for picture files, palettes and animation loaded from storage read `c64://ultimate/streaming`. Upic cannot be previewed on VICE (no turbo, no sub-slot timing): capture the video stream on `c64u`, and do not call `read_screen` or `read` while it runs, because REST memory access stalls the CPU through DMA. <!-- A:UPIC-093 A:UPIC-091 -->
 
-Host bitmap inputs must satisfy the [host path restrictions](../../../doc/hardening-behavior.md), use files rather than URLs, and fit within 4096 by 4096 pixels. Graphics and charset memory spans must avoid `$D000-$DFFF` I/O.
+Host bitmap inputs must be files, not URLs, of at most 4096 by 4096 pixels, in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. Graphics and charset memory spans must avoid `$D000-$DFFF` I/O.
 
 ## Validation
 

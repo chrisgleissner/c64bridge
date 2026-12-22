@@ -29,7 +29,7 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
    | --- | --- | --- |
    | Crash, hang, black screen, BASIC error | `diagnose` | `try_run` with the corrected instruction in `set` |
    | The program ended, returned to READY or gave a wrong result | `try_run` with `address` of its entry | `trace` with `entry` |
-   | A byte has a wrong value | `trace` with `address` (stores by default) | `create_checkpoint` with `operations: {"store": true}`, `condition` and `waitMs` |
+   | Something overwrites a variable, or its value is wrong | `trace` with `address`: finds which instruction stores to it | `create_checkpoint` with `operations: {"store": true}`, `condition` and `waitMs` |
    | A routine gives a wrong result | `try_run` with `address` and `regs: "A=5 X=$10"` | the same call with a patch in `set` |
    | Something happens only in one case | `create_checkpoint` with `condition: "A == 0 && @lives < 3"` and `waitMs` | `step`, `step_return` |
    | Too slow, flicker, missed frames | `profile_frame` | `profile_frame` with `frameClock` for statistics |
@@ -44,7 +44,7 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
 
 Artifact memory snapshots are limited to 256 ranges and 2 MiB aggregate raw data. <!-- A:TOOL-104 -->
 Write addresses as `$0400` or `0x0400`; a bare `0400` or `C000` is rejected as ambiguous. <!-- A:TOOL-678 -->
-Host exports follow the [host path restrictions](../../../doc/hardening-behavior.md).
+Host files must lie in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. <!-- A:TOOL-014 -->
 
 ## Validation
 
