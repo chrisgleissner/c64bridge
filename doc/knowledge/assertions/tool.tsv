@@ -176,9 +176,11 @@ TOOL-565	design	bridge	src:BRIDGE:src/monitor/waitUntil.ts:32 ; see:test/monitor
 TOOL-566	design	bridge	src:BRIDGE:src/monitor/waitUntil.ts:32 ; see:test/monitorWaitUntil.test.mjs ; see:test/monitorPoller.test.mjs ; see:test/monitorConditions.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-567	design	bridge	src:BRIDGE:src/monitor/waitUntil.ts:32 ; see:test/monitorWaitUntil.test.mjs ; see:test/monitorPoller.test.mjs ; see:test/monitorConditions.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-568	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/testing/lint/index.ts:44 ; see:test/gd2Lint.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
-TOOL-568b	design	bridge	src:BRIDGE:src/tools/registry/programLint.ts:50-90 ; src:BRIDGE:src/testing/lint/tass.ts:78-107 ; see:test/gd2Lint.test.mjs	2026-12-22	64tass 1.60
+TOOL-568b	retired	bridge		2026-12-22	replaced by TOOL-568c and TOOL-734b to TOOL-734d: every operation uses the same assembly
+TOOL-568c	design	bridge	src:BRIDGE:src/tools/registry/programLint.ts:46-58 ; see:test/gd2Lint.test.mjs	2026-12-22	64tass 1.60
 TOOL-569	retired	bridge		2026-12-22	replaced by TOOL-569b: only the first error is returned, and the result says that no rule ran
-TOOL-569b	design	bridge	src:BRIDGE:src/tools/registry/programLint.ts:50-90 ; see:test/gd2Lint.test.mjs	2026-12-22	built-in, 64tass, ca65 and missing 64tass
+TOOL-569b	retired	bridge		2026-12-22	replaced by TOOL-569c: lint takes a 64tass source as text too
+TOOL-569c	design	bridge	src:BRIDGE:src/tools/registry/programLint.ts:46-58 ; see:test/gd2Lint.test.mjs	2026-12-22	built-in, 64tass, ca65 and missing 64tass
 TOOL-570	design	bridge	src:BRIDGE:src/testing/lint/index.ts:44 ; see:test/gd2Lint.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-571	retired	bridge		2026-12-22	replaced by TOOL-571b: an RTI of a $0314 handler is checked for the three pulls, and $0318 handlers for their saves
 TOOL-571b	design	bridge	src:BRIDGE:src/testing/lint/index.ts:260-280 ; rom:KERNAL-03:$FF48 ; rom:KERNAL-03:$FE43 ; see:test/gd2Lint.test.mjs	2026-12-22	$FF48 pushes A, X and Y before JMP ($0314); $FE43 executes SEI and JMP ($0318) without a push
@@ -197,9 +199,13 @@ TOOL-580	design	bridge	src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.
 TOOL-581	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
 TOOL-582	design	bridge	src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-583	design	bridge	src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
-TOOL-584	design	bridge	src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-584	retired	bridge		2026-12-22	replaced by TOOL-584b: more options
+TOOL-584b	design	bridge	src:BRIDGE:src/project/adapters/tass64.ts:98-146 ; src:BRIDGE:src/project/adapters/tassOptions.ts:1-61 ; see:test/sourceAssembly.test.mjs ; see:test/gd2Project.test.mjs	2026-12-22	
+TOOL-584c	design	bridge	src:BRIDGE:src/project/build.ts:74-95 ; see:test/sourceAssembly.test.mjs	2026-12-22	
+TOOL-584d	design	bridge	src:BRIDGE:src/project/toolchain.ts:119-127 ; see:test/sourceAssembly.test.mjs	2026-12-22	
 TOOL-585	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
-TOOL-586	design	bridge	src:BRIDGE:src/project/build.ts:32 ; see:test/gd2Project.test.mjs ; see:test/manifest.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-586	retired	bridge		2026-12-22	replaced by TOOL-586b: the files that 64tass read are checked after the run
+TOOL-586b	design	bridge	src:BRIDGE:src/project/adapters/tass64.ts:150-206 ; see:test/tassInputs.test.mjs ; see:test/gd2Project.test.mjs	2026-12-22	64tass 1.60, option -M
 TOOL-587	retired	bridge		2026-12-21	replaced by TOOL-587b: a build no longer clears the registered labels
 TOOL-587b	design	bridge	src:BRIDGE:src/project/build.ts:172 ; see:test/gd2Project.test.mjs	2026-12-21	refused builds, failed builds and unchanged registry are tested in gd2Project.test.mjs
 TOOL-587c	design	bridge	src:BRIDGE:src/project/build.ts:113 ; src:BRIDGE:src/prgRange.ts:11-28 ; see:test/gd2Project.test.mjs ; see:test/programStartVice.test.mjs	2026-12-21	start report and the findings system_area, io_load and no_start_line; the starter projects run in x64sc 3.10
@@ -390,9 +396,15 @@ TOOL-732	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControl
 TOOL-733	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControlCodes.test.mjs ; see:test/hard05PetsciiScreenText.test.mjs ; see:test/readScreen.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-733b	test	bridge,vice	test:test/toolJourneysVice.test.mjs ; test:test/readScreen.test.mjs	2026-12-22	screenRemarks in src/device.ts
 TOOL-734	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:1 ; see:test/assemblerDisassembler.test.mjs ; see:test/disassembler.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-734b	design	bridge	src:BRIDGE:src/tools/sourceAssembly.ts:136-165 ; see:test/sourceAssembly.test.mjs	2026-12-22	bytes compared with 64tass 1.60
+TOOL-734c	design	bridge	src:BRIDGE:src/tools/sourceAssembly.ts:52-108 ; see:test/sourceAssembly.test.mjs	2026-12-22	bytes compared with 64tass 1.60
+TOOL-734d	design	bridge	src:BRIDGE:src/testing/lint/tass.ts:100-150 ; see:test/sourceAssembly.test.mjs	2026-12-22	
+TOOL-734e	design	bridge	src:BRIDGE:src/tools/sourceAssembly.ts:133-165 ; see:test/sourceAssembly.test.mjs	2026-12-22	
 TOOL-735	retired	bridge		2026-12-22	replaced by TOOL-735b and TOOL-735c: anonymous labels are accepted, and one message of a result lists the directives
 TOOL-735b	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:178-216 ; see:test/assemblerSourceSyntax.test.mjs ; see:test/assemblerDisassembler.test.mjs	2026-12-22	the list is in the first message only
 TOOL-735c	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:20-150 ; see:test/assemblerSourceSyntax.test.mjs	2026-12-22	bytes compared with 64tass; the ACME meaning is taken from its documentation, ACME is not installed
+TOOL-735d	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:564-572 ; see:test/assemblerSourceSyntax.test.mjs	2026-12-22	
+TOOL-735e	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:120-330 ; see:test/assemblerSourceSyntax.test.mjs	2026-12-22	bytes compared with 64tass 1.60
 TOOL-736	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:1 ; see:test/assemblerDisassembler.test.mjs ; see:test/disassembler.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-737	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:1 ; see:test/assemblerDisassembler.test.mjs ; see:test/disassembler.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-738	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:1 ; see:test/assemblerDisassembler.test.mjs ; see:test/disassembler.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source

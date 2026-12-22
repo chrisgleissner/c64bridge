@@ -10,7 +10,7 @@ import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { parseSymbolFile } from "../../src/tools/translation/symbolRegistry.js";
-import { tassArguments } from "../../src/project/adapters/tass64.js";
+import { tassArguments, withNamedOptions } from "../../src/project/adapters/tass64.js";
 import { assembleWithDiagnostics } from "../../src/tools/translation/assembler.js";
 import { assemble64tass, blockWith, codeBlocks, have64tass, haveTool, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
 
@@ -48,7 +48,7 @@ knowledgeTest(["TCH-002", "TCH-003", "TCH-004"], "64tass 1.60: -Wall --cbm-prg -
   assert.ok(doc.includes("64tass 1.60") && doc.includes("lines `start\\t\\t= $0810`"));
 });
 
-knowledgeTest(["TCH-002b"], "c64_project runs 64tass without -a: capitals give PETSCII, and screen codes after .enc \"screen\"; lower case gives graphics characters", (t) => {
+knowledgeTest(["TCH-002c"], "c64_project runs 64tass without -a unless the source or the manifest asks for it: capitals give PETSCII, and screen codes after .enc \"screen\"; lower case gives graphics characters", (t) => {
   if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
   const dir = tmp();
   try {
@@ -57,6 +57,9 @@ knowledgeTest(["TCH-002b"], "c64_project runs 64tass without -a: capitals give P
     fs.writeFileSync(at("a.asm"), `* = $c000\n ${line[1]}\n .text "hello"\n ${line[2]}\n ${line[1]}\n .text "hello"\n`);
     const args = tassArguments({ manifest: { toolchain: { kind: "64tass" } }, entry: at("a.asm") }, { prg: at("a.prg"), labels: at("a.lab"), map: at("a.map") });
     assert.ok(!args.includes("-a"));
+    const command = /`(; 64tass -a main\.asm)`/.exec(doc)[1];
+    assert.equal(withNamedOptions({ toolchain: { kind: "64tass" } }, `${command}\n nop`).toolchain.options.ascii, true);
+    assert.ok(tassArguments({ manifest: { toolchain: { kind: "64tass", options: { ascii: true } } }, entry: "a.asm" }, { prg: "p", labels: "l", map: "m" }).includes("-a"));
     execFileSync("64tass", args, { stdio: "pipe" });
     assert.deepEqual([...fs.readFileSync(at("a.prg")).subarray(2)], [
       ...[0x48, 0x45, 0x4c, 0x4c, 0x4f], ...[0x68, 0x65, 0x6c, 0x6c, 0x6f],

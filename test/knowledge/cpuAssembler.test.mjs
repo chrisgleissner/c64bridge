@@ -244,3 +244,9 @@ knowledgeTest(["CPU-020"], "grammar: the bin production derives every digit stri
   for (const digits of ["0", "1", "0101", "00101010", "1111"]) assert.match(digits, re, digits);
   assert.ok(!re.test("2"));
 });
+
+knowledgeTest(["CPU-034b"], ".virtual gives addresses to variables and stores nothing; ? reserves memory elsewhere", () => {
+  assert.match(spec, /`\.virtual addr` and `\.endv`, `name \.byte \?`, `name \.word \?` and `name \.fill n`/);
+  const source = "* = $c000\n .virtual $20\na .byte ?\nb .word ?\nc .fill 3\nd .byte ?\n .endv\n .byte a, b, c, d\n .byte ?\n .byte 9\n";
+  assert.deepEqual(body(source), [0x20, 0x21, 0x23, 0x26, 0, 9]);
+});
