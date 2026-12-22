@@ -36,7 +36,7 @@ test("the published specification keeps the c64bridge guidance, schema URL and r
 
   const links = [...new Set([...spec.matchAll(/\]\((c64:\/\/[^)]+)\)/g)].map((match) => match[1]))];
   for (const name of ["chiptune_drive", "game_songs", "wall_of_sid"]) assert.ok(links.includes(`c64://sound/examples/${name}`), name);
-  for (const uri of links) assert.ok(readKnowledgeResource(uri, root)?.text, uri);
+  for (const uri of links) assert.ok(readKnowledgeResource(uri.split("#")[0], root)?.text, uri);
   for (const [, target] of spec.matchAll(/\]\((\.\.?\/[^)#]+)/g)) assert.ok(fs.existsSync(path.join(root, "data/sound", target)), target);
 });
 

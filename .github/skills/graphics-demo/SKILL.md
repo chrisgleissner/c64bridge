@@ -7,6 +7,8 @@ description: Use when the user wants PETSCII art, sprites, bitmap or character-s
 
 Use this skill when the user wants visual output on the C64, whether generated directly through graphics tools or through supporting BASIC or assembly loaders.
 
+For a moving demo or intro (raster bars, scroller, music) use `.github/skills/assembly-program/SKILL.md`.
+
 ## Inputs
 
 - Desired visual mode: PETSCII, text banner, sprite, bitmap, frame capture, or Upic (Elite II and C64U only; U64 and Elite MK1 show an unverified picture, U2 cartridges are excluded). <!-- A:UPIC-010 -->

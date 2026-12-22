@@ -1,15 +1,21 @@
-import { parseSidwave, midiToHz } from "sidwave/sidwave";
+import { parseSidwave, midiToHz, noteNameToMidi } from "sidwave/sidwave";
 import { arrangeSidwave } from "sidwave/compiler";
 import { hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
+import { isBeatingCluster, isHarmonicSeries, semitoneBeatSeconds } from "./singlePitch.js";
+import { detectOnsets, matchSpeed, noteRate } from "./tempo.js";
 
 // Minimal ambient types for dynamic imports
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyFn = any;
 
-/** Shortest interval between pitch changes that counts as a beat (400 BPM). */
-const MIN_BEAT_INTERVAL_SEC = 0.15;
-const MIN_TEMPO_BPM = 30;
-const MAX_TEMPO_BPM = 300;
+/** RMS below which a window counts as silent. */
+export const NOISE_GATE_RMS = 0.01;
+/** Windows a pitch must last to count as a held note instead of a slide or a note change. */
+const HELD_WINDOWS = 3;
+/** Share of the sounding time that needs a single pitch before the recording gets a pitch verdict. */
+const MIN_MEASURED_SHARE = 0.5;
+/** A measured pitch this far (cents) from every pitch of the score is another note. */
+const OTHER_NOTE_CENTS = 50;
 
 export interface RecordAndAnalyzeParams {
   durationSeconds: number;
@@ -34,12 +40,36 @@ export interface VoiceAnalysis {
   average_deviation: number | null;
 }
 
+/** What the recording says about the pitches. */
+export interface PitchFinding {
+  /**
+   * silent: nothing above the noise gate. match: the held notes are in tune. off_tune: 20 to 50 cents off.
+   * other_notes: most held notes are not pitches of the score. partly: some are not. undecided: see `reason`.
+   */
+  verdict: "silent" | "match" | "off_tune" | "partly" | "other_notes" | "undecided";
+  reason?: string;
+  /** Share (0 to 1) of the sounding time in which one single pitch could be measured. */
+  measured_share: number;
+  /** Measured notes that are not pitches of the score. */
+  not_in_score?: string[];
+}
+
+export interface TempoFinding {
+  /** Tempo of the recording; null without a score, because the audio does not show which note length is one beat. */
+  bpm: number | null;
+  score_bpm?: number;
+  /** Usual rate of note starts. */
+  notes_per_minute: number | null;
+}
+
 export interface AnalysisResult {
   sidwave: number;
   analysis: {
     source: "microphone" | "ultimate-stream" | "wav";
     durationSeconds: number;
     voices: VoiceAnalysis[];
+    pitch?: PitchFinding;
+    tempo?: TempoFinding;
     global_metrics: {
       average_pitch_deviation: number | null;
       detected_bpm: number | null;
@@ -255,23 +285,29 @@ export async function analyzePcm(
         longSource = secondChannel;
       }
     }
-    const minRms = 0.01; // simple noise gate
     let freq: number | null = null;
-    if (rms >= minRms) {
-      freq = detectPitch(yin, win);
+    if (rms >= NOISE_GATE_RMS) {
+      freq = detectPitch(yin, win, sampleRate);
       if (freq === null) {
         if (retryCooldown > 0) {
           retryCooldown -= 1;
         } else if (i + longWindow <= longSource.length) {
-          freq = detectPitch(yin, longSource.subarray(i, i + longWindow));
+          freq = detectPitch(yin, longSource.subarray(i, i + longWindow), sampleRate);
           if (freq === null) retryCooldown = 7;
         }
       }
+      // The detector reports the common period of a chord as a pitch that nobody plays.
+      if (freq !== null && !isHarmonicSeries(longSource, i + windowSize / 4, sampleRate, freq)) freq = null;
     }
     frames.push({ t0: i / sampleRate, t1: (i + windowSize) / sampleRate, freq, rms });
   }
 
-  const segments = groupSegments(frames, sampleRate);
+  const segments = groupSegments(frames);
+  for (const seg of segments) {
+    if (seg.freq === null) continue;
+    const louder = secondChannel && channelEnergy(secondChannel, seg, sampleRate) > channelEnergy(signal, seg, sampleRate) ? secondChannel : signal;
+    if (isBeatingCluster(louder, Math.round(seg.t0 * sampleRate), Math.min(signal.length, Math.round(seg.t1 * sampleRate)), sampleRate, seg.freq)) seg.freq = null;
+  }
   const rmsValues = frames
     .map((f) => (Number.isFinite(f.rms) ? Math.max(0, Number(f.rms)) : 0))
     .filter((v) => Number.isFinite(v));
@@ -293,68 +329,41 @@ export async function analyzePcm(
     }
   }
 
-  const expectedMidiSet = extractExpectedMidiSet(expected);
+  const score = expected ? readScore(expected) : null;
   const analyzedVoiceSource = source === "wav" ? "host WAV" : "mixed SID output (the voices are not separated)";
+  const centsOff = (hz: number) => {
+    const semitone = 69 + 12 * Math.log2(hz / 440);
+    return score?.pitches.length
+      ? score.pitches.reduce((best, pitch) => (Math.abs(semitone - pitch) < Math.abs(best) ? semitone - pitch : best), Infinity) * 100
+      : (semitone - Math.round(semitone)) * 100;
+  };
 
   const detected_notes: DetectedNote[] = segments.map((seg) => {
     if (seg.freq == null) {
       return { note: null, frequency: null, duration_ms: Math.round(seg.duration * 1000), uncertain: true };
     }
-    const midiMeasured = Math.round(69 + 12 * Math.log2(seg.freq / 440));
-    let deviation_cents: number;
-    if (expectedMidiSet && expectedMidiSet.length) {
-      const nearest = expectedMidiSet.reduce(
-        (best, m) => {
-          const hz = midiToHz(m);
-          const cents = 1200 * Math.log2(seg.freq! / hz);
-          const d = Math.abs(cents);
-          return d < best.dist ? { midi: m, dist: d, cents } : best;
-        },
-        { midi: midiMeasured, dist: Infinity, cents: 0 },
-      );
-      deviation_cents = nearest.cents;
-    } else {
-      const noteHz = midiToHz(midiMeasured);
-      deviation_cents = 1200 * Math.log2(seg.freq / noteHz);
-    }
-    const name = midiToName(midiMeasured);
     return {
-      note: name,
+      note: midiToName(semitoneOf(seg.freq)),
       frequency: round(seg.freq, 0.1),
       duration_ms: Math.round(seg.duration * 1000),
-      deviation_cents: round(deviation_cents, 0.1),
+      deviation_cents: round(centsOff(seg.freq), 0.1),
     };
   });
 
-  // Basic BPM estimate from note change intervals
-  const onsetsSec: number[] = [];
-  let lastName: string | null = null;
-  let lastStart: number | null = null;
-  for (const seg of segments) {
-    const name = seg.freq ? midiToName(Math.round(69 + 12 * Math.log2(seg.freq / 440))) : null;
-    if (name && name !== lastName) {
-      onsetsSec.push(seg.t0);
-      lastName = name;
-      lastStart = seg.t0;
-    }
-  }
-  // Arpeggios, wavetables and vibrato change the pitch every few frames (20-100 ms). Those changes
-  // are not beats, so intervals shorter than MIN_BEAT_INTERVAL_SEC are left out, and a result
-  // outside the range of musical tempos is reported as not determined instead of as a number.
-  const ioi: number[] = [];
-  for (let i = 1; i < onsetsSec.length; i += 1) {
-    const interval = onsetsSec[i]! - onsetsSec[i - 1]!;
-    if (interval >= MIN_BEAT_INTERVAL_SEC) ioi.push(interval);
-  }
-  const medianIoi = ioi.length >= 2 ? median(ioi) : null;
-  const bpmEstimate = medianIoi ? (60 / medianIoi) : null;
-  const detected_bpm = bpmEstimate !== null && bpmEstimate >= MIN_TEMPO_BPM && bpmEstimate <= MAX_TEMPO_BPM ? bpmEstimate : null;
+  const { pitch, averageDeviation: avgDev } = judgePitch(segments, maxRms, centsOff, score?.polyphonic ?? false);
 
-  const avgDev = average(
-    detected_notes
-      .map((n) => (n && typeof n.deviation_cents === "number" ? Math.abs(n.deviation_cents) : null))
-      .filter((x): x is number => x != null),
-  );
+  const pause = async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    abortSignal?.throwIfAborted();
+  };
+  const onsets = pitch.verdict === "silent" ? [] : await detectOnsets(secondChannel ? [signal, secondChannel] : [signal], sampleRate, pause);
+  const speed = score && expected ? await matchSpeed(onsets, score.starts, score.seconds, pause) : null;
+  const rate = noteRate(onsets);
+  const tempo: TempoFinding = {
+    bpm: speed === null ? null : round(speed * expected!.song.tempo, 0.1),
+    ...(expected ? { score_bpm: expected.song.tempo } : {}),
+    notes_per_minute: rate === null ? null : Math.round(rate),
+  };
 
   const voices: VoiceAnalysis[] = [
     { id: 0, source: analyzedVoiceSource, detected_notes, average_deviation: avgDev },
@@ -366,9 +375,11 @@ export async function analyzePcm(
       source,
       durationSeconds: signal.length / sampleRate,
       voices,
+      pitch,
+      tempo,
       global_metrics: {
         average_pitch_deviation: avgDev,
-        detected_bpm: detected_bpm ? round(detected_bpm, 0.1) : null,
+        detected_bpm: tempo.bpm,
         average_rms: rmsValues.length ? averageRms : null,
         max_rms: rmsValues.length ? maxRms : null,
       },
@@ -377,7 +388,7 @@ export async function analyzePcm(
 }
 
 /** Runs YIN on one window, normalised to its peak. Returns a plausible pitch in Hz or null. */
-function detectPitch(yin: AnyFn, win: Float32Array): number | null {
+function detectPitch(yin: AnyFn, win: Float32Array, sampleRate: number): number | null {
   try {
     // pitchfinder's YIN seeds its difference sum with 1, making low-level
     // normalized PCM produce spurious ultrasonic pitches. Normalize only
@@ -386,6 +397,9 @@ function detectPitch(yin: AnyFn, win: Float32Array): number | null {
     for (const value of win) peak = Math.max(peak, Math.abs(value));
     const pitchInput = peak > 0 ? Float32Array.from(win, (value) => value / peak) : win;
     const f = yin(pitchInput);
+    // The detector compares periods up to a quarter of the window. At that limit it answers for a longer
+    // period too (E2 measured as F2), so a pitch there is not a measurement.
+    if (f < (1.02 * 4 * sampleRate) / win.length) return null;
     if (Number.isFinite(f) && f > 20 && f < 8000) return f;
   } catch {}
   return null;
@@ -400,38 +414,108 @@ export async function analyzePcmForTest(
   return analyzePcm(signal, sampleRate, "microphone", expectedSidwave);
 }
 
-function groupSegments(
-  frames: Array<{ t0: number; t1: number; freq: number | null; rms: number }>,
-  _sampleRate: number,
-): Array<{ t0: number; t1: number; duration: number; freq: number | null }> {
-  const segments: Array<{ t0: number; t1: number; duration: number; freq: number | null }> = [];
-  let cur: { t0: number; t1: number; freq: number | null } | null = null;
-  const freqTolCents = 35; // merge if within ~1/3 semitone
+interface PitchSegment { t0: number; t1: number; duration: number; freq: number | null; sounding: boolean; windows: number }
 
-  for (const f of frames) {
-    if (!cur) {
-      cur = { t0: f.t0, t1: f.t1, freq: f.freq };
+/** Joins neighbouring windows with the same pitch (within 35 cents), without a pitch, or silent. */
+function groupSegments(frames: Array<{ t0: number; t1: number; freq: number | null; rms: number }>): PitchSegment[] {
+  const groups: Array<{ t0: number; t1: number; mean: number | null; freqs: number[]; sounding: boolean; windows: number }> = [];
+  for (const frame of frames) {
+    const sounding = frame.rms >= NOISE_GATE_RMS;
+    const last = groups[groups.length - 1];
+    const same = last !== undefined && last.sounding === sounding && (frame.freq === null
+      ? last.mean === null
+      : last.mean !== null && Math.abs(1200 * Math.log2(frame.freq / last.mean)) <= 35);
+    if (!same) {
+      groups.push({ t0: frame.t0, t1: frame.t1, mean: frame.freq, freqs: frame.freq === null ? [] : [frame.freq], sounding, windows: 1 });
       continue;
     }
-    if (f.freq == null && cur.freq == null) {
-      cur.t1 = f.t1;
-      continue;
+    last.t1 = frame.t1;
+    last.windows += 1;
+    if (frame.freq !== null) {
+      last.freqs.push(frame.freq);
+      last.mean = 0.9 * last.mean! + 0.1 * frame.freq; // follows a slow vibrato
     }
-    if (f.freq != null && cur.freq != null) {
-      const cents = 1200 * Math.log2(f.freq / cur.freq);
-      if (Math.abs(cents) <= freqTolCents) {
-        // same note region
-        cur.t1 = f.t1;
-        // slight running average to stabilise
-        cur.freq = 0.9 * cur.freq + 0.1 * f.freq;
-        continue;
-      }
-    }
-    segments.push({ t0: cur.t0, t1: cur.t1, duration: cur.t1 - cur.t0, freq: cur.freq });
-    cur = { t0: f.t0, t1: f.t1, freq: f.freq };
   }
-  if (cur) segments.push({ t0: cur.t0, t1: cur.t1, duration: cur.t1 - cur.t0, freq: cur.freq });
-  return segments.filter((s) => s.duration > 0.01);
+  // A pitch that flashes up for a window or two inside a longer sound is a note change or a chance match in a chord.
+  for (let from = 0; from < groups.length;) {
+    let to = from + 1;
+    while (to < groups.length && groups[from]!.sounding && groups[to]!.sounding) to += 1;
+    const run = groups.slice(from, to);
+    if (run.reduce((sum, group) => sum + group.windows, 0) >= 2 * HELD_WINDOWS) {
+      for (const group of run) if (group.windows < HELD_WINDOWS) group.freqs = [];
+    }
+    from = to;
+  }
+  const segments: PitchSegment[] = [];
+  for (const { t0, t1, freqs, sounding, windows } of groups) {
+    const freq = freqs.length ? median(freqs) : null;
+    const last = segments[segments.length - 1];
+    // The swings of a vibrato belong to one note: its pitch is their mean.
+    const sameNote = freq !== null && last?.freq && semitoneOf(freq) === semitoneOf(last.freq);
+    if (last && (sameNote || (freq === null && last.freq === null && sounding === last.sounding))) {
+      if (freq !== null) last.freq = Math.exp((Math.log(last.freq!) * last.windows + Math.log(freq) * windows) / (last.windows + windows));
+      last.windows += windows;
+      last.t1 = t1;
+      last.duration = t1 - last.t0;
+    } else {
+      segments.push({ t0, t1, duration: t1 - t0, freq, sounding, windows });
+    }
+  }
+  return segments.filter((segment) => segment.duration > 0.01);
+}
+
+function channelEnergy(channel: Float32Array, segment: PitchSegment, sampleRate: number): number {
+  let sum = 0;
+  for (let i = Math.round(segment.t0 * sampleRate); i < Math.min(channel.length, segment.t1 * sampleRate); i += 1) sum += channel[i]! * channel[i]!;
+  return sum;
+}
+
+/**
+ * The pitch verdict. It rests on held notes only: slides, percussion and note changes pass through pitches that no score
+ * names. It is given only when most of the sound had one measurable pitch, and it never calls a score with several voices
+ * wrong, because another voice can hide the notes that match.
+ */
+function judgePitch(
+  segments: readonly PitchSegment[], maxRms: number, centsOff: (hz: number) => number, polyphonic: boolean,
+): { pitch: PitchFinding; averageDeviation: number | null } {
+  if (maxRms < NOISE_GATE_RMS) return { pitch: { verdict: "silent", measured_share: 0 }, averageDeviation: null };
+  const count = (list: readonly PitchSegment[]) => list.reduce((sum, segment) => sum + segment.windows, 0);
+  const sounding = count(segments.filter((segment) => segment.sounding));
+  const pitched = segments.filter((segment) => segment.freq !== null);
+  const measured_share = sounding ? round(count(pitched) / sounding, 0.01) : 0;
+  // Without a verdict the deviation says nothing about the music either.
+  const undecided = (reason: string, rest: Omit<PitchFinding, "verdict" | "reason">) =>
+    ({ pitch: { verdict: "undecided" as const, reason, ...rest }, averageDeviation: null });
+  const longest = Math.max(0, ...pitched.map((segment) => segment.windows));
+  const held = pitched.filter((segment) => segment.windows >= Math.min(HELD_WINDOWS, longest));
+  const total = count(held);
+  const averageDeviation = total
+    ? round(held.reduce((sum, segment) => sum + segment.windows * Math.abs(centsOff(segment.freq!)), 0) / total, 0.1)
+    : null;
+  if (measured_share < MIN_MEASURED_SHARE) {
+    const reason = "no single pitch in most of the sound (several voices at once, fast arpeggios, noise or filtering)";
+    return undecided(reason, { measured_share });
+  }
+  const near = held.filter((segment) => Math.abs(centsOff(segment.freq!)) < OTHER_NOTE_CENTS);
+  // Two notes a semitone apart measure as one pitch between them until they have beaten once.
+  const other = held.filter((segment) => !near.includes(segment) && segment.duration >= semitoneBeatSeconds(segment.freq!));
+  const otherShare = other.length ? count(other) / (count(near) + count(other)) : 0;
+  const names = [...new Set(other.map((segment) => midiToName(semitoneOf(segment.freq!))))].slice(0, 6);
+  const finding = { measured_share, ...(names.length ? { not_in_score: names } : {}) };
+  if (!near.length && !other.length) return undecided("the notes are too short to tell one pitch from two", { measured_share });
+  if (otherShare > 0.5) {
+    return polyphonic
+      ? undecided("the score has several voices at once, and the measured pitches do not show each of them", finding)
+      : { pitch: { verdict: "other_notes", ...finding }, averageDeviation };
+  }
+  if (otherShare > 0.2) return { pitch: { verdict: "partly", ...finding }, averageDeviation };
+  const deviation = near.reduce((sum, segment) => sum + segment.windows * Math.abs(centsOff(segment.freq!)), 0) / count(near);
+  return { pitch: { verdict: deviation < 20 ? "match" : "off_tune", measured_share }, averageDeviation };
+}
+
+/** MIDI number of the semitone nearest to a frequency. */
+function semitoneOf(hz: number): number {
+  return Math.round(69 + 12 * Math.log2(hz / 440));
 }
 
 function midiToName(midi: number): string {
@@ -451,30 +535,61 @@ function median(xs: number[]): number {
   return a.length % 2 ? a[mid]! : (a[mid - 1]! + a[mid]!) / 2;
 }
 
-function average(xs: number[]): number | null {
-  if (!xs.length) return null;
-  const s = xs.reduce((acc, v) => acc + v, 0);
-  return s / xs.length;
+interface ScoreFacts {
+  /** Every pitch the score sounds, in semitones (MIDI numbers, with a fraction for a custom tuning). */
+  pitches: number[];
+  /** Note starts (s) of one pass of the song. */
+  starts: number[];
+  seconds: number;
+  /** Notes of different voices sound at the same time. */
+  polyphonic: boolean;
 }
 
-/** Every pitch the arranged song sounds (after transposition, layer modifiers and arpeggio offsets). */
-function extractExpectedMidiSet(expected?: ReturnType<typeof parseSidwave>): number[] | null {
-  if (!expected) return null;
+/** Pitches (after transposition, layer modifiers, arpeggios and wavetable steps) and note starts of the arranged song. */
+function readScore(expected: ReturnType<typeof parseSidwave>): ScoreFacts | null {
   let arrangement: ReturnType<typeof arrangeSidwave>;
   try {
     arrangement = arrangeSidwave(expected);
   } catch {
     return null; // an unplayable score: report plain deviation from the nearest semitone
   }
-  const set = new Set<number>();
-  for (const voice of arrangement.voices) {
+  const clock = arrangement.system === "NTSC" ? 1_022_727 : 985_248;
+  const sounds = (midi: number) => {
+    const register = arrangement.tuning?.[midi - 12];
+    return register ? 69 + 12 * Math.log2((register * clock) / 16_777_216 / 440) : midi;
+  };
+  const pitches = new Set<number>();
+  const starts = new Set<number>();
+  const spans: Array<{ voice: number; start: number; end: number }> = [];
+  arrangement.voices.forEach((voice, index) => {
     for (const note of voice.notes) {
-      const arp = arrangement.instruments[note.inst]?.arp ?? [];
-      set.add(note.midi);
-      for (const offset of arp) set.add(note.midi + offset);
+      if (note.hidden) continue;
+      starts.add(note.start);
+      spans.push({ voice: index, start: note.start, end: note.releaseFrame ?? note.end });
+      pitches.add(sounds(note.midi));
+      const instrument = arrangement.instruments[note.inst];
+      for (const offset of [...(instrument?.arp ?? []), ...(note.chord?.offsets ?? [])]) pitches.add(sounds(note.midi + offset));
+      for (const step of instrument?.wavetable ?? []) {
+        // Steps with `hz` are points of a slide.
+        if (typeof step.note !== "string" || step.hz !== undefined) continue;
+        const midi = /^[+-]\d+$/.test(step.note) ? note.midi + Number(step.note) : noteNameToMidi(step.note);
+        if (midi !== undefined) pitches.add(sounds(midi));
+      }
     }
+  });
+  spans.sort((a, b) => a.start - b.start);
+  let polyphonic = false;
+  let open: { voice: number; end: number } | undefined;
+  for (const span of spans) {
+    if (open && span.voice !== open.voice && span.start < open.end - 1) polyphonic = true;
+    if (!open || span.end > open.end) open = span;
   }
-  return Array.from(set.values()).sort((a, b) => a - b);
+  return {
+    pitches: [...pitches].sort((a, b) => a - b),
+    starts: [...starts].sort((a, b) => a - b).map((frame) => frame / arrangement.fps),
+    seconds: arrangement.totalFrames / arrangement.fps,
+    polyphonic,
+  };
 }
 
 function computeRms(win: Float32Array, Meyda: AnyFn | null, sampleRate: number, bufferSize: number): number {

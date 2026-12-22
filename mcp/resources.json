@@ -232,6 +232,28 @@
       }
     },
     {
+      "name": "Converter Output Layouts",
+      "uri": "c64://ultimate/converters",
+      "description": "Data files written by convert_sample, convert_upic and convert_led",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "supplemental",
+        "order": 7
+      }
+    },
+    {
+      "name": "Host Test Server for Network Games",
+      "uri": "c64://ultimate/testserver",
+      "description": "Leaderboard and matchmaking server that run_scenario starts for a test run",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "supplemental",
+        "order": 8
+      }
+    },
+    {
       "name": "Ultimate Turbo Benchmark",
       "uri": "c64://ultimate/bench",
       "description": "Read when you need to measure CPU cycles per frame, badline or sprite cost, REU DMA speed or the reset 1 MHz window on a modern C64U/Ultimate, or to rerun the published measurements.",
@@ -239,7 +261,7 @@
       "_meta": {
         "domain": "ultimate",
         "priority": "supplemental",
-        "order": 7
+        "order": 9
       }
     },
     {
@@ -284,6 +306,17 @@
         "domain": "languages",
         "priority": "critical",
         "order": 2
+      }
+    },
+    {
+      "name": "Assembly Recipes",
+      "uri": "c64://assembly/recipes",
+      "description": "Line input, printing numbers and strings, fill, copy, string compare and a two-word command parser",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "languages",
+        "priority": "reference",
+        "order": 3
       }
     },
     {
@@ -595,6 +628,17 @@
       }
     },
     {
+      "name": "BASIC ROM Call Reference",
+      "uri": "c64://basic/api",
+      "description": "Callable BASIC ROM routines with their inputs and outputs",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "memory",
+        "priority": "reference",
+        "order": 3
+      }
+    },
+    {
       "name": "KERNAL ROM Routines Memory Map",
       "uri": "c64://kernal/rom-routines",
       "description": "Memory-map-style breakdown of KERNAL ROM routines, vectors, tables, and entry points.",
@@ -602,7 +646,18 @@
       "_meta": {
         "domain": "memory",
         "priority": "reference",
-        "order": 3
+        "order": 4
+      }
+    },
+    {
+      "name": "KERNAL Call Reference",
+      "uri": "c64://kernal/api",
+      "description": "Every KERNAL jump table routine with its inputs, outputs and error return",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "memory",
+        "priority": "reference",
+        "order": 5
       }
     },
     {
@@ -613,7 +668,7 @@
       "_meta": {
         "domain": "memory",
         "priority": "critical",
-        "order": 4
+        "order": 6
       }
     },
     {
@@ -624,7 +679,18 @@
       "_meta": {
         "domain": "memory",
         "priority": "reference",
-        "order": 5
+        "order": 7
+      }
+    },
+    {
+      "name": "Disk Files and Drive Reference",
+      "uri": "c64://drive/spec",
+      "description": "LOAD, SAVE, sequential files, directory and error channel in BASIC and assembly; 1541 disk format and DOS commands",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "drive",
+        "priority": "reference",
+        "order": 0
       }
     },
     {
@@ -707,7 +773,7 @@
     {
       "name": "Skill: assembly-program",
       "uri": "c64://skills/assembly-program",
-      "description": "Use when the user wants a custom 6502/6510 assembly routine assembled, run and verified on the C64 (raster, sprites, IRQs, SID or VIC code written in assembly).",
+      "description": "Use for programs in 6502 assembly or C other than games, such as a routine, tool, disk utility, text adventure, demo, intro, network client, cartridge or multi-part disk, and for raster, sprite, IRQ, SID or VIC code.",
       "mimeType": "text/markdown"
     },
     {

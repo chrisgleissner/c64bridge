@@ -715,9 +715,19 @@ viceKnowledgeTest([
           assert.equal(response.err, 0);
           await m.waitFor((f) => f.type === 0x63, 5000, mark);
           assert.deepEqual(frameTypes(m, mark).slice(0, 2), [0xdd, 0x63]);
-          await delay(5000);
-          assert.ok(!frameTypes(m, mark).slice(2).includes(0x62), `no Stopped event after a PRG autostart: the monitor is not entered by itself (frames since the call: ${m.frames.slice(mark).map((f) => f.type.toString(16)+"/"+f.id.toString(16)+"/"+f.body.toString("hex").slice(0, 8)).join(" ")})`);
-          const border = (await m.call(0x01, memGet(0xd020, 0xd020))).body[2];
+          // A read of the border stops the CPU for a moment, so it comes after a quiet period in which no event may arrive.
+          // How many periods the autostart takes depends on the speed of the host.
+          let border;
+          let quiet = mark + 2;
+          for (const deadline = Date.now() + 90_000; (border & 0x0f) !== 5 && Date.now() < deadline;) {
+            await delay(5000);
+            const events = m.frames.slice(quiet).map((f) => `${f.type.toString(16)}/${f.id.toString(16)}/${f.body.toString("hex").slice(0, 8)}`).join(" ");
+            assert.ok(!frameTypes(m, quiet).includes(0x62), `no Stopped event after a PRG autostart: the monitor is not entered by itself (frames in the quiet period: ${events})`);
+            border = (await m.call(0x01, memGet(0xd020, 0xd020))).body[2];
+            await m.call(0xaa); // the read left the CPU stopped
+            await delay(200);
+            quiet = m.mark();
+          }
           assert.equal(border & 0x0f, 5, "the program ran and set the border colour");
           assert.notEqual(JSON.stringify([...(await m.call(0x01, memGet(0xc100, 0xc103))).body.subarray(2)]), JSON.stringify(marker), "MON-140: the autostart power-cycled the machine, so RAM is not as it was");
           assert.equal((await m.call(0xdd, [1, ...u16(0), 4, ...text("/nop")])).err, ERR("CMD_FAILURE"), "a file that cannot be autostarted");

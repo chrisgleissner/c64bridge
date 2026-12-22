@@ -270,15 +270,15 @@ Each row is one three-byte entry, JMP absolute or JMP indirect through a RAM vec
 | `$FFB7` | 65463 | **READST** | Read status | — | — | A | Jump table (status is not cleared except for RS-232) | <!-- A:KRN-011 -->
 | `$FFBA` | 65466 | **SETLFS** | Set LFN/dev/SA | A,X,Y | — | — | Jump table | <!-- A:KRN-011 -->
 | `$FFBD` | 65469 | **SETNAM** | Set filename | A,X,Y | — | — | Jump table | <!-- A:KRN-011 -->
-| `$FFC0` | 65472 | **OPEN** | Open | — | — | C on error | Jump table | <!-- A:KRN-013 -->
+| `$FFC0` | 65472 | **OPEN** | Open | — | — | C=1, A=error; C=0 when the drive refuses (`c64://kernal/api`) | Jump table | <!-- A:KRN-013 A:KRN-032 -->
 | `$FFC3` | 65475 | **CLOSE** | Close | A | — | — | Jump table | <!-- A:KRN-013 -->
 | `$FFC6` | 65478 | **CHKIN** | Select input | X | — | — | Jump table | <!-- A:KRN-013 -->
 | `$FFC9` | 65481 | **CHKOUT** | Select output | X | — | — | Jump table | <!-- A:KRN-013 -->
 | `$FFCC` | 65484 | **CLRCHN** | Restore default I/O | — | — | — | Jump table | <!-- A:KRN-013 -->
 | `$FFCF` | 65487 | **CHRIN** | Read byte | — | — | A | Jump table | <!-- A:KRN-013 -->
 | `$FFD2` | 65490 | **CHROUT** | Write byte | A | — | — | Jump table | <!-- A:KRN-013 -->
-| `$FFD5` | 65493 | **LOAD** | Load/Verify | A,X,Y | — | X/Y=end | Jump table | <!-- A:KRN-014 -->
-| `$FFD8` | 65496 | **SAVE** | Save | A,X,Y | — | — | Jump table | <!-- A:KRN-014 -->
+| `$FFD5` | 65493 | **LOAD** | Load/Verify | A,X,Y | — | X/Y=end; C=1, A=error | Jump table | <!-- A:KRN-014 A:KRN-033 -->
+| `$FFD8` | 65496 | **SAVE** | Save | A,X,Y | — | C=1, A=error; C=0 when the drive refuses (`c64://kernal/api`) | Jump table | <!-- A:KRN-014 A:KRN-032 -->
 | `$FFDB` | 65499 | **SETTIM** | Set clock | A,X,Y | — | — | Jump table | <!-- A:KRN-015 -->
 | `$FFDE` | 65502 | **RDTIM** | Read clock | — | — | A,X,Y | Jump table | <!-- A:KRN-015 -->
 | `$FFE1` | 65505 | **STOP** | Test STOP | — | — | Z flag | Jump table | <!-- A:KRN-015 -->

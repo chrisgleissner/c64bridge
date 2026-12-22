@@ -6,6 +6,328 @@ Main reference drive: **1541 (DOS 2.6)**; extensions for **1571 (DOS 3.0)** and 
 
 ---
 
+## Files in a program (BASIC and assembly)
+
+The following applies to all drives. The addresses are the KERNAL jump table entries of the C64.
+
+### Relevant BASIC / KERNAL APIs
+
+| Operation | BASIC Keyword | KERNAL Routine | Addr (hex) | Notes |
+|---|---|---|---|---|
+| Open channel | `OPEN` | `SETLFS` / `SETNAM` / `OPEN` | $FFBA / $FFBD / $FFC0 | Set device, secondary, file name | <!-- A:DRV-058 -->
+| Print data | `PRINT#` | `CHKOUT` / `CHROUT` | $FFC9 / $FFD2 | Write bytes to drive | <!-- A:DRV-059 -->
+| Read data | `GET#`, `INPUT#` | `CHKIN` / `CHRIN` | $FFC6 / $FFCF | Read bytes | <!-- A:DRV-060 -->
+| Close file | `CLOSE` | `CLOSE` / `CLRCHN` | $FFC3 / $FFCC | Release channel | <!-- A:DRV-061 -->
+| Load file | `LOAD` | `LOAD` | $FFD5 | Load PRG from disk | <!-- A:DRV-062 -->
+| Save file | `SAVE` | `SAVE` | $FFD8 | Write PRG to disk | <!-- A:DRV-063 -->
+| Read status | `PRINT STATUS` | `READST` | $FFB7 | Check error/status flags | <!-- A:DRV-064 -->
+
+---
+
+### Error handling
+
+A KERNAL call reports only a KERNAL error (carry set, A = 5: no such device). What the drive refuses (file not found, file exists, disk full) can leave the carry clear and stands on the error channel, secondary address 15. Read it after each `OPEN` of a file, after `SAVE` and after the `CLOSE` of a written file. <!-- A:DRV-094 -->
+Open channel 15 first and close it last: the 1541 closes all its open files when channel 15 is closed. <!-- A:DRV-095 -->
+Codes below 20 are not errors; 73 is the power-up message, read once. <!-- A:DRV-096 -->
+
+The assembly blocks run with `upload_run_asm`. A block that names another one needs its routines as well. <!-- A:DRV-097 -->
+
+### Read the drive status (error channel, BASIC)
+
+```basic
+10 OPEN 15,8,15
+20 INPUT#15,E,E$,T,S
+30 PRINT E;E$;T;S
+40 CLOSE 15
+```
+
+Find out whether a drive is there: `c64://basic/pitfalls`, "Check whether a drive is connected".
+
+### Read the drive status (error channel, assembly)
+
+```asm
+; sends the DOS command cmd ("I0" if there is nothing to do); C=1, A=5: no drive
+open15: lda #15
+        ldx #8
+        ldy #15
+        jsr $ffba           ; SETLFS 15,8,15
+        lda #cmd_end-cmd
+        ldx #<cmd
+        ldy #>cmd
+        jsr $ffbd           ; SETNAM
+        jmp $ffc0           ; OPEN
+; returns the status code in A, C=1 for an error (20 and above)
+status: ldx #15
+        jsr $ffc6           ; CHKIN
+        jsr $ffcf           ; CHRIN: tens digit
+        and #$0f
+        asl
+        sta code
+        asl
+        asl
+        adc code            ; times 10
+        sta code
+        jsr $ffcf           ; units digit
+        and #$0f
+        clc
+        adc code
+        sta code
+rest:   jsr $ffcf           ; text, track and sector up to the CR
+        cmp #13
+        bne rest
+        jsr $ffcc           ; CLRCHN
+        lda code
+        cmp #20
+        rts
+close15: lda #15
+        jmp $ffc3           ; CLOSE
+code:   .byte 0
+```
+
+### Save memory to a file (assembly)
+
+`SAVE` does not replace a file: with an existing name the drive answers 63, the carry stays clear and the old content stays. Scratch the old file first. <!-- A:DRV-098 -->
+
+```asm
+; needs open15, status, close15 (error channel)
+; C=0: saved. C=1: A = 5 no drive, else the code (26 write protect, 72 disk full)
+save:   jsr open15          ; sends "S0:SCORES"
+        bcs saved
+        lda #1
+        ldx #8
+        ldy #1
+        jsr $ffba           ; SETLFS 1,8,1
+        lda #cmd_end-cmd-3  ; the name without "S0:"
+        ldx #<(cmd+3)
+        ldy #>(cmd+3)
+        jsr $ffbd           ; SETNAM
+        lda #<data          ; start address in a zero-page pointer
+        sta $fb
+        lda #>data
+        sta $fc
+        lda #$fb            ; A = that pointer
+        ldx #<data_end      ; X/Y = address after the last byte
+        ldy #>data_end
+        jsr $ffd8           ; SAVE
+        bcs saved
+        jsr status
+saved:  php
+        pha
+        jsr close15
+        pla
+        plp
+        rts
+cmd:    .text "S0:SCORES"
+cmd_end:
+data:   .byte 1,2,3
+data_end:
+```
+
+### Load a file into memory (assembly)
+
+```asm
+; C=0: loaded, X/Y = address after the last byte. C=1: A = 4 file not found, 5 no drive
+load:   lda #1
+        ldx #8
+        ldy #0              ; 0: load to X/Y below; 1: to the address in the file header
+        jsr $ffba           ; SETLFS
+        lda #name_end-name
+        ldx #<name
+        ldy #>name
+        jsr $ffbd           ; SETNAM
+        lda #0              ; 0 = load, 1 = verify
+        ldx #<buffer
+        ldy #>buffer
+        jmp $ffd5           ; LOAD
+name:   .text "SCORES"
+name_end:
+buffer = $c000
+```
+
+SETNAM takes the name length in A and its address in X/Y; SETLFS takes the logical file number in A, the device in X and the secondary address in Y; with secondary address 0, LOAD loads to the address in X/Y, with secondary address 1 to the address in the file header. <!-- A:DRV-065 -->
+
+### Load the next part of a program and start it (assembly)
+
+For a program in several parts on one disk. The next part must not overlap this code; build the D64 as in `c64://gamedev/toolchain`, section 4. <!-- A:DRV-099 -->
+
+```asm
+part1:  lda #1
+        ldx $ba             ; the drive that this part was loaded from
+        bne drive
+        ldx #8
+drive:  ldy #1              ; to the address in the file header
+        jsr $ffba           ; SETLFS
+        lda #name_end-name
+        ldx #<name
+        ldy #>name
+        jsr $ffbd           ; SETNAM
+        lda #0
+        jsr $ffd5           ; LOAD
+        bcs failed          ; A = 4 file not found, 5 no drive
+        jmp $4000           ; entry of PART2
+failed: rts
+name:   .text "PART2"
+name_end:
+```
+
+### Write and read a sequential file (BASIC)
+
+Append with `"SCORES,S,A"`. `INPUT#2,A$` reads one line of at most 88 characters (`?STRING TOO LONG` above that), keeps the text before the first comma or colon and drops the rest; read other text with `GET#2,A$` (an empty string is `CHR$(0)`). <!-- A:DRV-100 -->
+
+```basic
+10 OPEN 15,8,15,"S0:SCORES"
+20 OPEN 2,8,2,"SCORES,S,W":GOSUB 100
+30 FOR I=1 TO 3:PRINT#2,I*100:NEXT:CLOSE 2:GOSUB 100
+40 OPEN 2,8,2,"SCORES,S,R":GOSUB 100
+50 INPUT#2,A:S=ST:PRINT A:IF S=0 THEN 50
+60 CLOSE 2:CLOSE 15:END
+100 INPUT#15,E,E$,T,S:IF E<20 THEN RETURN
+110 PRINT E;E$:CLOSE 2:CLOSE 15:END
+```
+
+Copy `ST` right after the read: 0 = more data, 64 = that was the last item. <!-- A:DRV-101 -->
+
+### Write and read a sequential file (assembly)
+
+```asm
+; needs open15, status, close15 (error channel); C=1: error as in A
+log:    jsr open15          ; sends "S0:LOG"
+        bcs log_end
+        lda #wname_end-wname
+        ldx #<wname
+        ldy #>wname
+        jsr open2
+        bcs log_end
+        ldx #2
+        jsr $ffc9           ; CHKOUT: CHROUT now writes to the file
+        ldx #0
+write:  lda text,x
+        jsr $ffd2
+        inx
+        cpx #text_end-text
+        bne write
+        jsr close2
+        jsr status          ; a full disk shows here
+        bcs log_end
+        lda #rname_end-rname
+        ldx #<rname
+        ldy #>rname
+        jsr open2
+        bcs log_end
+        ldx #2
+        jsr $ffc6           ; CHKIN: CHRIN now reads from the file
+read:   jsr $ffcf
+        pha
+        jsr $ffb7           ; READST: 0 = more data, $40 = this was the last byte
+        sta st
+        pla
+        jsr $ffd2           ; use the byte: here, print it
+        lda st
+        beq read
+        jsr close2
+        clc
+log_end: php
+        pha
+        jsr close15
+        pla
+        plp
+        rts
+open2:  jsr $ffbd           ; SETNAM
+        lda #2
+        ldx #8
+        ldy #2              ; 2 to 14 for data files
+        jsr $ffba           ; SETLFS
+        jsr $ffc0           ; OPEN
+        bcs opened
+        jmp status
+opened: rts
+close2: jsr $ffcc           ; CLRCHN before CLOSE
+        lda #2
+        jmp $ffc3
+cmd:    .text "S0:LOG"
+cmd_end:
+wname:  .text "LOG,S,W"
+wname_end:
+rname:  .text "LOG,S,R"
+rname_end:
+text:   .text "LINE ONE"
+        .byte 13
+        .text "LINE TWO"
+        .byte 13
+text_end:
+st:     .byte 0
+```
+
+### List the directory (BASIC)
+
+Typed by hand, `LOAD"$",8` and `LIST` are two separate commands, and the directory replaces the program in memory. <!-- A:DRV-102 -->
+A program reads it as a file:
+
+```basic
+10 OPEN 1,8,0,"$0"
+20 GET#1,A$,A$
+30 GET#1,A$,A$:IF ST THEN 70
+40 GET#1,L$,H$:PRINT ASC(L$+CHR$(0))+256*ASC(H$+CHR$(0));
+50 GET#1,A$:IF A$<>"" THEN PRINT A$;:GOTO 50
+60 PRINT:GOTO 30
+70 CLOSE 1
+```
+
+### List the directory (assembly)
+
+```asm
+; C=1, A=5: no drive. Needs the BASIC ROM for $BDCD
+list:   lda #1
+        ldx #8
+        ldy #0
+        jsr $ffba           ; SETLFS 1,8,0
+        lda #1
+        ldx #<dir
+        ldy #>dir
+        jsr $ffbd           ; SETNAM
+        jsr $ffc0           ; OPEN
+        bcs list_end
+        ldx #1
+        jsr $ffc6           ; CHKIN
+        jsr $ffcf           ; skip the load address
+        jsr $ffcf
+line:   jsr $ffcf           ; skip the line link
+        jsr $ffcf
+        jsr $ffb7           ; READST: not 0 at the end
+        bne last
+        jsr $ffcf
+        sta blocks
+        jsr $ffcf
+        ldx blocks
+        jsr $bdcd           ; print A*256+X in decimal
+        lda #32
+char:   jsr $ffd2
+        jsr $ffcf
+        cmp #0              ; end of the line
+        bne char
+        lda #13
+        jsr $ffd2
+        jmp line
+last:   jsr $ffcc           ; CLRCHN
+        lda #1
+        jsr $ffc3           ; CLOSE
+        clc
+list_end: rts
+dir:    .text "$"
+blocks: .byte 0
+```
+
+### Load a data or machine-code file from a BASIC program
+
+```basic
+10 IF A=0 THEN A=1:LOAD"DATA",8,1
+20 PRINT "LOADED"
+```
+
+`,8,1` loads to the address in the file. After a `LOAD` in a program BASIC starts that program again from its first line and keeps the variables, so `A` prevents a second load. <!-- A:DRV-103 -->
+
+---
+
 ## 1541 — Disk Format and DOS 2.6
 
 **Medium:** 5¼″ single-sided DD, 35 tracks (17–21 sectors per track). <!-- A:DRV-002 -->  
@@ -25,7 +347,7 @@ Main reference drive: **1541 (DOS 2.6)**; extensions for **1571 (DOS 3.0)** and 
 
 Flags: `<` = locked (read-only); `*` = not closed (use VALIDATE); the flags are not verified here. <!-- A:DRV-011 -->
 
-### Track Layout (256‑B sectors)
+### Track Layout (256‑B sectors)
 
 | Tracks | Sectors/Track | Total Sectors |
 |:--|:--|:--|
@@ -48,7 +370,7 @@ DOS 2.6 formats and uses tracks 1–35 only; tracks beyond 35 are not part of th
 | $A2–$A3 | Disk ID | <!-- A:DRV-017 -->
 | $A5–$A6 | DOS type "2A" | <!-- A:DRV-018 -->
 
-### Directory Entries (32 B each)
+### Directory Entries (32 B each)
 
 | Offset | Field | Size | Notes |
 |:--|:--|:--|:--|
@@ -59,6 +381,8 @@ DOS 2.6 formats and uses tracks 1–35 only; tracks beyond 35 are not part of th
 | $1E–$1F | Blocks used | 2 | file size in blocks, low/high | <!-- A:DRV-023 -->
 
 ### DOS 2.6 Commands (via channel 15)
+
+Format a blank disk, delete (scratch), rename or copy files, check the disk (validate).
 
 | Action | Command | Example |
 |:--|:--|:--|
@@ -105,111 +429,7 @@ The drive answers on the command channel (secondary address 15) with a status li
 
 ---
 
-## Programming Interface (BASIC & Assembly)
-
-The following applies to all drives. The addresses are the KERNAL jump table entries of the C64.
-
-### Relevant BASIC / KERNAL APIs
-
-| Operation | BASIC Keyword | KERNAL Routine | Addr (hex) | Notes |
-|---|---|---|---|---|
-| Open channel | `OPEN` | `SETLFS` / `SETNAM` / `OPEN` | $FFBA / $FFBD / $FFC0 | Set device, secondary, file name | <!-- A:DRV-058 -->
-| Print data | `PRINT#` | `CHKOUT` / `CHROUT` | $FFC9 / $FFD2 | Write bytes to drive | <!-- A:DRV-059 -->
-| Read data | `GET#`, `INPUT#` | `CHKIN` / `CHRIN` | $FFC6 / $FFCF | Read bytes | <!-- A:DRV-060 -->
-| Close file | `CLOSE` | `CLOSE` / `CLRCHN` | $FFC3 / $FFCC | Release channel | <!-- A:DRV-061 -->
-| Load file | `LOAD` | `LOAD` | $FFD5 | Load PRG from disk | <!-- A:DRV-062 -->
-| Save file | `SAVE` | `SAVE` | $FFD8 | Write PRG to disk | <!-- A:DRV-063 -->
-| Read status | `PRINT STATUS` | `READST` | $FFB7 | Check error/status flags | <!-- A:DRV-064 -->
-
----
-
-### BASIC Examples
-
-```basic
-REM --- PRINT DIRECTORY ---
-LOAD"$",8:LIST
-
-REM --- LOAD FILE ---
-LOAD"HELLO.PRG",8,1
-
-REM --- SAVE FILE ---
-SAVE"HELLO.PRG",8
-```
-
----
-
-### Assembly Examples
-
-#### Print Directory
-
-```asm
-    lda #len    ; SETNAM: A = name length
-    ldx #<dir   ;         X = name address low
-    ldy #>dir   ;         Y = name address high
-    jsr $ffbd   ; SETNAM
-    lda #1      ; logical
-    ldx #8      ; device
-    ldy #0      ; secondary 0: load to the address in X/Y
-    jsr $ffba   ; SETLFS
-    lda #0      ; 0 = load, 1 = verify
-    ldx #<buffer
-    ldy #>buffer
-    jsr $ffd5   ; LOAD (LOAD"$",8)
-    rts
-dir: .text "$"
-len = *-dir
-buffer = $c000
-```
-
-SETNAM takes the name length in A and its address in X/Y; SETLFS takes the logical file number in A, the device in X and the secondary address in Y; with secondary address 0, LOAD loads to the address in X/Y, with secondary address 1 to the address in the file header. <!-- A:DRV-065 -->
-
-#### Load File
-
-```asm
-    lda #len    ; SETNAM: A = length, X/Y = name address
-    ldx #<name
-    ldy #>name
-    jsr $ffbd
-    lda #0      ; LFN=0
-    ldx #8      ; device
-    ldy #1      ; SA=1: load to the address in the file header
-    jsr $ffba
-    lda #0
-    jsr $ffd5   ; LOAD (A=0=load)
-    rts
-name: .text "HELLO.PRG"
-len = *-name
-```
-
-#### Save File
-
-```asm
-    lda #len    ; SETNAM: A = length, X/Y = name address
-    ldx #<name
-    ldy #>name
-    jsr $ffbd
-    lda #0
-    ldx #8
-    ldy #1
-    jsr $ffba
-    lda #<start ; SAVE: start address in a zero-page pointer
-    sta $fb
-    lda #>start
-    sta $fc
-    lda #$fb    ; A = zero-page offset of that pointer
-    ldx #<end   ; X/Y = end address
-    ldy #>end
-    jsr $ffd8   ; SAVE (the end address in X/Y is exclusive)
-    rts
-name: .text "HELLO.PRG"
-len = *-name
-start = $c000
-end = $c100
-```
-
----
-
-## 1571 — Double‑Sided Drive (DOS 3.0)
+## 1571 — Double‑Sided Drive (DOS 3.0)
 
 **Medium:** 5¼″ double-sided DD, 70 tracks (35 × 2; not verified here). <!-- A:DRV-066 -->  
 **Capacity:** 349 696 B (1366 blocks); the capacity and DOS version are not verified here (the doubled 1541 zone layout of DRV-073 is not verified). <!-- A:DRV-067 -->  
@@ -226,7 +446,7 @@ Reads/writes 1541 disks (side A only); auto-flips heads; supports burst mode wit
 
 ---
 
-## 1581 — 3½″ Drive (DOS 10.0)
+## 1581 — 3½″ Drive (DOS 10.0)
 
 **Medium:** 3½″ DS/DD. Logical format: 80 tracks × 40 sectors × 256 B = 3200 blocks. <!-- A:DRV-074 -->  
 **Capacity:** 819 200 B; 3160 blocks free on a new disk (track 40 holds the directory and BAM; not verified here). <!-- A:DRV-075 -->  
@@ -251,7 +471,7 @@ Supports partitions; a partition that meets the size rules can be used as a sub-
 
 ---
 
-## Drive Comparison Summary
+## Drive Comparison Summary
 
 | Drive | DOS | Sides | Tracks | Sectors/Track | Capacity (bytes) | Notes |
 |:--|:--|:--|:--|:--|:--|:--|

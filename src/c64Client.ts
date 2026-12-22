@@ -460,6 +460,9 @@ const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
 const VICE_PAL_INNER_ROW_SHIFT = 1;
 
+/** SID filter mode (bits 4-7) and master volume (bits 0-3). */
+const SID_VOLUME_REGISTER = 0xd418;
+
 /** The backend one tool call works on; see C64Client.runOnSelectedBackend. */
 interface CallSelection {
   readonly client: C64Client;
@@ -705,7 +708,11 @@ export class C64Client {
   private async replaceSidwave<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
     return this.withSidwaveQueue(facade, async () => {
       await this.releaseManagedSidwave(facade);
-      return operation();
+      try {
+        return await operation();
+      } finally {
+        this.forgetSidState(facade);
+      }
     });
   }
 
@@ -739,6 +746,7 @@ export class C64Client {
         };
         const managed = ultimatePrg || setup || sidwaveNeedsMap(doc) || doc.cpu || doc.samples;
         if (managed) this.sidwaveSessions.set(facade, session);
+        this.forgetSidState(facade);
         try {
           await setup?.apply();
           session.stopped = false;
@@ -1467,6 +1475,8 @@ export class C64Client {
       try {
         const facade = pinnedFacade ?? await this.facadePromise;
         await facade.writeMemory(address, dataBuffer);
+        const volumeByte = dataBuffer[SID_VOLUME_REGISTER - address];
+        if (volumeByte !== undefined) this.sidVolume.set(facade, volumeByte);
         return {
           success: true,
           details: {
@@ -1527,7 +1537,7 @@ export class C64Client {
     const value = ((filterMode ?? 0) << 4) | clamped;
     const result = await this.writeMemory("$D418", this.bytesToHex(Uint8Array.of(value)), pinnedFacade);
     if (!result.success) return result;
-    this.sidVolume.set(pinnedFacade ?? await this.facadePromise, clamped);
+    this.sidVolume.set(pinnedFacade ?? await this.facadePromise, value);
     const details = (result.details && typeof result.details === "object" ? result.details : {}) as Record<string, unknown>;
     return {
       ...result,
@@ -1625,7 +1635,7 @@ export class C64Client {
     }
     await session.setup?.restore();
     this.sidwaveSessions.delete(facade);
-    this.sidControl.delete(facade);
+    this.forgetSidState(facade);
     return true;
   }
 
@@ -1700,15 +1710,15 @@ export class C64Client {
     const bytes = Buffer.from([freqLo, freqHi, pwLo, pwHi, ctrl, ad, sr]);
     try {
       const facade = pinnedFacade ?? await this.facadePromise;
-      let volumeSet: number | undefined;
-      if ((this.sidVolume.get(facade) ?? 0) === 0) {
-        const volumeResult = await this.sidSetVolume(15, facade);
+      const mode = await this.sidModeAndVolume(facade);
+      const muted = ((mode ?? 0) & 0x0f) === 0;
+      if (muted) {
+        const volumeResult = await this.sidSetVolume(15, facade, { filterMode: (mode ?? 0) >> 4 });
         if (!volumeResult.success) return volumeResult;
-        volumeSet = 15;
       }
       await facade.writeMemory(base, bytes);
       this.sidControlFor(facade)[voice - 1] = ctrl;
-      return { success: true, ...(volumeSet === undefined ? {} : { details: { volumeSet } }) };
+      return { success: true, ...(muted ? { details: { volumeSet: 15, volumeBefore: mode === undefined ? "unknown" : 0 } } : {}) };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
     }
@@ -1740,6 +1750,21 @@ export class C64Client {
   private readonly sidControl = new WeakMap<C64Facade, Array<number | undefined>>();
   /** $D418 is write-only; track values written through this client instead of trusting open-bus reads. */
   private readonly sidVolume = new WeakMap<C64Facade, number>();
+
+  /** A reset, a power cycle or a program start changes the SID registers behind this client's back. */
+  private forgetSidState(facade: C64Facade): void {
+    this.sidControl.delete(facade);
+    this.sidVolume.delete(facade);
+  }
+
+  /** The value in $D418: from the emulated chip on VICE, elsewhere the last value written here, or undefined when unknown. */
+  private async sidModeAndVolume(facade: C64Facade): Promise<number | undefined> {
+    if (facade.type === "vice") {
+      const value = await facade.readMemory(SID_VOLUME_REGISTER, 1).then((bytes) => bytes[0], () => undefined);
+      if (value !== undefined) return value;
+    }
+    return this.sidVolume.get(facade);
+  }
 
   private sidControlFor(facade: C64Facade): Array<number | undefined> {
     let control = this.sidControl.get(facade);
@@ -1899,6 +1924,7 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       const result = await facade.poweroff();
+      this.forgetSidState(facade);
       if (result.success) this.clearExplicitPause(facade);
       return result;
     } catch (error) { return { success: false, details: this.normaliseError(error) }; }
@@ -1922,6 +1948,7 @@ export class C64Client {
     let facade: C64Facade | undefined;
     try { facade = await this.facadePromise; } catch { facade = undefined; }
     const result = await this.powerCycleActiveBackend();
+    if (facade) this.forgetSidState(facade);
     if (result.success && facade) this.clearExplicitPause(facade);
     return result;
   }
