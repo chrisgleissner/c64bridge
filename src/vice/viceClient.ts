@@ -245,6 +245,10 @@ export class ViceClient {
   private stepArmed = false;
   /** A checkpoint was hit since the last step was sent. */
   private interrupted = false;
+  /** The checkpoints that have stopped the CPU since it last ran. */
+  private stopHits: number[] = [];
+  private stopWake: (() => void) | undefined;
+  private awaitedHit: { readonly id: number; hit: boolean } | undefined;
 
   /**
    * Makes every later checkpoint create fail locally without reaching VICE. Shutdown uses this
@@ -309,6 +313,7 @@ export class ViceClient {
       if (this.closing) {
         return;
       }
+      this.stopWake?.();
       this.executionWatch?.wake?.(); // a step that was acknowledged must not wait out its time limit when VICE is gone
       const handler = this.onCloseHandler;
       if (handler) {
@@ -424,8 +429,10 @@ export class ViceClient {
       const err = frame[7];
       const reqId = frame.readUInt32LE(8);
       if (reqId === 0xffffffff) {
-        if (responseType === 0x62) this.cpuRunningState = false;
-        else if (responseType === 0x63) { this.cpuRunningState = true; this.ciaRegisters.clear(); }
+        if (responseType === 0x62) { this.cpuRunningState = false; this.stopWake?.(); }
+        else if (responseType === 0x63) { this.cpuRunningState = true; this.ciaRegisters.clear(); this.stopHits = []; }
+        else if (responseType === 0x11 && frame[16] === 1 && frame[21] === 1) this.stopHits.push(frame.readUInt32LE(12));
+        if (responseType === 0x11 && this.awaitedHit && frame[16] === 1 && frame.readUInt32LE(12) === this.awaitedHit.id) { this.awaitedHit.hit = true; this.stopWake?.(); }
         const watch = this.executionWatch;
         if ((responseType === 0x11 && frame[16] !== 0) || responseType === 0x61) this.interrupted = true;
         if (watch) {
@@ -611,7 +618,7 @@ export class ViceClient {
   async resetHard(): Promise<void> { await this.reset(1); }
   async reset(type: 0 | 1 = 0): Promise<void> {
     if (this.stepArmed) await this.exitMonitor(); // an armed step would stop the CPU during the start
-    await this.send(0xCC, Buffer.from([type]));
+    await this.send(0xCC, Buffer.from([type]), { resumes: true });
   }
   /** Reset only the drive CPU of unit 8-11 (BM 0xCC reset types 8-11). */
   async resetDrive(unit: 8 | 9 | 10 | 11): Promise<void> { await this.send(0xCC, Buffer.from([unit])); }
@@ -651,6 +658,30 @@ export class ViceClient {
     await this.send(0x71, Buffer.from([0, 0, 0]), { resumes: true });
     this.stepArmed = false;
   }
+  /**
+   * After `exitMonitor`: waits until something stops the running CPU, for at most `timeoutMs`. Returns the checkpoints that
+   * did it (none for a JAM), or undefined when the CPU still runs.
+   */
+  async stopWithin(timeoutMs: number): Promise<readonly number[] | undefined> {
+    if (this.cpuRunningState && this.isOpen) await this.untilWoken(timeoutMs);
+    return this.cpuRunningState ? undefined : [...this.stopHits];
+  }
+
+  /** Waits until the running CPU passes a checkpoint that does not stop it, or stops, for at most `timeoutMs`. True when it has passed it. */
+  async hitWithin(id: number, timeoutMs: number): Promise<boolean> {
+    if (this.awaitedHit?.id !== id) this.awaitedHit = { id, hit: false };
+    if (!this.awaitedHit.hit && this.cpuRunningState && this.isOpen) await this.untilWoken(timeoutMs);
+    return this.awaitedHit.hit;
+  }
+
+  private async untilWoken(timeoutMs: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      this.stopWake = () => { clearTimeout(timer); resolve(); };
+    });
+    this.stopWake = undefined;
+  }
+
   /** Reads what the CPU sees with the current $01. */
   async memGet(start: number, end: number): Promise<Buffer> {
     return this.memGetBank(start, end, 0);
@@ -858,14 +889,14 @@ export class ViceClient {
     try {
       this.stepArmed = true;
       await this.send(cmd, body);
-      if (await this.stopWithin(watch, waitForStopMs)) {
+      if (await this.stepStopWithin(watch, waitForStopMs)) {
         this.stepArmed = this.interrupted;
         return true;
       }
       if (this.isOpen) {
         watch.resumed = false;
         await this.send(0x71, Buffer.from([0, 1, 0]));
-        this.stepArmed = !await this.stopWithin(watch, STEP_CANCEL_MS);
+        this.stepArmed = !await this.stepStopWithin(watch, STEP_CANCEL_MS);
       }
       return false;
     } finally {
@@ -873,7 +904,7 @@ export class ViceClient {
     }
   }
 
-  private stopWithin(watch: { stopped: boolean; wake?: () => void }, timeoutMs: number): Promise<boolean> {
+  private stepStopWithin(watch: { stopped: boolean; wake?: () => void }, timeoutMs: number): Promise<boolean> {
     if (watch.stopped) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => {
       const finish = (value: boolean) => { clearTimeout(timer); watch.wake = undefined; resolve(value); };

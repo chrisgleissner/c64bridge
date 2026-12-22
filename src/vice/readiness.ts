@@ -1,6 +1,7 @@
 /*
  * Readiness utilities for VICE BM: detect BASIC init and prompt visibility.
  */
+import { readViceBank, viceBankIds } from "./memoryBanks.js";
 import { ViceClient } from "./viceClient.js";
 
 export type TimingSink = (label: string, start: bigint) => void;
@@ -177,6 +178,9 @@ export function asciiToScreenCodes(text: string): Buffer {
   return Buffer.from(out);
 }
 
+/** The KERNAL waits here for a key (LDA $C6), so a checkpoint on it stops the boot in the moment in which the prompt is ready. */
+const KEY_WAIT = 0xe5cd;
+
 /** Marker byte written before a reset; the KERNAL's RAMTAS clears $0200-$03FF, so it vanishes once the boot is under way. */
 const BOOT_MARKER_ADDRESS = 0x03ff;
 const BOOT_MARKER_VALUE = 0xa5;
@@ -198,6 +202,10 @@ export type BootWaitOptions = {
    * leaves the CPU stopped, so it never resumes a machine that stopped at a breakpoint.
    */
   stopped?: () => boolean;
+  /** Leaves the test of the RAM out. The clock is then below the point from which VICE types keys, so the caller has to write them itself. */
+  shortBoot?: boolean;
+  /** Told each checkpoint that this wait sets itself, so that its hit does not count as a stop of the debugger. */
+  onCheckpoint?: (id: number) => void;
 };
 
 /**
@@ -217,11 +225,83 @@ export function evaluateBootState(state: Uint8Array): { pointersOk: boolean; pro
 }
 
 /**
- * Resets the machine and waits for the BASIC prompt with as little monitor traffic as possible.
- * Every monitor command stops the CPU, so polling during the KERNAL boot slows the boot itself.
- * This lets the machine run undisturbed for `firstCheckMs`, then checks with one memory read per
- * attempt and lengthens the gap between attempts. On success the CPU is left stopped in the
- * monitor, so the caller can continue without another stop.
+ * The test of the RAM takes 94 % of the boot ($FD50 in the KERNAL, RAMTAS). It changes nothing: every byte gets its value back.
+ * It counts the pages in $C2, here at the start of a page, and ends at the first one that is not RAM, $A000.
+ */
+const RAM_TEST = 0xfd6c;
+const RAM_TEST_CODE = Buffer.from("e6c2b1c1aaa95591c1d1c1d00f2a91c1d1c1d0088a91c1c8d0e8f0e4", "hex");
+const RAM_TEST_PAGE = 0xc2;
+const FIRST_PAGE = 3;
+const LAST_PAGE = 0x9f;
+/** Where the ROM of a 1541 waits for work. */
+const DRIVE_IDLE = { start: 0xebe7, end: 0xecff } as const;
+
+/**
+ * With the CPU stopped at `RAM_TEST`: lets the test go on behind the RAM. Everything is as after the whole test, except the
+ * time that has passed. A drive that is busy may need that time, and with a cartridge at $8000 or another KERNAL the test ends elsewhere,
+ * so in these cases the test runs as usual.
+ */
+async function skipRamTest(bm: ViceClient): Promise<void> {
+  const { ram } = await viceBankIds(bm);
+  if (ram === 0) return;
+  const [code, page, seen, below, registers, drive] = await Promise.all([
+    bm.memGet(RAM_TEST, RAM_TEST + RAM_TEST_CODE.length - 1), bm.memGet(RAM_TEST_PAGE, RAM_TEST_PAGE),
+    bm.memGet(0x8000, 0x9fff), readViceBank(bm, "ram", 0x8000, 0x9fff),
+    bm.registersAvailable(1), bm.registersGet(1),
+    bm.cpuHistoryGet(1), // without the clock, nobody could tell later that VICE does not type yet
+  ]);
+  const counter = registers.find(({ name }) => name === "PC")?.id;
+  const at = drive.find(({ id }) => id === counter)?.value ?? 0;
+  if (code.equals(RAM_TEST_CODE) && page[0]! >= FIRST_PAGE && page[0]! < LAST_PAGE && seen.equals(below) && at >= DRIVE_IDLE.start && at <= DRIVE_IDLE.end) {
+    await bm.memSet(RAM_TEST_PAGE, Buffer.from([LAST_PAGE]));
+  }
+}
+
+/**
+ * Checkpoints for the time of a wait: at the prompt and, for a short boot, at the test of the RAM. A stop at `KEY_WAIT` that does
+ * not show the prompt ends them, and the wait goes on by polling.
+ */
+class BootStops {
+  private constructor(private readonly bm: ViceClient, private readonly ids: Set<number>, private readonly ramTest: number | undefined) {}
+
+  static async set(bm: ViceClient, options: { shortBoot?: boolean; onCheckpoint?: (id: number) => void } = {}): Promise<BootStops> {
+    const stopAt = async (start: number) => {
+      const { id } = await bm.checkpointCreate({ start, stopOnHit: true, operations: { execute: true } });
+      options.onCheckpoint?.(id);
+      return id;
+    };
+    const prompt = await stopAt(KEY_WAIT);
+    const ramTest = options.shortBoot ? await stopAt(RAM_TEST) : undefined;
+    return new BootStops(bm, new Set(ramTest === undefined ? [prompt] : [prompt, ramTest]), ramTest);
+  }
+
+  /** Lets the time pass; "own" when only the checkpoint at the prompt has stopped the CPU, "other" for any other stop. */
+  async wait(ms: number): Promise<"own" | "other" | undefined> {
+    for (;;) {
+      const hits = await this.bm.stopWithin(ms);
+      if (!hits) return undefined;
+      if (hits.length === 0 || hits.some((id) => !this.ids.has(id))) return "other";
+      const { ramTest } = this;
+      if (ramTest === undefined || !hits.includes(ramTest)) return "own";
+      await this.remove(ramTest);
+      await skipRamTest(this.bm).catch(() => undefined);
+      await exitMonitorIfNeeded(this.bm);
+    }
+  }
+
+  /** Call it with the CPU stopped, because the command stops a running one. */
+  async remove(...ids: readonly number[]): Promise<void> {
+    for (const id of ids.length > 0 ? ids : [...this.ids]) {
+      if (this.ids.delete(id) && this.bm.isOpen) await this.bm.checkpointDelete(id).catch(() => undefined);
+    }
+  }
+}
+
+/**
+ * Resets the machine and waits for the BASIC prompt. A checkpoint where the KERNAL waits for a key ends the wait; a machine
+ * that never comes there, for example with another KERNAL, is looked at after `firstCheckMs` and then in growing gaps, with
+ * one memory read each, because every monitor command stops the CPU. On success the CPU is left stopped in the monitor, so
+ * the caller can continue without another stop.
  */
 export async function resetAndWaitForBasic(
   bm: ViceClient,
@@ -230,48 +310,56 @@ export async function resetAndWaitForBasic(
   const timeoutMs = Math.max(1, options.timeoutMs);
   const maxGapMs = Math.max(1, options.maxGapMs ?? 400);
   await bm.memSet(BOOT_MARKER_ADDRESS, Buffer.from([BOOT_MARKER_VALUE]));
-  await bm.reset();
-  await exitMonitorIfNeeded(bm);
-  const start = nowNs();
-  let gap = Math.max(1, options.firstCheckMs);
-  let nextGapMs = Math.max(1, options.initialGapMs ?? 120);
-  let last = { pointersOk: false, promptOk: false };
-  for (;;) {
-    await new Promise((r) => setTimeout(r, gap));
-    // The CPU stopped while it ran: a checkpoint was hit. Resuming would run past it.
-    if (bm.cpuRunning === false || options.stopped?.()) return { ...last, stopped: true };
-    const state = await bm.memGet(BASIC_STATE_START, BASIC_STATE_END);
-    if (options.stopped?.()) return { ...last, stopped: true };
-    const result = evaluateBootState(state);
-    if (result.pointers) options.onSample?.(result.pointers);
-    last = { pointersOk: result.pointersOk, promptOk: result.promptOk };
-    if (result.promptOk) return last;
-    if (msSince(start) >= timeoutMs) break;
-    await exitMonitorIfNeeded(bm);
-    gap = Math.min(nextGapMs, Math.max(1, timeoutMs - msSince(start)));
-    nextGapMs = Math.min(maxGapMs, Math.ceil(nextGapMs * 1.5));
+  const stops = await BootStops.set(bm, { ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.onCheckpoint ? { onCheckpoint: options.onCheckpoint } : {}) });
+  let last: { pointersOk: boolean; promptOk: boolean } = { pointersOk: false, promptOk: false };
+  try {
+    await bm.reset(); // the CPU runs from here on
+    const start = nowNs();
+    let gap = Math.max(1, options.firstCheckMs);
+    let nextGapMs = Math.max(1, options.initialGapMs ?? 120);
+    for (;;) {
+      const stop = await stops.wait(gap);
+      // The CPU stopped while it ran: another checkpoint was hit. Resuming would run past it.
+      if (stop === "other" || options.stopped?.()) return { ...last, stopped: true };
+      const state = await bm.memGet(BASIC_STATE_START, BASIC_STATE_END);
+      if (options.stopped?.()) return { ...last, stopped: true };
+      const result = evaluateBootState(state);
+      if (result.pointers) options.onSample?.(result.pointers);
+      last = { pointersOk: result.pointersOk, promptOk: result.promptOk };
+      if (result.promptOk) return last;
+      if (stop) await stops.remove();
+      if (msSince(start) >= timeoutMs) break;
+      await exitMonitorIfNeeded(bm);
+      gap = Math.min(nextGapMs, Math.max(1, timeoutMs - msSince(start)));
+      nextGapMs = Math.min(maxGapMs, Math.ceil(nextGapMs * 1.5));
+    }
+  } finally {
+    await stops.remove();
   }
   await exitMonitorIfNeeded(bm);
   return last;
 }
 
 /**
- * Waits for the BASIC prompt of a machine that has just booted by itself, without resetting it.
- * One read of $002B-$07E7 per attempt (the CPU runs between attempts), the same evaluation as the boot wait
- * after a reset, minus the marker. On success the CPU is left stopped in the monitor.
+ * Waits for the BASIC prompt of a machine that has just booted by itself, without resetting it: the same wait as after a
+ * reset, minus the marker. On success the CPU is left stopped in the monitor.
  */
 export async function waitForBootedPrompt(
   bm: ViceClient,
   options: { timeoutMs: number; gapMs?: number },
 ): Promise<{ pointersOk: boolean; promptOk: boolean }> {
   const start = nowNs();
-  const gap = Math.max(1, options.gapMs ?? 100);
-  let last = { pointersOk: false, promptOk: false };
-  for (;;) {
-    const result = evaluateBootState(await bm.memGet(BASIC_STATE_START, BASIC_STATE_END));
-    last = { pointersOk: result.pointersOk, promptOk: result.promptOk };
-    if (result.promptOk || msSince(start) >= options.timeoutMs) return last;
-    await exitMonitorIfNeeded(bm);
-    await new Promise((r) => setTimeout(r, gap));
+  const gap = Math.max(1, options.gapMs ?? 250);
+  const stops = await BootStops.set(bm);
+  try {
+    for (let stop: "own" | "other" | undefined; ;) {
+      const { pointersOk, promptOk } = evaluateBootState(await bm.memGet(BASIC_STATE_START, BASIC_STATE_END));
+      if (promptOk || msSince(start) >= options.timeoutMs) return { pointersOk, promptOk };
+      if (stop) await stops.remove(); // the KERNAL waits for a key without the prompt and would stop here all the time
+      await exitMonitorIfNeeded(bm);
+      stop = await stops.wait(gap);
+    }
+  } finally {
+    await stops.remove();
   }
 }

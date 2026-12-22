@@ -261,9 +261,9 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | --- | --- |
 | Desktop window | `VICE_VISIBLE=true`. Warp defaults to off. |
 | Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. | <!-- A:TOOL-902 -->
-| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). Warp defaults to on. |
+| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch runs VICE in console mode, without a window and without Xvfb. When VICE crashes in it, it is started again with a window on Xvfb, which must then be installed. Warp defaults to on. |
 
-`VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
+`VICE_WARP` overrides the default for any mode. On Linux, VICE runs without a window with `VICE_VISIBLE=false` and when no graphical session exists. `DISABLE_XVFB=1` makes it use the current display in both cases, and `FORCE_XVFB=1` gives it a window on Xvfb in every case, also with `DISABLE_XVFB=1`. The software renderer of Xvfb slows VICE down. <!-- A:TOOL-998 -->
 `VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option is reported and VICE exits; measured on the installed 3.10, which has no headless UI). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
@@ -443,7 +443,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 | Variable | Default | JSON Config Key | Description |
 | --- | --- | --- | --- |
-| `DISABLE_XVFB` | 0 | — | Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb |
+| `DISABLE_XVFB` | 0 | — | Set to 1 to use the current display also for VICE_VISIBLE=false and when no graphical session is detected, instead of a VICE without a window; `FORCE_XVFB=1` still starts Xvfb |
 | `FORCE_XVFB` | 0 | — | Set to 1 to force managed VICE launches to use Xvfb even when a graphical session is detected |
 | `VICE_ARGS` |  | vice.args | Extra command-line arguments forwarded to managed VICE launches, such as -minimized for a visible window that starts iconified |
 | `VICE_BINARY` | x64sc | vice.exe | VICE executable for managed sessions and audio capture. A missing executable at an explicit setting prevents a managed launch |
@@ -452,7 +452,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 | `VICE_HOST` | 127.0.0.1 | vice.host | Override the VICE Binary Monitor host |
 | `VICE_PORT` | 6502 | vice.port | Override the VICE Binary Monitor port |
 | `VICE_PREWARM` | 0 | vice.prewarm | Set to 1 to start/connect VICE in the background during MCP startup; disabled by default so VICE starts lazily on first use |
-| `VICE_VISIBLE` | true | vice.visible | Launch VICE as a desktop window when true; use headless/Xvfb managed launch when false |
+| `VICE_VISIBLE` | true | vice.visible | Launch VICE as a desktop window when true; without a window when false |
 | `VICE_WARP` | false when visible, true when headless | vice.warp | Enable warp mode for managed VICE sessions |
 | `VICE_XVFB_DISPLAY` | :99 | — | Display number to use when managed VICE launches under Xvfb |
 
