@@ -1,6 +1,6 @@
 /**
  * Arguments, confined host input and output, engines and error mapping shared by the SIDWave operations of
- * `c64_sound`.
+ * `c64_sound` and `c64_sidwave`.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";

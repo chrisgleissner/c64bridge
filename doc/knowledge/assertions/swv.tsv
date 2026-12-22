@@ -27,7 +27,7 @@ SWV-030	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:429-444	2026-12-
 SWV-031	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:184-196	2026-12-03	
 SWV-032	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:279-299	2026-12-03	
 SWV-033	design	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-21 ; src:BRIDGE:src/c64Client.ts:740-784	2026-12-03	
-SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03	
+SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:280-284	2026-12-03	
 SWV-035	design	bridge	src:BRIDGE:src/audio/record_and_analyze_audio.ts:68-106 ; src:BRIDGE:src/audio/record_and_analyze_audio.ts:170	2026-12-03	
 SWV-036	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: the text was wrong. -sounddev wav records; -soundrecdev wav alone, behind the -sounddev dummy that the server adds, writes only the 44-byte header; with -sounddev dump added it records; no audio is recorded while warp mode is on (sound.c:1573; with SoundWarpMode 0 at sound.c:1390), also while -autostart loads
 SWV-037	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:114-129	2026-12-03	
@@ -60,16 +60,16 @@ SWV-073	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:51-62 ; src:BRIDGE:src
 SWV-074	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:304-334	2026-12-03	
 SWV-080	retired	bridge		2026-12-12	replaced by SWV-296: sidwave 0.13.0 has no chapter "Arrangement, dynamics and long form (1.2)"; its content is in the chapters "Form" and "Dynamics" and in the quick card section "Form and dynamics"
 SWV-081	calc	bridge	src:SIDWAVE:data/sound/sidwave.md:1 ; calc:SID-022	2026-12-03	digis write the volume nibble at $D418 (SID-022)
-SWV-082	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:68-100	2026-12-03	
+SWV-082	design	bridge	src:BRIDGE:src/tools/registry/sidwave.ts:16-46	2026-12-03	
 SWV-100	design	bridge	src:BRIDGE:src/hostPaths.ts:80-88	2026-12-04	allowed roots, state directory and hidden-component rule as in doc/hardening-behavior.md (TOOL-504); not tested here
 SWV-101	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-25 ; src:BRIDGE:src/tools/sidwavePlay.ts:129	2026-12-03	
-SWV-102	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03	
+SWV-102	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:280-284	2026-12-03	
 SWV-103	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:46-60	2026-12-03	rendering time not measured here
 SWV-104	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:113-141 ; src:BRIDGE:src/tools/sidwavePlay.ts:119-131	2026-12-03	outcome of the prompt; not run end to end here
 SWV-105	design	bridge	src:SIDWAVE:dist/interchange/modImport.js:149-158	2026-12-03	loss text names the dropped channels and their note counts; not run end to end here
 SWV-106	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:48-53	2026-12-03	entry point labels of the game include; not run end to end here
 SWV-107	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:256-259	2026-12-03	SidwaveGameCycleLimitError when the measured worst case (the estimate if none was measured) exceeds maxCycles; not run end to end here
-SWV-108	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:260-264	2026-12-03	the statement that the audio check does not separate voices is a limitation of the prompt outcome, not verified in code here
+SWV-108	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:228-232	2026-12-03	the statement that the audio check does not separate voices is a limitation of the prompt outcome, not verified in code here
 SWV-109	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:21 ; src:BRIDGE:src/tools/sidwavePlay.ts:129-131 ; src:BRIDGE:src/tools/sidwaveArchive.ts:171-184	2026-12-03	VICE reconstructs the first 30 s (SID_HORIZON_SECONDS), the Ultimate plays the original (warning text); bundle contents not verified here
 SWV-120	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-121	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
@@ -138,7 +138,7 @@ SWV-213	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	202
 SWV-214	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
 SWV-215	design	bridge	src:BRIDGE:Dockerfile.sidwave-render:9-15	2026-12-03	
 SWV-216	design	bridge	src:BRIDGE:Dockerfile.sidwave-render:16-17 ; src:BRIDGE:scripts/render-sidwave-examples.mjs:210	2026-12-03	
-SWV-250	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:224-257	2026-12-03	compile_play and pipeline are operations of c64_sound; the test checks that the named operations exist
+SWV-250	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:192-225	2026-12-03	compile_play and pipeline are operations of c64_sound; the test checks that the named operations exist
 SWV-251	test	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:64-460	2026-12-03	operation names exist in the tool schemas
 SWV-252	retired	bridge		2026-12-12	replaced by SWV-286: `op: generate` uses composer 2 and no longer takes the composer 1 arguments
 SWV-253	design	bridge	src:BRIDGE:src/tools/audio.ts:250 ; src:BRIDGE:src/tools/audio.ts:1055	2026-12-03	
@@ -163,10 +163,10 @@ SWV-271	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:172-200	2026-12-03	t
 SWV-272	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:65-88 ; src:BRIDGE:src/tools/audio.ts:1138-1139	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs
 SWV-273	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:258-282	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: resources set through a monitor double and restored
 SWV-274	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sid/sid-cmdline-options.c:290-312	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: -sidextra 7 sets SidStereo 7; -sid2address to -sid8address 0xd420 to 0xd4e0 set Sid2AddressStart to Sid8AddressStart; the -sidextra help text says (0..3) but 7 is accepted
-SWV-275	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:45	2026-12-03	advice; the server limits only the size of a response (2 MiB for capture_samples), not tool arguments
+SWV-275	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:41	2026-12-03	advice; the server limits only the size of a response (2 MiB for capture_samples), not tool arguments
 SWV-276	design	bridge	src:BRIDGE:src/sidwaveHost.ts:12-16	2026-12-03	the file: reader resolves host paths with resolveHostPath
-SWV-277	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03	
-SWV-278	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03	
+SWV-277	test	bridge	src:BRIDGE:src/tools/registry/sidwave.ts:19-38	2026-12-03	
+SWV-278	test	bridge	src:BRIDGE:src/tools/registry/sidwave.ts:19-38	2026-12-03	
 SWV-279	design	bridge	src:BRIDGE:src/tools/audio.ts:1262-1266	2026-12-03	analyze reads wavPath without recording; not tested
 SWV-280	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:325-330	2026-12-03	play_preset takes the example names; not tested
 SWV-281	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:91 ; src:BRIDGE:src/tools/meta/audio.ts:460	2026-12-03	includeScore; not tested

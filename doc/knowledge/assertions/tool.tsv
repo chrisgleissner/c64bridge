@@ -136,6 +136,7 @@ TOOL-534	design	bridge	src:BRIDGE:src/tasks/allowlist.ts:28	2026-12-03	behaviour
 TOOL-535	design	bridge	src:BRIDGE:src/tasks/allowlist.ts:28	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-536	design	bridge	src:BRIDGE:src/tasks/allowlist.ts:28	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-537	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tasks/resources.ts:37 ; see:test/tasks/resources.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
+TOOL-537b	test	bridge	test:test/sidwaveToolAlias.test.mjs ; src:BRIDGE:src/tools/registry/sidwave.ts:57	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-538	design	bridge	src:BRIDGE:src/tasks/allowlist.ts:49 ; see:test/sidwaveRender.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-539	design	bridge	src:BRIDGE:src/tasks/engine.ts:19 ; see:test/tasks/engine.test.mjs ; see:test/nativeTasks.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-540	design	bridge	src:BRIDGE:src/tasks/engine.ts:19 ; see:test/tasks/engine.test.mjs ; see:test/nativeTasks.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source

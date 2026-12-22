@@ -407,7 +407,7 @@ export function createPromptRegistry(): PromptRegistry {
           RESOURCE_URIS.sound.sid.bestPractices,
         ],
         optionalResources: [RESOURCE_URIS.guide.fastPaths],
-        tools: ["c64_sound"],
+        tools: ["c64_sound", "c64_sidwave"],
         tags: ["sid", "music"],
       },
       skillPath: ".github/skills/sid-music/SKILL.md",

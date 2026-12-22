@@ -11,8 +11,6 @@ import { unknownErrorResult } from "../src/tools/errors.js";
 const DESCRIPTION_LIMIT = 4096;
 const SCHEMA_LIMIT = 5000;
 const LISTING_LIMIT = 50_000;
-/** Two clients' limits do not fit one tool with all sound and score operations. */
-const OVER_LIMIT = new Set(["c64_sound"]);
 
 const tools = toolRegistry.list().map((tool) => ({
   tool,
@@ -27,7 +25,7 @@ test("every tool listing fits the limits of the clients, and all together stay b
   for (const { tool, description, schema } of tools) {
     const schemaBytes = Buffer.byteLength(JSON.stringify(schema));
     total += tool.name.length + Buffer.byteLength(description) + schemaBytes;
-    if (OVER_LIMIT.has(tool.name)) continue;
+
     assert.ok(description.length <= DESCRIPTION_LIMIT, `${tool.name} description: ${description.length}`);
     assert.ok(schemaBytes <= SCHEMA_LIMIT, `${tool.name} schema: ${schemaBytes}`);
   }
@@ -81,7 +79,7 @@ test("the words of a request find its tool", () => {
   });
   const filler = new Set(["a", "the", "to", "on", "from", "did", "my", "take", "up", "c64"]);
   for (const [query, expected] of queries) {
-    if (!texts.some(({ name }) => name === expected)) continue;
+
     const words = query.toLowerCase().split(" ").filter((word) => !filler.has(word));
     const scores = texts.map(({ name, words: known }) => ({ name, score: words.filter((word) => known.has(word)).length }));
     const best = Math.max(...scores.map(({ score }) => score));
@@ -92,6 +90,6 @@ test("the words of a request find its tool", () => {
 test("an operation that runs on more backends than its tool says so", () => {
   const { description } = tools.find(({ tool }) => tool.name === "c64_debug");
   assert.match(description.split("\n")[0], / \[vice\]$/);
-  assert.match(description, /^- diagnose\(.*\) \[every backend\]: /m);
+  assert.match(description, /^- diagnose\(.*\) \[all backends\]: /m);
   assert.match(description, /^- profile_border\(.*\) \[c64u, vice\]: /m);
 });

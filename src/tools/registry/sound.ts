@@ -1,8 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { defaultHostOutputDir, resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
-import { renderSample, sampleWav } from "sidwave/pcm";
-import { hostSidwaveReadOptions } from "../../sidwaveHost.js";
 import { Buffer } from "node:buffer";
 import {
   cancelledResult,
@@ -36,6 +31,7 @@ import {
 } from "../errors.js";
 import { jsonResult } from "../responses.js";
 import { sidwaveOperationEffects, sidwaveOperations } from "../sidwaveOperations.js";
+import { PLAYBACK_OPS } from "./sidwave.js";
 import { soundConvertOperations } from "../soundConvert.js";
 
 const audioDescriptorIndex = buildDescriptorIndex(audioModule);
@@ -65,40 +61,12 @@ const captureSamplesArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-const sampleRenderArgsSchema = objectSchema({
-  description: "Render a SIDWAVE sample to WAV.",
-  properties: {
-    op: literalSchema("sample_render"),
-    definition: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })),
-    rate: optionalSchema(numberSchema({ integer: true, minimum: 16, maximum: 8000 }), 4000),
-    outputDir: optionalSchema(stringSchema({ minLength: 1 })),
-  },
-  required: ["op"],
-});
+/** The score operations that use the machine; the others are c64_sidwave. */
+const playbackOperations = sidwaveOperations.filter(({ op }) => PLAYBACK_OPS.has(op));
 
 const soundOperations: GroupedOperationConfig[] = [
   // First, because it is the one operation that plays whatever the user has.
-  ...sidwaveOperations.filter(({ op }) => op === "play"),
-  {
-    op: "sample_render",
-    schema: sampleRenderArgsSchema.jsonSchema,
-    handler: async (rawArgs, ctx) => {
-      try {
-        const { definition, rate, outputDir } = sampleRenderArgsSchema.parse(rawArgs);
-        if (ctx.signal?.aborted) return cancelledResult();
-        const sample = renderSample(definition ?? { kit: "kick" }, rate ?? 4000, hostSidwaveReadOptions);
-        const dir = outputDir ? resolveHostPath(outputDir, { purpose: "write" }) : defaultHostOutputDir("artifacts", "samples");
-        await mkdir(dir, { recursive: true });
-        const outputPath = resolveHostChildPath(dir, `sample-${randomUUID()}.wav`);
-        await writeFile(outputPath, sampleWav(sample), { flag: "wx", signal: ctx.signal });
-        return jsonResult({ outputPath, stats: sample.stats });
-      } catch (error) {
-        if (ctx.signal?.aborted) return cancelledResult();
-        return toolErrorResult(error instanceof ToolError ? error :
-          new ToolValidationError(error instanceof Error ? error.message : String(error)));
-      }
-    },
-  },
+  ...playbackOperations.filter(({ op }) => op === "play"),
   {
     op: "capture_samples",
     schema: captureSamplesArgsSchema.jsonSchema,
@@ -274,7 +242,7 @@ const soundOperations: GroupedOperationConfig[] = [
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(audioModule, "record_and_analyze_audio", rawArgs, ctx),
   },
-  ...sidwaveOperations.filter(({ op }) => op !== "play"),
+  ...playbackOperations.filter(({ op }) => op !== "play"),
   ...soundConvertOperations,
 ];
 
@@ -282,7 +250,7 @@ const soundOperationHandlers = createOperationHandlers(soundOperations);
 
 export const soundModuleGroup = defineToolModule({
   domain: "audio",
-  summary: "Grouped SID control, playback, composition, and analysis operations.",
+  summary: "Grouped SID control, playback, and audio analysis operations.",
   supportedPlatforms: ["c64u", "u2", "vice"],
   resources: ["c64://sound/sid/spec", "c64://sound/sidwave/quick", "c64://sound/sid/file-format"],
   prompts: ["sid-music"],
@@ -294,21 +262,19 @@ export const soundModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_sound",
-      description: "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, WAV rendering, audio analysis.",
-      summary: "Adjusts SID registers, plays files, composes music, and runs verification captures.",
+      description: "Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidwave.",
+      summary: "Adjusts SID registers, plays files and presets, and runs verification captures.",
       inputSchema: discriminatedUnionSchema({
         description: "Sound operations.",
         variants: soundOperations.map((operation) => operation.schema),
       }),
       operationEffects: {
-        sample_render: "write", capture_samples: "read", set_volume: "write", reset: "write", note_on: "write", note_off: "write",
+        capture_samples: "read", set_volume: "write", reset: "write", note_on: "write", note_off: "write",
         silence_all: "write", play_sid_file: "write", play_mod_file: "write", generate: "write",
         compile_play: "write", play_preset: "write", pipeline: "write", analyze: "read", record_analyze: "read",
-        ...sidwaveOperationEffects,
+        ...Object.fromEntries(playbackOperations.map(({ op }) => [op, sidwaveOperationEffects[op]!])),
         convert_sample: "write",
       },
-      // Verifying a preservation bundle only reads it.
-      effectOf: (op, args) => (op === "preserve" && (args as { action?: unknown }).action === "verify" ? "read" : undefined),
       tags: ["sid", "audio", "grouped"],
       operationPlatforms: {
         capture_samples: ["c64u"],
@@ -341,11 +307,6 @@ export const soundModuleGroup = defineToolModule({
           name: "Play Für Elise",
           description: "Compile and play the built-in Für Elise preset on the active backend",
           arguments: { op: "play_preset", preset: "fuer_elise" },
-        },
-        {
-          name: "List formats",
-          description: "See which music formats can be converted, with what each conversion loses",
-          arguments: { op: "formats" },
         },
         {
           name: "Verify silence",

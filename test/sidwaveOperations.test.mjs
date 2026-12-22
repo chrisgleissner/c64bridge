@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { soundModuleGroup } from "../src/tools/registry/sound.js";
 import { sidwaveOperationEffects, sidwaveOperations } from "../src/tools/sidwaveOperations.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -73,17 +72,17 @@ test("SIDWave operations are published with schemas and effects", () => {
   assert.deepEqual(Object.keys(sidwaveOperationEffects).sort(), [...READ, ...WRITE].sort());
   for (const op of READ) assert.equal(sidwaveOperationEffects[op], "read", op);
   for (const op of WRITE) assert.equal(sidwaveOperationEffects[op], "write", op);
-  const descriptor = soundModuleGroup.describeTools().find((tool) => tool.name === "c64_sound");
-  const published = descriptor.inputSchema.properties.op.enum;
+  const tool = (name) => toolRegistry.list().find((entry) => entry.name === name);
   for (const { op, schema } of sidwaveOperations) {
-    assert.ok(published.includes(op), `${op} is published`);
+    const descriptor = tool(["play", "audition_sfx"].includes(op) ? "c64_sound" : "c64_sidwave");
+    assert.ok(descriptor.inputSchema.properties.op.enum.includes(op), `${op} is published`);
     assert.equal(schema.additionalProperties, false, `${op} rejects unknown arguments`);
     assert.equal(schema.properties.op.const, op);
     assert.ok(schema.description.length > 5, op);
     assert.equal(descriptor.metadata.operationEffects[op], sidwaveOperationEffects[op], op);
   }
   // Existing operations keep their names.
-  for (const op of ["generate", "compile_play", "play_preset", "pipeline", "analyze", "record_analyze"]) assert.ok(published.includes(op), op);
+  for (const op of ["generate", "compile_play", "play_preset", "pipeline", "analyze", "record_analyze"]) assert.ok(tool("c64_sound").inputSchema.properties.op.enum.includes(op), op);
 });
 
 test("read-only access allows the read operations and blocks the writing ones", async () => {

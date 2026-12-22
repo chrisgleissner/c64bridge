@@ -1,4 +1,4 @@
-/** `c64_sound` ops for collections: instrument libraries, SID header and Songlengths edits, preservation bundles. */
+/** `c64_sidwave` ops for collections: instrument libraries, SID header and Songlengths edits, preservation bundles. */
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";

@@ -1,4 +1,4 @@
-// `c64_sound` op `extract_instruments`: the library a score or SID file yields is importable.
+// `c64_sidwave` op `extract_instruments`: the library a score or SID file yields is importable.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";

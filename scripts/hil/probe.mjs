@@ -11,7 +11,7 @@ const dir = path.join(os.homedir(), ".c64bridge", "hil", "work", "probe");
 try {
   if (JSON.stringify(rest).includes("$D")) {
     fs.mkdirSync(dir, { recursive: true });
-    await s.call("c64_sound", { op: "compose", style: "chiptune", seed: 7, outputPath: path.join(dir, "s.yaml"), overwrite: true });
+    await s.call("c64_sidwave", { op: "compose", style: "chiptune", seed: 7, outputPath: path.join(dir, "s.yaml"), overwrite: true });
     fs.copyFileSync(path.join(REPO, "data/sound/examples/Biosphere.sid"), path.join(dir, "B.sid"));
   }
   for (let i = 0; i < rest.length; i += 2) {

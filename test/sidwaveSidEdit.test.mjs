@@ -1,4 +1,4 @@
-// `c64_sound` op `sid_edit` and the HVSC lookups of `sid_info`, against a small collection built here.
+// `c64_sidwave` op `sid_edit` and the HVSC lookups of `sid_info`, against a small collection built here.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";

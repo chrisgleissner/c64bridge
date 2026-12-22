@@ -33,8 +33,8 @@ const BLOCKED_BY_EXCLUSIVE: ReadonlySet<OperationClass> = new Set<OperationClass
 ]);
 
 const HOST_ONLY_TOOLS: ReadonlySet<string> = new Set(["c64_rag", "c64_batch"]);
-/** `c64_sound` operations that never contact the machine. compose, compile and retarget may read its clock or SID. */
-const HOST_ONLY_SOUND_OPS: ReadonlySet<string> = new Set([
+/** `c64_sidwave` operations that never contact the machine. compose, compile and retarget may read its clock or SID. */
+const HOST_ONLY_SCORE_OPS: ReadonlySet<string> = new Set([
   "formats", "inspect", "convert", "validate", "lint", "format", "transform", "complete", "reconstruct", "render",
   "extract_instruments", "analyze_music", "compare", "sid_info", "sid_edit", "preserve",
 ]);
@@ -58,7 +58,7 @@ const PROGRAM_START_OPS: ReadonlySet<string> = new Set([
 export function classifyOperation(tool: string, op: string | undefined, effect: ToolEffect | undefined, backendType: string | undefined, taskOperation?: unknown): OperationClass {
   if (tool === "c64_select_backend") return op === "select" || op === undefined ? "backend-switch" : "passive-read";
   if (HOST_ONLY_TOOLS.has(tool)) return "host-only";
-  if (tool === "c64_sound" && op !== undefined && HOST_ONLY_SOUND_OPS.has(op)) return "host-only";
+  if (tool === "c64_sidwave" && op !== undefined && HOST_ONLY_SCORE_OPS.has(op)) return "host-only";
   if (tool === "c64_system" && op !== undefined && TASK_MANAGEMENT_OPS.has(op)) {
     if (op === "start_task") {
       switch (taskOperation) {

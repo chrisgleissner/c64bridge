@@ -37,7 +37,7 @@ TCH-036	rom	c64	rom:KERNAL-03:$FFD5 ; test:test/knowledge/gdevTechniquesCode.tes
 TCH-037	design	bridge	see:src/tools/registry/project.ts ; see:test/projectCa65.test.mjs	2026-12-12	project.ts toolchain enum builtin, 64tass, ca65, oscar64; ca65 adapter tested in projectCa65.test.mjs
 TCH-038	design	bridge	see:src/tools/registry/graphics.ts ; see:src/tools/registry/sound.ts	2026-12-12	convert_sprites, convert_font, convert_tiles, convert_upic, import, convert_sample exist; import description lists the formats and the limit
 TCH-039	design	bridge	see:src/tools/registry/graphics.ts	2026-12-12	import op description lists these formats and the limit
-TCH-040	design	bridge	see:src/tools/registry/sound.ts	2026-12-12	compose, compile, audition_sfx op names from the registry; game build per skill step 8
+TCH-040	design	bridge	see:src/tools/registry/sidwave.ts ; see:src/tools/registry/sound.ts	2026-12-12	compose, compile, audition_sfx op names from the registry; game build per skill step 8
 TCH-041	design	bridge	see:src/tools/registry/test.ts ; see:src/tools/debug.ts	2026-12-12	op names read from the registry
 TCH-042	design	bridge	see:src/tools/registry/disk.ts	2026-12-12	create_image formats d64, d71, d81, dnp; no file-into-image or CRT op
 TCH-043	design	bridge	see:src/tools/registry/project.ts ; see:test/projectOscar64.test.mjs	2026-12-12	oscar64 toolchain in the project.ts enum and tested in projectOscar64.test.mjs; run_prg symbolsFile per skill step 4

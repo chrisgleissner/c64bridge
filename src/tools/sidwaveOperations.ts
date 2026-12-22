@@ -1,5 +1,5 @@
 /**
- * Offline SIDWave operations of `c64_sound`. Each operation reads confined host input, calls one library function of
+ * Offline SIDWave operations of `c64_sidwave`. Each operation reads confined host input, calls one library function of
  * the `sidwave` package, writes its artifacts and returns a compact summary. Playback stays with the existing
  * `compile_play`, `pipeline` and program operations.
  */

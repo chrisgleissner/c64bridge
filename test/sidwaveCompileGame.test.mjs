@@ -1,4 +1,4 @@
-// `c64_sound` op `compile` for game developers: assembler includes, symbols, relocation and a cycle limit.
+// `c64_sidwave` op `compile` for game developers: assembler includes, symbols, relocation and a cycle limit.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
