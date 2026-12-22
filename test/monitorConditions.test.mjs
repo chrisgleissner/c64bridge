@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseCondition, readPlan, describeTarget, evaluate, decodeInteger } from "../src/monitor/conditions.js";
 import { parseAddressArg } from "../src/tools/memory.js";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { setViceSymbols, clearViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 const resolve = (raw, path) => parseAddressArg(raw, path);
@@ -120,7 +121,7 @@ test("parse: numeric values accept JSON numbers and literal strings, also negati
   assert.equal(parse({ type: "masked", address: "$C000", mask: "$F0", value: "0x30" }).value, 0x30);
 });
 
-test("parse: a mask is hexadecimal with a prefix or a number, and digits without a prefix are refused with both forms", () => {
+knowledgeTest(["TOOL-561c"], "parse: a mask is hexadecimal with a prefix or a number, and digits without a prefix are refused with both forms", () => {
   const masked = (mask, value) => parse({ type: "masked", address: "$C000", mask, value });
   assert.deepEqual(masked("$80", "$80"), masked(128, 128));
   assert.deepEqual(masked("%10000000", "0x80"), masked(128, 128));
@@ -128,7 +129,7 @@ test("parse: a mask is hexadecimal with a prefix or a number, and digits without
   assert.match(validationPath({ type: "masked", address: "$C000", mask: "80", value: "80" }).message, /write "\$80" for hexadecimal or the number 80 for decimal/);
 });
 
-test("parse: changed watches one byte by default, and execute is another name of exec", () => {
+knowledgeTest(["TOOL-561c"], "parse: changed watches one byte by default, and execute is another name of exec", () => {
   assert.deepEqual(parse({ type: "changed", address: "$C000" }), { type: "changed", address: 0xc000, length: 1 });
   assert.equal(parse({ type: "checkpoint", address: "$EA31", kind: "execute" }).kind, "exec");
 });

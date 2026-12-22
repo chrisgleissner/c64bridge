@@ -9,6 +9,8 @@ import { FrameProfileError, FrameProfiler, entryJitter, resolveRoutines } from "
 import { profileFrames } from "../src/testing/frameProfileVice.js";
 import { parseCpuHistory } from "../src/vice/viceClient.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { clearViceSymbols, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "gd2");
@@ -185,6 +187,19 @@ test("profileFrames stops at the clock N + 2 times, raises the history depth for
   assert.equal(report.missedFrames.length, 1);
   assert.deepEqual(report.truncatedFrames, []);
   assert.deepEqual(monitor.calls.filter((call) => call.startsWith("set")), ["set MonitorChisLines 200000", "set MonitorChisLines 8192"]);
+});
+
+test("profile_frame resolves entry, exit and mainLoop as the other debug operations do: label+offset works", async () => {
+  setViceSymbols([...SYMBOLS]);
+  try {
+    const ctx = { client: { viceExclusiveMonitor: (run) => run(fakeMonitor(simulate(14))) }, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
+    const profile = (extra) => toolRegistry.invoke("c64_debug", { op: "profile_frame", frameClock: { label: "frame_tick" }, frames: 10, ...extra }, ctx);
+    const result = await profile({ routines: [{ entry: "work", exit: "work+$10" }], mainLoop: "main_tick+0" });
+    assert.equal(result.isError, undefined, result.content[0].text);
+    assert.deepEqual(result.structuredContent.data.routines[0].range, { start: "$C100", end: "$C110" });
+    const unknown = await profile({ routines: [{ entry: "wrok" }] });
+    assert.equal(unknown.metadata.error.path, "$.routines[0].entry");
+  } finally { clearViceSymbols(); }
 });
 
 test("profileFrames names the VICE version requirement when command 0x86 is unknown", async () => {

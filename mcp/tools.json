@@ -254,7 +254,7 @@
           },
           "condition": {
             "type": "object",
-            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}"
+            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind: exec, load, store}; mask and value: $80 or 128"
           },
           "includeIo": {
             "type": "boolean",
@@ -2329,7 +2329,7 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, stopOnHit?, enabled?, temporary?, label?, condition?, waitMs?, operations?, memspace?): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(memspace?)\n- get_registers(memspace?, registers?)\n- set_registers(writes, memspace?)\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(memspace?): Registers and monitor state.\n- wait_for_state(expectedPC?, timeoutMs?): Wait until the CPU stops at a checkpoint or step; set a checkpoint at expectedPC first.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, frames?, column?, standard?) [c64u, vice]: Raster lines per $D020 marker colour.\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline and cycles per routine.\n- diagnose(samples?, sampleIntervalMs?, codeRange?, stackDepth?, frameCounter?, history?, crashRecord?) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, maxHits?): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
+      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, stopOnHit?, enabled?, temporary?, label?, condition?, waitMs?, operations?, memspace?): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(memspace?)\n- get_registers(memspace?, registers?)\n- set_registers(writes, memspace?)\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(memspace?): Registers and monitor state.\n- wait_for_state(expectedPC?, timeoutMs?): Wait until the CPU stops at a checkpoint or step; set a checkpoint at expectedPC first.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, frames?, column?, standard?) [c64u, vice]: Raster lines per $D020 marker colour.\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(samples?, sampleIntervalMs?, codeRange?, stackDepth?, frameCounter?, history?, crashRecord?) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, maxHits?): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2479,11 +2479,9 @@
           "routines": {
             "type": "array",
             "items": {
-              "properties": {
-                "entry": {},
-                "exit": {}
-              }
-            }
+              "type": "object"
+            },
+            "description": "{entry, exit}"
           },
           "mainLoop": {
             "type": "string"

@@ -81,7 +81,7 @@ function parseNumber(text: string): number | undefined {
 }
 
 /** Address of a label or numeric address; throws FrameProfileError for an unknown label. */
-export function resolveAddress(text: string, symbols: ReadonlyMap<string, number>, what: string): number {
+function resolveAddress(text: string, symbols: ReadonlyMap<string, number>, what: string): number {
   const label = symbols.get(text);
   if (label !== undefined) return label;
   const value = parseNumber(text);
@@ -98,12 +98,16 @@ export function isLocalLabel(name: string): boolean {
   return /^[.@_+-]/.test(name) || /^[a-z]{1,2}\d{1,3}$/i.test(name);
 }
 
-export function resolveRoutines(specs: readonly RoutineSpec[], symbols: ReadonlyMap<string, number>): RoutineRange[] {
+export function resolveRoutines(
+  specs: readonly RoutineSpec[],
+  symbols: ReadonlyMap<string, number>,
+  resolve: (text: string, what: string) => number = (text, what) => resolveAddress(text, symbols, what),
+): RoutineRange[] {
   const addresses = [...new Set([...symbols].filter(([name]) => !isLocalLabel(name)).map(([, address]) => address))].sort((a, b) => a - b);
   return specs.map((spec, index) => {
-    const start = resolveAddress(spec.entry, symbols, `routines[${index}].entry`);
+    const start = resolve(spec.entry, `routines[${index}].entry`);
     if (spec.exit !== undefined) {
-      const end = resolveAddress(spec.exit, symbols, `routines[${index}].exit`);
+      const end = resolve(spec.exit, `routines[${index}].exit`);
       if (end === start) throw new FrameProfileError(`routines[${index}]: exit is the entry address.`);
       return { name: spec.entry, start, end, spanned: true };
     }

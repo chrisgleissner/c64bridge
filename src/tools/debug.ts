@@ -30,7 +30,7 @@ import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCr
 import { disassemble } from "./translation/disassembler.js";
 import type { ViceClient, ViceCpuHistoryEntry } from "../vice/viceClient.js";
 import { missingFrameNumbers, profileBorder, standardFromHeight, type BorderColumn, type VideoStandard } from "../testing/borderProfile.js";
-import { FrameProfileError, resolveAddress, resolveRoutines } from "../testing/frameProfile.js";
+import { FrameProfileError, resolveRoutines } from "../testing/frameProfile.js";
 import { profileFrames } from "../testing/frameProfileVice.js";
 import { resolveFrameClock } from "../testing/frameClock.js";
 import { ScenarioValidationError, type FrameClockSpec } from "../testing/scenario.js";
@@ -899,7 +899,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         frameClock?: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
       };
       if (parsed.frameClock === undefined) {
-        if (parsed.routines !== undefined || parsed.mainLoop !== undefined) throw new ToolValidationError("routines and mainLoop need a frameClock.", { path: "$.frameClock" });
+        if (parsed.routines !== undefined || parsed.mainLoop !== undefined) throw new ToolValidationError("routines and mainLoop need a frameClock, for example {\"label\": \"irq\"}: the label that runs once per frame.", { path: "$.frameClock" });
         // The default of 60 is for the statistics; the timeline looks at a few frames.
         const frames = (args as { frames?: unknown }).frames === undefined ? 3 : Math.min(parsed.frames ?? 3, 6);
         return jsonResult(await frameTimeline(ctx, frames), { success: true });
@@ -911,8 +911,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         ? { label: parsed.frameClock.label }
         : { rasterLine: parsed.frameClock.rasterLine! };
       const clock = resolveFrameClock(spec, symbols);
-      const routines = resolveRoutines(parsed.routines ?? [], symbols);
-      const mainLoop = parsed.mainLoop === undefined ? undefined : resolveAddress(parsed.mainLoop, symbols, "mainLoop");
+      const routines = resolveRoutines(parsed.routines ?? [], symbols, parseAddress);
+      const mainLoop = parsed.mainLoop === undefined ? undefined : parseAddress(parsed.mainLoop, "mainLoop");
       const frames = parsed.frames ?? 60;
       const report = await ctx.client.viceExclusiveMonitor((client) => profileFrames(client, {
         clock, frames, routines, ...(mainLoop !== undefined ? { mainLoop } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),

@@ -147,11 +147,9 @@
     "routines": {
       "type": "array",
       "items": {
-        "properties": {
-          "entry": {},
-          "exit": {}
-        }
-      }
+        "type": "object"
+      },
+      "description": "{entry, exit}"
     },
     "mainLoop": {
       "type": "string"
