@@ -227,6 +227,40 @@ test("VICE-4 the first operation after the emulator was replaced reports it once
   }
 });
 
+test("a server whose own VICE does not listen starts a new one when the VICE of another server on the port has ended", async () => {
+  const { ViceBackend, ViceSessionLostError } = await import("../src/device.js");
+  const { spawn } = await import("node:child_process");
+  const { once } = await import("node:events");
+  const saved = { VICE_TEST_TARGET: process.env.VICE_TEST_TARGET, VICE_BINARY: process.env.VICE_BINARY };
+  delete process.env.VICE_TEST_TARGET;
+  process.env.VICE_BINARY = "/nonexistent/dir/x64sc";
+  const other = await startViceMockServer();
+  const { port } = other;
+  // Both servers have found the port free, and only the emulator of the other one could take it.
+  const own = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  const stopOwn = async () => { if (own.exitCode === null && own.signalCode === null) { own.kill("SIGKILL"); await once(own, "exit"); } return true; };
+  const key = `127.0.0.1:${port}`;
+  let second;
+  try {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, { host: "127.0.0.1", port, process: own, stop: stopOwn, stopSync() {} });
+    assert.equal((await backend.readMemory(0x0400, 4)).length, 4);
+    await other.stop();
+    await assert.rejects(() => backend.readMemory(0x0400, 4), /was not found/, "a new emulator is started");
+    assert.equal(own.signalCode, "SIGKILL", "the own emulator is stopped first");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+    second = await startViceMockServer({ port });
+    await assert.rejects(() => backend.readMemory(0x0400, 4), (error) => error instanceof ViceSessionLostError && /VICE was started again/.test(error.message));
+    assert.equal((await backend.readMemory(0x0400, 4)).length, 4);
+  } finally {
+    ViceBackend.supervisors.delete(key);
+    await stopOwn();
+    await other.stop();
+    await second?.stop();
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
 test("a VICE that ends during a call is named with what is lost, and the first result of the new one repeats it once", async () => {
   const { ViceBackend, ViceSessionLostError } = await import("../src/device.js");
   const { reportCpu } = await import("../src/tools/debugStop.js");
