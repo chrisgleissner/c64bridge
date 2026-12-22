@@ -3,7 +3,7 @@ import type { ToolDefinition } from "../types.js";
 import { objectSchema, stringSchema, booleanSchema, numberSchema, optionalSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, toolErrorResult, unknownErrorResult } from "../errors.js";
-import { resolveDiagnosticSessionFile, summarizeDiagnosticsSession } from "../../diagnostics.js";
+import { resolveDiagnosticSessionFile, summarizeDiagnosticsSession, type DiagnosticSessionSummary } from "../../diagnostics.js";
 
 const noArgsSchema = objectSchema<Record<string, never>>({ description: "No arguments", properties: {}, additionalProperties: false });
 const performanceReportSchema = objectSchema({
@@ -16,6 +16,30 @@ const performanceReportSchema = objectSchema({
   required: [],
   additionalProperties: false,
 });
+
+/** Entries of each list in the text of a report, unless the caller names a number. */
+const SHOWN_SPANS = 10;
+
+/** Whole milliseconds in place of fractions: the text of a report is read, not computed with. */
+function wholeNumbers(value: unknown): unknown {
+  if (typeof value === "number") return Math.round(value);
+  if (Array.isArray(value)) return value.map(wholeNumbers);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, wholeNumbers(entry)]));
+}
+
+/** The report as its text states it: the slowest spans, and the events only when the caller asks for them. */
+function shownReport(report: DiagnosticSessionSummary, args: Record<string, unknown>): Record<string, unknown> {
+  const limit = args.maxEntries === undefined ? SHOWN_SPANS : Number(args.maxEntries);
+  const { topSpans, toolCalls, timeline } = report;
+  return {
+    topSpans: wholeNumbers(topSpans.slice(0, limit)),
+    toolCalls: wholeNumbers(toolCalls.slice(0, limit)),
+    ...(args.includeTimeline === undefined && timeline?.length
+      ? { timeline: `${timeline.length} events, listed with includeTimeline: true` }
+      : { timeline: wholeNumbers(timeline) }),
+  };
+}
 
 export const tools: ToolDefinition[] = [
   {
@@ -89,7 +113,7 @@ export const tools: ToolDefinition[] = [
           success: true,
           filePath,
           sessionId: report.sessionId,
-        });
+        }, { shown: shownReport(report, { ...args as Record<string, unknown> }) });
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);
         return unknownErrorResult(error);

@@ -359,7 +359,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files and presets, and runs verification captures.",
-      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): WAV to sampler PCM, on the host.",
+      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): Host WAV to sampler PCM.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -612,7 +612,10 @@
             ]
           },
           "reuOffset": {
-            "type": "integer"
+            "type": [
+              "string",
+              "integer"
+            ]
           },
           "platform": {
             "type": "string",
@@ -693,7 +696,7 @@
     {
       "name": "c64_sidwave",
       "title": "Composes, validates, converts, compiles, renders and analyses music on the host.",
-      "description": "Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host. Playback: c64_sound.\n- render(sidwave?, inputPath?, action?, voice?, from?, song?, durationSeconds?, model?, outputPath?, outputDir?, overwrite?): Score to WAV by action: mix (default), stems (not SID), solo or mute (voice).\n- extract_instruments(sidwave?, inputPath?, from?, song?, durationSeconds?, name?, licence?, author?, outputPath?, overwrite?, includeScore?): Instruments of a score or SID as a library.\n- formats(from?): Conversion formats.\n- inspect(sidwave?, inputPath?, from?): Detect and describe a music file.\n- convert(sidwave?, inputPath?, to?, from?, outputPath?, overwrite?, strict?, verify?, song?, voices?, sids?, grid?, system?, model?, durationSeconds?, includeScore?, driverPath?): Convert music formats.\n- validate(sidwave?, inputPath?): Check a score.\n- lint(sidwave?, inputPath?, loop?): Musical and hardware problems of a score.\n- format(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?): Canonical form of a score.\n- compile(sidwave?, inputPath?, output?, outputPath?, outputDir?, overwrite?, loop?, song?, origin?, dataOrigin?, zeroPage?, symbols?, assembler?, relocation?, maxCycles?, forDevice?): Score to PRG, SID or game files, without playing.\n- transform(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, semitones?, bpm?, factor?, order?, grid?, seed?, maxShift?, from?, to?, scope?): Edit by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to).\n- retarget(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, system?, model?, sids?, budgetCycles?, budgetBytes?, allowChanges?, forDevice?): Adapt a score to a clock, SID model, SID count or budget.\n- reconstruct(inputPath, outputPath?, overwrite?, includeScore?, song?, durationSeconds?, from?, system?): Experimental: approximate score from a SID file or register trace.\n- analyze_music(sidwave?, inputPath?, song?, durationSeconds?): Key, form and techniques of a score or SID.\n- compare(comparePath, sidwave?, inputPath?, song?, durationSeconds?, level?, ladder?): Register differences of two scores or SIDs.\n- sid_info(inputPath, songlengthsPath?, stilPath?, hvscDir?): SID header, song lengths, STIL notes, player.\n- sid_edit(inputPath, action, fields?, durations?, songlengthsPath?, hvscDir?, outputPath?, overwrite?): Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\").\n- preserve(inputPath, action?, outputDir?, overwrite?, song?, durationSeconds?, level?, ladder?, stilPath?, hvscDir?, includeOriginal?, rightsPermitted?): Preservation bundle by action: create (default, from a SID) or verify (inputPath: the bundle folder).\n- compose(style?, profile?, seed?, system?, root?, cycleBudget?, outputPath?, overwrite?, includeScore?): Compose a score with form and harmony, without playing.\n- complete(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, bars?, voice?, target?, bass?, drums?, section?, after?, at?, seed?, harmony?, instrument?, verify?): Extend by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section).\n- sample_render(definition?, rate?, outputDir?): Sample definition to WAV.",
+      "description": "Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host. Playback: c64_sound.\n- render(sidwave?, inputPath?, action?, voice?, from?, song?, durationSeconds?, model?, outputPath?, outputDir?, overwrite?): Score to WAV by action: mix (default), stems (not SID), solo or mute (voice).\n- extract_instruments(sidwave?, inputPath?, from?, song?, durationSeconds?, name?, licence?, author?, outputPath?, overwrite?, includeScore?): Instruments of a score or SID as a library.\n- formats(from?): Conversion formats.\n- inspect(sidwave?, inputPath?, from?): Detect and describe a music file.\n- convert(sidwave?, inputPath?, to?, from?, outputPath?, overwrite?, strict?, verify?, song?, voices?, sids?, grid?, system?, model?, durationSeconds?, includeScore?, driverPath?): Convert music formats.\n- validate(sidwave?, inputPath?): Check a score.\n- lint(sidwave?, inputPath?, loop?): Musical and hardware problems of a score.\n- format(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?): Canonical form of a score.\n- compile(sidwave?, inputPath?, output?, outputPath?, outputDir?, overwrite?, loop?, song?, origin?, dataOrigin?, zeroPage?, symbols?, assembler?, relocation?, maxCycles?, forDevice?): PRG, SID or game files; assembler adds an include.\n- transform(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, semitones?, bpm?, factor?, order?, grid?, seed?, maxShift?, from?, to?, scope?): Edit by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to).\n- retarget(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, system?, model?, sids?, budgetCycles?, budgetBytes?, allowChanges?, forDevice?): Adapt a score to a clock, SID model, SID count or budget.\n- reconstruct(inputPath, outputPath?, overwrite?, includeScore?, song?, durationSeconds?, from?, system?): Experimental: approximate score from a SID file or register trace.\n- analyze_music(sidwave?, inputPath?, song?, durationSeconds?): Key, form and techniques of a score or SID.\n- compare(comparePath, sidwave?, inputPath?, song?, durationSeconds?, level?, ladder?): Register differences of two scores or SIDs.\n- sid_info(inputPath, songlengthsPath?, stilPath?, hvscDir?): SID header, song lengths, STIL notes, player.\n- sid_edit(inputPath, action, fields?, durations?, songlengthsPath?, hvscDir?, outputPath?, overwrite?): Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\").\n- preserve(inputPath, action?, outputDir?, overwrite?, song?, durationSeconds?, level?, ladder?, stilPath?, hvscDir?, includeOriginal?, rightsPermitted?): Preservation bundle by action: create (default, from a SID) or verify (inputPath: the bundle folder).\n- compose(style?, profile?, seed?, system?, root?, cycleBudget?, outputPath?, overwrite?, includeScore?): Compose a score with form and harmony, without playing.\n- complete(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, bars?, voice?, target?, bass?, drums?, section?, after?, at?, seed?, harmony?, instrument?, verify?): Extend by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section).\n- sample_render(definition?, rate?, outputDir?): Sample definition to WAV.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -820,7 +823,11 @@
             ]
           },
           "origin": {
-            "type": "integer"
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Game needs it: $1000."
           },
           "dataOrigin": {
             "type": "integer"
@@ -849,15 +856,14 @@
               "acme",
               "kickass",
               "ca65"
-            ],
-            "description": "Also write a source include."
+            ]
           },
           "relocation": {
             "type": "boolean"
           },
           "maxCycles": {
             "type": "integer",
-            "description": "Limit per play call."
+            "description": "Per play call."
           },
           "forDevice": {
             "type": "boolean",
@@ -1322,7 +1328,10 @@
             "type": "boolean"
           },
           "dataAddress": {
-            "type": "integer",
+            "type": [
+              "string",
+              "integer"
+            ],
             "description": "Multiple of 64 in the VIC bank; default: a free block."
           },
           "imagePath": {
@@ -2652,7 +2661,7 @@
           "snapshot_restore": "destructive",
           "version": "read"
         },
-        "anthropic/searchHint": "C64 emulator snapshot save load machine state, VICE resource setting, warp"
+        "anthropic/searchHint": "C64 emulator snapshot save load machine state, VICE resource setting"
       }
     },
     {

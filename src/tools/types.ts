@@ -133,6 +133,8 @@ export interface ResultWireText {
   readonly text?: string;
   /** Top-level keys of the structured data that the text already states in another form. */
   readonly covers?: readonly string[];
+  /** Shorter forms of top-level keys of the structured data; the text states them instead of the full values. */
+  readonly shown?: Readonly<Record<string, unknown>>;
 }
 
 export const OPERATION_DISCRIMINATOR = "op" as const;

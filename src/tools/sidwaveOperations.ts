@@ -34,10 +34,11 @@ import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
   detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
-  planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
+  planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, ShortenedResult, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
 import { convertOnGrid } from "./sidwaveGrid.js";
+import { shownAnalysis, shownChange, shownContract } from "./sidwaveText.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -67,12 +68,16 @@ const definitions: Definition[] = [
     run: async ({ from }) => {
       const all = listFormats();
       if (from === undefined) {
-        return {
-          formats: all.map((f) => ({
-            id: f.id, extensions: f.extensions, read: !f.read ? "no" : approximation(f.id).approximate ? "approximate" : "yes",
-            write: f.write, ...(DRIVER_EXPORTS.has(f.id) ? { writeNeeds: "driverPath" } : {}), losses: f.lossSummary, ...approximation(f.id),
+        const formats = all.map((f) => ({
+          id: f.id, extensions: f.extensions, read: !f.read ? "no" : approximation(f.id).approximate ? "approximate" : "yes",
+          write: f.write, ...(DRIVER_EXPORTS.has(f.id) ? { writeNeeds: "driverPath" } : {}), losses: f.lossSummary, ...approximation(f.id),
+        }));
+        return new ShortenedResult({ formats }, {
+          formats: formats.map((f) => ({
+            id: f.id, extensions: f.extensions.join(","), read: f.read, write: !f.write ? "no" : f.writeNeeds ? `needs ${f.writeNeeds}` : "yes",
           })),
-        };
+          losses: "of one format: formats with from",
+        });
       }
       const id = findFormat(from)?.id;
       const format = all.find((f) => f.id === id);
@@ -211,7 +216,7 @@ const definitions: Definition[] = [
         };
       }
 
-      const origin = required(args, "origin") as number;
+      const origin = required(args, "origin", "output game needs the address of the player, for example $1000") as number;
       if (args.outputPath !== undefined) throw new ToolValidationError("A game build writes several files; pass outputDir", { path: "$.outputPath" });
       const options: SidwaveGameOptions = {
         target: "game", origin, dataOrigin: args.dataOrigin, zeroPage: args.zeroPage,
@@ -243,17 +248,17 @@ const definitions: Definition[] = [
       if (existing) throw existsError(existing.path, "$.outputDir");
       const files = await writeArtifacts(planned, args.overwrite === true, ctx);
       const { entryPoints, flags, port01, patchedCode, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
-      return {
-        outputDir: directory, files, ...target,
-        contract: {
-          system, entryPoints, registers, flags, port01, memory, ...(patchedCode.length ? { patchedCode } : {}), zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects,
-        },
+      const contract = {
+        system, entryPoints, registers, flags, port01, memory, ...(patchedCode.length ? { patchedCode } : {}), zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects,
+      };
+      return new ShortenedResult({
+        outputDir: directory, files, ...target, contract,
         callRules: gameCallRules(build.contract),
         cycles: build.cycles, durationSeconds: build.durationSeconds, warnings: [...build.warnings, ...warnings],
         ...(relocation ? {
           relocation: { playerOffsets: relocation.player.length, dataOffsets: relocation.data.length, granularity: relocation.granularity },
         } : {}),
-      };
+      }, { contract: shownContract(contract) });
     },
   },
   {
@@ -363,10 +368,11 @@ const definitions: Definition[] = [
       const { motifs, techniques, ...rest } = report;
       const shownMotifs = capped(motifs, 5);
       const shownTechniques = capped(techniques, 20);
-      return {
+      const data = {
         ...rest, motifs: shownMotifs.items, techniques: shownTechniques.items,
         omitted: { motifs: shownMotifs.omitted, techniques: shownTechniques.omitted },
       };
+      return new ShortenedResult(data, shownAnalysis(data));
     },
   },
   {
@@ -384,7 +390,7 @@ const definitions: Definition[] = [
         level: args.level, noLadder: args.ladder === false, signal: ctx.signal,
       });
       ctx.signal?.throwIfAborted();
-      return {
+      const data = {
         equal: report.equal, horizon: report.horizon, fdiff: fdiffSummary(report.fdiffState),
         voices: report.voices,
         ...(report.ladder ? {
@@ -395,6 +401,8 @@ const definitions: Definition[] = [
         } : {}),
         ...(report.musical ? { musical: { ...report.musical, first: report.musical.first.slice(0, 10) } } : {}),
       };
+      if (!report.musical || !data.musical) return data;
+      return new ShortenedResult(data, { musical: { ...data.musical, first: data.musical.first.map(shownChange) } });
     },
   },
   {

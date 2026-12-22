@@ -250,7 +250,10 @@
       ]
     },
     "reuOffset": {
-      "type": "integer"
+      "type": [
+        "string",
+        "integer"
+      ]
     },
     "platform": {
       "type": "string",
