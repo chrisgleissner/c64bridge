@@ -104,7 +104,11 @@ test("a mistake is told with its line, also when a function here has found it", 
     ["function f() {\n  return peek(70000);\n}\nrun(2, () => { f(); });", 2, /70000 is no address/],
     ["run(1);\nconst all = [...import /* it */ ('node:fs')];", 2, /import does not exist here/],
     ["\nconst fs = await import('fs');", 2, /import does not exist here/],
-    ["import fs from 'fs';", 1, /SyntaxError/],
+    ["import fs from 'fs';", 1, /import does not exist here/],
+    ["\nlog(import.meta);", 2, /import does not exist here/],
+    ["// import()\nlog('import(');\nimport<!-- a comment as well\n('fs');", 3, /import does not exist here/],
+    ["log(`import(${import('fs')})`);", 1, /import does not exist here/],
+    ["const { import: x } = {};\nimport\n--> and this\n('fs');", 2, /import does not exist here/],
     ["const fs = require('fs');", 1, /require is not defined/],
     ["throw 'bad ' + 1", undefined, /the code threw bad 1/],
     ["joy2('jump')", 1, /joy2: "jump" is not up, down, left, right or fire/],
@@ -123,6 +127,17 @@ test("a mistake is told with its line, also when a function here has found it", 
     assert.equal(end.line, line, `${code}: ${end.message}`);
     assert.match(end.message, message);
   }
+});
+
+test("the word import in a text, in a comment and as a name is no import", async () => {
+  const { end } = await play(`
+    // you cannot use import() here
+    const own = { import(x) { return x + 1; }, export: /import (.)/.exec("import a")[1] };
+    /* import("fs") */
+    return ["call import() to load", \`import(\${own.import(2)})\`, own.export, import_(), { import: 1 }.import];
+    function import_() { return "import.meta"; }`);
+  assert.equal(end.op, "done", end.message);
+  assert.deepEqual(JSON.parse(end.text), ["call import() to load", "import(3)", "a", "import.meta", 1]);
 });
 
 test("a function of at() cannot let frames pass", async () => {

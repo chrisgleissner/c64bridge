@@ -31,8 +31,21 @@ const read = (target: Uint8Array): void => {
   }
 };
 
-/** import(...), also with a comment before the bracket. */
-const IMPORT = /(?<![\w$])import\s*(?:\(|\/[/*]|\.)/;
+const NO_IMPORT = "import does not exist here: the code has JavaScript itself and the functions of the help";
+/** The caller's code as the body of an async function. */
+const compile = (code: string) => new vm.Script(`(async () => {\n${code}\n})`, { filename: "code", lineOffset: -1 });
+const problem = (code: string): string | undefined => { try { compile(code); return undefined; } catch (error) { return String(error); } };
+
+/**
+ * Where the code, which has no other mistake, calls import(). The parser of the engine tells it from the word in a text, in a
+ * comment or as the name of a function: `import.meta` in its place is an error of its own kind only where a call is.
+ */
+function findImport(code: string): number | undefined {
+  const word = /(?<![\w$])import(?![\w$])/g;
+  if (!word.test(code) || problem(code.replace(word, "import.meta")) === undefined) return undefined;
+  for (const { index } of code.matchAll(word)) if (problem(`${code.slice(0, index)}import.meta${code.slice(index + 6)}`)?.includes("import.meta")) return index;
+  return undefined;
+}
 
 /** Lines of the log go out with the next message, because each write wakes the server up. */
 let waiting: Buffer[] = [];
@@ -282,18 +295,16 @@ function main(): void {
 
   const context = vm.createContext(Object.create(null) as object, { microtaskMode: "afterEvaluate", codeGeneration: { strings: false, wasm: false } });
   const start = (vm.runInContext(PRELUDE, context, { filename: "c64" }) as (ask: unknown, slot: unknown) => (main: unknown) => void)(ask, slot);
-  // The error of a refused import would be an object of this realm.
-  const loads = IMPORT.exec(code);
-  if (loads) {
-    const line = code.slice(0, loads.index).split("\n").length;
-    send(JSON.stringify({ op: "failed", message: "import does not exist here: the code has JavaScript itself and the functions of the help", stack: `code:${line}`, frame: 0 }));
-    exit(0);
+  const refuse = (message: string, stack: string) => { send(JSON.stringify({ op: "failed", message, stack, frame: 0 })); exit(0); };
+  let script: vm.Script;
+  try { script = compile(code); } catch (error) {
+    refuse(/import (?:statement|call)|import\.meta/.test(String(error)) ? NO_IMPORT : String(error), String((error as Error).stack));
     return;
   }
-  let script: vm.Script;
-  try { script = new vm.Script(`(async () => {\n${code}\n})`, { filename: "code", lineOffset: -1 }); } catch (error) {
-    send(JSON.stringify({ op: "failed", message: String(error), stack: String((error as Error).stack), frame: 0 }));
-    exit(0);
+  // It cannot run and fail there: the error would be an object of this realm.
+  const loads = findImport(code);
+  if (loads !== undefined) {
+    refuse(NO_IMPORT, `code:${code.slice(0, loads).split("\n").length}`);
     return;
   }
   (context as { start?: unknown; main?: unknown }).start = start;
