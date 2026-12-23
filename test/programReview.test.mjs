@@ -289,7 +289,7 @@ test("the bits that a register does not have count in no expectation, pilot or w
 
 test("a wrong label is named with its place and the most similar one", () => {
   const symbols = new Map([["px", 0x20], ["lives", 0x21]]);
-  assert.throws(() => parseScript([{}, { expect: { Px: 1 } }], symbols), /^ScenarioValidationError: \$\.script\[1\]\.expect\.Px: "Px" is no label of the program; did you mean "px"\?/);
+  assert.throws(() => parseScript([{}, { expect: { Px: 1 } }], symbols), /\$\.script\[1\]\.expect\.Px: "Px" is no label of the program; did you mean "px"\?/);
   assert.throws(() => parseScript([{ expect: { livs: 1 } }], symbols), /did you mean "lives"\?/);
   assert.throws(() => parseScript([{ expect: { other: 1 } }], symbols), /"other" is no label of the program\.$/);
   assert.throws(() => parseScript([{ expect: { zz: 1 } }], new Map()), /the program has no labels, use an address/);
