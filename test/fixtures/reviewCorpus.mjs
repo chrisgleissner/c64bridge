@@ -179,7 +179,7 @@ export const CHECKED = {
     bad: LOOP(` ldx #15\n lda #$20\nc1: sta $0400,x\n dex\n bpl c1\n${DELAY(6)}\n ldx #15\nc2: lda msg,x\n sta $0400,x\n dex\n bpl c2`, { setup: " lda #$1b\n sta $d011" }) + "msg: !scr \"score 0000 lives\"",
   },
   scroller: {
-    seen: /Row 12: 1 pixel per frame, but \d+ pixels in \d+ frames .*\$D016 at set/,
+    seen: /Row 12: 1 pixel per frame, but 7 pixels back in \d+ frames .*\$D016 at set/,
     good: SCROLLER(""),
     bad: SCROLLER(DELAY(12)),
   },

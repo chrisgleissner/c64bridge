@@ -184,17 +184,19 @@ STACK[JSR] = -2; STACK[RTS] = 2; STACK[RTI] = 3; STACK[BRK] = -3; STACK[PHA] = -
 /** One instruction, with the stack pointer before and behind it. */
 export interface Executed { readonly op: number; readonly p1: number; readonly p2: number; readonly x: number; readonly y: number; readonly sp: number; readonly after: number }
 
-/**
- * Whether an instruction of an interrupt handler tells a BRK from an interrupt: it reads the status at the address `status`
- * of the stack. One that sets the stack pointer to another stack switches between tasks; back into its own frame it goes
- * after a second interrupt, which gives a stable raster.
- */
+/** Whether an instruction of an interrupt handler tells a BRK from an interrupt: it reads the status at the address `status` of the stack. */
 export function tellsBrk({ op, p1, p2, x, y, sp, after }: Executed, status: number): boolean {
   const mode = MODE[op]!;
   const absolute = p1 | (p2 << 8);
   const read = op === 0x68 || op === 0x28 ? 0x100 | after : ACCESS[op] !== LOAD ? -1 : mode === M_ABSX ? absolute + x : mode === M_ABSY ? absolute + y : mode === M_ABS ? absolute : -1;
-  return read === status || (op === TXS && !(after > sp && after < status - 0x100));
+  return read === status;
 }
+
+/**
+ * Whether a handler sets the stack pointer to another stack, as one that switches between tasks. Back into its own frame it
+ * goes after a second interrupt, which gives a stable raster.
+ */
+export const changesStack = ({ op, sp, after }: Pick<Executed, "op" | "sp" | "after">, status: number): boolean => op === TXS && !(after > sp && after < status - 0x100);
 
 /** Instructions that a loop can hold and still only wait. */
 const PASSIVE = new Set(["LDA", "LDX", "LDY", "CMP", "CPX", "CPY", "BIT", "AND", "ORA", "EOR", "NOP", "LSR", "ASL", "BCC", "BCS", "BEQ", "BNE", "BMI", "BPL", "BVC", "BVS", "JMP"]);
@@ -321,6 +323,8 @@ export class Replay {
   private readonly inside: Array<{ sp: number; start: number; kernal: number; record?: HandlerRecord; turn?: number }> = [];
   /** Per backward jump: 1 = not a wait loop, else the start of the loop + 2. */
   private readonly loops = new Int32Array(0x10000);
+  /** An interrupt set the stack pointer to another stack. */
+  private switches = false;
   /** The main program is back at its wait within a raster line. */
   private soon = false;
   private waitStart = -1; private waitEnd = -1; private waitsForKey = false;
@@ -528,6 +532,7 @@ export class Replay {
     // Interrupts: left with RTI, or because the handler gave up its place on the stack.
     const { inside } = this;
     if (inside.length > 0) {
+      if (op === TXS && inside.length > this.base && changesStack({ op, sp, after }, 0x101 + inside[this.base]!.sp)) this.switches = true;
       const top = inside[inside.length - 1]!;
       if ((op === RTI && sp === top.sp) || (after > top.sp + 2 && STACK[op]! >= 0)) {
         inside.pop();
@@ -596,19 +601,23 @@ export class Replay {
   }
 
   /**
-   * Follows the program's handler of a BRK. One that reads the pushed status tells a BRK from an interrupt, and one that
-   * changes the stack pointer switches between tasks. One that does neither, and that hardware interrupts enter as well,
-   * was not made for a BRK: the program ran into it.
+   * Follows the program's handler of a BRK. One that reads the pushed status tells a BRK from an interrupt. One that does
+   * not, and that hardware interrupts enter as well, was not made for a BRK: the program ran into it. One that switches
+   * between tasks does so in an interrupt as well; one whose second interrupt finds the pointer lost does so only then.
    */
   private servesBrk(brk: OwnBrk, op: number, after: number): void {
     if (brk.status < 0) return;
     // It did not come back: a handler that starts the program again, for example.
     if (this.last - brk.cycle > 2 * this.frameCycles) { this.brk = undefined; return; }
     const { p1, p2, x, y } = this;
-    if (tellsBrk({ op, p1, p2, x, y, sp: this.sp, after }, brk.status)) brk.tested = true;
-    if (op !== RTI || 0x101 + this.sp !== brk.status) return;
+    const step = { op, p1, p2, x, y, sp: this.sp, after };
+    const known = this.handlers.has(brk.handler);
+    const lost = !brk.tested && known && !this.switches && changesStack(step, brk.status);
+    if (tellsBrk(step, brk.status) || (!lost && changesStack(step, brk.status))) brk.tested = true;
+    if (lost) this.end = { kind: "brk", pc: brk.pc, cycle: brk.cycle, handler: brk.handler };
+    if (lost || op !== RTI || 0x101 + this.sp !== brk.status) return;
     if (brk.tested) this.brk = undefined;
-    else if (this.handlers.has(brk.handler)) this.end = { kind: "brk", pc: brk.pc, cycle: brk.cycle, handler: brk.handler };
+    else if (known) this.end = { kind: "brk", pc: brk.pc, cycle: brk.cycle, handler: brk.handler };
     // Whether interrupts use the handler is seen later.
     else this.brk = { ...brk, status: -1 };
   }

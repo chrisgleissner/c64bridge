@@ -340,6 +340,16 @@ test("what became of a BRK is told from the instructions behind it", () => {
   assert.equal(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15]), 0xc010, memory), "open", "no interrupt has used the handler yet");
   assert.equal(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15], [0xc013, 0xea, 0xf6, 50_000]), 0xc010, memory), "meant");
   assert.deepEqual(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15], [0xc100, 0xea, 0xf3, 25], [0xc101, 0x40, 0xf3, 27]), 0xc010, memory), { handler: 0xc100 });
+  // An interrupt that puts the pointer back after a second one, and a BRK whose handler finds the pointer where it is, or lost.
+  const txs = (sp, x, cycle) => [0xc102, 0x9a, sp, cycle, 0, 0, x];
+  const withX = (...list) => steps(...list).map((step, index) => ({ ...step, x: list[index][6] ?? 0 }));
+  const earlier = (x) => [[0xc000, 0xea, 0xf6, -99], [0xc100, 0xea, 0xf3, -90], txs(0xf0, x, -80), [0xc103, 0x40, 0xf3, -70]];
+  for (const [sp, x] of [[0xf3, 0xf3], [0xf0, 0x03]]) {
+    const steps = [...brk, txs(sp, x, 9), [0xc103, 0xea, x, 11]];
+    assert.deepEqual(fateOfBrk(withX(...earlier(0xf3), ...steps), 0xc010, memory), { handler: 0xc100 });
+    assert.equal(fateOfBrk(withX(...earlier(0x80), ...steps), 0xc010, memory), "meant", "tasks change in an interrupt as well");
+    assert.equal(fateOfBrk(withX(...steps), 0xc010, memory), "meant");
+  }
   memory[0xc100] = 0;
   assert.deepEqual(fateOfBrk(steps(...brk), 0xc010, memory), {});
 });

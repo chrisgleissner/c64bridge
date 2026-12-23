@@ -78,11 +78,10 @@ test("a handler that changes a register is named with the instruction and the in
   assert.deepEqual(kinds(record(IRQ("pha\n tya\n pha\n ldy #5\n sta $d019\n pla\n tay\n pla"), { irqEvery: 50 })), []);
 });
 
-test("a second interrupt that ends the first one returns to the main program, not into the first one", () => {
+test("the return of a second interrupt that ends the first one goes to the main program, not into the first one", () => {
   const vector = (label) => `lda #<${label}\n sta $fffe\n lda #>${label}\n sta $ffff\n`;
-  // The main program uses the stack, so that the pointer of one interrupt is that of another moment.
-  const stable = IRQ(`pha\n txa\n pha\n tya\n pha\n ${vector("irq2")} tsx\n cli\nrest: jmp rest\nirq2: txs\n ${vector("irq")} ldx #9\n ldy #9\n pla\n tay\n pla\n tax\n pla`, "main: jsr sub\n iny\n jmp main\nsub: pha\n iny\n pla\n rts");
-  assert.deepEqual(kinds(record(stable, { irqEvery: 50, instructions: 2000 })), []);
+  const stable = IRQ(`pha\n txa\n pha\n tya\n pha\n ${vector("irq2")} tsx\n cli\n${" nop\n".repeat(12)}irq2: txs\n ${vector("irq")} ldx #9\n ldy #9\n pla\n tay\n pla\n tax\n pla`, "main: iny\n bne main\n jsr gone\n jmp main\ngone: lda #3\n brk");
+  assert.deepEqual(kinds(record(stable, { irqEvery: 20, instructions: 3000 })), ["ran_into_non_code"]);
 });
 
 test("an interrupt that is not acknowledged is reported, one that is acknowledged is not", () => {

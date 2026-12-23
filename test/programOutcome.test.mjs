@@ -213,6 +213,8 @@ irq2: txs
   assert.match(summary, /^The program crashed with BRK in frame \d+ \(PAL\)\.$/);
   assert.match(faults, /BRK at bad \(\$C0[0-9A-F]{2}\).* took it for an interrupt, because it does not test the B flag/);
   assert.equal(outcome(source.replace("bad: !byte 0", "bad: nop"), 80).faults, "");
+  // With less time for the second interrupt the handler of the BRK runs into the code of that one, with the pointer as it is.
+  assert.match(outcome(source.replace(/(?: nop\n){24}/, " nop\n".repeat(14)), 80).faults, /BRK at bad /);
 });
 
 test("a main loop that runs more than once in the awaited line is counted with every pass", () => {
