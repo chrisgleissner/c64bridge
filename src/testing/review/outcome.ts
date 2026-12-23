@@ -39,8 +39,8 @@ function rhythm(replay: Replay, { left, again }: WaitRecord): string {
   if (intervals.length < 20 || again.length > left.length / 50) return "";
   const typical = median(intervals);
   const frames = Math.round(typical);
-  const usual = intervals.filter((interval) => Math.round(interval) === frames).length / intervals.length;
-  return frames >= 1 && Math.abs(typical - frames) < 0.12 ? `, ${usual > 0.99 ? "" : "mostly "}${frames === 1 ? "once per frame" : `every ${frames} frames`}` : "";
+  const usual = (intervals.length * frames) / intervals.reduce((sum, interval) => sum + interval, 0);
+  return frames >= 1 && Math.abs(typical - frames) < 0.12 ? `, ${usual > 0.98 ? "" : "mostly "}${frames === 1 ? "once per frame" : `every ${frames} frames`}` : "";
 }
 
 /** The program's own interrupt handlers that came in the last frames. */
