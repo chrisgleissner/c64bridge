@@ -119,18 +119,20 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
   const basicLine = replay.ram[0x39]! | (replay.ram[0x3a]! << 8);
   const loop = mainLoop(replay);
   const passes = loop && loop.left.length > 1 && `${count(loop.left.length)} passes of its main loop at ${at(loop.start, symbols)}`;
+  // A loop that nobody told to end, and that was running until `cycle`.
+  const broken = (cycle: number, how: string) => (loop && loop.left.length >= RUNNING && cycle - loop.left[loop.left.length - 1]! < 3 * frameCycles && frameAt(replay, cycle) - played > GONE
+    ? { fault: `The main loop at ${at(loop.start, symbols)} ended after ${count(loop.left.length)} passes without an input: ${how}.` } : {});
   if (end) {
     const frame = `in frame ${frameAt(replay, end.cycle)} (${name})`;
     if (end.kind !== "reset") return { text: `The program ${end.kind === "jam" ? "jammed" : "crashed with BRK"} ${frame}` };
-    return { text: `The program reset the machine ${frame}: ${inSystem(end.pc, replay.port) ? `SYS in line ${basicLine}` : place(end.pc)} went to $FCE2` };
+    const how = `${inSystem(end.pc, replay.port) ? `SYS in line ${basicLine}` : place(end.pc)} went to $FCE2`;
+    return { text: `The program reset the machine ${frame}: ${how}`, ...broken(end.cycle, how) };
   }
   if (returned) {
     const frame = frameAt(replay, returned.cycle);
     const goesOn = working(replay)[0];
     const text = `The program ${error ? `ended with ${error}` : "returned to BASIC"} in frame ${frame} (${name})${error || returned.from === 0 ? "" : `, from ${place(returned.from)}`}${goesOn ? `; its interrupt ${at(goesOn.pc, symbols)} goes on` : ""}`;
-    // A loop that nobody told to end, and that was running until then.
-    const running = loop && loop.left.length >= RUNNING && returned.cycle - loop.left[loop.left.length - 1]! < 3 * frameCycles && frame - played > GONE;
-    return { text, ...(running && !error ? { fault: `The main loop at ${at(loop.start, symbols)} ended after ${count(loop.left.length)} passes without an input: ${place(returned.from)} returned to BASIC.` } : {}) };
+    return { text, ...(error ? {} : broken(returned.cycle, `${place(returned.from)} returned to BASIC`)) };
   }
   if (left?.unknown && last - left.cycle > AWAY * frameCycles) {
     return { text: `${frames}: the program left its memory in frame ${frameAt(replay, left.cycle)} and never came back`, fault: `${place(left.pc)} went to ${place(left.to)}, where nothing was loaded or written.` };

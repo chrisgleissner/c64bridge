@@ -131,7 +131,7 @@ export function reportRun(input: ReportInput): RunReport {
   const named = new Set(faults.flatMap((text) => [...addresses(text)].slice(0, 1)));
   const seen = observations.sort((one, other) => other.weight - one.weight).filter(({ text }) => !named.has([...addresses(text)][0] ?? ""));
   const met = (input.expectations ?? 0) - failures.length;
-  const values = [...(replay.gap ? ["some instructions were not seen"] : []), ...(loads === undefined ? [] : [loads]), ...parts.flatMap((part) => part.values), ...(met > 0 ? [`${times(met, "expectation")} met`] : [])];
+  const values = [...(replay.gap && replay.end?.kind !== "reset" ? ["some instructions were not seen"] : []), ...(loads === undefined ? [] : [loads]), ...parts.flatMap((part) => part.values), ...(met > 0 ? [`${times(met, "expectation")} met`] : [])];
   return {
     summary: lines(`${outcome.text}${left}`), faults: faults.map(lines), seen: seen.map(({ text }) => lines(text)),
     measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}`,

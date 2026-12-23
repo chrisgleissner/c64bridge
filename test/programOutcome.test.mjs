@@ -86,10 +86,12 @@ test("a program that waits or rests on purpose does not hang", () => {
   calm("*=$c000\n sei\nc: inc $c100\n bne c\n inc $c101\n jmp c", /the main program never waited, and ran between c \(\$C001\) and c\+8 \(\$C009\) at the end\.$/);
 });
 
-test("a jump into the reset of the KERNAL is told with its place, and is no fault", () => {
-  const { summary, faults } = outcome(FRAME(" inc pass\n lda pass\n cmp #30\n bne ok\ngone: jmp $fce2\nok:", { data: "pass: !byte 0" }), 60);
+test("a jump into the reset of the KERNAL is told with its place, and is a fault out of a running loop", () => {
+  const reset = (passes) => outcome(FRAME(` inc pass\n lda pass\n cmp #${passes}\n bne ok\ngone: jmp $fce2\nok:`, { data: "pass: !byte 0" }), 90);
+  const { summary, faults } = reset(30);
   assert.match(summary, /^The program reset the machine in frame \d+ \(PAL\): gone \(\$C0[0-9A-F]{2}\) went to \$FCE2\.$/);
   assert.equal(faults, "");
+  assert.match(reset(70).faults, /^The main loop at w .* ended after 70 passes without an input: gone \(\$C0[0-9A-F]{2}\) went to \$FCE2\.$/);
 });
 
 test("an unwanted end of a running loop is a fault, one after an input or of a short program is none", () => {
