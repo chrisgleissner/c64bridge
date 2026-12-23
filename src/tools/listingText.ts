@@ -88,7 +88,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       disk: 'A copy goes into drive 8: path of a d64, g64, d71, g71 or d81, or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type (seq; prg for LOAD), text or hex}], state: one of these words, free: blocks left}; '
         + "instead of files: image, or from (name of an earlier case). A case without a disk gets this one, else an empty one. The report names what the program changed.",
       frames: "After 5 minutes the call ends with what it has checked.",
-      zoom: "[left, top, width, height]: the answer shows this part of each picture, enlarged.",
+      zoom: "[left, top, width, height]: this part of each picture, enlarged.",
       pilot: "Rules for every frame after script. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire). "
         + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}) or ends the run (`end`). "
         + `\`if\`: ${EXPRESSION_SYNTAX}.`,
