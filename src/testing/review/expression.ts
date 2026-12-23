@@ -5,7 +5,7 @@
 import { parseNumericLiteral } from "../../numericArg.js";
 import { ScenarioValidationError } from "../scenario.js";
 
-export const EXPRESSION_SYNTAX = "label (the byte there), label[index], word(label), @$D010 (the byte there), #NAME (value of a constant), frame, numbers $1F %101 31, abs(x), + - * / % & | == != < <= > >= && || ! ( )";
+export const EXPRESSION_SYNTAX = "label (the byte there), label[index], word(label), @$D010 (the byte there), #NAME (value of a constant), frame (its number), numbers $1F %101 31, abs(x), + - * / % & | == != < <= > >= && || ! ( )";
 
 /** Addresses `from` to `to`, both included. */
 export interface Range { readonly from: number; readonly to: number }
@@ -20,6 +20,8 @@ export interface Expression {
   readonly source: string;
   /** The memory that it reads. */
   readonly reads: readonly Range[];
+  /** It asks for the number of the frame, and the program has a label with the name `frame` as well. */
+  readonly besideLabel?: boolean;
   value(machine: Machine): number;
 }
 
@@ -52,6 +54,7 @@ export function parseExpression(source: string, symbols: ReadonlyMap<string, num
   }
   let position = 0;
   const reads: Range[] = [];
+  let besideLabel = false;
   const take = (expected: string) => { if (tokens[position++] !== expected) fail(`"${expected}" is missing`); };
   const number = (token: string) => /^[$%\d]/.test(token) ? parseNumericLiteral(token, path) : undefined;
   const symbol = (token: string): number => symbols.get(token) ?? symbols.get(token.replace(/^\./, "")) ?? fail(`"${token}" is no label of the program`);
@@ -97,7 +100,7 @@ export function parseExpression(source: string, symbols: ReadonlyMap<string, num
     if (token === "@") return memory(address(), indexed(), 1);
     if (token.startsWith("#")) { const value = symbol(token.slice(1)); return () => value; }
     if (!/^[.a-z_]/i.test(token)) return fail(`a value is expected before "${token}"`);
-    if (tokens[position] === "(" && !symbols.has(token)) {
+    if (tokens[position] === "(") {
       const name = token.toLowerCase();
       position += 1;
       let result: Value;
@@ -111,7 +114,8 @@ export function parseExpression(source: string, symbols: ReadonlyMap<string, num
       take(")");
       return result;
     }
-    if (token.toLowerCase() === "frame" && !symbols.has(token)) return (machine) => machine.frame;
+    // The word of the syntax comes first: what the rule says must not depend on the labels of the program.
+    if (token.toLowerCase() === "frame") { besideLabel ||= symbols.has(token); return (machine) => machine.frame; }
     return memory(symbol(token), indexed(), 1);
   };
   const binary = (level: number): Value => {
@@ -122,7 +126,7 @@ export function parseExpression(source: string, symbols: ReadonlyMap<string, num
   };
   const value = binary(0);
   if (position < tokens.length) fail(`"${tokens[position]}" is not expected there`);
-  return { source, reads, value };
+  return { source, reads, value, ...(besideLabel ? { besideLabel } : {}) };
 }
 
 function combine(operator: string, left: Value, right: Value): Value {

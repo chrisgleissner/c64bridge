@@ -1,12 +1,13 @@
 /** One short text about a checked run: what is wrong, most serious first, what may be wanted, and what was measured. */
 import type { Diagnosis } from "../../debugger/diagnosis.js";
 import type { BorderFrame } from "../borderProfile.js";
+import { codePlace, hex4 } from "../../debugger/flow.js";
 import { judgeMemory } from "./memory.js";
-import { judgePace } from "./pace.js";
+import { activityOf, judgePace, type Activity } from "./pace.js";
 import { judgePicture } from "./picture.js";
 import type { Replay } from "./replay.js";
 import { judgeSound, players } from "./sound.js";
-import { at, RANK, times, type Finding, type Symbols } from "./verdict.js";
+import { at, count, RANK, times, type Finding, type Symbols } from "./verdict.js";
 
 export interface ReportInput {
   readonly replay: Replay;
@@ -19,6 +20,10 @@ export interface ReportInput {
   readonly failures?: readonly string[];
   readonly expectations?: number;
   readonly remaining?: number;
+  /** Why the program did not start: the first cause of everything else. */
+  readonly noStart?: string;
+  /** The load range of a program that lies over memory of the system. */
+  readonly loads?: string;
   /** Why the run ended before the wanted number of frames. */
   readonly cut?: string;
 }
@@ -28,11 +33,16 @@ export interface RunReport {
   readonly faults: readonly string[];
   readonly notes: readonly string[];
   readonly measured: string;
+  /** Faults of a kind of which others are in the list. */
+  readonly more?: number;
+  /** Steps of the script did not run, so the program was not checked as far as the caller wanted. */
+  readonly incomplete?: boolean;
+  readonly activity?: Activity;
 }
 
 const addresses = (text: string) => new Set([...text.matchAll(/\$([0-9A-F]{4})\b/g)].map((match) => match[1]!));
-/** Two texts of diagnose about the same fault differ in their counts. */
-const kernel = (text: string) => text.replace(/\d+/g, "#");
+/** Two texts of diagnose about the same fault differ in their counts and values, and in what they say behind the first sentence. */
+const kernel = (text: string) => text.split(/\.\s/)[0]!.replace(/\$[0-9A-F]{2}\b/g, "#").replace(/(?<![$\w+])\d[\d.,]*/g, "#");
 
 /** Remarks of diagnose that are measured faults of a whole run, and those that say nothing about its quality. */
 const FAULTY_REMARK = /took [\d.]+ frames|both enter the|failed with error/;
@@ -52,7 +62,23 @@ function diagnosed(diagnoses: ReportInput["diagnoses"]): { faults: Finding[]; no
     for (const text of [...diagnosis.faults ?? [], ...remarks.filter((remark) => FAULTY_REMARK.test(remark))]) add(faults, text);
     for (const text of remarks) if (!FAULTY_REMARK.test(text) && !HARMLESS_REMARK.test(text)) add(notes, text);
   }
-  return { faults: [...faults.values()], notes: [...notes.values()] };
+  // The store that runs too far is the cause of the overwritten code and of the crash in it.
+  const cause = ({ text }: Finding) => /the index goes \d+ byte\(s\) too far/.test(text) ? 0 : 1;
+  return { faults: [...faults.values()].sort((left, right) => cause(left) - cause(right)), notes: [...notes.values()] };
+}
+
+/** Frames after which a main program that has left its memory for a place without code does not come back. */
+const AWAY = 20;
+
+/** A BRK that the program's own interrupt handler took for an interrupt: what came after it is a consequence. */
+function ranInto({ replay, diagnoses, symbols }: ReportInput, pc: number, handler: number): { faults: Finding[]; notes: Finding[] } {
+  const brk = replay.frameOf(replay.end!.cycle);
+  const earlier = diagnosed(diagnoses.filter(({ frame }) => frame < brk));
+  const address = hex4(pc);
+  // It can name the place where an RTS or a JMP is missing.
+  const known = diagnosed(diagnoses.slice(-1)).faults.find(({ text }) => /BRK/.test(text) && addresses(text).has(address))?.text.replace(/\.$/, "");
+  const text = `${known ?? `The CPU executed BRK at ${codePlace(pc, symbols)}`}. The interrupt handler ${at(handler, symbols)} took it for an interrupt, because it does not test the B flag.`;
+  return { faults: [{ rank: RANK.crash, text }, ...earlier.faults], notes: earlier.notes };
 }
 
 function oneColour({ pixels }: BorderFrame): boolean {
@@ -62,6 +88,7 @@ function oneColour({ pixels }: BorderFrame): boolean {
 function headline({ replay, remaining = 0, cut }: ReportInput): string {
   const frames = `${times(replay.completed, "frame")} (${replay.timing.name})${cut === undefined ? "" : `, ${cut}`}`;
   const left = remaining > 0 ? `; ${times(remaining, "script step")} did not run` : "";
+  if (replay.instructions === 0) return `The program did not start (${replay.timing.name})${left}`;
   if (replay.end) return `The program ${replay.end.kind === "jam" ? "jammed" : "crashed with BRK"} in frame ${replay.frameOf(replay.end.cycle)}${left}`;
   if (replay.returned !== undefined) return `Checked ${frames}; the program returned to BASIC in frame ${replay.frameOf(replay.returned)}${left}`;
   return `Checked ${frames}${left}`;
@@ -69,9 +96,21 @@ function headline({ replay, remaining = 0, cut }: ReportInput): string {
 
 export function reportRun(input: ReportInput): RunReport {
   const { replay, symbols } = input;
-  const { faults: crashed, notes: remarks } = diagnosed(input.diagnoses);
+  const withLines = ({ text }: Finding) => input.lineOf ? addLines(text, input.lineOf) : text;
+  const noStart = input.noStart === undefined ? [] : [{ rank: RANK.crash, text: input.noStart }];
+  // Nothing of the program was executed, so there is nothing to judge.
+  if (replay.instructions === 0) return { summary: `${headline(input)}: ${times(noStart.length, "fault")}.`, faults: noStart.map(withLines), notes: [], measured: "", ...((input.remaining ?? 0) > 0 ? { incomplete: true } : {}) };
+  const found = replay.end?.handler === undefined ? diagnosed(input.diagnoses) : ranInto(input, replay.end.pc, replay.end.handler);
+  // Diagnose sees only that instructions are others than at the start. A program that goes on with them changed them on purpose.
+  const patched = ({ text }: Finding, how: (loop: boolean | undefined) => boolean) => text.startsWith("The program's code was overwritten") && [...addresses(text)].every((address) => how(replay.patched.get(parseInt(address, 16))));
+  // What BASIC made of code that never ran is a consequence.
+  const [crashed, remarks] = noStart.length > 0 ? [[], []] : [found.faults.filter((fault) => replay.end || !patched(fault, (loop) => loop !== undefined)), found.notes.filter((note) => !patched(note, (loop) => loop === true))];
   if (replay.end && crashed.length === 0) {
-    crashed.push({ rank: RANK.crash, text: `${replay.end.kind === "jam" ? "The CPU halted at a JAM opcode" : "The CPU executed BRK"} at ${at(replay.end.pc, symbols)}.` });
+    const from = replay.left && `; the program left its memory at ${at(replay.left.pc, symbols)}, which went to ${codePlace(replay.left.to, symbols)}`;
+    crashed.push({ rank: RANK.crash, text: `${replay.end.kind === "jam" ? "The CPU halted at a JAM opcode" : "The CPU executed BRK"} at ${codePlace(replay.end.pc, symbols)}${from ?? ""}.` });
+  } else if (!replay.end && replay.left?.unknown && replay.last - replay.left.cycle > AWAY * replay.frameCycles) {
+    const { pc, to, cycle } = replay.left;
+    crashed.unshift({ rank: RANK.crash, text: `The program left its memory in frame ${replay.frameOf(cycle)} and never came back: ${at(pc, symbols)} went to ${codePlace(to, symbols)}, where nothing was loaded or written.` });
   }
   const known = crashed.map(({ text }) => addresses(text));
   const memory = judgeMemory(replay, symbols);
@@ -85,21 +124,32 @@ export function reportRun(input: ReportInput): RunReport {
   });
   const last = input.pictures[input.pictures.length - 1];
   const notes = [...remarks, ...memory.notes, ...picture.notes, ...sound.notes, ...(last && oneColour(last.picture) ? [{ rank: RANK.picture, text: "The last picture is one colour." }] : [])];
-  const faults = [...crashed, ...(input.failures ?? []).map((text) => ({ rank: RANK.expectation, text })), ...judged].sort((left, right) => left.rank - right.rank);
-  const withLines = ({ text }: Finding) => input.lineOf ? addLines(text, input.lineOf) : text;
+  const faults = [...noStart, ...crashed, ...(input.failures ?? []).map((text) => ({ rank: RANK.expectation, text })), ...judged].sort((left, right) => left.rank - right.rank);
   const met = (input.expectations ?? 0) - (input.failures?.length ?? 0);
+  const more = [memory, picture, sound].reduce((sum, judgement) => sum + (judgement.more ?? 0), 0);
+  const incomplete = (input.remaining ?? 0) > 0;
+  const none = incomplete ? "not checked to the end" : "no fault";
   return {
-    summary: `${headline(input)}: ${faults.length === 0 ? "no fault" : times(faults.length, "fault")}.`,
+    ...(more > 0 ? { more } : {}), ...(incomplete ? { incomplete } : {}),
+    summary: `${headline(input)}: ${faults.length === 0 ? none : times(faults.length, "fault")}${more > 0 ? ` and ${count(more)} more like them` : ""}.`,
+    activity: placed(activityOf(replay, symbols), input.lineOf),
     faults: faults.map(withLines), notes: notes.map(withLines),
     measured: [
       ...(replay.gap ? ["some instructions were not seen"] : []),
+      input.loads,
       pace.measured,
       ...(memory.faults.length === 0 ? [memory.measured] : []),
-      ...(picture.faults.length === 0 ? [picture.measured] : []),
+      picture.measured,
       ...(sound.faults.length === 0 ? [sound.measured] : []),
       ...(met > 0 ? [`${times(met, "expectation")} met`] : []),
     ].filter((text): text is string => text !== undefined).join("; "),
   };
+}
+
+/** The places with their source lines. */
+function placed(activity: Activity, lineOf: ReportInput["lineOf"]): Activity {
+  const named = <T extends { readonly place: string }>(entry: T | undefined) => entry && { ...entry, place: lineOf ? addLines(entry.place, lineOf) : entry.place };
+  return { ...activity, loop: named(activity.loop), handler: named(activity.handler), waits: named(activity.waits) };
 }
 
 /** `label ($C012)` becomes `label ($C012, line 34)`, the first time that an address is named. */
@@ -115,9 +165,21 @@ export function addLines(text: string, lineOf: (address: number) => string | und
 
 const LONGEST_FAULT = 330;
 const clip = (text: string, length: number) => text.length <= length ? text : `${text.slice(0, length - 3).replace(/\s+\S*$/, "")}...`;
+/** `label+3 ($C012, line 34)` */
+const PLACE = /[^\s(]+ \(\$[0-9A-F]{4}(?:, line [^)]+)?\)/;
+
+/** At most about `length` characters, but always with the first place that the text names. */
+export function shorten(text: string, length: number): string {
+  const place = PLACE.exec(text);
+  if (text.length <= length || !place) return clip(text, length);
+  const end = place.index + place[0].length;
+  if (end <= length - 3) return clip(text, length);
+  return end <= length + 60 ? `${text.slice(0, end)}...` : `${clip(text, length)} ${place[0]}`;
+}
 
 /** A fault in a few words. */
-const brief = (text: string) => clip(text.replace(/^Frame \d+: /, ""), 85).replace(/[.:]$/, "");
+const brief = (text: string) => shorten(text.replace(/^Frame \d+: /, ""), 85).replace(/(?<!\.)[.:]$/, "");
+const all = (texts: readonly string[]) => `${texts.map(brief).join("; ")}.`.replace(/\.{4}$/, "...");
 /** The same fault of another run of the program: its numbers and addresses may differ. */
 const sameFault = (text: string) => text.replace(/^Frame \d+: /, "").replace(/\b(Sprite|Voice) (\d)/g, (_all, part: string, number: string) => `${part} ${"ABCDEFGH"[Number(number)]}`).replace(/\$[0-9A-F]+|line \d+|[\d.,]+/g, "#").slice(0, 90);
 
@@ -135,21 +197,21 @@ export function reportText({ summary, faults, notes, measured }: RunReport, extr
   const add = (line: string) => { lines.push(line); room -= line.length + 1; };
   let shown = 0;
   for (const fault of fresh) {
-    const line = `${shown + 1}. ${clip(fault, LONGEST_FAULT)}`;
+    const line = `${shown + 1}. ${shorten(fault, LONGEST_FAULT)}`;
     // Two faults are always explained, however long the rest is.
     if (shown >= 2 && line.length + 1 > room - 90 * (faults.length - shown - 1)) break;
     add(line);
     shown += 1;
   }
   const rest = fresh.slice(shown);
-  if (rest.length > 0) add(`In short: ${rest.map(brief).join("; ")}.`);
-  if (before.length > 0) add(`As before: ${before.map(brief).join("; ")}.`);
+  if (rest.length > 0) add(`In short: ${all(rest)}`);
+  if (before.length > 0) add(`As before: ${all(before)}`);
   for (const fault of fresh.slice(0, shown)) known.add(sameFault(fault));
   const seen = notes.filter((note) => known.has(sameFault(note)));
-  if (seen.length > 0) add(`Look at, as before: ${seen.map(brief).join("; ")}.`);
+  if (seen.length > 0) add(`Look at, as before: ${all(seen)}`);
   for (const note of notes) {
     if (seen.includes(note)) continue;
-    const line = `Look at: ${clip(note, LONGEST_FAULT)}`;
+    const line = `Look at: ${shorten(note, LONGEST_FAULT)}`;
     if (line.length + 1 > room) break;
     add(line);
     known.add(sameFault(note));

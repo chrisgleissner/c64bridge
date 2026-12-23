@@ -53,9 +53,15 @@ test("[A:TOOL-960r] run_and_check answers with one short text and one image, and
   assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
   const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
   for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
-  // The second report on the same program names the fault, and does not explain it again.
+  // A report on source text explains its faults, whatever the call before was about: it may be another program.
   const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
-  assert.match(again.text, /\nAs before: /);
+  assert.match(again.text, /\n1\. Sprite 0 is torn/);
+  assert.doesNotMatch(again.text, /As before/);
+  // The second report on the same file names the fault and its place, and does not explain it again.
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-again-")), "torn.asm");
+  fs.writeFileSync(file, bad);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n1\. Sprite 0 is torn/);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\nAs before: Sprite 0 is torn .*mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.equal(Buffer.from(again.result.content[1].data, "base64").subarray(1, 4).toString(), "PNG", "a zoom without a height shows one line");
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);
@@ -85,6 +91,21 @@ test("two emulators check both video standards at once, and the machine of the u
   const alone = await check(good, { program: good, frames: 50, bothStandards: true }, { second: async () => { throw new Error("VICE did not start"); } });
   assert.match(alone.text, /^Checked 50 frames \(PAL\): no fault/);
   assert.match(alone.text, /NTSC: not checked: VICE did not start/);
+});
+
+test("a label with the name frame does not hide the number of the frame, and the report says so", async () => {
+  const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc frame\nw2: cmp $d012\n beq w2\n jmp main\nframe: !byte 200";
+  const { text } = await check(program, { program, frames: 60, watch: ["frame > 40", "@frame"] });
+  assert.match(text, /\nframe is the number of the frame here; the label of the program is @frame\.\n/);
+  assert.match(text, /Watched: frame > 40 1 \(0 to 1\)/);
+  assert.doesNotMatch((await check(program, { program, frames: 60, watch: ["@frame"] })).text, /is the number of the frame/);
+});
+
+test("a constant is no name of a place in the code", async () => {
+  const program = "SPEED = $c002\n*=$c000\nstart: ldx #SPEED & 255\n nop\n nop\n nop\nbad: .byte $02";
+  const { text } = await check(program, { program, frames: 60 });
+  assert.match(text, /JAM.* bad \(\$C005, line 7\)/);
+  assert.doesNotMatch(text, /SPEED/);
 });
 
 test("the values and rules that differ on the other standard are named", () => {

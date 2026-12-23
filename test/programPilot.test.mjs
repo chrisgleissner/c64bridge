@@ -26,6 +26,16 @@ test("an expression reads labels, words and arrays, and calculates with the prec
   ]) assert.equal(value(source, bytes, 43), expected, source);
 });
 
+test("the words of an expression come before labels with the same name, and @ reads the label", () => {
+  const symbols = new Map([["frame", 0x50], ["word", 0x51], ["abs", 0x52], ["score", 0x20]]);
+  const read = (source) => parseExpression(source, symbols, "$");
+  const now = machine({ 0x50: 7, 0x51: 8, 0x20: 1, 0x21: 1 }, 430);
+  assert.deepEqual(["frame > 400", "frame", "@frame", "word(score)", "word", "abs(0-3)"].map((source) => read(source).value(now)), [1, 430, 7, 257, 8, 3]);
+  assert.equal(read("frame > 400").besideLabel, true);
+  assert.equal(read("@frame > 4").besideLabel, undefined);
+  assert.equal(parseExpression("frame > 400", SYMBOLS, "$").besideLabel, undefined);
+});
+
 test("an expression names what it cannot read, with its place", () => {
   const refused = (source, message) => assert.throws(() => parseExpression(source, SYMBOLS, "$.pilot[2].if"), (error) => error instanceof ScenarioValidationError && error.path === "$.pilot[2].if" && message.test(error.message), source);
   refused("beeX < 3", /"beeX" is no label/);

@@ -611,7 +611,7 @@ export class ViceScenarioDriver implements FuzzDriver {
   private async armClock(): Promise<void> {
     const { clock } = this.options;
     if (clock.kind === "address") {
-      this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.address });
+      this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.end ?? clock.address });
       return;
     }
     this.clockCheckpoint = await this.createCheckpoint({ start: 0x0000, end: 0xffff });

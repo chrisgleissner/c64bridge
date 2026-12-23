@@ -1,0 +1,117 @@
+// The judges of c64_program run_and_check on a real x64sc, with the KERNAL interrupt, bad lines and NTSC that the model of
+// programJudges.test.mjs lacks. Skipped without VICE (see test/helpers/knowledgeVice.mjs).
+import test from "#test/runner";
+import assert from "#test/assert";
+import { ViceBackend } from "../src/device.js";
+import { programModule } from "../src/tools/registry/program.js";
+import { NO_CLOCK, RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { CHECKED } from "./fixtures/reviewCorpus.mjs";
+import { AUTOSTART, FROM_ZERO_PAGE, LEAVES, NO_BASIC_LINE, SYS_ELSEWHERE, UNDER_ROM } from "./fixtures/startCorpus.mjs";
+import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
+
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** Calls the operation on an emulator that is closed afterwards. */
+async function check(vice, args) {
+  const settings = { VICE_TEST_TARGET: "", VICE_BINARY: vice.binary, VICE_VISIBLE: "false", VICE_WARP: "true", VICE_ARGS: "-sounddev dummy", ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) };
+  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  try {
+    return await withViceLock(async () => {
+      const backend = new ViceBackend({ host: "127.0.0.1", port: 6643 });
+      const client = {
+        viceRunsHere: async () => true, viceBreakpoints: async () => [],
+        // A VICE of its own ends with the call; the one of the backend would keep the test process alive.
+        viceExclusiveMonitor: (fn) => backend.withSecondEmulator({}, fn),
+        viceSecondEmulator: async (options, fn) => await backend.withSecondEmulator(options, fn),
+      };
+      const result = await programModule.invoke("c64_program", { op: "run_and_check", ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
+      return result.content[0].text;
+    });
+  } finally {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+}
+
+const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
+  const vice = gateVice(t);
+  if (vice) await fn((args) => check(vice, args));
+});
+
+/** The report without what the texts of the judges have not: the numbers of the list, and the lines of the source. */
+const plain = (text) => text.replace(/^\d+\. /gm, "").replace(/, line [\w.:]+\)/g, ")");
+
+for (const [name, program] of Object.entries(RIGHT)) {
+  vicetest(`no fault in ${name}`, async (run) => assert.match(await run({ program, frames: 260 }), /^Checked \d+ frames \(\w+\): no fault\.\n/));
+}
+
+for (const [name, { source, named }] of Object.entries(WRONG)) {
+  vicetest(`the report names ${name}`, async (run) => {
+    const text = await run({ program: source, frames: 300 });
+    assert.match(plain(text), new RegExp(named.source, "m"), text);
+  });
+}
+
+for (const [kind, { good, bad, named }] of Object.entries(CHECKED)) {
+  vicetest(`the planted fault ${kind} is found, and the correct program passes`, async (run) => {
+    assert.match(await run({ program: good, frames: 200 }), /: no fault\.\n/);
+    const text = await run({ program: bad, frames: 200 });
+    // With the program as it was loaded, the diagnosis of the crash says how far the store goes, before what followed from it.
+    assert.match(plain(text), kind === "stray_store" ? /: 3 faults\.\nSTA buffer,X at c1 \(\$C0[0-9A-F]{2}\) writes up to buffer\+8, .* the index goes 1 byte/ : named, text);
+  });
+}
+
+vicetest("a tune without a clock is not called in time", async (run) => assert.match(await run({ program: NO_CLOCK, frames: 300 }), /\nLook at: Tempo not judged: /));
+
+// SYS starts these programs in direct mode, in which the KERNAL waits for a line of BASIC as well.
+const ASKS = `*=$c000
+start: ldx #0
+p: lda text,x
+ beq read
+ jsr $ffd2
+ inx
+ bne p
+read: jsr $ffcf
+ cmp #$0d
+ bne read
+ lda #$0d
+ jsr $ffd2
+ inc turns
+ jmp start
+text: !pet "what now", 0
+turns: !byte 0`;
+vicetest("a program that reads lines with CHRIN goes on", async (run) => {
+  const text = await run({ program: ASKS, frames: 400, script: [{ waitFor: "WHAT NOW" }, { type: "north{RETURN}" }, { type: "south{RETURN}" }, { after: 40 }], watch: ["turns"] });
+  assert.match(text, /^Checked 400 frames \(\w+\): no fault\.\n/, text);
+  assert.match(text, /Watched: turns 2 /);
+});
+
+vicetest("a loop that stands still on NTSC is named with its wait", async (run) => {
+  const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: bit $d011\n bpl main\n lda $d012\n cmp #$2c\n bne main\nw2: bit $d011\n bmi w2\n inc n\n jmp main\nn: !byte 0";
+  const text = await run({ program, frames: 200, bothStandards: true });
+  assert.match(text, /^Checked 200 frames \(PAL\): no fault\.\n/, text);
+  assert.match(text, /\nOnly on NTSC: The program stands still: since frame \d+ its main program waits at main \(\$C0[0-9A-F]{2}, line 4\) for the raster beam, and no line lets it go on\. NTSC has lines 0 to 262\./);
+});
+
+vicetest("a raster line that the interrupt of the KERNAL hides is not blamed on the loop", async (run) => {
+  const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc $0400\nw2: cmp $d012\n beq w2\n jmp main";
+  const text = await run({ program, frames: 500 });
+  assert.match(text, /: 1 fault\.\n1\. The main loop misses raster line 251 \d+ times?, .* KERNAL IRQ.* runs while the wait at w \(\$C0[0-9A-F]{2}, line 5\) should see the line\. Its own work is not the cause/, text);
+});
+
+vicetest("a program that loads over the zero page did not start, and its load range is the cause", async (run) => {
+  const text = await run({ program: FROM_ZERO_PAGE, frames: 60 });
+  assert.match(text, /^The program did not start \((PAL|NTSC)\): 1 fault\.\n1\. The program did not start: its PRG loads from \$00A5 to \$0C10, over the zero page, .* to execute SYS165\. The first byte of the output is fx_a \(\$00A5, line 2\)\. The CPU was at \S.* instead\.\nPictures/, text);
+  assert.doesNotMatch(text, /FX_WARN/);
+});
+
+vicetest("the other ways not to start are named", async (run) => {
+  assert.match(await run({ program: UNDER_ROM, frames: 60 }), /\n1\. The program did not start: it loads from \$A000 to \$A00A into the RAM below the ROM/);
+  assert.match(await run({ program: SYS_ELSEWHERE, frames: 60 }), /\n1\. The program did not start: its BASIC line calls SYS49152 \(\$C000\), but the PRG loads only from \$0801 to/);
+  assert.match(await run({ program: NO_BASIC_LINE, frames: 60 }), /\n1\. The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line \d\)\./);
+  assert.match(await run({ program: LEAVES, frames: 60 }), /^The program crashed with BRK in frame 0: 1 fault\.\n1\. .*BRK.* at \$0002.*off \(\$C004, line 5\)/);
+});
+
+vicetest("a program that starts itself through a vector that it loads over runs, and the range is a fact", async (run) => {
+  assert.match(await run({ program: AUTOSTART, frames: 60 }), /^Checked 60 frames \(\w+\): no fault\.\n(Look at.*\n)*Measured: loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333; /);
+});

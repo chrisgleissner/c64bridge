@@ -7,6 +7,7 @@
  */
 import { OPCODES_BY_BYTE, OPCODE_CYCLES, OpcodeAddressingMode as Mode, opcodeAccess, opcodeSize } from "../tools/translation/opcodeInventory.js";
 import { nearestSymbol } from "../testing/crashDiagnosis.js";
+import type { AddressNames } from "../tools/translation/symbolRegistry.js";
 import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
 
 export type Access = "load" | "store" | "rmw";
@@ -514,6 +515,12 @@ export function place(address: number, symbols: ReadonlyMap<number, string>): st
   const hardware = HARDWARE.get(address);
   return `$${hex4(address)}${hardware ? ` ${hardware}` : ""}`;
 }
+
+/** The place of an instruction. A constant such as `lives = $02` names a variable or a number, and no code. */
+export function codePlace(address: number, symbols: AddressNames): string {
+  return place(address, symbols.exactOnly?.has(address) ? NO_NAMES : symbols);
+}
+const NO_NAMES: ReadonlyMap<number, string> = new Map();
 
 /** Short name: the label when there is one, otherwise the hex address. */
 export function shortPlace(address: number, symbols: ReadonlyMap<number, string>): string {

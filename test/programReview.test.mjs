@@ -83,9 +83,13 @@ test("a loop that waits for the drive has missed no frame", () => {
   // Every third frame, but three passes take five frames more; `serial` has the frames in which the KERNAL used the bus.
   const left = [];
   for (let frame = 30, pass = 0; pass < 40; pass += 1) { left.push(frame * 100 + 5); frame += pass % 12 === 11 ? 8 : 3; }
-  const replay = (serial) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left }]]), frameOf: (cycle) => Math.floor(cycle / 100), serial: new Set(serial) });
+  const replay = (serial, polled = []) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left, came: left }]]), frameOf: (cycle) => Math.floor(cycle / 100), readsOf: () => new Set(), keysTaken: [], serial: new Set(serial), polled: new Map(polled), screen: { off: [], drawn: new Map() } });
   assert.equal(frameLoops(replay([]))[0].late.length, 3);
   assert.equal(frameLoops(replay(left.map((cycle) => Math.floor(cycle / 100) + 1)))[0].late.length, 0);
+  // A loader of the program's own that reads $DD00 for a good part of the pass, and one that only looks at it now and then.
+  const polled = (cycles) => frameLoops(replay([], left.map((cycle) => [Math.floor(cycle / 100) + 1, cycles])))[0].late.length;
+  assert.equal(polled(90 * 3), 0);
+  assert.equal(polled(20), 3);
 });
 
 test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
