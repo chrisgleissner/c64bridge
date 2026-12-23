@@ -340,7 +340,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ],
   },
   c64_sidwave: {
-    description: "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. SCORE: sidwave or inputPath.",
+    description: "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples included. SCORE: sidwave or inputPath.",
     searchHint: "compose music score, convert midi mod tracker to sid, sidwave, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
     ops: {
       ...bare("formats", "inspect", "validate", "lint", "format", "reconstruct", "extract_instruments", "analyze_music", "compare", "sample_render", "retarget", "preserve", "sid_edit", "complete"),
