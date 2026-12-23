@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run BASIC or assembly source, PRG and CRT files; check source. op:\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- lint(source?, path?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, bothStandards?, ...) [vice]: Build, play, type: faults by line, image.\n- run_js(code, program?, path?, compare?, bothStandards?, ...) [vice]: Run on VICE, driven by your JavaScript in every frame; compare versions.\n- load_prg(path, location?, symbolsFile?); run_prg(path, location?, symbolsFile?, verify?, machine?); run_crt(path, location?, symbolsFile?); batch_run(programs, ...); cross_platform_greeting(...)",
+      "description": "Run BASIC or assembly source, PRG and CRT files; check source. op:\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- lint(source?, path?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, bothStandards?, ...) [vice]: Test: play it, find crashes, hangs, faults by line.\n- run_js(code, program?, path?, compare?, bothStandards?, ...) [vice]: Own test: JavaScript outside the C64 steps the program by frame, reads memory, screen, moves joystick, stops at labels.\n- load_prg(path, location?, symbolsFile?); run_prg(path, location?, symbolsFile?, verify?, machine?); run_crt(path, location?, symbolsFile?); batch_run(programs, ...); cross_platform_greeting(...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -61,7 +61,7 @@
           },
           "code": {
             "type": "string",
-            "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\"))). Or a .js file."
+            "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\")))."
           }
         },
         "required": [
@@ -281,7 +281,7 @@
     {
       "name": "c64_sidwave",
       "title": "Composes, validates, converts, compiles, renders and analyses music on the host.",
-      "description": "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples included. SCORE: sidwave or inputPath. op:\n- render(action?, voice?, outputPath?, outputDir?, SCORE, ...): WAV; action mix, stems, solo or mute (voice).\n- convert(to?, outputPath?, SCORE, ...): to such as sid, midi.\n- compile(output?, outputPath?, outputDir?, origin?, SCORE, ...): PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.\n- transform(action, outputPath?, semitones?, bpm?, factor?, SCORE, ...): transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.\n- sid_info(inputPath, ...): Header, song lengths, STIL notes.\n- compose(outputPath?, ...): style chiptune, ambient or funk.\n- extract_instruments(...); formats(...); inspect(SCORE, ...); validate(SCORE); lint(SCORE, ...); format(outputPath?, SCORE, ...); retarget(...); reconstruct(inputPath, ...); analyze_music(SCORE, ...); compare(comparePath, ...); sid_edit(inputPath, action, ...); preserve(inputPath, ...); complete(action, ...); sample_render(...)",
+      "description": "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidwave or inputPath. op:\n- render(action?, voice?, outputPath?, outputDir?, SCORE, ...): WAV; action mix, stems, solo or mute (voice).\n- convert(to?, outputPath?, SCORE, ...): to such as sid, midi.\n- compile(output?, outputPath?, outputDir?, origin?, SCORE, ...): PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.\n- transform(action, outputPath?, semitones?, bpm?, factor?, SCORE, ...): transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.\n- sid_info(inputPath, ...): Header, song lengths, STIL notes.\n- compose(outputPath?, ...): style chiptune, ambient or funk.\n- extract_instruments(...); formats(...); inspect(SCORE, ...); validate(SCORE); lint(SCORE, ...); format(outputPath?, SCORE, ...); retarget(...); reconstruct(inputPath, ...); analyze_music(SCORE, ...); compare(comparePath, ...); sid_edit(inputPath, action, ...); preserve(inputPath, ...); complete(action, ...); sample_render(...)",
       "inputSchema": {
         "type": "object",
         "properties": {

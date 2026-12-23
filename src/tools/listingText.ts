@@ -37,7 +37,7 @@ const MACHINE = "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}";
 const bare = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, ""]));
 
 /** The functions of the code in run_js; src/testing/code/sandbox.ts has them. */
-const CODE_HELP = `The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
+const CODE_HELP = `Your test in JavaScript. The C64 program comes in program or path. The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
   - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
   - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips (a SID register gives what was last written), all else is RAM, never the ROM above it. "cpu $E000" instead reads what the CPU sees there now.
   - screen(): the text, 25 rows of 40 characters with "\\n" between them (reversed characters look like plain ones; codes: bytes(0x400, 1000)). cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
@@ -57,8 +57,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
-      run_and_check: "Build, play, type: faults by line, image.",
-      run_js: "Run on VICE, driven by your JavaScript in every frame; compare versions.",
+      run_and_check: "Test: play it, find crashes, hangs, faults by line.",
+      run_js: "Own test: JavaScript outside the C64 steps the program by frame, reads memory, screen, moves joystick, stops at labels.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -79,7 +79,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       },
       cases: { type: "array", items: { type: "object" }, description: '{name, script, disk: full}' },
       ...bare("source", "bothStandards", "compare"),
-      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))). Or a .js file.',
+      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))).',
     },
     unlisted: [
       "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile", "run_js.symbolsFile",
@@ -340,7 +340,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ],
   },
   c64_sidwave: {
-    description: "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples included. SCORE: sidwave or inputPath.",
+    description: "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidwave or inputPath.",
     searchHint: "compose music score, convert midi mod tracker to sid, sidwave, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
     ops: {
       ...bare("formats", "inspect", "validate", "lint", "format", "reconstruct", "extract_instruments", "analyze_music", "compare", "sample_render", "retarget", "preserve", "sid_edit", "complete"),

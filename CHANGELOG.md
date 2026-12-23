@@ -12,6 +12,7 @@
 
 ### Bug Fixes
 
+- tool list and help say what `c64_program run_js` is for: the JavaScript is a test that runs on the host and plays and reads the C64 program. `run_and_check` is described as the test for crashes and hangs
 - playback: a player with `volume_fast` or `oscillator` samples keeps the CPU and ignores the KERNAL vectors, so silencing or replacing it resets the machine, and the result of the playback says so in advance
 - `c64_sound play` of an RSID on VICE warns that its samples are missing and names the way to recover them
 - `c64_sidwave convert` accepts an inline score given as an object
