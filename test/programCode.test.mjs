@@ -414,7 +414,7 @@ test("frames in which the code reads nothing are counted as well", async () => {
 
 test("an error of the code at the end keeps what the run has logged and shown", async () => {
   const { result, text } = await run(`run(5); shot("early"); log("one"); run(9, () => { log("each", frame); }); shot("late"); log("two"); row(311);`);
-  assert.equal(result.isError, true);
+  assert.notEqual(result.isError, true, "a client may leave out the pictures of an error");
   assert.match(text, /Stopped in frame 14, line 1 of the code: RangeError: y 311 is outside of the picture/);
   assert.match(text, /\n5: one\n6: each 6\n(.*\n)*14: each 14\n14: two\nPictures \(.*5-early\.png, 14-late\.png\./, text);
   assert.equal(result.content.filter(({ type }) => type === "image").length, 1);
