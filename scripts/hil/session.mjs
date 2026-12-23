@@ -13,7 +13,7 @@ export const WORK_ROOT = path.join(HIL_HOME, "work");
 
 export const BACKENDS = {
   vice: { profile: "vice", label: "VICE x64sc" },
-  u64: { profile: "c64u", label: "U64 Elite 192.168.1.13", host: "192.168.1.13" },
+  u64: { profile: "c64u", label: "U64 Elite (u64)", host: "u64" },
   c64u: { profile: "c64u", label: "C64 Ultimate 192.168.1.146", host: "192.168.1.146" },
   u2: { profile: "u2", label: "Ultimate II+L (u2)", host: "u2" },
 };

@@ -237,6 +237,9 @@ function fakeEmulator(t, { crashInConsole = false } = {}) {
   fs.writeFileSync(binary, `#!${process.execPath}
 import fs from "node:fs";
 import net from "node:net";
+// The exit of a process that crashes is reported only after its memory image has been written. For the runtime of this fake
+// that takes 9 s and more, for VICE much less. Without memory in the image the crash is reported at once.
+try { fs.writeFileSync("/proc/self/coredump_filter", "0"); } catch { /* no Linux */ }
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, display: process.env.DISPLAY ?? null }) + "\\n");
 if (${crashInConsole} && args.includes("-console")) process.kill(process.pid, "SIGABRT");
