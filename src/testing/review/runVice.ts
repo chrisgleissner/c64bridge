@@ -123,7 +123,7 @@ function tail(frame: Buffer, count: number): Buffer {
 }
 
 export async function runForReview(client: ReviewMonitor, options: RunOptions): Promise<ReviewRun> {
-  const { prg, player, symbols } = options;
+  const { prg, symbols } = options;
   const { image, entry } = imageOf(prg);
   const metadata = await client.registersAvailable(0);
   const driver = new ViceScenarioDriver(client, {

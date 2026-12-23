@@ -185,7 +185,7 @@ STACK[JSR] = -2; STACK[RTS] = 2; STACK[RTI] = 3; STACK[BRK] = -3; STACK[PHA] = -
 export interface Executed { readonly op: number; readonly p1: number; readonly p2: number; readonly x: number; readonly y: number; readonly sp: number; readonly after: number }
 
 /** Whether an instruction of an interrupt handler tells a BRK from an interrupt: it reads the status at the address `status` of the stack. */
-export function tellsBrk({ op, p1, p2, x, y, sp, after }: Executed, status: number): boolean {
+export function tellsBrk({ op, p1, p2, x, y, after }: Executed, status: number): boolean {
   const mode = MODE[op]!;
   const absolute = p1 | (p2 << 8);
   const read = op === 0x68 || op === 0x28 ? 0x100 | after : ACCESS[op] !== LOAD ? -1 : mode === M_ABSX ? absolute + x : mode === M_ABSY ? absolute + y : mode === M_ABS ? absolute : -1;
@@ -648,7 +648,7 @@ export class Replay {
     } else value = this.modified(before, nextFlags);
     if (chips) {
       if (this.standstill && this.inside.length === this.base && value !== before) this.standstill.spoil();
-      this.chip(ea - 0xd000, value, before, cycle, system);
+      this.chip(ea - 0xd000, value, cycle, system);
       return;
     }
     if (value !== before) {
@@ -740,7 +740,7 @@ export class Replay {
     return run;
   }
 
-  private chip(offset: number, value: number, before: number, cycle: number, system: boolean): void {
+  private chip(offset: number, value: number, cycle: number, system: boolean): void {
     const { io, pc } = this;
     const interrupt = this.inside.length > 0 ? this.inside[this.inside.length - 1]!.start : -1;
     if (offset < 0x400) {
