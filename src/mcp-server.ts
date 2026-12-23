@@ -10,7 +10,6 @@ import { loadConfig } from "./config.js";
 import { C64Client } from "./c64Client.js";
 import {
   listKnowledgeResources,
-  publishedResourceMeta,
   readKnowledgeResource,
 } from "./rag/knowledgeIndex.js";
 import { PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./rag/resourceUris.js";
@@ -816,7 +815,7 @@ function readSkillIndex(uri: string): { uri: string; mimeType: "text/markdown"; 
 /** Every document with its registry description and metadata, for documentation generators and clients that ask for it. */
 export function completeResourceList() {
   return [
-    ...listKnowledgeResources().map(({ uri, name, description, mimeType, metadata }) => ({ uri, name, description, mimeType, _meta: publishedResourceMeta(metadata) })),
+    ...listKnowledgeResources().map(({ uri, name, description, mimeType, metadata }) => ({ uri, name, description, mimeType, _meta: metadata })),
     ...listSkillResources().map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType })),
     createPlatformResourceDescriptor(),
   ];
@@ -838,7 +837,7 @@ function createPlatformResourceDescriptor() {
     name: "Active Platform Status",
     description: "Reports the active MCP platform and tool compatibility snapshot.",
     mimeType: "text/markdown",
-    _meta: publishedResourceMeta({
+    _meta: {
       domain: "platform",
       priority: "critical",
       summary: "Current platform (c64u or vice), feature flags, and tool support overview.",
@@ -846,7 +845,7 @@ function createPlatformResourceDescriptor() {
       tools: [],
       tags: ["platform", "compatibility"],
       relatedResources: [],
-    }),
+    },
   };
 }
 

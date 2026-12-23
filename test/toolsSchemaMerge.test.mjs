@@ -184,10 +184,12 @@ test("publishedInputSchema strips x-c64bridge-operations unless verbose", async 
   const tool = groupedTools[0];
   const published = publishedInputSchema(tool.inputSchema, { verbose: false });
   assert.ok(!("x-c64bridge-operations" in published));
-  assert.deepEqual(Object.keys(published.properties), Object.keys(tool.inputSchema.properties));
-  // null, limits and defaults other than true stay in the validator only.
+  // A plain optional value without a text is named only in the line of its operation.
+  assert.ok(Object.keys(published.properties).every((name) => name in tool.inputSchema.properties));
+  assert.deepEqual(published.properties.op, { type: "string" });
+  // null, limits and defaults stay in the validator only.
   assert.deepEqual(published.properties.durationMs, { type: "integer", description: tool.inputSchema.properties.durationMs.description });
-  assert.equal(published.properties.autoFix.default, true);
+  assert.ok(Object.values(published.properties).every((property) => !("default" in property)));
   assert.deepEqual(published.properties.location.enum, ["auto", "host", "device"]);
   assert.equal(publishedInputSchema(tool.inputSchema, { verbose: true }), tool.inputSchema);
   assert.equal(publishedInputSchema(undefined), undefined);

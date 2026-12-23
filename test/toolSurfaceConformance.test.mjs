@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { listAllowlistKeys } from "../src/tasks/allowlist.js";
+import { toolHelp } from "../src/tools/toolHelp.js";
 import { publishedInputSchema } from "../src/tools/types.js";
 
 function tool(name) {
@@ -9,9 +10,10 @@ function tool(name) {
 }
 
 test("c64_test published program schema lists project and tapeAddress, and a call using them validates", async () => {
-  const program = publishedInputSchema(tool("c64_test").inputSchema).properties.program;
-  assert.deepEqual(Object.keys(program.properties).sort(), ["prgPath", "project", "symbolsFile", "tapeAddress"]);
-  assert.match(publishedInputSchema(tool("c64_test").inputSchema, { tool: "c64_test" }).properties.program.description, /prgPath, symbolsFile, tapeAddress/);
+  // The listing has the usual forms, the help every property.
+  assert.match(publishedInputSchema(tool("c64_test").inputSchema, { tool: "c64_test" }).properties.program.description, /\{prgPath, symbolsFile\} or \{project\}/);
+  const help = /^- program \(required\): .*$/m.exec(toolHelp(tool("c64_test"), "run_scenario"))[0];
+  for (const name of ["prgPath", "project", "symbolsFile", "tapeAddress"]) assert.ok(help.includes(`${name}?: `), name);
   const verbose = publishedInputSchema(tool("c64_test").inputSchema, { verbose: true });
   assert.ok(JSON.stringify(verbose).includes("tapeAddress"));
   const base = { op: "run_scenario", frameClock: { label: "t" }, maxFrames: 1 };

@@ -17,6 +17,7 @@ import {
   serveConnection,
   startLeaderboardServer,
 } from "../src/testing/leaderboardServer.js";
+import { toolHelp } from "../src/tools/toolHelp.js";
 import { publishedInputSchema } from "../src/tools/types.js";
 import { runUciFixture } from "./helpers/uciDeviceSim.mjs";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
@@ -365,14 +366,15 @@ test("run_scenario closes the server when the run fails and refuses bad server a
   }
 });
 
-test("the published listing keeps the nested frameClock properties, lists server as an object, and names the mode values in the tool description", () => {
+test("the listing names the forms of frameClock, and the help has its properties, server as an object and the values of mode", () => {
   const tool = toolRegistry.list().find((entry) => entry.name === "c64_test");
-  const variant = JSON.stringify(publishedInputSchema(tool.inputSchema));
-  assert.match(variant, /"server":\{"type":"object"\}/);
-  assert.match(variant, /"maxFrames":\{"type":"integer"\}/);
-  assert.match(variant, /"frameClock":\{"type":"object","properties":\{"label":\{\},"rasterLine":\{\},"counter":\{\}\}\}/);
-  assert.match(variant, /"mode":\{\}/);
-  assert.match(tool.description, /mode: auto\|exact\|tolerance/);
+  const { properties } = publishedInputSchema(tool.inputSchema, { tool: tool.name, verbose: false });
+  assert.deepEqual([properties.maxFrames, properties.frameClock.type], [{ type: "integer" }, "object"]);
+  assert.match(properties.frameClock.description, /label, counter.*rasterLine/);
+  const help = toolHelp(tool, "run_scenario");
+  assert.match(help, /^- frameClock \(required\): \{label\?: .*rasterLine\?: .*counter\?: /m);
+  assert.match(help, /^- server: \{kind: "leaderboard", port: /m);
+  assert.match(help, /^- mode: "auto" \| "exact" \| "tolerance"/m);
 });
 
 // ------------------------------------------------------------------------------- fixture program

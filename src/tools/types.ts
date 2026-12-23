@@ -280,15 +280,14 @@ export function discriminatedUnionSchema(options: DiscriminatedUnionSchemaOption
 
 /** Keywords that only the validator needs: a refused call names the limit and the correct form. */
 const UNPUBLISHED_KEYWORDS = new Set([
-  "x-c64bridge-operations", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "format", "examples",
+  "x-c64bridge-operations", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "format", "examples", "default",
 ]);
 
-/** One property schema as published: without null for optional values, limits, and defaults other than true. */
+/** One property schema as published: without null for optional values, limits and defaults. */
 function publishedPropertySchema(schema: JsonSchema): JsonSchema {
   const published: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema)) {
     if (UNPUBLISHED_KEYWORDS.has(key) || (key === "additionalProperties" && value === false)) continue;
-    if (key === "default" && value !== true) continue;
     if (key === "type" && Array.isArray(value)) {
       const types = value.filter((type) => type !== "null");
       published.type = types.length === 1 ? types[0] : types;
@@ -335,7 +334,7 @@ function listedProperties(schema: JsonSchema, tool: string): Record<string, Json
       properties[name] = listed;
       continue;
     }
-    const { description, default: _default, ...rest } = property;
+    const { description, ...rest } = property;
     const purpose = listed ?? description;
     const entry = purpose ? { ...rest, description: purpose } : rest;
     if (operations.length === 0 || needed.has(name) || !isPlainValue(entry)) properties[name] = entry;
