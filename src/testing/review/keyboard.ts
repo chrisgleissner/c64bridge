@@ -28,6 +28,13 @@ export class KeyboardWatch {
     if (this.given && !keysWaiting && this.quiet >= QUIET) this.dead = true;
   }
 
+  /** Frames went by that nobody looked at. */
+  skip(): void {
+    this.quiet = 0;
+    this.known = false;
+    this.given = false;
+  }
+
   /** A key was put into the buffer. A program that turns the interrupts off after it took the key is no such case. */
   key(): void { if (this.quiet >= PAUSE) this.given = true; }
 }

@@ -15,6 +15,7 @@ import type { CrashInput } from "../crashDiagnosis.js";
 import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
 import { inSystem, KEY_COUNT, Replay } from "./replay.js";
+import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
 import type { DiskAction, Input, ScriptPlayer } from "./script.js";
 import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
@@ -50,7 +51,8 @@ export interface RunOptions {
   readonly mostMs?: number;
 }
 
-export interface Picture { readonly frame: number; readonly label: string; readonly picture: BorderFrame }
+/** `asked`: the caller wants this picture. */
+export interface Picture { readonly frame: number; readonly label: string; readonly picture: BorderFrame; readonly asked?: true }
 
 export interface ReviewRun {
   readonly replay: Replay;
@@ -61,6 +63,10 @@ export interface ReviewRun {
   readonly image: ProgramImage;
   /** The time was over before the wanted number of frames. */
   readonly late: boolean;
+  /** Faults that only the inputs show. */
+  readonly faults: readonly string[];
+  /** Pictures that the script or the rules asked for and that were not taken. */
+  readonly missed: readonly string[];
 }
 
 const STRETCH = 60_000;
@@ -69,7 +75,7 @@ const WATCH = 9_000;
 const STEP_TIMEOUT_MS = 6_000;
 const MOST_PICTURES = 6;
 /** Pictures that the rules ask for come in addition. */
-const MOST_SHOTS = 6;
+export const MOST_SHOTS = 6;
 const MOST_DIAGNOSES = 3;
 /** Instructions that a diagnosis reads, as c64_debug diagnose does: one frame or two. */
 const DIAGNOSED = 8192;
@@ -145,8 +151,11 @@ class Runner {
   private readonly diagnoses: Array<{ frame: number; diagnosis: Diagnosis }> = [];
   private readonly inputs: Array<{ frame: number; label: string }> = [];
   private readonly releases: Array<{ frame: number; port: 1 | 2 }> = [];
-  private wanted: Array<{ frame: number; label: string }> = [];
+  private wanted: Array<{ frame: number; label: string; asked?: true }> = [];
   private shots = 0;
+  private readonly missed: string[] = [];
+  private readonly keyboard = new KeyboardWatch();
+  private keyScans = 0;
   /** The rules have ended the run. */
   private ended = false;
   /** Instructions of the last frame, and those that VICE has executed since the history was emptied. */
@@ -169,7 +178,12 @@ class Runner {
     this.replay = await this.startReplay();
     const { replay } = this;
     const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
-    replay.onFrame = (frame) => { player.frame(frame, view); options.onFrame?.(frame, view.byte); };
+    replay.onFrame = (frame) => {
+      this.keyboard.frame(replay.keyScans > this.keyScans, replay.ram[KEY_COUNT] !== 0);
+      this.keyScans = replay.keyScans;
+      player.frame(frame, view);
+      options.onFrame?.(frame, view.byte);
+    };
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
@@ -199,7 +213,7 @@ class Runner {
       else await this.advance(target, player.waiting ? WATCH : STRETCH);
     }
     await this.finish();
-    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image, late };
+    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image, late, faults: this.keyboard.dead ? [`${DEAD_KEYBOARD}.`] : [], missed: this.missed };
   }
 
   /** Whether nothing of the program is left to run. */
@@ -276,8 +290,8 @@ class Runner {
       await client.memSet(address, Buffer.from(bytes));
       replay.poke(address, bytes);
     }
-    for (const key of keys) await typeInto(client, key, replay);
-    for (const label of shots) if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label }); }
+    for (const key of keys) await this.type(key);
+    for (const label of shots) this.shoot(frame, label);
     if (!end) return;
     this.ended = true;
     // Over the start of the next frame, so that the values at the end of this one are seen.
@@ -382,18 +396,29 @@ class Runner {
       if (mask !== 0xff) this.releases.push({ frame: frame + input.hold, port });
     }
     this.releases.sort((left, right) => left.frame - right.frame);
-    if (input.key !== undefined) await typeInto(this.client, input.key, replay);
+    if (input.key !== undefined) await this.type(input.key);
     if (input.disk !== undefined) await this.options.changeDisk!(input.disk);
     if (input.quiet) return;
     this.inputs.push({ frame, label: input.label });
-    if (input.shot !== undefined) {
-      if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label: input.shot }); }
-    } else if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
+    if (input.shot !== undefined) this.shoot(frame, input.shot);
+    else if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
+  }
+
+  private async type(text: string): Promise<void> {
+    await typeInto(this.client, text, this.replay);
+    this.keyboard.key();
+  }
+
+  /** A picture that somebody asked for. */
+  private shoot(frame: number, label: string): void {
+    if (this.shots >= MOST_SHOTS) { this.missed.push(label); return; }
+    this.shots += 1;
+    this.wanted.unshift({ frame, label, asked: true });
   }
 
   /** Runs to the lines between two pictures, where VICE has drawn the whole last one, and reads it. */
   private async takePicture(): Promise<void> {
-    const { label } = this.wanted.shift()!;
+    const { label, asked } = this.wanted.shift()!;
     const { replay } = this;
     const { lines, cyclesPerLine } = replay.timing;
     const ntsc = lines < 300;
@@ -407,6 +432,6 @@ class Runner {
     }
     const display = await this.client.displayGet();
     if (display.bitsPerPixel !== 8 || display.pixels.length < display.debugWidth * display.debugHeight || display.pixels.length === 0) return;
-    this.pictures.push({ frame: replay.completed, label, picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
+    this.pictures.push({ frame: replay.completed, label, ...(asked ? { asked } : {}), picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
   }
 }

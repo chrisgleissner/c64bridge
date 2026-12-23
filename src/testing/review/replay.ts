@@ -160,7 +160,7 @@ const LONGEST_WAIT = 24;
 /** One instruction takes at most some 60 cycles, with an interrupt and the cycles that the VIC takes. */
 const LONGEST_INSTRUCTION = 100;
 /** SCNKEY of the KERNAL. */
-const KEY_SCAN = 0xea87;
+export const KEY_SCAN = 0xea87;
 /** The routines of the KERNAL for the serial bus, up to the delay of a millisecond. */
 const SERIAL_BUS = 0xed09;
 const SERIAL_BUS_END = 0xeebb;
@@ -253,6 +253,8 @@ export class Replay {
   private readonly owner = new Uint32Array(256);
   private readonly spoiled = new Uint32Array(256);
   private scans = 0;
+  /** How often the keyboard was read, by the KERNAL or at $DC01. */
+  keyScans = 0;
 
   constructor(start: ReplayStart) {
     this.ram = Uint8Array.from(start.ram);
@@ -394,6 +396,7 @@ export class Replay {
     if (pc >= SERIAL_BUS && pc < SERIAL_BUS_END && system) this.serial.add(this.frame);
     if (pc === KEY_SCAN && system) this.scans |= (this.owner[0xf5] ? 1 : 0) | (this.owner[0xf6] ? 2 : 0);
     const kind = ACCESS[op]!;
+    if (pc === KEY_SCAN || (this.p1 === 0x01 && this.p2 === 0xdc && MODE[op] === M_ABS && kind < STORE)) this.keyScans += 1;
     if (this.p1 === KEY_COUNT && (MODE[op] === M_ZP || (MODE[op] === M_ABS && this.p2 === 0))) this.asked = kind < STORE;
     if (kind >= STORE) this.write(kind, nextFlags, nextCycle - (interrupted ? 8 : 1), system, port);
     if (!system) {

@@ -12,7 +12,9 @@ import { casesReport, planCases, readDisk } from "../src/tools/programCases.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
 import { CaseDisk, contentText, diskChanges } from "../src/testing/review/caseDisk.js";
-import { KeyWatch, runCases } from "../src/testing/review/cases.js";
+import { expects, KeyWatch, runCases } from "../src/testing/review/cases.js";
+import { DEAD_KEYBOARD, KeyboardWatch } from "../src/testing/review/keyboard.js";
+import { sweepRunFolders, withRunFolder } from "../src/testing/review/runFolder.js";
 import { parseScript } from "../src/testing/review/script.js";
 import { TextMonitor } from "../src/vice/textMonitor.js";
 import { historyFrame, METADATA, reviewMonitor } from "./helpers/reviewMonitor.mjs";
@@ -188,7 +190,7 @@ show: lda text,x
 text: !byte 13, 5, 14, 21, 32, 49`;
 
 /** Emulators that all run `source`; the counters say how many were open at once and in all. */
-function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, motor = 0, gone = false } = {}) {
+function farm(source, { log = [], disks = () => {}, fail = () => false, boot = () => {}, motor = 0, gone = false } = {}) {
   const state = { opened: 0, open: 0, most: 0, monitors: [] };
   const second = async (options, fn) => {
     state.opened += 1;
@@ -205,7 +207,7 @@ function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, m
       Object.assign(monitor, machine, {
       setUnsolicitedHandler: (next) => { handler = next; },
       resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
-      resourceSet: async (name, value) => { values.set(name, value); },
+      resourceSet: async (name, value) => { values.set(name, value); log.push(`${name} ${value}`); },
       // The register of the 1541 that has the motor.
       memGetBank: async (from, to, bank, memspace) => memspace === 1 ? Buffer.of(motor) : await machine.memGetBank(from, to, bank),
       });
@@ -219,7 +221,7 @@ function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, m
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 async function check(args, options) {
-  const emulators = farm(ECHO, options);
+  const emulators = farm(args.program ?? ECHO, options);
   const client = { viceRunsHere: async () => true, viceSecondEmulator: emulators.second };
   const progress = [];
   const result = await programModule.invoke("c64_program", { op: "run_and_check", program: ECHO, ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {}, reportProgress: (...values) => progress.push(values) });
@@ -271,16 +273,115 @@ test("a file that was not closed is lost, and a disk that a step inserts keeps i
   assert.match(text, /: 1 passed, 2 failed\.\nok c: .*not closed\)\nFAILED a, the file "SCORES" was never closed, so its content is lost on a C64.*\n(.*\n)*FAILED b, the file "SCORES" was never closed/);
 });
 
+/** Waits for a key, prints two rows and ends in BASIC, which waits for a line in $A560. */
+const ends = (error) => `*=$c000
+  lda #0
+  sta $c6
+wait: lda $c6
+  beq wait
+  lda #0
+  sta $c6
+  ldx #39
+show: lda text,x
+  sta $0400,x
+  lda ready,x
+  sta $0428,x
+  dex
+  bpl show
+  ldx #$fa
+  txs
+  lda #$a4
+  pha
+  lda #$85
+  pha
+  lda #$a5
+  pha
+  lda #$62
+  pha
+  jmp $e5cd
+text: !scr "${error.padEnd(40)}"
+ready: !scr "ready.                                  "`;
+
+test("a case that ends in BASIC with an error fails, and a plain end is said", async () => {
+  const cases = [{ name: "x", script: [{ type: "a" }] }, { name: "y", script: [{ type: "a" }, { waitFor: "more", within: 9 }] }];
+  const failed = await check({ program: ends("?undef'd statement  error in 30"), cases });
+  assert.match(failed.text, /: 2 failed\.\nFAILED x, step 1 \(type "a"\): the program ended with "\?UNDEF'D STATEMENT ERROR IN 30"\./);
+  const plain = await check({ program: ends("bye"), cases });
+  assert.match(plain.text, /\nran x, \d+ frames without a crash, back in BASIC in frame \d+( during step 1)?\nFAILED y, .* did not appear within 9 frames \(frame \d+\); the program returned to BASIC in frame \d+ during step \d\./);
+});
+
+test("a case without an expectation has not passed", async () => {
+  const { text } = await check({ cases: [{ name: "only" }, { name: "typed", script: [{ type: "a" }] }, { name: "seen", script: [{ type: "a" }, { waitFor: "A" }] }] });
+  assert.match(text, /: 1 passed, 2 only ran, without an expectation\.\nran only, \d\d frames without a crash\nran typed, \d\d frames without a crash\nok seen$/);
+  const { text: none } = await check({ cases: [{}] });
+  assert.match(none, /: 1 only ran, without an expectation\.\nran case 1, /);
+  const plan = async (spec) => expects((await planCases([spec], { symbols: new Map(), standards: [1] }))[0]);
+  for (const spec of [{ expectFiles: { A: false } }, { script: [{ expect: { noText: "X" } }] }, { script: [{ expect: { $c000: 1 } }] }]) assert.equal(await plan(spec), true, JSON.stringify(spec));
+});
+
+test("keys that reach a program although nothing scans the keyboard are a fault", async () => {
+  const dead = ECHO.replace("  lda #0\n", "  sei\n  lda #0\n");
+  const { text } = await check({ program: dead, cases: [{ name: "name", script: [{ type: "a" }, { waitFor: "A" }] }] });
+  assert.match(text, /: 1 failed\.\nFAILED name, step \d.*: The keyboard is dead: .*end with jmp \$EA31\. /);
+  const run = await check({ program: dead, frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
+  assert.match(run.text, /: \d faults?\.\n(.*\n)*\d\. The keyboard is dead: /);
+  const alive = await check({ frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
+  assert.doesNotMatch(alive.text, /keyboard is dead/);
+  // The scan of the program itself counts, a load with the interrupts off does not matter.
+  const reads = ECHO.replace("  lda #0\n", "  sei\n  lda #0\n").replace("main: lda $c6\n", "main: lda $dc01\n  lda $c6\n");
+  assert.match((await check({ program: reads, cases: [{ script: [{ type: "a" }, { waitFor: "A" }] }] })).text, /all passed/);
+  const off = ECHO.replace("  stx $c6\n", "  stx $c6\n  sei\n");
+  assert.match((await check({ program: off, cases: [{ script: [{ type: "a" }, { waitFor: "A" }, { after: 40 }] }] })).text, /all passed/);
+});
+
+test("the watch of the keyboard needs 25 frames without a scan around a key that was taken", () => {
+  const watch = (...events) => {
+    const keyboard = new KeyboardWatch();
+    for (const event of events) if (event === "key") keyboard.key(); else if (event === "skip") keyboard.skip(); else for (let count = Math.abs(event); count > 0; count -= 1) keyboard.frame(event < 0, false);
+    return keyboard.dead;
+  };
+  assert.equal(watch(5, "key", 25), true);
+  assert.equal(watch(5, "key", 10), false);
+  assert.equal(watch(-1, "key", 40), false, "the program turned the interrupts off after the key");
+  assert.equal(watch(5, "key", 10, -1, 30), false);
+  assert.equal(watch(5, "key", 10, "skip", 24), false);
+  assert.match(DEAD_KEYBOARD, /\$FF9F/);
+});
+
+test("a break of the connection says that VICE has ended, and the standard is set after the drive", async () => {
+  const log = [];
+  const { text } = await check({ cases: [{ standard: "ntsc", script: [{ type: "a" }] }] }, { log, boot: () => { throw new Error("read ECONNRESET"); } });
+  assert.match(text, /FAILED case 1, not finished: VICE has ended during the case \(read ECONNRESET\)/);
+  assert.ok(log.indexOf("Drive8Type 1541") >= 0 || log.some((line) => line.startsWith("Drive8Type")), log.join());
+  assert.ok(log.findIndex((line) => line.startsWith("Drive8Type")) < log.indexOf("MachineVideoStandard 2"), log.join());
+});
+
+test("a case reads the registers of the CIAs, not the RAM below them", async () => {
+  const { text } = await check({ program: ECHO.replace("  lda #0\n", "  lda #$5a\n  sta $dc02\n  lda #0\n"), cases: [{ script: [{ after: 3, expect: { $dc02: 0x5a } }] }] });
+  assert.match(text, /all passed/);
+});
+
+test("folders of a server that was killed are removed by the next one", async () => {
+  const root = scratch();
+  const gone = "c64bridge-run-2000000000-abc", mine = `c64bridge-run-${process.pid}-abc`;
+  for (const name of [gone, mine, "c64bridge-run-x", "other-2000000000-a"]) fs.mkdirSync(path.join(root, name));
+  await sweepRunFolders(root);
+  assert.deepEqual(fs.readdirSync(root).sort(), [mine, "c64bridge-run-x", "other-2000000000-a"].sort());
+  let seen;
+  await assert.rejects(withRunFolder(async (directory) => { seen = directory; assert.ok(fs.existsSync(directory)); throw new Error("x"); }), /x/);
+  assert.equal(fs.existsSync(seen), false);
+});
+
 test("another disk, and the first one back", async () => {
   const old = path.join(scratch(), "old.d64");
   fs.writeFileSync(old, disk("OLD"));
   const { text } = await check({ cases: [{ name: "swap", script: [{ type: "a" }, { disk: old }, { disk: "insert" }, { type: "b" }] }] });
-  assert.match(text, /^1 case \(PAL, .*all passed\.\nok swap$/);
+  assert.match(text, /^1 case \(PAL, .*: 1 only ran, without an expectation\.\nran swap, \d+ frames without a crash$/);
 });
 
 test("both video standards, and a case for one of them", async () => {
-  const { text, emulators } = await check({ bothStandards: true, cases: [{ name: "both", script: [{ type: "a" }] }, { name: "ntsc only", standard: "ntsc" }] });
-  assert.match(text, /^3 cases \(PAL and NTSC, .*all passed\.\nok both( \(PAL, NTSC\))?\nok ntsc only/);
+  const { text, emulators } = await check({ bothStandards: true, cases: [{ name: "both", script: [{ type: "a" }, { waitFor: "A" }] }, { name: "ntsc only", standard: "ntsc", expectFiles: { A: false } }] });
+  assert.match(text, /^3 cases \(PAL and NTSC, .*all passed\.\nok both\nok ntsc only/);
   assert.equal(text.split("\n").length, 3, text);
   assert.ok(emulators.opened >= 2);
 });
@@ -293,7 +394,7 @@ test("the states of a disk", async () => {
   const { text } = await check({ disk: { files: [data, { name: "HEX", hex: "$01 02" }, { name: "PRG", type: "prg", text: "a{RETURN}" }] }, cases: [
     { name: "no drive", disk: "drive off" }, { name: "none", disk: "no disk" }, { name: "image", disk: { image: old, free: 1 } }, { name: "directory", disk: { state: "directory full" } }, { name: "files" },
   ] });
-  assert.match(text, /^5 cases \(PAL, .*all passed\./);
+  assert.match(text, /^5 cases \(PAL, .*: 5 only ran, without an expectation\./);
   const read = await readDisk({ files: [data, { name: "PRG", type: "prg", text: "a{RETURN}" }], state: "full" }, "$");
   assert.equal(readDirectory(read.disk.bytes, "x.d64").blocksFree, 0);
   assert.equal(readDiskFile(read.disk.bytes, "x.d64", "PRG").bytes.toString("latin1"), "A\r");
@@ -414,7 +515,7 @@ test("a cancelled call stops its cases", async () => {
 
 test("a long report keeps to its limit and names a file with the rest", () => {
   const screen = Array.from({ length: 25 }, (_, row) => `ROW ${row} ${"X".repeat(30)}`).join("\n");
-  const result = (name, failures) => ({ plan: { ...plan(name), standard: 1 }, frames: 100, failures, screen, changes: "disk unchanged", shots: [] });
+  const result = (name, failures) => ({ plan: { ...plan(name), standard: 1, files: [["A", true]] }, frames: 100, failures, screen, changes: "disk unchanged", shots: [] });
   const text = casesReport([...Array.from({ length: 8 }, (_, index) => result(`fails ${index}`, [`step 1: ${"why ".repeat(20)}`])), result("fine", [])], { emulators: 4, seconds: 9 });
   assert.ok(text.length < 2700, `${text.length} characters`);
   assert.match(text, /^9 cases \(PAL, 4 VICE, 9 s\): 1 passed, 8 failed\.\nok fine\n/);

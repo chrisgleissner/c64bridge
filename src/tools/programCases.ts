@@ -3,7 +3,7 @@ import path from "node:path";
 import { buildD64, fillDirectory, imageProblem, leaveBlocks } from "../disk/cbmDisk.js";
 import { DISK_IMAGE_MAX_READ_BYTES, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
-import type { CasePlan, CaseResult, FileTest } from "../testing/review/cases.js";
+import { expects, type CasePlan, type CaseResult, type FileTest } from "../testing/review/cases.js";
 import type { DiskState } from "../testing/review/caseDisk.js";
 import { DISK_ACTIONS, parseScript, type DiskAction, type DiskImage, type ScriptStep } from "../testing/review/script.js";
 import { readInput, readSourceFiles, valid } from "./diskFiles.js";
@@ -150,21 +150,26 @@ function rows(screen: string): string[] {
 export function casesReport(results: readonly CaseResult[], { emulators, seconds }: { readonly emulators: number; readonly seconds: number }): string {
   const standards = new Set(results.map(({ plan }) => plan.standard));
   const failed = results.filter(({ failures }) => failures.length > 0);
+  // A case without an expectation only shows that the program does not crash.
+  const idle = results.filter(({ plan, failures }) => failures.length === 0 && !expects(plan)).length;
+  const passes = results.length - failed.length - idle;
+  const outcome = passes === results.length ? "all passed" : [...(passes > 0 ? [`${passes} passed`] : []), ...(failed.length > 0 ? [`${failed.length} failed`] : []), ...(idle > 0 ? [`${idle} only ran, without an expectation`] : [])].join(", ");
   const label = ({ plan }: CaseResult) => standards.size > 1 ? `${plan.name} (${standardName(plan.standard)})` : plan.name;
-  const head = `${results.length} case${results.length === 1 ? "" : "s"} (${[...standards].map(standardName).join(" and ")}, ${emulators} VICE, ${seconds} s): ${failed.length === 0 ? "all passed" : `${results.length - failed.length} passed, ${failed.length} failed`}.`;
+  const head = `${results.length} case${results.length === 1 ? "" : "s"} (${[...standards].map(standardName).join(" and ")}, ${emulators} VICE, ${seconds} s): ${outcome}.`;
   // A case that passed on both standards with the same result takes one line.
   const passed = new Map<string, string>();
   const width = Math.max(30, Math.min(160, Math.floor(LONGEST_REPORT / 2 / results.length)));
   let whole = true;
   for (const result of results) {
     if (result.failures.length > 0) continue;
-    const text = `${result.plan.name}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, width)}`}`;
+    const done = expects(result.plan) ? `ok ${result.plan.name}` : `ran ${result.plan.name}, ${result.frames} frames without a crash`;
+    const text = `${done}${result.returned === undefined ? "" : `, back in BASIC ${result.returned}`}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, width)}`}`;
     if ((result.changes?.length ?? 0) > width) whole = false;
     const twin = results.some((other) => other !== result && other.plan.name === result.plan.name);
     passed.set(text, twin ? [passed.get(text), standardName(result.plan.standard)].filter((name) => name !== undefined).join(", ") : "");
   }
-  const lines = [...passed].map(([text, names]) => `ok ${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
-  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ")}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
+  const lines = [...passed].map(([text, names]) => `${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
+  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
   let room = LONGEST_REPORT - head.length - lines.join("\n").length - reasons.reduce((sum, reason) => sum + Math.min(reason.length, 420) + 2, 0);
   const details = failed.map((result, index) => {
     const screen = rows(result.screen ?? "");
@@ -180,6 +185,6 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     const index = failed.indexOf(result);
     return index < 0 ? `ok ${label(result)}${result.changes === undefined ? "" : `: ${result.changes}`}` : [reasons[index], ...rows(result.screen ?? "")].join("\n");
   }).join("\n\n"));
-  const early = results.flatMap((result) => result.early?.length ? [`${label(result)}, step ${result.early.join(", ")}`] : []);
+  const early = results.flatMap((result) => result.early?.length && result.failures.length === 0 ? [`${label(result)}, step ${result.early.join(", ")}`] : []);
   return [head, ...lines, ...details, ...(early.length > 0 ? [`${DID_NOT_WAIT}: ${clip(early.join("; "), 300)}.`] : []), ...(file === undefined ? [] : [`The complete report: ${file}`])].join("\n");
 }

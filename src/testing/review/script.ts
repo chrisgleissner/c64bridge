@@ -219,6 +219,8 @@ export class ScriptPlayer {
     const what = step?.waitFor === undefined ? step?.label ?? "" : `waitFor ${JSON.stringify(step.waitFor)}`;
     return `step ${Math.min(this.index + 1, this.steps.length)}${what === "" ? "" : ` (${what.length > 50 ? `${what.slice(0, 47)}...` : what})`}`;
   }
+  /** The present step, counted from 1. */
+  get step(): number { return this.index + 1; }
   get done(): boolean { return this.index >= this.steps.length; }
   /** Frame at which the next step is due, or undefined when it waits for a text or there is none. */
   get next(): number | undefined {

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { prgEntryAddress } from "../../tools/translation/assembler.js";
 import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import type { PlacedRange, WrittenStatement } from "../memoryMap.js";
 import { ToolValidationError } from "../../tools/errors.js";
@@ -292,7 +293,9 @@ export const tass64Adapter: ToolchainAdapter = {
       const labels = tass64Adapter.parseLabels(textIf(files.labels));
       const written = parseTassListing(textIf(files.listing));
       const linesOf = lineReader(request.entry, entry, request.projectDir);
-      const diagnostics = loneNames(permitted, linesOf, (name) => written[0] !== undefined && labels.get(name) === written[0].start);
+      const bytes = readIf(files.prg);
+      const start = bytes && bytes.length > 2 ? prgEntryAddress(bytes) : undefined;
+      const diagnostics = loneNames(permitted, linesOf, (name) => labels.get(name) !== undefined && (labels.get(name) === start || labels.get(name) === written[0]?.start));
       const named = namedTassOptions(entry);
       const leftOut = [...(named?.unused ?? []), ...(named?.search ?? []).map((directory) => `-I ${directory}`)];
       if (leftOut.length > 0) diagnostics.push({ file: request.entry, line: 0, severity: "warning", message: notUsed(leftOut), tool: "64tass" });
