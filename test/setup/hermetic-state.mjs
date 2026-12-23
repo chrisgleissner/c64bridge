@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { guardEnabled, installNetworkGuard } from "./network-guard.mjs";
+import "./abort-reason.mjs";
 
 function isInside(child, parent) {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
