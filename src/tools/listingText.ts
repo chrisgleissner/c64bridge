@@ -65,10 +65,10 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         description: '{if: "x<9", joy2: "up"}',
       },
       cases: { type: "array", items: { type: "object" }, description: '{name, script, disk: full}' },
-      ...bare("source", "cycles", "bothStandards"),
+      ...bare("source", "bothStandards"),
     },
     unlisted: [
-      "platforms", "messageTemplate", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile",
+      "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
@@ -76,6 +76,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type`: "Bach{RETURN}" gives a key each time the program asks for one; `key` gives all at once, in a case as type does. {F1} or {$1D} is one key. '
         + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot`: title of a picture. "
         + 'expect: {text: "SAVED", noText: ["ERROR"], label, word(label) or $address: 5, "> 5" or a list of bytes}.',
+      cycles: "Also the cycles of each block of code.",
       cases: "Short runs, several at once, each in a fresh machine with its own disk. "
         + "It ends 50 frames after the last step; {after: 300} looks longer. A failure is reported with step, reason and screen. Only a call without cases checks timing, picture and sound. "
         + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not with script, pilot, watch or frames.',
