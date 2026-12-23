@@ -62,6 +62,8 @@ const STARTED = 100;
 const KEEP_HISTORY = 25;
 const FRAME_INSTRUCTIONS = 9_900;
 const IO = 0xd000;
+/** The flag I of the CPU. */
+const INTERRUPTS_WAIT = 4;
 /** The key count of the KERNAL, the register of the VIC that says where the text is, and that of the bank. */
 const KEYS: Part = [0, KEY_COUNT, KEY_COUNT];
 const D018: Part = [CHIPS, 0x18, 0x18];
@@ -124,6 +126,9 @@ class CodeRun {
   private readonly joystick = new Map<1 | 2, number>();
   private readonly hooks = new Map<number, number>();
   private hit: number | undefined;
+  /** Stops the CPU where a routine that the code has called comes back to. */
+  private back: number | undefined;
+  private returned = false;
   /** Stops in the middle of a frame that the code has not asked for. */
   private strays = 0;
   /** The CPU stands at these addresses at several stops, but goes on. */
@@ -232,6 +237,7 @@ class CodeRun {
       if (type !== 0x11) return;
       const { id, hit } = client.decodeCheckpoint(frame);
       if (!hit) return;
+      if (id === this.back) { this.returned = true; return; }
       const own = [...this.hooks].find(([, known]) => known === id);
       if (own) { [this.hit] = own; return; }
       // The checkpoint of the driver in the BRK handler of the KERNAL, or the first instruction of the program.
@@ -454,6 +460,7 @@ class CodeRun {
     const stops = count > 1 || this.state.frame < EARLY || (this.port & 2) === 0 || this.taken !== undefined;
     if (id !== undefined && stops !== this.brkStops) { this.inputs.push(() => client.checkpointToggle!(id, stops)); this.brkStops = stops; }
     this.hit = undefined;
+    this.returned = false;
     this.strays = 0;
     this.stopped = undefined;
     const inputs = this.inputs.splice(0);
@@ -465,7 +472,7 @@ class CodeRun {
       return Promise.all([this.look(told), Promise.all(on), ...sent]);
     }, BATCH_TIMEOUT_MS);
     if (told && !this.stopped) seen[0] = await client.registersGet(0);
-    const passed = Math.max(0, count - this.strays - (this.hit === undefined ? 0 : 1));
+    const passed = Math.max(0, count - this.strays - (this.hit === undefined && !this.returned ? 0 : 1));
     this.take(seen, passed);
     this.kept += count;
     this.text = text ? await this.screen() : undefined;
@@ -486,7 +493,7 @@ class CodeRun {
       }
     }
     if (this.taken) await this.fate();
-    this.still = this.hit === undefined && this.state.pc === pc ? this.still + 1 : 0;
+    this.still = this.hit === undefined && !this.returned && this.state.pc === pc ? this.still + 1 : 0;
     // The opcode there can become another one later.
     if (this.still > 0 && (!this.notJammed.has(pc) || this.still % STRIDE === 0)) {
       if (await jamAt(client, pc)) throw new RunOver(`the program crashed: the CPU halted at a JAM opcode at ${options.place(pc)}`);
@@ -560,8 +567,9 @@ class CodeRun {
   /** Frames for the code; the functions of its addresses are called on the way. True when one of them ends the run. */
   private async advance(count: number): Promise<boolean> {
     for (let left = count; left > 0;) {
-      const frames = this.hooks.size > 0 || this.history || this.taken ? 1 : Math.min(left, STRIDE);
+      const frames = this.hooks.size > 0 || this.back !== undefined || this.history || this.taken ? 1 : Math.min(left, STRIDE);
       left -= await this.exchange(frames);
+      if (this.returned) return false;
       if (this.hit === undefined) continue;
       this.send({ hit: this.hit });
       for (;;) {
@@ -577,6 +585,52 @@ class CodeRun {
     return false;
   }
 
+  /**
+   * Calls a routine as an interrupt would, between two instructions of the program: the CPU gets its registers back afterwards.
+   * Interrupts wait, unless the routine lets them in.
+   */
+  private async callRoutine({ address, name, count, registers }: Extract<CodeRequest, { op: "call" }>): Promise<CodeAnswer> {
+    const { client, metadata, options } = this;
+    await this.flush();
+    const { pc, a, x, y, sp, flags, line, cycle } = this.state;
+    const set = (values: Readonly<Record<string, number>>) => client.registersSet(Object.entries(values).map(([register, value]) => ({ name: register, value })), { metadata });
+    // RTS adds 1 to the address on the stack.
+    const from = (pc - 1) & 0xffff;
+    await client.memSet(0x100 + sp, Buffer.of(from >> 8), this.banks.ram);
+    await client.memSet(0x100 + ((sp - 1) & 0xff), Buffer.of(from & 0xff), this.banks.ram);
+    this.here.delete(1);
+    const { id } = await client.checkpointCreate({ start: pc, end: pc, stopOnHit: true, enabled: true, operations: { execute: true } });
+    this.back = id;
+    try {
+      // The routine may come through the same address itself, with more on the stack.
+      await client.checkpointSetCondition(id, `SP == $${sp.toString(16)}`);
+      const before = await this.clock();
+      await set({ PC: address, A: registers.a ?? a, X: registers.x ?? x, Y: registers.y ?? y, SP: (sp - 2) & 0xff, FL: flags | INTERRUPTS_WAIT });
+      const stopped = await this.advance(count);
+      if (stopped) return { error: `call: a function of at() ended the call of ${name}` };
+      if (!this.returned) return { error: `call: ${name} did not return within ${count} frames; the CPU is at ${options.place(this.state.pc)}` };
+      const about = (await this.clock()) - before;
+      const { state } = this;
+      // The history has the cycle in which an instruction began, so it is a few cycles off; the beam says the exact number within a frame.
+      const [lines, perLine] = this.standard === "PAL" ? [312, 63] : [263, 65];
+      const beam = (state.line - line) * perLine + state.cycle - cycle;
+      const cycles = beam + Math.round((about - beam) / (lines * perLine)) * lines * perLine;
+      const result = { cycles, a: state.a, x: state.x, y: state.y, flags: state.flags };
+      await set({ PC: pc, A: a, X: x, Y: y, SP: sp, FL: flags });
+      this.state = { ...state, pc, a, x, y, sp, flags };
+      return { result };
+    } finally {
+      this.back = undefined;
+      this.returned = false;
+      await client.checkpointDelete(id);
+    }
+  }
+
+  /** The cycle in which the last instruction began. */
+  private async clock(): Promise<number> {
+    return Number(parseCpuHistory(await this.client.cpuHistoryFrame(1), this.metadata)[0]?.cycle ?? 0);
+  }
+
   private async serve(request: Exclude<CodeRequest, { op: "failed" }>): Promise<void> {
     const { client, disk } = this;
     switch (request.op) {
@@ -584,6 +638,8 @@ class CodeRun {
         const stopped = await this.advance(request.count);
         return this.send(stopped ? { stopped } : {});
       }
+      case "call":
+        return this.send(await this.callRoutine(request));
       case "label": {
         let answer: CodeAnswer;
         try { answer = { address: addressOf(request.name, this.options.symbols) }; } catch (error) { answer = { error: error instanceof Error ? error.message.replace(/^\$: /, "") : String(error) }; }

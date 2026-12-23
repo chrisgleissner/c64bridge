@@ -205,9 +205,22 @@ function observe(vice) {
       await m.client.exitMonitor();
       return { width: d.debugWidth, height: d.debugHeight, pixels: Uint8Array.from(d.pixels) };
     };
+    // A busy computer runs VICE slower than a C64, so the waits count what the CPU has done and not the time.
+    const last = async () => {
+      const [entry] = await m.client.cpuHistoryGet(1);
+      await m.client.exitMonitor();
+      return { pc: entry.pc, cycle: Number(entry.cycle) };
+    };
+    const passed = async (frames) => {
+      const from = (await last()).cycle;
+      while ((await last()).cycle - from < frames * 312 * 63) await sleep(40);
+    };
     const start = async (source) => {
       await m.asm(source, { wait: false });
-      await sleep(1500);
+      // SYS has been typed: the CPU leaves the ROM and the zero page for the program.
+      const inProgram = ({ pc }) => (pc >= 0x0801 && pc < 0xa000) || (pc >= 0xc000 && pc < 0xd000);
+      while (!inProgram(await last())) await sleep(40);
+      await passed(75);
     };
     await start(SPLIT);
     const split = [];
@@ -240,7 +253,7 @@ function observe(vice) {
       await m.client.memSet(0x02, Buffer.from([next, first]));
       await m.client.memSet(0x3fff, Buffer.from([idle]));
       await m.client.exitMonitor();
-      await sleep(600);
+      await passed(30);
       borders[name] = await canvas();
     }
 
@@ -254,7 +267,7 @@ function observe(vice) {
       for (const [address, bytes] of picture.memory) await m.client.memSet(address, bytes);
       await m.client.memSet(0x02, Buffer.from([1]));
       await m.client.exitMonitor();
-      await sleep(600);
+      await passed(30);
       const { width, pixels } = await canvas();
       let wrong = 0;
       picture.expected.forEach((colour, i) => { if (pixels[(50 + Math.floor(i / 320)) * width + 136 + (i % 320)] !== colour) wrong += 1; });

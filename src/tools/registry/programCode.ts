@@ -6,7 +6,7 @@ import { disk, hostPath, orInText } from "./programCheck.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
 const schema = objectSchema({
-  description: "Run a program on VICE with your JavaScript, which reads memory, screen and picture and moves the joystick between the frames.",
+  description: "Test a C64 program with your JavaScript, which runs on this computer, not on the C64: it steps the program on VICE by frame, reads memory and screen, moves the joystick, and calls single routines and times them.",
   properties: {
     op: literalSchema("run_js"),
     code: stringSchema({ minLength: 1, maxLength: 256 * 1024 }),

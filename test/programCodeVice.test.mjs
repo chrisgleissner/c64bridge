@@ -315,3 +315,37 @@ vicetest("the ROM is seen with its own word, and a run without a disk has no dri
     log(peek(0xe000), peek("cpu $E000"), word("cpu $FFFC").toString(16), peek("cpu $D021"), /DEVICE NOT PRESENT/.test(screen()));` });
   assert.deepEqual(log, ["7 133 fce2 6 true"], text);
 });
+
+/** 2 + (count - 1) * 5 + 4 + 2 + 6 cycles from the first instruction to the end of the RTS; `slow` takes many frames. */
+const TIMED = `* = $c000
+start: sei
+  lda #$0b
+  sta $d011
+  jmp *
+short: ldx #5
+loop: dex
+  bne loop
+  nop
+  rts
+slow: ldy #0
+outer: ldx #0
+inner: dex
+  bne inner
+  dey
+  bne outer
+  rts
+sum: clc
+  adc $02
+  sta $03
+  rts`;
+
+vicetest("call gives the cycles of a routine to the cycle, over many frames as well", async (call) => {
+  const { log, text } = await call({ program: TIMED, code: `
+    run(3);
+    const short = []; for (let index = 0; index < 40; index++) short.push(call("short").cycles);
+    log(new Set(short).size, short[0], call("slow").cycles);
+    let wrong = 0; for (let a = 0; a < 200; a += 7) { poke(2, a); const got = call("sum", { a: 50 }); if (got.a !== ((a + 50) & 255) || peek(3) !== got.a) wrong++; }
+    log(wrong, cpu.pc === 0xc006);` });
+  // slow: LDY 2; 256 times LDX 2, 256 DEX and BNE with 1279, DEY 2 and BNE 3, the last one 2; RTS 6.
+  assert.deepEqual(log, [`1 ${2 + 5 * 2 + 4 * 3 + 2 + 2 + 6} ${2 + 256 * (2 + 1279 + 2 + 3) - 1 + 6}`, "0 true"], text);
+});

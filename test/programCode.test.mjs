@@ -130,6 +130,42 @@ test("an address calls its function between the frames, with the registers and t
   assert.match(log[1], /: false 5 [78]$/);
 });
 
+/** The program counts frames; `add` stands beside it: A + X + $02 into $03 and A, and Y goes down to 0. */
+const ROUTINES = `${DEMO}
+add: stx $04
+  clc
+  adc $04
+  adc $02
+  sta $03
+again: dey
+  bne again
+  rts
+never: jmp never`;
+
+test("call runs a routine with values in the registers and the program goes on where it stood", async () => {
+  const { log, text, result } = await run(`
+    run(3); const before = [cpu(), peek("count")];
+    poke(2, 30);
+    const got = call("add", { a: 10, x: 2, y: 3 });
+    log(got.a, got.x, got.y, peek(3), typeof got.cycles, Object.keys(got).join());
+    const after = cpu();
+    log(["pc", "a", "x", "y", "sp", "flags"].every((name) => before[0][name] === after[name]), peek("count") === before[1]);
+    let seen = 0; at("again", () => { seen++; }); call("add", { y: 5 }); at("again"); log(seen);
+    run(4); log(peek("count") - before[1] >= 4);`, { program: ROUTINES });
+  assert.equal(result.isError ?? false, false, text);
+  assert.deepEqual(log.map((line) => line.replace(/^\d+: /, "")), ["42 2 0 42 number cycles,a,x,y,flags", "true true", "5", "true"]);
+});
+
+test("call says what is wrong with a routine that does not return and with its arguments", async () => {
+  const text = async (code) => (await run(code, { program: ROUTINES })).text;
+  assert.match(await text('call("never", {}, 5);'), /call: never did not return within 5 frames; the CPU is at never/);
+  assert.match(await text('call("add", { a: 256 });'), /call: a must be a byte from 0 to 255, but it is 256/);
+  assert.match(await text('call("add", { z: 1 });'), /call: the registers are a, x and y, not z/);
+  assert.match(await text('call("nix");'), /nix/);
+  assert.match(await text('at("tick", () => { call("add"); }); run(3);'), /call\(\) lets/);
+  assert.match(await text('at("again", () => true); call("add", { y: 2 });'), /call: a function of at\(\) ended the call of add/);
+});
+
 test("keys go in one by one, the text of the screen is read, and the machine starts again", async () => {
   const { log, text } = await run(`
     type("ab"); run(2); log(screen().split("\\n").length, screen()[0], frame > 2);

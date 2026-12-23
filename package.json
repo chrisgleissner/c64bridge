@@ -1,6 +1,6 @@
 {
   "name": "c64bridge",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "mcpName": "io.github.chrisgleissner/c64bridge",
   "description": "C64 Bridge MCP server for Commodore 64 Ultimate hardware and VICE emulator control",
   "repository": {
@@ -93,7 +93,7 @@
     "meyda": "5.6.2",
     "omggif": "1.0.10",
     "pitchfinder": "^2.3.4",
-    "sidwave": "^0.14.0",
+    "sidwave": "^0.14.1",
     "yaml": "^2.9.0",
     "zod": "^4.6.6"
   },

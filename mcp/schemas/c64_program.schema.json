@@ -55,7 +55,7 @@
     },
     "code": {
       "type": "string",
-      "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\"))). Or a .js file."
+      "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\")))."
     }
   },
   "required": [

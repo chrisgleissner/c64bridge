@@ -47,7 +47,9 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   const places = new Map();
   /** Checkpoints of a range, without those of the whole memory. */
   let ranges = [];
-  const placeAt = (pc) => places.get(pc) ?? ranges.find(({ start, end }) => pc >= start && pc <= end)?.id;
+  /** Checkpoints that stop the CPU only with this stack pointer. */
+  const stacks = new Map();
+  const placeAt = (pc) => (stacks.has(places.get(pc)) && stacks.get(places.get(pc)) !== machine.cpu.sp ? undefined : places.get(pc)) ?? ranges.find(({ start, end }) => pc >= start && pc <= end)?.id;
   /** The checkpoint that stops the CPU at each BRK. */
   let brk;
   let brkEnabled = true;
@@ -64,7 +66,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   const registers = () => {
     const { cpu } = machine;
     const { line, cycle } = machine.beam();
-    return Object.entries({ PC: cpu.pc, SP: cpu.sp, LIN: line, CYC: cycle, "01": machine.read().view.memory[1] }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
+    return Object.entries({ PC: cpu.pc, A: cpu.a, X: cpu.x, Y: cpu.y, SP: cpu.sp, FL: cpu.status() & 0xef, LIN: line, CYC: cycle, "01": machine.read().view.memory[1] }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
   };
   const monitor = {
     cpuRunning: false,
@@ -89,7 +91,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     checkpointCreate: async ({ start, end }) => { checkpoints += 1; if (end > start && start > 0) ranges.push({ start, end, id: checkpoints }); else places.set(start, checkpoints); log.push(`checkpoint ${start.toString(16)}`); return { id: checkpoints }; },
     checkpointDelete: async (id) => { log.push(`delete ${id}`); for (const [start, known] of places) if (known === id) places.delete(start); ranges = ranges.filter((range) => range.id !== id); if (id === brk) brk = undefined; },
     checkpointToggle: async (id, enabled) => { log.push(`${enabled ? "enable" : "disable"} ${id}`); if (id === brk) brkEnabled = enabled; },
-    checkpointSetCondition: async (id, condition) => { if (condition === "@cpu:(PC) == $00") { brk = id; places.delete(0); } },
+    checkpointSetCondition: async (id, condition) => { if (condition === "@cpu:(PC) == $00") { brk = id; places.delete(0); } const stack = /^SP == \$([0-9a-f]+)$/.exec(condition); if (stack) stacks.set(id, parseInt(stack[1], 16)); },
     // The program is typed in and runs to its first instruction, where the model stands already.
     async exitMonitor() {
       open = inBatch;
@@ -116,6 +118,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     registersAvailable: async () => METADATA,
     decodeRegisters: ({ values }) => values,
     async registersGet() { open = false; return registers(); },
+    async registersSet(writes) { for (const { name, value } of writes) if (name === "FL") machine.cpu.setStatus(value); else machine.cpu[name.toLowerCase()] = value; },
     // A JAM ends the step without a stop; a BRK stops at the checkpoint in the KERNAL.
     async stepInstructions(count) {
       for (let index = 0; index < count; index += 1) {
