@@ -21,7 +21,7 @@ import { assemblyToPrgDetailed, prgEntryAddress } from "./tools/translation/asse
 import { stripHexByteSeparators } from "./tools/hex.js";
 import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave/compiler";
 import type { ParsedSidwave } from "sidwave/sidwave";
-import { BASIC_IRQ, basicReady, dmaStartSidwave, irqVector, isSidwaveIrq, keyboardIdle } from "./sidwaveUltimateStart.js";
+import { BASIC_IRQ, basicReady, dmaStartSidwave, irqVector, isSidwaveIrq, keyboardIdle, loadedPlayerOwnsMachine, ownsMachine } from "./sidwaveUltimateStart.js";
 import { clearUltimateSidWindows, readUltimateSidWindows, prepareSidwaveSetup, sidwaveNeedsMap, type SidwaveSetup } from "./sidwavePlaybackConfig.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { menuMatrixIncludes, selectedMenuRowIncludes } from "./menuScreen.js";
@@ -447,6 +447,9 @@ function validateMemoryRange(address: number, length: number): void {
 /** Capability probes use a short timeout so an offline device does not hold the request queue for a full request timeout. */
 const CAPABILITY_PROBE_TIMEOUT_MS = 2_000;
 
+/** How a running player was stopped: its interrupt was detached, or the machine was reset because only that stops it. */
+type PlayerStop = "detached" | "reset";
+
 interface SidwaveSession {
   compiled: CompileResult;
   bases: number[];
@@ -793,6 +796,8 @@ export class C64Client {
       const handler = await irqVector(facade);
       if (handler === BASIC_IRQ) return await basicReady(facade) ? "ready" : "reset";
       if (!await keyboardIdle(facade)) return "reset";
+      // Such a player goes on until the machine is reset, so no program may be written over it.
+      if (await loadedPlayerOwnsMachine(facade)) return "reset";
       if (session && !session.stopped && !session.attachment && handler === session.compiled.irqAddress) return "owned";
       // An unmanaged digi player could still own CIA2. Only recognize the legacy
       // IRQ stub when no custom NMI vector needs to be detached.
@@ -1601,8 +1606,9 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       // Unhooking a running SIDWAVE player is best-effort: a failed read must not stop the SID being silenced.
-      const stoppedSidwavePlayer = await this.withSidwaveQueue(facade, async () =>
-        await this.releaseManagedSidwave(facade) || await this.stopSidwaveIrqPlayer(facade).catch(() => false));
+      const stop = await this.withSidwaveQueue(facade, async () =>
+        await this.releaseManagedSidwave(facade) ?? await this.stopSidwaveIrqPlayer(facade).catch(() => undefined));
+      const stopped = stop ? { details: { stoppedSidwavePlayer: true, ...(stop === "reset" ? { machineReset: true } : {}) } } : {};
       this.sidControl.delete(facade);
       if (hard) {
         const span = 0x19;
@@ -1611,7 +1617,7 @@ export class C64Client {
           { address: 0xd400, bytes: Buffer.alloc(span, 0x00) },
         ]);
         this.sidVolume.set(facade, 0);
-        return { success: true, ...(stoppedSidwavePlayer ? { details: { stoppedSidwavePlayer } } : {}) };
+        return { success: true, ...stopped };
       }
       // Gate and waveform off on all three voices, then volume 0, in one batch.
       await this.writeBlocks(facade, [
@@ -1621,7 +1627,7 @@ export class C64Client {
         { address: 0xd418, bytes: Uint8Array.of(0x00) },
       ]);
       this.sidVolume.set(facade, 0);
-      return { success: true, ...(stoppedSidwavePlayer ? { details: { stoppedSidwavePlayer } } : {}) };
+      return { success: true, ...stopped };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
     }
@@ -1632,49 +1638,65 @@ export class C64Client {
    * IRQ handler is "JSR play / JMP $EA31", and its play vector at $0813 is
    * "JMP play". When $0314 points at such a handler, point it back at the
    * KERNAL handler so silencing sticks; other programs' IRQ handlers are left
-   * alone. Both vector bytes go in one write.
+   * alone. Both vector bytes go in one write. A player that keeps the CPU needs a reset (see ownsMachine).
    */
-  private async stopSidwaveIrqPlayer(facade: C64Facade): Promise<boolean> {
+  private async stopSidwaveIrqPlayer(facade: C64Facade): Promise<PlayerStop | undefined> {
     const vector = await facade.readMemory(0x0314, 2);
     const handler = (vector[0] ?? 0) | ((vector[1] ?? 0) << 8);
     // A handler too close to $FFFF cannot hold the 6-byte SIDWAVE handler (and the read would cross $FFFF).
-    if (handler === 0xea31 || handler > 0xfffa) return false;
+    if (handler === 0xea31 || handler > 0xfffa) return undefined;
     const code = await facade.readMemory(handler, SIDWAVE_PLAYER.irqHandler.length);
     const playVector = await facade.readMemory(SIDWAVE_PLAYER.playAddress, SIDWAVE_PLAYER.playVectorLength);
-    if (!isSidwaveIrqHandler(code, playVector)) return false;
+    if (!isSidwaveIrqHandler(code, playVector)) return undefined;
+    if (await loadedPlayerOwnsMachine(facade)) {
+      await this.resetPlayer(facade);
+      return "reset";
+    }
     await facade.writeMemory(0x0314, Uint8Array.of(0x31, 0xea));
-    return true;
+    return "detached";
   }
 
-  private async releaseManagedSidwave(facade: C64Facade): Promise<boolean> {
+  /** Stops a player that only a reset of the machine can stop. */
+  private async resetPlayer(facade: C64Facade): Promise<void> {
+    const reset = await facade.reset();
+    if (!reset.success) throw new Error("Could not reset the machine to stop the music player");
+  }
+
+  private async releaseManagedSidwave(facade: C64Facade): Promise<PlayerStop | undefined> {
     const session = this.sidwaveSessions.get(facade);
-    if (!session) return false;
+    if (!session) return undefined;
+    let stop: PlayerStop = "detached";
     if (!session.stopped) {
       if (session.attachment) {
         // Ultimate's attachment player has no separate stop operation.
-        const reset = await facade.reset();
-        if (!reset.success) throw new Error("Could not stop the SID attachment player");
+        await this.resetPlayer(facade);
+        stop = "reset";
       } else {
-        const { irqAddress, digiNmiAddress, digiChainAddress } = session.compiled;
+        const { prg, irqAddress, digiNmiAddress, digiChainAddress } = session.compiled;
         const vectorAt = async (address: number) => {
           const bytes = await facade.readMemory(address, 2);
           return (bytes[0] ?? 0) | ((bytes[1] ?? 0) << 8);
         };
         const irqOwned = await vectorAt(0x0314) === irqAddress;
-        const nmiOwned = digiNmiAddress !== undefined && await vectorAt(0x0318) === digiNmiAddress;
-        session.needsMute ||= irqOwned || nmiOwned;
-        if (irqOwned) await facade.writeMemory(0x0314, Uint8Array.of(0x31, 0xea));
-        if (nmiOwned && digiChainAddress !== undefined) {
-          const chain = await facade.readMemory(digiChainAddress + 1, 2);
-          await this.writeBlocks(facade, [
-            { address: 0xdd0d, bytes: Uint8Array.of(1) },
-            { address: 0xdd0e, bytes: Uint8Array.of(0) },
-            { address: 0x0318, bytes: chain },
-          ]);
-        }
-        if (session.needsMute) {
-          await this.writeBlocks(facade, session.bases.flatMap((base) =>
-            [4, 11, 18, 23, 24].map((offset) => ({ address: base + offset, bytes: Uint8Array.of(0) }))));
+        if (irqOwned && ownsMachine(prg.subarray(2))) {
+          await this.resetPlayer(facade);
+          stop = "reset";
+        } else {
+          const nmiOwned = digiNmiAddress !== undefined && await vectorAt(0x0318) === digiNmiAddress;
+          session.needsMute ||= irqOwned || nmiOwned;
+          if (irqOwned) await facade.writeMemory(0x0314, Uint8Array.of(0x31, 0xea));
+          if (nmiOwned && digiChainAddress !== undefined) {
+            const chain = await facade.readMemory(digiChainAddress + 1, 2);
+            await this.writeBlocks(facade, [
+              { address: 0xdd0d, bytes: Uint8Array.of(1) },
+              { address: 0xdd0e, bytes: Uint8Array.of(0) },
+              { address: 0x0318, bytes: chain },
+            ]);
+          }
+          if (session.needsMute) {
+            await this.writeBlocks(facade, session.bases.flatMap((base) =>
+              [4, 11, 18, 23, 24].map((offset) => ({ address: base + offset, bytes: Uint8Array.of(0) }))));
+          }
         }
       }
       session.stopped = true;
@@ -1682,7 +1704,7 @@ export class C64Client {
     await session.setup?.restore();
     this.sidwaveSessions.delete(facade);
     this.forgetSidState(facade);
-    return true;
+    return stop;
   }
 
   async stopManagedSidwavePlayback(): Promise<void> {

@@ -19,6 +19,27 @@ export async function isSidwaveIrq(facade: C64Facade, handler: number): Promise<
   return isSidwaveIrqHandler(code, vector);
 }
 
+/** The installer of a player lies in the first bytes behind the BASIC line. */
+const INSTALLER_BYTES = 512;
+/** `LDA #$35 / STA $01 / CLI / LDA stopped / BEQ -5`: the program waits with the ROMs off until its song ends. */
+const OWN_MACHINE = [0xa9, 0x35, 0x85, 0x01, 0x58, 0xad, null, null, 0xf0, 0xfb];
+
+/**
+ * Whether a SIDWAVE player (its bytes from the load address on) keeps the CPU while it plays. The sample methods
+ * `volume_fast` and `oscillator` do: their interrupts enter through $FFFA and $FFFE with the KERNAL off, so a change of
+ * $0314 or $0318 does not stop them, and BASIC does not return.
+ */
+export function ownsMachine(player: Uint8Array): boolean {
+  const last = Math.min(INSTALLER_BYTES, player.length) - OWN_MACHINE.length;
+  for (let at = 0; at <= last; at += 1) if (OWN_MACHINE.every((byte, i) => byte === null || player[at + i] === byte)) return true;
+  return false;
+}
+
+/** {@link ownsMachine} of the player in memory. */
+export async function loadedPlayerOwnsMachine(facade: C64Facade): Promise<boolean> {
+  return ownsMachine(await facade.readMemory(SIDWAVE_PLAYER.loadAddress, INSTALLER_BYTES));
+}
+
 export async function keyboardIdle(facade: C64Facade): Promise<boolean> {
   return (await facade.readMemory(KEY_COUNT, 1))[0] === 0;
 }
