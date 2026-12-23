@@ -10,6 +10,7 @@
 - samples that a tune plays on a later SID are recovered on that SID. When a tune plays samples in two places, `unsupported` in the result of `reconstruct` names the ones that the score does not contain
 - imports: SID Factory II drivers 12 to 16 and CheeseCutter stereo files. Exports: up to six voices on two SIDs for GoatTracker, SID-Wizard and CheeseCutter
 - `c64_sidwave sample_render` renders at up to 10,000 Hz, the highest rate of `volume_fast`
+- `c64_program run_js` calls single routines: `call("label", {a, x, y})` runs one and gives its registers and its exact number of cycles, so a routine can be checked with many inputs, and against an older version with `compare`, without a test program in assembly
 
 ### Bug Fixes
 

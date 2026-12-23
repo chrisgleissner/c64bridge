@@ -25,6 +25,8 @@ export const PAGES = 0x210;
 export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly Part[]; readonly looked?: { readonly text?: boolean; readonly picture?: boolean } } & (
   | { readonly op: "ready" | "memory" | "screen" | "picture" | "reset" }
   | { readonly op: "run"; readonly count: number }
+  /** Calls the routine at `address` with these registers; `name` is what the code calls it. */
+  | { readonly op: "call"; readonly address: number; readonly name: string; readonly count: number; readonly registers: Readonly<Partial<Record<"a" | "x" | "y", number>>> }
   /** The function of an address is done; `stop` ends the run that led there. */
   | { readonly op: "go"; readonly stop: boolean }
   | { readonly op: "label"; readonly name: string }
@@ -46,6 +48,7 @@ export interface CodeAnswer {
   /** An address with a function was reached. */
   readonly hit?: number;
   readonly stopped?: boolean;
+  readonly result?: { readonly cycles: number; readonly a: number; readonly x: number; readonly y: number; readonly flags: number };
   /** What of the memory comes with the answer, as bytes behind it. */
   readonly pages?: readonly Part[];
   /** Where the first pixel of the picture is, and a number that is new for each picture. */

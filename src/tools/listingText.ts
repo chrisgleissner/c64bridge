@@ -37,10 +37,11 @@ const MACHINE = "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}";
 const bare = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, ""]));
 
 /** The functions of the code in run_js; src/testing/code/sandbox.ts has them. */
-const CODE_HELP = `Your test in JavaScript. The C64 program comes in program or path. The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
+const CODE_HELP = `Your test in JavaScript. The C64 program comes in program or path. The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, call, type and reset. It may be the path of a .js file.
   - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
   - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips (a SID register gives what was last written), all else is RAM, never the ROM above it. "cpu $E000" instead reads what the CPU sees there now.
   - screen(): the text, 25 rows of 40 characters with "\\n" between them (reversed characters look like plain ones; codes: bytes(0x400, 1000)). cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
+  - call("label", {a, x, y}, frames = 3000): runs one routine as JSR does and gives {cycles, a, x, y, flags} at its return; put other inputs into memory with poke before. The program then goes on where it stood. cycles: to the cycle, RTS included, without the 6 of the JSR. Interrupts wait. The cycles that the VIC takes count; poke("$D011", 11); run(2) before the call switches the picture off.
   - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
   - at("label", fn): fn(cpu) each time the CPU comes to this address, before the instruction; line and cycle are those of the raster beam. at("label") ends it.
   - pixel(x, y): colour 0-15. row(y), column(x): runs [[start, colour], ...]. picture(): {x, y, width, height, pixels}. x as for sprites (text begins at 24), y is the raster line (text begins at 51), on PAL and NTSC; the border is part of it.
@@ -57,8 +58,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
-      run_and_check: "Test: play it, find crashes, hangs, faults by line.",
-      run_js: "Own test: JavaScript outside the C64 steps the program by frame, reads memory, screen, moves joystick, stops at labels.",
+      run_and_check: "Test: find crashes, hangs, faults by line.",
+      run_js: "Own test: JavaScript outside the C64 steps it by frame, reads memory, screen, moves joystick, stops at labels, times routines.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {

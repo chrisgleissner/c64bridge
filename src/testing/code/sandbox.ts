@@ -212,6 +212,16 @@ const api = {
     for (let index = 0; index < count; index += 1) if (request({ op: "run", count: 1 }).stopped || call(each, state.frame, "run")) return true;
     return false;
   },
+  call(place, registers = {}, most = 3000) {
+    outside("call");
+    const at = written(place, "call");
+    if (typeof registers !== "object" || registers === null) fail("call: the second argument must be the registers, for example {a: 1}, but it is " + show(registers));
+    for (const [name, value] of Object.entries(registers)) {
+      if (!["a", "x", "y"].includes(name)) fail("call: the registers are a, x and y, not " + name);
+      if (!Number.isInteger(value) || value < 0 || value > 255) fail("call: " + name + " must be a byte from 0 to 255, but it is " + show(value));
+    }
+    return request({ op: "call", address: at, name: typeof place === "string" ? place : "$" + at.toString(16).toUpperCase().padStart(4, "0"), count: whole(most, 1, "call: the number of frames"), registers }).result;
+  },
   peek: (place) => byteAt(address(place, "peek")),
   word: (place) => { const at = address(place, "word"); load(at, 2); return byteAt(at) + 256 * byteAt(plus(at, 1)); },
   bytes: (place, count) => { const at = address(place, "bytes"); load(at, whole(count, 0, "bytes: the count")); const list = []; for (let index = 0; index < count; index += 1) list.push(memory[placeOf(plus(at, index))]); return list; },
