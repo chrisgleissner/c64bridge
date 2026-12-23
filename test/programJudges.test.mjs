@@ -68,7 +68,7 @@ test("the place of a program is that of its main part also while an interrupt ru
 test("a row that is erased and drawn again is no scroller", () => {
   const { report } = judged(ERASED, 200);
   assert.match(report.seen.join("\n"), /^Text: .* erases \d+ characters, which are drawn again only after the beam has passed them, in \d+ frames/m);
-  assert.doesNotMatch([...report.seen, report.measured].join("\n"), /moves the characters|scrolling/);
+  assert.doesNotMatch([...report.seen, report.measured].join("\n"), /writes the characters|scrolling/);
 });
 
 test("the first line says that the script did not end, and that the call took too long", () => {
@@ -92,6 +92,14 @@ test("one thing that two moments word differently is named once, without advice"
   // The same words about another place are another observation; the earlier one says when it was.
   const two = report(moment(20, ["logic", "X is lost at one ($C030)."]), moment(replay.completed, ["logic", "X is lost at two ($C040)."])).seen;
   assert.deepEqual(two, ["X is lost at two ($C040).", "Frame 20: X is lost at one ($C030)."]);
+});
+
+test("what the machine did after a BRK that an interrupt handler took is not in the report", () => {
+  const { replay, input } = replayProgram(WRONG["a BRK that the interrupt handler takes for an interrupt"].source, 200);
+  const moment = (frame, text) => ({ frame, found: { faults: [], remarks: [{ kind: "logic", text }] } });
+  const picture = { frame: replay.completed, label: "end", picture: { width: 2, height: 1, pixels: Uint8Array.of(0, 0) } };
+  const report = reportRun({ replay, diagnoses: [moment(1, "X is lost at one ($C030)."), moment(replay.completed, "X is lost at two ($C040).")], pictures: [picture], symbols: input.symbols });
+  assert.deepEqual(report.seen, ["Frame 1: X is lost at one ($C030)."]);
 });
 
 test("a program that reads a line in direct mode has not returned to BASIC", () => {
