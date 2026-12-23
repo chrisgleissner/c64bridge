@@ -19,7 +19,7 @@
     },
     "path": {
       "type": "string",
-      "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg)."
+      "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate."
     },
     "location": {
       "type": "string",
@@ -40,7 +40,7 @@
     },
     "machine": {
       "type": "object",
-      "description": "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}."
+      "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
     },
     "program": {
       "type": "string",
@@ -48,7 +48,7 @@
     },
     "listing": {
       "type": "string",
-      "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
+      "description": "Address, bytes, cycles of parts: label, line, line-line or $C020, with commas; true: files with PRG, labels, listing."
     },
     "source": {
       "type": "string"
@@ -75,7 +75,7 @@
     },
     "code": {
       "type": "string",
-      "description": "Or a .js file."
+      "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\"))). Or a .js file."
     },
     "compare": {
       "type": "string"

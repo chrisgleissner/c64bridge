@@ -3,7 +3,7 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, ...) [vice]: Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.\n- run_js(code, program?, path?, symbolsFile?, compare?, ...) [vice]: Run on VICE with your JavaScript as the test driver: read labels, screen and pixels each frame, joystick, keys, stop at a label, compare two versions.",
+      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, ...) [vice]: Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.\n- run_js(code, program?, path?, compare?, ...) [vice]: Run on VICE, driven by your JavaScript in every frame; compare versions.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -25,7 +25,7 @@
           },
           "path": {
             "type": "string",
-            "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg)."
+            "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate."
           },
           "location": {
             "type": "string",
@@ -46,7 +46,7 @@
           },
           "machine": {
             "type": "object",
-            "description": "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}."
+            "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
           },
           "program": {
             "type": "string",
@@ -54,7 +54,7 @@
           },
           "listing": {
             "type": "string",
-            "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
+            "description": "Address, bytes, cycles of parts: label, line, line-line or $C020, with commas; true: files with PRG, labels, listing."
           },
           "source": {
             "type": "string"
@@ -81,7 +81,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Or a .js file."
+            "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\"))). Or a .js file."
           },
           "compare": {
             "type": "string"
@@ -132,7 +132,7 @@
     {
       "name": "c64_memory",
       "title": "Reads or writes RAM, captures the screen, or waits for text matches in one tool.",
-      "description": "Read, write, search and disassemble memory; read the text screen; wait for a text or state.\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- write(address, bytes, verify?, ...): Write hex bytes.\n- read_screen: The 40x25 text screen.\n- wait_for_text(pattern, isRegex?, timeoutMs?, ...): Wait for text on the screen.\n- wait_until(condition, timeoutMs, includeIo?, ...): Wait for a condition on memory, screen or a VICE checkpoint. A timeout is no error: met false.\n- list_basic: The BASIC program in memory.\n- disassemble(address, length?, bank?, ...): 6510 code with loaded labels.\n- copy_memory(source, dest, length, ...)\n- fill_memory(address, length, pattern): Repeat a byte pattern.\n- search_memory(startAddress, endAddress, pattern, ...): Find a byte pattern.\n- compare_memory(address1, address2, length, ...): Differences of two regions.\n- save_memory(startAddress, endAddress, filePath, ...): Save to a host file, as PRG.\n- find_variable(test, startAddress?, endAddress?): Find where a program keeps a value: start, change it, then narrow down round by round.",
+      "description": "Read, write, search and disassemble memory; read the text screen; wait for a text or state.\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- write(address, bytes, verify?, ...): Write hex bytes.\n- read_screen: The 40x25 text screen.\n- wait_for_text(pattern, isRegex?, timeoutMs?, ...)\n- wait_until(condition, timeoutMs, includeIo?, ...): Wait for a condition on memory, screen or a VICE checkpoint. A timeout is no error: met false.\n- list_basic: The BASIC program in memory.\n- disassemble(address, length?, bank?, ...): 6510 code with loaded labels.\n- copy_memory(source, dest, length, ...)\n- fill_memory(address, length, pattern): Repeat a byte pattern.\n- search_memory(startAddress, endAddress, pattern, ...): Find a byte pattern.\n- compare_memory(address1, address2, length, ...): Differences of two regions.\n- save_memory(startAddress, endAddress, filePath, ...): To a host PRG.\n- find_variable(test, startAddress?, endAddress?): Find where a value is kept: start, change it, narrow down round by round.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -838,7 +838,7 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
-      "description": "Screenshots and recordings; draw PETSCII, sprites and bitmaps; convert images and editor files to C64 data on the host; compare frames.\n- record(durationMs?, outputPath?, ...) [c64u]: Record a GIF (max 30 s).\n- capture_frame(count?, includePixels?, format?, ...) [c64u, vice]: Screenshot: format png returns up to 4 images, without it only frame data.\n- render_petscii_art(...): Draw PETSCII art from a prompt, text or bitmap.\n- render_petscii_text(text, borderColor?, backgroundColor?): Show text.\n- render_sprite(sprite, ...): Show a sprite of 63 bytes.\n- render_bitmap(imagePath, format, ...): Show an image as bitmap, format hires or multicolor, or write Koala or Art Studio.\n- get_display_state: Graphics mode and memory layout.\n- convert_sprites, convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to data files for a program: sprites; charset in screen-code order; charset, tiles and map; Upic picture.\n- convert_led(outputDir, name, target, effect, ...): C64U LED table (unverified).\n- import(inputPath, outputDir, name, ...): SpritePad, Spritemate, CharPad, Tiled, Petmate, Koala or Art Studio file to data files.\n- capture_sequence(frames, outputDir, gif?, overwrite?, ...) [c64u, vice]: Save frames as numbered PNGs.\n- compare_frames(goldenPath, ...): Compare a frame with a golden image.\n- analyze_motion(sequenceDir, sprites?, scroll?, region?, ...): Rows that change, flicker or scroll, judder, stalls, tearing, sprite visibility.",
+      "description": "Screenshots and recordings; draw PETSCII, sprites and bitmaps; convert images and editor files to C64 data on the host; compare frames.\n- record(durationMs?, outputPath?, ...) [c64u]: Record a GIF (max 30 s).\n- capture_frame(count?, includePixels?, format?, ...) [c64u, vice]: Screenshot: format png returns up to 4 images, else only frame data.\n- render_petscii_art(...): Draw PETSCII art from a prompt, text or bitmap.\n- render_petscii_text(text, borderColor?, backgroundColor?): Show text.\n- render_sprite(sprite, ...): Show a sprite of 63 bytes.\n- render_bitmap(imagePath, format, ...): Show an image as bitmap, format hires or multicolor, or write Koala or Art Studio.\n- get_display_state: Graphics mode and memory layout.\n- convert_sprites, convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to data files for a program: sprites; charset in screen-code order; charset, tiles and map; Upic picture.\n- convert_led(outputDir, name, target, effect, ...): C64U LED table (unverified).\n- import(inputPath, outputDir, name, ...): SpritePad, Spritemate, CharPad, Tiled, Petmate, Koala or Art Studio file to data files.\n- capture_sequence(frames, outputDir, gif?, overwrite?, ...) [c64u, vice]: Save frames as numbered PNGs.\n- compare_frames(goldenPath, ...): Compare a frame with a golden image.\n- analyze_motion(sequenceDir, sprites?, scroll?, region?, ...): Rows that change, flicker or scroll, judder, stalls, tearing, sprite visibility.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1761,7 +1761,7 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, temporary?, condition?, waitMs?, operations?, ...): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(...)\n- get_registers(...)\n- set_registers(writes, ...): writes: [{name, value}].\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(...)\n- wait_for_state(timeoutMs?, ...): Wait until the CPU stops at a checkpoint.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, ...) [c64u, vice]: Raster lines per $D020 colour; markers: [{name, color}].\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(codeRange?, crashRecord?, ...) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, ...): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
+      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, temporary?, condition?, waitMs?, operations?, ...): Break- or, with operations, watchpoint.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(...)\n- get_registers(...)\n- set_registers(writes, ...): writes: [{name, value}].\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(...)\n- wait_for_state(timeoutMs?, ...): Wait until the CPU stops at a checkpoint.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, ...) [c64u, vice]: Raster lines per $D020 colour; markers: [{name, color}].\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(codeRange?, crashRecord?, ...) [all backends]: Name the fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, ...): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
       "inputSchema": {
         "type": "object",
         "properties": {

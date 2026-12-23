@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
 import { publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
@@ -237,6 +238,12 @@ test("what does not fit together is refused before an emulator starts", async ()
   await refused({ code: undefined }, /code/);
   await assert.rejects(run("run(1)", {}, { platform: "c64u" }), /requires backend vice/);
   await refused({}, /not found|no such file|ENOENT/i, {}, "missing-code.js");
+});
+
+test("[A:TOOL-121] the operation is a write: read-only access refuses it", async () => {
+  const before = process.env.C64BRIDGE_ACCESS;
+  process.env.C64BRIDGE_ACCESS = "read-only";
+  try { await assert.rejects(toolRegistry.invoke("c64_program", { op: "run_js", program: DEMO, code: "run(1)" }, { client: {}, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} }), /"run_js" is blocked.*"write".*read-only/); } finally { if (before === undefined) delete process.env.C64BRIDGE_ACCESS; else process.env.C64BRIDGE_ACCESS = before; }
 });
 
 test("one run uses the VICE that is there; the code may come from a file", async () => {

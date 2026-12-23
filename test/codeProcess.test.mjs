@@ -2,9 +2,10 @@
 // that the code itself does not end. The machine is played by the test.
 import test from "#test/runner";
 import assert from "#test/assert";
-import fs from "node:fs";
+import { execFile } from "node:child_process";
 import http from "node:http";
-import { CodeProcess } from "../src/testing/code/codeProcess.js";
+import { promisify } from "node:util";
+import { CodeProcess, isolation } from "../src/testing/code/codeProcess.js";
 import { differences } from "../src/testing/code/logDiff.js";
 
 const PAGE = 256;
@@ -135,7 +136,7 @@ test("two runs of the same code draw the same random numbers", async () => {
   assert.ok(Number(first.end.text) > 0 && Number(first.end.text) < 1);
 });
 
-test("the code has no way to files, processes, modules or the network", async () => {
+test("[A:TOOL-120] the code has no way to files, processes, modules or the network", async () => {
   const server = http.createServer(() => { throw new Error("The code has opened a connection."); });
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   try {
@@ -187,14 +188,24 @@ test("nothing that the code can get hold of belongs to the process around it", a
   assert.equal(end.text, "[]");
 });
 
-test("Node refuses files, processes and workers to the process, should the code leave its context", async () => {
-  const text = fs.readFileSync(new URL("../src/testing/code/codeProcess.ts", import.meta.url), "utf8");
-  assert.match(text, /"--permission"/);
-  // No right is given back: neither to files nor to processes, workers or add-ons.
-  assert.doesNotMatch(text, /--allow-(?!inspector)/);
+test("[A:TOOL-120 A:TOOL-121] Node refuses files, processes and workers to the process around the code, but not the network", async () => {
+  const server = http.createServer((_request, response) => response.end("open"));
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  const probe = `
+    import fs from "node:fs"; import { execFileSync } from "node:child_process"; import { Worker } from "node:worker_threads";
+    const tries = { read: () => fs.readFileSync("/etc/hostname"), write: () => fs.writeFileSync("/tmp/c64bridge-never", "x"), process: () => execFileSync("ls"), worker: () => new Worker("1", { eval: true }), code: () => new Function("return 1")() };
+    const refused = Object.entries(tries).filter(([, action]) => { try { action(); return false; } catch { return true; } }).map(([name]) => name);
+    console.log(JSON.stringify({ refused, network: await (await fetch("http://127.0.0.1:${server.address().port}/")).text() }));`;
+  try {
+    // Bun runs the code on the Node.js of the computer as well.
+    const { stdout } = await promisify(execFile)("node", [...isolation(false), "--input-type=module", "--eval", probe], { env: { PATH: process.env.PATH } });
+    assert.deepEqual(JSON.parse(stdout), { refused: ["read", "write", "process", "worker", "code"], network: "open" });
+  } finally {
+    server.close();
+  }
 });
 
-test("a loop that lets no frame pass ends with its line and what was logged before", async () => {
+test("[A:TOOL-120] a loop that lets no frame pass ends with its line and what was logged before", async () => {
   const { end, log } = await play("log('before');\nrun(1);\nlet n = 0;\nfor (;;) {\n  n += Math.sqrt(n);\n}", { limits: 700 });
   assert.match(end.message, /ran for 0\.7 s without a call that lets frames pass/);
   if (process.allowedNodeEnvironmentFlags.has("--allow-inspector")) assert.ok(end.line >= 4 && end.line <= 5, `line ${end.line}`);
@@ -208,7 +219,7 @@ test("a loop that catches everything, or runs after an await, ends as well", asy
   }
 });
 
-test("too much memory ends the run, in objects and in arrays of bytes", async () => {
+test("[A:TOOL-120] too much memory ends the run, in objects and in arrays of bytes", async () => {
   for (const code of ["const all = []; for (;;) all.push({ a: [1, 2, 3], b: 'x'.repeat(10) });", "const all = []; for (;;) all.push(new Uint8Array(1e7).fill(1));"]) {
     const { end } = await play(code, { limits: 60_000 });
     assert.match(end.message, /needed too much memory/, code);

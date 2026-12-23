@@ -68,6 +68,9 @@ function findNode(): NonNullable<typeof node> {
   return node = found;
 }
 
+/** Node starts the process without any right; the inspector finds the line of an endless loop. */
+export const isolation = (inspector: boolean): string[] => ["--permission", ...(inspector ? ["--allow-inspector"] : []), "--disallow-code-generation-from-strings", "--disable-sigusr1", "--no-warnings", `--max-old-space-size=${HEAP_MB}`];
+
 const TYPESCRIPT = import.meta.url.endsWith(".ts");
 let source: string | undefined;
 
@@ -90,8 +93,7 @@ export class CodeProcess {
     const { binary, inspector } = findNode();
     source ??= readFileSync(new URL(`./sandbox.${TYPESCRIPT ? "ts" : "js"}`, import.meta.url), "utf8");
     this.child = spawn(binary, [
-      "--permission", ...(inspector ? ["--allow-inspector"] : []), "--disallow-code-generation-from-strings", "--disable-sigusr1", "--no-warnings", `--max-old-space-size=${HEAP_MB}`,
-      `--input-type=module${TYPESCRIPT ? "-typescript" : ""}`, "--eval", source,
+      ...isolation(inspector), `--input-type=module${TYPESCRIPT ? "-typescript" : ""}`, "--eval", source,
     ], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, cwd: path.parse(binary).root, env: process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {} });
     this.child.stdout!.on("data", (chunk: Buffer) => this.receive(chunk));
     this.child.stderr!.on("data", (chunk: Buffer) => { this.errors = (this.errors + chunk.toString("utf8")).slice(-4_000); });
