@@ -1,9 +1,9 @@
-# SIDWave 1.7 quick card
+# SIDWave 1.8 quick card
 
 A one-page summary of [sidwave specification](c64://sound/sidwave/spec) for language models. The full specification is the reference; the
 schema is [sidwave.schema.json](sidwave.schema.json).
 
-> Compose an original 2-4 minute SID piece as **SIDWave 1.7** YAML. Start the file with `sidwave: 1.7` and quote
+> Compose an original 2-4 minute SID piece as **SIDWave 1.8** YAML. Start the file with `sidwave: 1.8` and quote
 > silent layers as `"-"`. Compile it, read `lint`, `arrangement` and `durationSeconds`, and fix every warning.
 
 ## Rules
@@ -23,6 +23,13 @@ schema is [sidwave.schema.json](sidwave.schema.json).
 - Change a held note: `{ note: "~", set: { cutoff: 900, volume: 10 } }`.
 - `motif: "Cm9 0 4 7"` with `root`, `drums: { kit, steps: "k.s." }`, `transpositions: [0, 5]`.
 
+- Rhythm: `C4*3` or `D4*1/2` steps, tuplets `[C4 D4 E4]` and `[C4 D4 E4]*2`, `length: 1/3`; `swing: 0.62` or
+  `feel: [0, 2, -1, 1]` on a pattern or voice; staccato `gate_off: 6` on a pattern or instrument.
+- Pitch: quarter tones `E4-50c`, `tuning: { cents: { E: -50 } }`, instrument `detune: 5`.
+- Ornaments: grace notes `{B4}C5`; `{ note: A4, trill: B4 }`, `{ note: h, roll: 6 }`,
+  `{ note: D5, bend: [{ to: E5, beats: 1 }, { to: D5, beats: 1 }] }`, `fermata: 1.5`.
+- One channel: chord `C4:m7@pluck`, drum attack and note `k&C2`, one changed note `{ note: C4, with: { adsr: [0, 4, 0, 0] } }`.
+
 ## Instruments
 
 - `{ waveform: saw, adsr: [0, 6, 9, 2] }`; waveforms `pulse`, `saw`, `tri`, `noise`, `tri+saw`, `tri+pulse`,
@@ -30,6 +37,8 @@ schema is [sidwave.schema.json](sidwave.schema.json).
 - `wavetable: [{ wave: noise, note: C6 }, { wave: pulse, note: "+0", frames: 2 }]`, `loop: 1`.
 - `pulsetable: { reset: false, loop: 1, steps: [{ set: 0.25 }, { add: 24, frames: 32 }] }`.
 - `filtertable: [{ cutoff: 1.2kHz, resonance: 12, type: lowpass }, { add: -6, frames: 40 }]` (Hz needs a SID `model`).
+- `bright: { extends: bass, waveform: pulse }`; ramps `{ to: 2.4kHz, frames: 90, curve: exp }`; slow steps
+  `{ add: 1, frames: 120, every: 4 }`; `wavetable: [{ note: chord, frames: 2, order: updown }]` for `C4:m7`.
 - Bass and kick: `hard_restart: { test: true }`. Sync or ring lead: `sync: true` with `source_note: "+0"`.
 - Built-ins: `lib:kick`, `lib:snare`, `lib:hat`, `lib:open_hat`, `lib:crash`, `lib:tom`, `lib:clap`, `lib:bass_pluck`,
   `lib:octave_bass`, `lib:filter_bass`, `lib:lead_pwm`, `lib:pad_slow`.
@@ -41,7 +50,9 @@ schema is [sidwave.schema.json](sidwave.schema.json).
   `end: { hold_beats: 2, release: true }`.
 - `level` (pp p mp mf f ff, 1-15, or `{ from, to }`) scales the sustain at each attack; it needs sustain above 0.
 - Section `volume: { from: 9, to: 15 }` moves the chip volume; section `filter: { cutoff: { from: 0, to: 300 } }` is an offset.
-- `meter: "7/8"`, `swing: 0.6`, section `tempo: { to: 90 }`.
+- `meter: "7/8"` or any n/2, n/4, n/8, n/16; `swing: 0.6`, section `tempo: { from: 110, to: 90 }`.
+- Samples: `defs: { loop: { file: loop.wav, slices: 8 } }` gives `sample:loop.1` to `sample:loop.8`; `method: oscillator`
+  plays 8 bits on a free voice 3.
 - Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`.
 - Copies: `echo: { voice: 1, delay_beats: 0.75, volume: 0.4 }`, `follow: { voice: 1, transpose: -12 }`.
 - Stereo: `sids: { layout: ultisid8, pan: wide }` with `center: true` on the bass (PRG output).
@@ -51,7 +62,7 @@ Reuse patterns through sequences and sections, vary them with `transpose` and `l
 ## Skeleton
 
 ```yaml
-sidwave: 1.7
+sidwave: 1.8
 title: Skeleton
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]

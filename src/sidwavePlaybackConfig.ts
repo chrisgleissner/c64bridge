@@ -76,7 +76,7 @@ export function sidwaveSetupWarnings(doc: ParsedSidwave, backend: string): strin
     }
   }
   const models = [...new Set(doc.sids.flatMap((sid) => sid.model ? [sid.model] : []))];
-  // Every accepted score is SIDWave 1.7, whose cutoffs are in Hz; only a declared model and a hardware backend matter.
+  // The cutoffs of every accepted score are in Hz; only a declared model and a hardware backend matter.
   if (backend !== "vice" && models.length) {
     // data/ultimate/multisid.md, Differences in sound: the curve is set per UltiSID in store UltiSID Configuration.
     warnings.push(`Filter cutoffs in Hz assume the declared SID model. Set the filter curve of each UltiSID (store UltiSID Configuration) to ${models.map((m) => m === "8580" ? "8580 Lo for an 8580" : "6581 for a 6581").join(" and ")}; the player does not change it.`);

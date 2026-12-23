@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- sidwave 0.14.0 with SIDWave 1.8: samples next to three voices (`samples` with `method: oscillator` or `volume_fast`), chord notes such as `C4:m7`, `extends` for instruments, ramps, exact write timing and two SIDs. Scores of version 1.7 give the same output as before
+- `c64_sidwave reconstruct` with `audible: true` recovers a score that aims at the sound of a SID file, samples included. `c64_sidwave compare` with `audible: true` calculates from hearing thresholds how much of a replica sounds different from the original, and where; the result was not checked with listeners. Both report progress, can be cancelled and run as tasks
+- a score with `samples` can be compiled and played with `output: sid`; the file is an RSID, which needs a complete C64 or its emulation
+- imports: SID Factory II drivers 12 to 16 and CheeseCutter stereo files. Exports: up to six voices on two SIDs for GoatTracker, SID-Wizard and CheeseCutter
+- `c64_sidwave sample_render` renders at up to 10,000 Hz, the highest rate of `volume_fast`
+
+### Bug Fixes
+
+- playback: a player with `volume_fast` or `oscillator` samples keeps the CPU and ignores the KERNAL vectors, so silencing or replacing it resets the machine, and the result of the playback says so in advance
+- `c64_sound play` of an RSID on VICE warns that its samples are missing and names the way to recover them
+
 ## 1.9.0 - 2026-12-23
 
 ### Breaking Changes

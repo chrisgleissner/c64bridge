@@ -9,7 +9,7 @@ import { basename } from "node:path";
 import YAML from "yaml";
 import {
   compileSidwaveBytes, compileSidwave, completeScore, describeSidwave,
-  renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
+  parseSidwave, renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
   parseSonglengths, parseStil, PROFILES, queryStil, sidInfo, validationFailure,
   DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle, type SidwaveAssembler, type SidwaveGameOptions, type SidwaveSymbolFormat,
 } from "sidwave";
@@ -39,6 +39,7 @@ import {
 } from "./sidwaveShared.js";
 import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
 import { shownAnalysis, shownChange, shownContract, shownReport } from "./sidwaveText.js";
+import { compareByEar, RECOVERY_MARGIN_SECONDS } from "./sidwaveReplica.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -313,8 +314,8 @@ const definitions: Definition[] = [
     },
   },
   {
-    op: "reconstruct", effect: "write", description: "Experimental: approximate score from a SID file or register trace, with a verdict.",
-    required: ["inputPath"], optional: ["outputPath", "overwrite", "includeScore", "song", "durationSeconds", "from", "system"],
+    op: "reconstruct", effect: "write", description: "Experimental: approximate score from a SID file or register trace, with a verdict. audible: true aims at the sound instead of the exact register writes and also recovers samples; slower.",
+    required: ["inputPath"], optional: ["outputPath", "overwrite", "includeScore", "song", "durationSeconds", "from", "system", "audible"],
     run: async (args, ctx) => {
       const input = await readFileInput(args.inputPath!);
       const output = planOutput(args, `${input.stem}-reconstructed`, ".sidwave.yaml", [input.reads]);
@@ -325,8 +326,9 @@ const definitions: Definition[] = [
         if (args.song !== undefined && (args.song < 1 || args.song > songs)) {
           throw new ToolValidationError(`song must be 1..${songs} for this SID file`, { path: "$.song" });
         }
-        result = await reconstructSid(input.bytes, { engine, song: args.song, seconds: args.durationSeconds });
+        result = await reconstructSid(input.bytes, { engine, song: args.song, seconds: args.durationSeconds, audible: args.audible });
       } else {
+        if (args.audible) throw new ToolValidationError("audible needs a SID file: a register trace has no program that plays the samples", { path: "$.audible" });
         const format = findFormat(args.from ?? detectFormat(input.bytes, input.name).best?.id ?? "")?.id;
         if (format !== "vice-dump" && format !== "siddump") {
           throw new ToolValidationError("reconstruct reads SID files, VICE dumps and siddump tables; use op convert for other formats", { path: "$.inputPath" });
@@ -341,6 +343,7 @@ const definitions: Definition[] = [
       const unsupported = capped(report.unsupported, 10);
       return {
         verdict: report.compile?.ok === false ? "recompile_failed"
+          : args.audible ? "recovered"
           : report.strictExact ? "strict_exact" : report.registerStateExact ? "register_state_exact" : "differs",
         strictExact: report.strictExact, registerStateExact: report.registerStateExact,
         ...artifact, ...(args.includeScore ? { sidwave: score } : {}),
@@ -349,9 +352,18 @@ const definitions: Definition[] = [
         recovery: {
           notes: report.recovery.noteCount, instruments: report.recovery.instrumentCount, patterns: report.recovery.patternCount,
           tempo: report.recovery.tempo, speed: report.recovery.speed,
+          ...(args.audible ? { samples: parseSidwave(score).samples?.defs.size ?? 0 } : {}),
         },
         unsupported: unsupported.items, ...(unsupported.omitted ? { unsupportedOmitted: unsupported.omitted } : {}),
         ...("trace" in result ? { trace: result.trace } : {}),
+        ...(args.audible ? {
+          audible: true,
+          // A recovered score starts again at the end of what was read, so its last moments cannot be compared.
+          next: {
+            op: "compare", inputPath: input.file, comparePath: artifact.outputPath, audible: true, ...(args.song === undefined ? {} : { song: args.song }),
+            durationSeconds: Math.max(0.5, report.horizon.seconds - RECOVERY_MARGIN_SECONDS),
+          },
+        } : {}),
       };
     },
   },
@@ -376,9 +388,10 @@ const definitions: Definition[] = [
     },
   },
   {
-    op: "compare", effect: "read", description: "Compare two scores or SIDs: register differences and verification level.",
-    required: ["comparePath"], optional: [...SCORE, "song", "durationSeconds", "level", "ladder"],
+    op: "compare", effect: "read", description: "Compare two scores or SIDs: register differences and verification level. audible: true rates how much of comparePath sounds different from the original in inputPath, and where (level T0: registers only, faster).",
+    required: ["comparePath"], optional: [...SCORE, "song", "durationSeconds", "level", "ladder", "audible"],
     run: async (args, ctx) => {
+      if (args.audible) return compareByEar(args, ctx);
       const side = (input: Input) => isSid(input.bytes)
         ? { kind: "sid" as const, bytes: input.bytes, source: input.name }
         : { kind: "score" as const, text: scoreText(input), source: input.name, read: input.read };

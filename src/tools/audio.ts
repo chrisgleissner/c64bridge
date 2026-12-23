@@ -72,7 +72,12 @@ export function sidwaveLoops(document: ParsedSidwave, song = 0, loop = true): bo
 }
 
 export function playbackSetupWarnings(document: ParsedSidwave, backend: string, configured?: boolean): string[] {
-  return configured && backend !== "vice" ? [] : sidwaveSetupWarnings(document, backend);
+  return [
+    ...(configured && backend !== "vice" ? [] : sidwaveSetupWarnings(document, backend)),
+    ...(document.samples?.fast || document.samples?.oscillator
+      ? ["This player keeps the CPU while it plays: BASIC does not return, and stopping it (op silence_all or another program) resets the machine. Samples with method volume leave BASIC running."]
+      : []),
+  ];
 }
 
 function toRecord(details: unknown): Record<string, unknown> | undefined {

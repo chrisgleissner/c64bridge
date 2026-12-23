@@ -153,7 +153,7 @@
     {
       "name": "SIDWave format",
       "uri": "c64://sound/sidwave/spec",
-      "description": "Every field; read single sections. 97 KB."
+      "description": "Every field; read single sections. 128 KB."
     },
     {
       "name": "Example scores",

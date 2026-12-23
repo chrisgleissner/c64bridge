@@ -5,21 +5,21 @@ Statements about the `sidwave` command apply to the command line.
 The server offers `c64_sidwave` operations such as `validate`, `lint`, `format`, `compile`, `convert`, `compose`, `complete` and `reconstruct`. <!-- A:SWV-251 -->
 Paragraphs introduced by **c64bridge** describe the server.
 
-LLM → SIDWave (YAML) → MCP compiler → PRG or PSID → C64 / Ultimate / VICE playback
+LLM → SIDWave (YAML) → MCP compiler → PRG or SID → C64 / Ultimate / VICE playback
 
 SIDWave is a declarative YAML (or JSON) language for C64 SID music. A score names voices, their patterns of notes and
 the instruments that play them, and arranges the patterns on a timeline. The `sidwave` compiler turns a score into a
-C64 program with a built-in player: a PRG, a PSID file or a player image for a game.
+C64 program with a built-in player: a PRG, a SID file or a player image for a game.
 
 Pipeline: SIDWave YAML → `sidwave compile` → PRG, PSID or game build → C64, Ultimate hardware, VICE or a SID player.
 
-This document describes SIDWave 1.7. It is the complete reference: every field, range, default and error that it
+This document describes SIDWave 1.7 and 1.8. What 1.8 adds is in [Fields since 1.8](#fields-since-18). It is the complete reference: every field, range, default and error that it
 names is the behaviour of the compiler in this package. A one-page summary for language models is
 [the quick card](c64://sound/sidwave/quick). The JSON Schema is [sidwave.schema.json](sidwave.schema.json).
 
 ## How to read this
 
-- A **complete example** starts with `sidwave: 1.7`. It compiles as written; the test suite of the package compiles
+- A **complete example** starts with `sidwave: 1.7` or `sidwave: 1.8`. It compiles as written; the test suite of the package compiles
   every complete example of this document.
 - A **fragment** never contains `sidwave:`. It shows some fields of a score and does not compile on its own.
 - Field tables give one row per field: name, type or range, default, meaning. A range `a..b` includes both ends.
@@ -59,22 +59,22 @@ timeline:
 ## Versions and compatibility
 
 - The header `sidwave: <version>` names the language version that a score needs. It is required.
-- This release reads `sidwave: 1.7` only. Versions 1.0 to 1.6 are retired; to compile a score written for them, use
+- This release reads `sidwave: 1.7` and `sidwave: 1.8`. Versions 1.0 to 1.6 are retired; to compile a score written for them, use
   the last package that reads them: `npm i sidwave@0.12.1`.
 - A 1.2 to 1.6 score compiles to the same PRG, PSID and game bytes after its header is changed to `sidwave: 1.7`.
   The only exception is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate
   exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
   [CPU budget](#cpu-budget)), so such a score can compile under 1.7.
 - 1.0 and 1.1 scores used different time units and token rules and are not covered by this rule.
-- A future minor version (1.8, ...) only adds fields and values; each addition is marked "since 1.x" where it is
-  described. A change of meaning needs version 2.0. Retiring a version is a breaking release of the package, and its
+- A minor version only adds fields and values; each addition is marked "since 1.x" or stands in a section
+  of that version. A change of meaning needs version 2.0. Retiring a version is a breaking release of the package, and its
   notes name the last package version that reads the retired version.
 
 ## Authoring rules
 
 These rules are checked by the compiler. Each names the error it reports.
 
-1. The first line is `sidwave: 1.7`.
+1. The first line is `sidwave: 1.8`, or `sidwave: 1.7` for a score without the [fields since 1.8](#fields-since-18).
 2. Quote a silent layer in a flow map: `{ v2: "-" }`. A bare `-` there is YAML list syntax:
    `YAML/JSON could not be parsed: ... A bare '-' inside a flow map such as '{ v2: - }' is YAML list syntax; quote it as '"-"'.`
 3. Every field must be one this document lists for its place: `$.foo: unknown field; expected one of ...`.
@@ -82,7 +82,9 @@ These rules are checked by the compiler. Each names the error it reports.
    A#7, also after transposition: `note B7 (after transposition +0) is outside the playable range C0..A#7 on PAL`.
    NTSC plays up to B7.
 5. A note lasts at least its hard-restart frames plus one frame (3 frames with the default hard restart), counting
-   the ties that hold it: `the note needs at least 3 frames including its hard restart`.
+   the ties that hold it: `the note needs at least 3 frames including its hard restart`. In 1.8 only the note before
+   it has to be that long, because the restart takes place at the end of that note:
+   `note on call 6 needs 4 hard restart calls after the preceding note`.
 6. A SID has three voices; numeric voice IDs 1-3 are SID 1, 4-6 SID 2 and so on:
    `the SID has 3 voices; 4 were given`.
 7. A layer names a pattern of its own voice: `pattern "X" is not defined (known: a)`.
@@ -95,8 +97,7 @@ These rules are checked by the compiler. Each names the error it reports.
     `the player needs up to 19285 cycles per call at speed 8 (1819 available at 1 MHz PAL); use cpu: turbo for a CPU speed of at least 11 MHz`.
 11. The program ends below `$D000`:
     `the compiled voice streams would end past the $D000 limit (about 50 KB); shorten the timeline or use longer note lengths`.
-12. CIA2 digis, the Ultimate Audio sampler and more than three SIDs need PRG output. A PSID is refused with
-    `CIA2 NMI digi samples require standalone PRG output`,
+12. The Ultimate Audio sampler and more than three SIDs need PRG output. A PSID is refused with
     `the Ultimate Audio sampler needs PRG or game output: ...` or
     `PSID supports at most 3 SID chips; use PRG output for more than 3 SIDs`.
 
@@ -112,7 +113,7 @@ These rules are checked by the compiler. Each names the error it reports.
 | entry | One element of a pattern: a note, chord, rest or tie. It lasts the pattern's `length` beats unless it sets `len`. |
 | voice | A scored part with an ID. A SID voice plays on one channel; digi (`d1`) and sampler (`u1`) voices play samples. |
 | channel | One of the three oscillators of a SID, 1 to 3. |
-| SID | One sound chip of the SID map, at an address from `$D400` to `$D7E0`. |
+| SID | One sound chip of the SID map, at an address from `$D400` to `$D7E0`, or since 1.8 from `$DE00` to `$DFE0`. |
 | layer | The pattern reference of one voice in a section, such as `v2: bass+5`. |
 | section | A timeline entry: a number of bars and a layer for each voice that plays. |
 
@@ -122,7 +123,7 @@ A score is a mapping with these fields. A score has either `timeline`, `songs` o
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
-| `sidwave` | `1.7` | required | Language version. |
+| `sidwave` | `1.7`, `1.8` | required | Language version. |
 | `title`, `author` | text | `Untitled`, none | Written to the PSID header (Latin-1, 32 characters). |
 | `tempo` | 30..900, or a frame grid | 100 | Beats per minute ([frame-grid tempo](#frame-grid-tempo)). |
 | `mode` | `PAL`, `NTSC` | `PAL` | Video standard: clock 985248 Hz or 1022727 Hz. |
@@ -301,7 +302,8 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulse_width` | fraction 0 < x ≤ 1, or 1..4094 | voice width | Pulse width. |
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
-| `hard_restart` | `{ frames, adsr, test, wave }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
@@ -318,10 +320,54 @@ envelope starts from zero.
 | `frames` | 0..255 | 2 | Frames before the attack. `0` keeps the note's ADSR and only releases the gate (a soft re-gate). |
 | `adsr` | four values 0..15 | `[0, 0, 0, 0]` | ADSR during the restart. |
 | `test` | boolean | false | Holds the oscillator TEST bit during the restart, so the next attack starts in phase. |
-| `wave` | `none` | none | The restart frames hold no waveform bits. |
+| `wave` | `none`, or a waveform of a wavetable step | the waveform of the note before | `none`: the restart frames hold no waveform bits. Since 1.8 also a waveform, such as `noise+saw`. With `test: true` this changes the noise register, so the noise after the attack sounds different. |
+| `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
+| `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
+| `late_start` | boolean | false | Since 1.8: the attack begins about 33 ms after the gate, as it does in many tunes when the envelope counter of the SID misses it. With `frames: 0` or 1 the counter can already be on that way, and the attack then begins 12 to 33 ms after the gate. Cannot be combined with `start_level` or with a number for `regate`. |
 
-`frames: 0` cannot set `adsr`, `test` or `wave`. A note lasts at least `frames` + 1 frames. A restart shorter than 32768
+`frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this
+is needed of the note before the restart only. A restart shorter than 32768
 CPU cycles (about 33 ms) is accepted and reported as `HR-SHORT`.
+
+```yaml
+sidwave: 1.8
+title: Restarts within one call
+tempo: 150
+instruments:
+  stab: { waveform: saw, adsr: [0, 6, 4, 2], hard_restart: { frames: 0, regate: 1500, adsr: [0, 0, 0, 0] } }
+  swell: { waveform: tri, adsr: [11, 9, 10, 8], hard_restart: { start_level: 60 } }
+  behind: { waveform: pulse, adsr: [0, 6, 4, 2], hard_restart: { late_start: true } }
+  hat: { waveform: noise, adsr: [0, 4, 0, 2], hard_restart: { frames: 1, test: true, wave: noise+saw } }
+voices:
+  - { id: 1, instrument: stab, patterns: { a: { length: 0.25, groove: "C3 C3 C4 C3 G3 C3 A#3 C4" } } }
+  - { id: 2, instrument: swell, patterns: { a: { length: 2, groove: "G4" } } }
+  - { id: 3, instrument: hat, patterns: { a: { length: 0.5, groove: "C6 C6 G5 C6" } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
+```
+
+### Release start
+
+The SID counts cycles up to the period of the present envelope rate. A decay is mostly slower than the release behind it, so when the gate goes off the counter is often already past the period of the release. It then counts to 32768 first, and the note holds its level for 33 ms more. Without `release_start`, equal notes end in either way by chance.
+
+| Value | Meaning |
+|---|---|
+| `at_once` | The release begins with the gate. 34 ms before, the player sets a decay as fast as the release, which is not heard because the level stays at the sustain. Notes that have not reached their sustain by then, and notes that change their envelope with `set`, end as without the field. |
+| `late` | The release begins about 33 ms after the gate goes off, which sounds like a slightly longer note. Needs a release of 0 to 8; notes with a slower release end as without the field. |
+
+Both also apply to a gate that the wavetable switches off with `gate: false`.
+
+```yaml
+sidwave: 1.8
+title: Dependable note ends
+tempo: 125
+instruments:
+  crisp: { waveform: pulse, adsr: [1, 8, 10, 4], release_start: at_once }
+  held: { waveform: saw, adsr: [1, 8, 10, 4], release_start: late }
+voices:
+  - { id: 1, instrument: crisp, patterns: { a: { length: 0.5, groove: "C4 . E4 . G4 . C5 ." } } }
+  - { id: 2, instrument: held, patterns: { a: { length: 0.5, groove: "C3 . G3 . C3 . G3 ." } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: a } }]
+```
 
 ### Wavetable
 
@@ -331,7 +377,7 @@ running table.
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
-| `wave` | `tri`, `saw`, `pulse`, `noise`, `tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`, `none` | instrument waveform | Waveform bits of the step. `none` writes no waveform bits. Noise cannot be combined. |
+| `wave` | `tri`, `saw`, `pulse`, `noise`, `tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`, `none`; since 1.8 also `noise+` before a waveform or combination, such as `noise+tri` | instrument waveform | Waveform bits of the step. `none` writes no waveform bits. Noise combined with another waveform is almost silent and stops the noise generator until a step with `test: true`; it ends a noise burst abruptly. |
 | `gate`, `test`, `ring`, `sync` | boolean | gate true, others false | Control register bits of the step. |
 | `note` | `+N`, `-N`, a note, or `hold` | played note | Relative or absolute pitch. `hold` keeps the frequency register from before the step. |
 | `reg` | 0..65535 or `$hhhh` | none | Exact frequency register value; excludes `note` and `slide_to`. |
@@ -612,7 +658,7 @@ voices.
 | SID field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
 | `id` | text | required | Name used by voice `sid`, `center`, layouts and section maps. |
-| `address` | `"$D400"` to `"$D7E0"` in steps of `$20` | required | Base address. |
+| `address` | `"$D400"` to `"$D7E0"`, and since 1.8 `"$DE00"` to `"$DFE0"`, in steps of `$20` | required | Base address. |
 | `model` | `"6581"`, `"8580"` | none | Chip model; needed for cutoffs in Hz; written to the PSID header. |
 | `volume` | 0..15 | 15 | Chip volume. |
 | `pan` | `Center`, `Left 1`..`Left 5`, `Right 1`..`Right 5` | none | Ultimate mixer pan; the parts of one UltiSID must agree. |
@@ -733,12 +779,17 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `soft_start` | boolean | true | `true` raises the chip volume from 0 one step per frame at start-up; `false` writes the song volume in the first call. |
 | `idle_writes` | `true`, `false`, `control` | true | What the player writes for a voice that has not played a note yet: all its registers, none, or only its control register. |
+| `steady_writes` | boolean (1.8) | false | `true` collects the register values of a player call and writes them together at the start of the next call. Each register is then written at the same time in every call, so that an attack about as long as its note always reaches the same level. The sound starts one call later. It costs about 200 cycles per SID and call, and cannot be combined with `samples` or with `idle_writes: false` or `control`. |
+| `gate_first` | boolean or `release` (1.8) | false | `true` writes the control register of a voice before its envelope, `false` after it. `release` writes it first only when the gate goes off, and needs `steady_writes`; which order keeps a release from beginning up to 33 ms late depends on the envelopes before and after. With `false`, a note whose release is slower than the one before can start up to 33 ms late, because the envelope counter of the SID then misses its attack. A hard restart avoids that too. With `true`, the attack starts with the envelope of the note before for a few cycles. |
+| `gate_last` | boolean (1.8) | false | Needs `steady_writes`, and cannot be combined with `gate_first: true`. `true` writes the control register of a voice after its frequency and pulse width, about 50 cycles behind its envelope instead of 16. Until the gate comes, the envelope counter of the SID runs at the new release rate. In 50 cycles it passes the 32 cycles of an attack of 1, so a note with that attack and a release of 2 or more begins about 33 ms late, also after a hard restart. Many tunes write their registers in this order, and their notes sound so. |
+| `write_order` | list (1.8) | `[1, 2, 3, filter]` | Needs `steady_writes`. The order in which a call writes the voices of each SID; `filter` stands for the filter and the volume and comes first or last. Two voices whose notes start in one call are 60 to 80 cycles apart for each place in the list, which shifts their waves against each other. `[filter, 3, 2, 1]` is the order of tunes that copy the registers from the last to the first. With several SIDs, a list of all voices such as `[3, 6, 2, 5, 1, 4, filter]` writes the same voice of both SIDs one after the other: two SIDs that play the same note then differ by only 63 cycles, and noise that both play stays in step more often. |
+| `write_gap` | 80..600 cycles (1.8) | none | Needs `steady_writes`. The time from the writes of one voice to those of the next in a call; without it they follow each other after about 50 to 80 cycles. Two voices that start the same note in one call are that far apart, so the value decides which of their overtones add up and which cancel. That is heard most in a high drum that two SIDs play together: 200 cycles are half a wave at 2,460 Hz. Each voice but the last takes this time in every call. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
 
@@ -756,7 +807,7 @@ start; with `soft_start: true` the ramp then starts from 0 in the first song cal
 
 | Field | Type, range | Meaning |
 | --- | --- | --- |
-| `steps` | 1 to 2048 steps | Steps in order. |
+| `steps` | 1 to 2048 steps; since 1.8 up to 8192 | Steps in order. In a 1.8 score, equal steps and repeated passages of a long table are stored once, so a table that repeats itself needs little memory. |
 | `loop` | zero-based step | After the last step the table continues here; without it the last values hold. |
 | step `d415`, `d416`, `d417`, `d418` | 0..255 | Sets the register at the start of the step. |
 | step `d416_add` | -255..255 | Adds to `$D416` in every call of the step, modulo 256; excludes `d416`. |
@@ -764,8 +815,30 @@ start; with `soft_start: true` the ramp then starts from 0 in the first song cal
 
 The first step sets every register that any step names. The table owns those registers, so filter tables and filter
 settings no longer write them. It runs from the first call after `player.start`; `init` restarts it and a song loop
-does not. A table with `d418` needs `soft_start: false` and no `samples`. `global_table` supports one SID and excludes
-`songs` and `effects`.
+does not. A table with `d418` needs `soft_start: false`, and in 1.7 no `samples`; in 1.8 samples in the
+volume register take the filter mode of the table, and its volume applies between the samples. `global_table` excludes `songs` and `effects`.
+
+The table of the score supports one SID. In a 1.8 score with several SIDs, each entry of the `sids` list can have its own
+`global_table` with the same fields:
+
+```yaml
+sidwave: 1.8
+title: One filter sweep per SID
+tempo: 120
+player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200 }
+sids:
+  - id: left
+    address: $D400
+    global_table: { steps: [{ d416: 20, d417: 0xf1, d418: 0x1f }, { d416_add: 2, calls: 60 }, { d416_add: -2, calls: 60 }], loop: 1 }
+  - { id: right, address: $D420 }          # no table: filter and volume as usual
+instruments:
+  saw: { waveform: saw, adsr: [0, 9, 9, 4] }
+voices:
+  - { id: 1, instrument: saw, patterns: { a: { length: 1, groove: [C2, C3, G2, C3] } } }
+  - { id: 4, instrument: saw, patterns: { a: { length: 1, groove: [E4, G4] } } }
+timeline:
+  - { bars: 4, layers: { v1: a, v4: a } }
+```
 
 ## CIA2 digis
 
@@ -776,12 +849,13 @@ To preview a sample, use `c64_sidwave` with `op: sample_render` and optional `de
 It defaults to a kick at 4,000 Hz and writes its quantized output as a mono WAV under `artifacts/samples`. <!-- A:SWV-278 -->
 Pass its returned `outputPath` as `wavPath` to `c64_sound` with `op: analyze` to analyze the file without recording from a device. <!-- A:SWV-279 -->
 
-`samples` plays 4-bit samples through the volume register of a SID, timed by CIA2 timer A (NMI). PRG output only.
+`samples` plays 4-bit samples through the volume register of a SID, timed by CIA2 timer A (NMI). It needs PRG output or a SID file, which is then
+an RSID; a game build has no samples.
 A score of samples alone has `voices: []`.
 
 | Field | Type, range | Meaning |
 | --- | --- | --- |
-| `rate` | 16..8000 Hz, integer | Base sample rate. |
+| `rate` | 16..8000 Hz, integer | Base sample rate; up to 10000 Hz with `method: volume_fast` (since 1.8). |
 | `defs` | map name → definition, at most 255 | Samples. |
 | `voices`, `triggers` | lists of schedule entries, at most 255 each | Schedules on the song timeline (not with `songs`). |
 
@@ -913,12 +987,494 @@ An import is `{ as, from, version, sha256, effects }`:
 - `sidwave lock <score>` writes the `sha256` of every import into the score. `sidwave bundle <score> -o <dir>` writes
   the score, its libraries and its `file:` samples into one directory that compiles offline.
 
+## Fields since 1.8
+
+Everything in this section needs `sidwave: 1.8`. A score that declares 1.7 and uses one of these fields or notations is
+rejected with a message that names it: `$.instruments.a.extends: extends need sidwave: 1.8; change the version in the
+first line`. The JSON Schema does not depend on the version of a score, so it accepts the fields in a 1.7 score too.
+
+A 1.7 score keeps its sound when its header is changed to 1.8, with one difference: vibrato, slides, portamento and bends
+also apply on wavetable steps that follow the played note (`+0`, `+7`), where 1.7 holds the pitch of the step.
+
+### Instruments that extend others
+
+`extends: <instrument>` takes every field that the instrument does not write from another instrument of the score or a
+built-in one. Chains are allowed, cycles are an error. A field replaces the inherited one as a whole, and a new
+`wavetable` also drops the inherited `loop`.
+
+```yaml
+sidwave: 1.8
+title: One bass, three colours
+tempo: 118
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
+instruments:
+  bass: { waveform: saw, adsr: [0, 7, 8, 2], hard_restart: { test: true } }
+  round: { extends: bass, waveform: tri }
+  acid: { extends: lib:filter_bass, adsr: [0, 5, 6, 2] }
+voices:
+  - id: 1
+    instrument: bass
+    patterns: { a: { length: 0.5, groove: "D2 D2 D3@round D2 F2@acid F2 A1@acid C2@round" } }
+timeline: [{ bars: 2, layers: { v1: a } }]
+```
+
+### Ramps and slow steps in pulse and filter tables
+
+| Step field | Type, range | Meaning |
+| --- | --- | --- |
+| `to` | a width as `set`, or a cutoff as `cutoff` | A ramp from the current value that ends on this one. Needs `frames` (1..4096); a filter step also takes `resonance`, `type` and `route`. |
+| `curve` | `linear`, `exp`, `ease` | Shape of the ramp: even (default), fast at the start, or slow at both ends. The curves consist of at most five straight parts. |
+| `every` | 1..31 | With `add` and `frames`: adds on every n-th frame, for changes slower than one unit per frame. |
+| `add`, `set` with a fraction | such as `add: 64.5` | In pulse tables: the player adds up the fraction in units of 1/256, so that a sweep keeps its exact speed. A `set` step starts the fraction again. |
+
+The first ramp needs a known start: a `set` or `cutoff` step before it, or the `pulse_width` of the instrument. A table
+that loops to a ramp ends on the value it started from: `end on 1000, or loop to a set step, so that the cycle does not
+drift`. A cutoff in Hz needs the SID `model`. A ramp counts as several table steps.
+
+```yaml
+sidwave: 1.8
+title: Slow colours
+tempo: 84
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
+instruments:
+  pad:
+    waveform: pulse
+    adsr: [9, 6, 11, 9]
+    pulsetable: { reset: false, loop: 1, steps: [{ set: 0.5 }, { to: 0.15, frames: 180, curve: ease }, { to: 0.5, frames: 180, curve: ease }, { add: -2.25, frames: 60 }, { add: 2.25, frames: 60 }] }
+    filtertable: [{ cutoff: 300Hz, type: lowpass, resonance: 9 }, { to: 2.4kHz, frames: 90, curve: exp }, { to: 900Hz, frames: 200, curve: linear }, { add: -1, frames: 120, every: 4 }]
+voices:
+  - { id: 1, instrument: pad, patterns: { a: { length: 4, groove: "D3 F3 A3 E3" } } }
+timeline: [{ bars: 4, layers: { v1: a } }]
+```
+
+### Pulse width that runs on across notes
+
+`continue: true` in a `pulsetable` keeps the pulse width of the voice when a note starts, instead of setting the
+`pulse_width` of the instrument. The table itself starts again, so its `add` steps go on from the width that the note
+before left, also when that note used another instrument. A first step with `set` still sets the width. `reset: false`
+differs from this: it keeps the position in the table too, but only while the instrument stays the same.
+
+A voice starts at width 0, so begin a part with a note whose instrument sets the width, and use `wrap: true` for a
+movement in one direction. A ramp (`to`) needs a `set` step before it in such a table.
+
+```yaml
+sidwave: 1.8
+title: One long sweep
+tempo: 132
+instruments:
+  start: { waveform: pulse, adsr: [0, 6, 6, 1], pulse_width: 0.1, pulsetable: [{ set: 0.1 }, { add: 24, frames: 250 }] }
+  pluck: { waveform: pulse, adsr: [0, 6, 6, 1], pulsetable: { continue: true, wrap: true, steps: [{ add: 24, frames: 250 }] } }
+  stab: { waveform: pulse, adsr: [0, 4, 0, 1], pulsetable: { continue: true, wrap: true, steps: [{ add: 24, frames: 250 }] } }
+voices:
+  - { id: 1, instrument: pluck, patterns: { a: { length: 1, groove: "A2@start A2 C3@stab A2 E3 A2@stab G2 A2" } } }
+timeline: [{ bars: 4, layers: { v1: a } }]
+```
+
+### Noise combined with a waveform
+
+A wavetable step can select noise together with other waveforms: `noise+tri`, `noise+saw`, `noise+pulse`,
+`noise+tri+saw`, `noise+tri+pulse`, `noise+saw+pulse` and `noise+tri+saw+pulse`. The voice is then almost silent, and the
+noise generator is emptied: plain `noise` stays silent until a step with `test: true` has filled it again. Drum sounds use
+this to cut a hit off faster than any release. The instrument field `waveform` does not accept these names.
+
+```yaml
+sidwave: 1.8
+title: Cut drums
+tempo: 126
+instruments:
+  snare: { waveform: tri, adsr: [0, 8, 0, 2], hard_restart: { frames: 2, test: true }, wavetable: [{ wave: noise, note: C6, frames: 3 }, { wave: noise+tri, note: G4, frames: 2 }, { wave: noise+saw, frames: 1 }, { wave: noise+pulse, frames: 1 }, { wave: none, test: true, frames: 1 }, { wave: noise, note: C5, frames: 2 }, { wave: noise+tri+saw, frames: 1 }] }
+  clap: { waveform: tri, adsr: [0, 6, 0, 2], hard_restart: { frames: 2, test: true }, wavetable: [{ wave: noise, note: A5, frames: 2 }, { wave: noise+tri+pulse, frames: 1 }, { wave: noise+saw+pulse, frames: 1 }, { wave: noise+tri+saw+pulse, frames: 1 }] }
+voices:
+  - { id: 3, instrument: snare, patterns: { a: { length: 1, groove: "C4 C4@clap C4 C4@clap" } } }
+timeline: [{ bars: 2, layers: { v3: a } }]
+```
+
+### Chords on one channel
+
+`C4:m7` plays a chord arpeggio with the instrument of the voice, `C4:m7@pluck` with another one; without a quality
+(`C4:`) it is a major chord. The qualities are those of the [chord symbols](#pattern-text). In a note object,
+`{ note: C4, chord: m7 }` or `{ note: C4, chord: [0, 3, 10] }` with 1 to 32 semitones. A wavetable step
+`note: chord` marks where the tones play:
+
+| Step field | Type, range | Default | Meaning |
+| --- | --- | --- | --- |
+| `note: chord` | | | One step per chord tone, each for the `frames` of the step. A note without a chord plays its own pitch. |
+| `order` | `up`, `down`, `updown` | `up` | Order of the tones. |
+| `octaves` | 1..4 | 1 | Repeats the chord in higher octaves. |
+
+A chord step at the end of the table repeats. An instrument without a chord step plays its wavetable first and then
+cycles through the tones; with a `loop` or a jump it needs one: `the wavetable of keys loops and has no chord step`. A chord on
+a slurred note changes the tones without a new attack.
+
+```yaml
+sidwave: 1.8
+title: Broken chords
+tempo: 104
+instruments:
+  keys: { waveform: pulse, pulse_width: 0.4, adsr: [0, 8, 5, 4], wavetable: [{ wave: noise, note: C7 }, { wave: pulse, note: chord, frames: 2 }] }
+  harp: { extends: keys, wavetable: [{ wave: tri, note: chord, frames: 3, octaves: 2, order: updown }] }
+  bells: { extends: keys, wavetable: [{ wave: tri, note: chord, frames: 4, order: down }] }
+  organ: { extends: keys, wavetable: [{ wave: saw, note: chord, frames: 1, order: up }] }
+voices:
+  - id: 1
+    instrument: keys
+    patterns:
+      a: { length: 2, groove: ["D4:m7 G3:7 | C4:maj9@harp", { note: F3, chord: [0, 4, 11, 16], inst: bells }, "| (A3:m D4:m) |", { note: E4, chord: sus4, inst: organ }, "C4:"] }
+timeline: [{ bars: 4, layers: { v1: a } }]
+```
+
+### Drum attacks and changes for one note
+
+| Notation | Meaning |
+| --- | --- |
+| `k&C2`, `k&C2@bass` | Plays the attack of kit letter `k` (or of an instrument, `lib:kick&C2`) and then the note, on one channel. The envelope is that of the note's instrument. |
+| `hit: k`, `hit: { inst, frames }` | The same as a field of a note object. `frames` (1..64, default 8) limits the attack. |
+| `with: { ... }` | Instrument fields that are replaced for this note. |
+
+A `legato` note has no attack, so it takes neither `hit` nor `with`; `set` changes a held note.
+
+```yaml
+sidwave: 1.8
+title: Kick and bass on one voice
+tempo: 122
+kit: { k: "lib:kick", s: "lib:snare" }
+instruments: { bass: { waveform: saw, adsr: [0, 6, 9, 2] } }
+voices:
+  - id: 1
+    instrument: bass
+    patterns:
+      a: { length: 0.5, groove: ["k&A1 A1 A2 A1", { note: C2, hit: { inst: s, frames: 6 } }, "A1", { note: G1, with: { waveform: pulse, pulse_width: 0.2 } }, { note: A1, hit: k }] }
+timeline: [{ bars: 2, layers: { v1: a } }]
+```
+
+### Cents and register steps in wavetables
+
+A wavetable step takes `cents` (-100..100), an offset from its pitch, and `add` (-32768..32767), which is added to the
+frequency register on every frame of the step. `add` continues from the step before it and excludes `note`, `reg`,
+`slide_to` and `cents`.
+
+```yaml
+sidwave: 1.8
+title: Falling toms
+tempo: 110
+instruments:
+  tom: { waveform: tri, adsr: [0, 9, 0, 0], wavetable: [{ wave: noise, note: C6 }, { wave: tri, note: "+0", cents: 20, frames: 2 }, { wave: tri, add: -60, frames: 14 }] }
+voices:
+  - { id: 1, instrument: tom, patterns: { a: { length: 0.5, groove: "C4 C4 A3 A3 F3 F3 D3 -" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]
+```
+
+### Cents: quarter tones, scales and detuned instruments
+
+A note takes an offset in cents behind its name, from `-100c` to `+100c`; the note field `cents` means the same. An
+instrument field `detune` shifts all its notes. `tuning.cents` with note names retunes these names in every octave.
+The offsets add up. Vibrato, glides, arpeggios and chords work on such notes as on any other.
+
+```yaml
+sidwave: 1.8
+title: Quarter tones
+tempo: 96
+tuning: { cents: { B: -50 } }
+instruments:
+  reed: { waveform: pulse, pulse_width: 0.3, adsr: [2, 4, 11, 4], detune: 4, vibrato: { depth: 0.2, rate: 5, delay: 12 } }
+voices:
+  - id: 1
+    instrument: reed
+    patterns:
+      a: { length: 0.5, groove: "D4 E4-50c F4 G4 | A4 B4 C5 ~" }
+timeline: [{ bars: 2, meter: 2/4, layers: { v1: a } }]
+```
+
+The player stores each used offset with the semitones from its lowest to its highest note and has room for 160 such
+pitches. `tuning.cents` with note names takes none of them, so use it for the scale and note cents for the exceptions.
+
+### Lengths, tuplets and fractions
+
+These notations work in grooves; a motif keeps its plain tokens. In pattern text `*n` behind a note, rest or tie is its length in steps of the pattern (`length`): `C4*3`, `-*2`,
+`E4*1.5`, `D4*1/2`. `[ ]` puts its notes into one step in equal parts, and `[ ]*2` into two steps. Tuplets nest.
+`length` and `len` take fractions such as `1/3`. A decimal that rounds one, such as `0.333`, counts as the fraction.
+
+```yaml
+sidwave: 1.8
+title: Tuplets
+tempo: 120
+instruments: { lead: { waveform: saw, adsr: [0, 5, 8, 3] } }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a: { groove: "[C5 D5 E5] G4*1.5 A4*1/2 [B4 C5 D5 E5 F5] | [E5 D5 C5]*2 (C5 B4)" }
+      b: { length: 1/3, groove: "C4 E4 G4 C5 G4 E4 F4*3 G4*3" }
+timeline: [{ bars: 3, layers: { v1: a b } }]
+```
+
+### Time signatures
+
+`meter` takes 1 to 32 over 2, 4, 8 or 16. `groups` states the accents; without it a metre in eighths or sixteenths has
+groups of three, or of two with a last group of three.
+
+```yaml
+sidwave: 1.8
+title: Eleven eighths
+tempo: 220
+meter: { sig: 11/8, groups: [2, 2, 3, 2, 2] }
+instruments: { oud: { waveform: tri+pulse, adsr: [0, 8, 0, 0] } }
+voices:
+  - { id: 1, instrument: oud, patterns: { a: { length: 0.5, groove: "D4! E4 F4! G4 A4! G4 F4 E4! F4 D4! ~ |" } } }
+timeline: [{ layers: { v1: a } }]
+```
+
+### Swing and feel
+
+`swing` of a voice, or of a pattern with a groove or drums, replaces the swing of the song for it, from 0.25 to 0.75; 0.5 is even, and lower values
+bring the second note of a pair forward. As for the song, `swing_unit` is the length of one note of the pair. `feel` lists
+player calls by which the steps of the pattern sound late (positive) or early (negative), and repeats. The note field
+`late` moves one note.
+
+```yaml
+sidwave: 1.8
+title: Laid back
+tempo: 88
+kit: { k: "lib:kick", s: "lib:snare", h: "lib:hat" }
+instruments: { bass: { waveform: saw, adsr: [0, 6, 9, 2] } }
+voices:
+  - { id: 1, instrument: bass, swing: 0.62, patterns: { a: { length: 0.25, groove: "C2 - C2 C2 - G1 - C2 - C2 - Bb1 C2 - - -" } } }
+  - { id: 2, patterns: { h: { length: 0.25, feel: [0, 2, -1, 1], drums: { steps: "hhhhhhhhhhhhhhhh" } } } }
+  - { id: 3, patterns: { d: { groove: ["k", { note: s, late: 2 }, "k", { note: s, late: 3 }] } } }
+timeline: [{ bars: 1, layers: { v1: a, v2: h, v3: d } }]
+```
+
+### Grace notes, trills, rolls and bends
+
+`{B4 C5}D5` plays grace notes in front of D5; they take their time from it, at most an eighth of a beat each. A mordent or turn
+is a group of grace notes. The other ornaments are fields of a note:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `grace` | note or list of notes | The same as `{ }` in pattern text. |
+| `trill` | note, semitones, or `{ to, rate }` | Alternates with the other note; `rate` is in notes per beat (8). Ends on the main note. |
+| `roll` | 2..64 | Divides the note into equal strokes. |
+| `bend` | `{ to, beats }` or a list | Glides to each `to` in turn, within its `beats`; the last pitch lasts. |
+
+`bend.to` is a note, with cents if wanted, or a number of semitones from the note, such as `-0.5`. A path also continues a
+tie: `{ note: "~", bend: ... }`. A glide in beats follows the tempo; `{ to, frames }` stays available for one point.
+
+```yaml
+sidwave: 1.8
+title: Ornaments
+tempo: 100
+kit: { h: "lib:hat" }
+instruments: { flute: { waveform: tri, adsr: [2, 4, 12, 4], wavetable: [{ wave: noise, note: C7 }, { wave: tri, note: "+0" }] } }
+voices:
+  - id: 1
+    instrument: flute
+    patterns:
+      a:
+        groove:
+          - "{B4}C5"
+          - { note: B4, grace: [D5, C5] }
+          - { note: A4, trill: { to: B4, rate: 6 }, len: 2 }
+          - { note: D5, len: 4, bend: [{ to: E5, beats: 1 }, { to: E5, beats: 1 }, { to: D5-40c, beats: 1.5 }] }
+  - { id: 2, patterns: { h: { groove: [h, { note: h, roll: 3 }, h, { note: h, roll: 6 }] } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: h } }]
+```
+
+A wavetable step without `note`, or with a note relative to the played one (`+0`, `+7`), keeps vibrato, slide, portamento and
+bend. A step with a fixed note does not; a noise attack with a fixed note may stand in front. The lint reports `MOD-DEAD`
+when the table ends on a fixed note.
+
+### Staccato
+
+`gate_off` (frames of silence at the end of the note) is also a field of an instrument and of a pattern. The note
+overrides the pattern, and the pattern the instrument. A note too short for the shared value keeps one sounding call.
+
+```yaml
+sidwave: 1.8
+title: Staccato
+tempo: 132
+instruments: { strings: { waveform: saw, adsr: [1, 4, 10, 2], gate_off: 8 } }
+voices:
+  - { id: 1, instrument: strings, patterns: { short: { groove: "C4 E4 G4 E4" }, long: { gate_off: 0, groove: "C4 E4 G4 E4" } } }
+timeline: [{ layers: { v1: short long } }]
+```
+
+### Tempo changes and fermatas
+
+`tempo: { from, to }` of a section changes the tempo over the section; without `from` it starts at the song tempo. The
+note field `fermata` makes every voice wait for that many beats at the end of the note; a rest takes it as well.
+
+```yaml
+sidwave: 1.8
+title: Slowing down
+tempo: 120
+instruments: { organ: { waveform: pulse, adsr: [1, 0, 12, 4] } }
+voices:
+  - { id: 1, instrument: organ, patterns: { a: { groove: "C5 B4 A4 G4" }, z: { groove: [F4, E4, { note: D4, fermata: 1.5 }, C4] } } }
+  - { id: 2, instrument: organ, patterns: { b: { length: 0.5, groove: "C3 E3 G3 E3 F3 A3 G3 B2" } } }
+timeline:
+  - { bars: 1, layers: { v1: a, v2: b } }
+  - { bars: 1, tempo: { from: 110, to: 60 }, layers: { v1: z, v2: b } }
+```
+
+### Slices of a sample
+
+`slices: 8` of a sample definition `loop` defines `loop.1` to `loop.8`, equal parts of it. Only the parts that the score
+plays take memory. A definition can also play one part (`slice: 3/8`, or `start_ms` and `end_ms`) and play backwards
+(`reverse: true`).
+
+```yaml
+sidwave: 1.8
+title: Chopped
+tempo: 150
+sids: [{ id: main, address: $D400, model: "6581" }]
+kit: { p: "sample:loop.1", s: "sample:loop.2", x: "sample:back", h: "sample:half" }
+samples:
+  method: volume
+  rate: 4000
+  defs:
+    loop: { kit: snare, slices: 2 }
+    back: { kit: kick, reverse: true, start_ms: 10, end_ms: 90 }
+    half: { kit: hat, slice: 1/2 }
+voices:
+  - { id: d1, digi: main, patterns: { a: { length: 0.5, groove: "p s h p s p [s s s] x" } } }
+timeline: [{ bars: 1, layers: { d1: a } }]
+```
+
+### Faster samples through the volume register
+
+`samples.method: volume_fast` plays the same 4-bit samples as `volume` in about half the CPU time, so that three voices of
+notes run next to samples of 7 to 10 kHz. It plays samples on one SID, at one rate of 4000 to 10000 Hz, without `pitch`.
+The KERNAL is switched off while the song plays; the display stays on.
+
+```yaml
+sidwave: 1.8
+title: Drums at 8 kHz
+tempo: 126
+samples:
+  method: volume_fast
+  rate: 8000
+  defs:
+    kick: { kit: kick }
+    snare: { kit: snare }
+  triggers:
+    - { sample: kick, at_beat: [0, 2] }
+    - { sample: snare, at_beat: [1, 3] }
+instruments: { arp: { waveform: pulse, adsr: [0, 6, 9, 2], wavetable: [{ note: "+0" }, { note: "+7" }, { note: "+12" }], loop: 0 } }
+voices:
+  - { id: 1, instrument: arp, patterns: { a: { length: 0.5, groove: "E3 E3 G3 E3 D3 D3 B2 D3" } } }
+  - { id: 2, instrument: arp, patterns: { a: { length: 0.5, groove: "E2 E2 E3 E2 G2 G2 D2 D3" } } }
+timeline: [{ bars: 1, layers: { v1: a, v2: a } }]
+```
+
+A definition `{ of: name, skip: n }` plays the sample `name` without its first `n` samples and takes no memory for data of
+its own. `n` is even. One long recording can so start at many places; the next trigger ends it. The other methods have
+`slice` for this, which stores each part.
+
+```yaml
+sidwave: 1.8
+title: One break, three starts
+tempo: 126
+samples:
+  method: volume_fast
+  rate: 6000
+  defs:
+    break: { synth: { osc: noise, ms: 900, env: { a: 0, d: 300, s: 0.4, r: 200 } } }
+    late: { of: break, skip: 1200 }
+    tail: { of: break, skip: 3600 }
+  triggers:
+    - { sample: break, at_beat: [0, 2] }
+    - { sample: late, at_beat: [1] }
+    - { sample: tail, at_beat: [3, 3.5] }
+voices: []
+timeline: [{ bars: 1 }]
+```
+
+### Samples through an oscillator
+
+`samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through
+the volume register. The other voices and the filter are not affected.
+
+| Field | Type, range | Default | Meaning |
+| --- | --- | --- | --- |
+| `method` | `volume`, `volume_fast`, `oscillator` | `volume` | How samples reach the output. |
+| `on_voice` | 1..30 | 3 | With `oscillator`: the voice that plays the samples. When it is also in `voices`, a sample takes it from its start to its end and the notes play the rest of the time. |
+| `bits` | 4, 8 | 8 | With `oscillator`: 4 stores the steps between the 8-bit values and halves the size of the samples. |
+| `levels` (in a definition) | base64 text | none | With `oscillator`: the exact 8-bit values, one byte each. Combines with `loop` only and takes no `pitch`. |
+
+The rate is 2000 to 8000 Hz and is rounded to a timer period that fits; `dither` belongs to the volume method. A sample
+takes one byte per value, and a trigger with `pitch` stores a resampled copy. The player switches the display off while it
+runs.
+
+`bits: 4` stores two values per byte, so twice as much sound fits. The output keeps its 8 bits, but a value can only move by
+one of 16 step sizes, which adds a little noise to sudden changes. The steps take more CPU time, and the highest rate is
+about 6900 Hz.
+
+```yaml
+sidwave: 1.8
+title: Eight-bit drums
+tempo: 126
+samples:
+  method: oscillator
+  on_voice: 3
+  bits: 4
+  rate: 6000
+  defs:
+    kick: { kit: kick }
+    buzz: { levels: "QEhQWGBocHiAiJCYoKiwuEBIUFhgaHB4gIiQmKCosLhASFBYYGhweICIkJigqLC4" }
+  triggers:
+    - { sample: kick, at_beat: [0, 1, 2, 3] }
+    - { sample: buzz, bar: 1, beat: 2.5 }
+instruments: { bass: { waveform: saw, adsr: [0, 6, 9, 2] } }
+voices:
+  - { id: 1, instrument: bass, patterns: { a: { length: 0.5, groove: "E2 E2 E3 E2 G2 G2 D2 D3" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]
+```
+
+Voice 3 can also play notes. The player calculates them during a sample as well, so the melody goes on at the right place
+when the sample ends. A drum on the beat and a melody behind it can share one voice this way.
+
+`method: volume` names the default.
+
+### Player calls per second
+
+`call_rate` (16..480) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
+table, glide or delay is then `speed` calls. It cannot be combined with `songs`. Above 90 calls per second, a call that
+lasts longer than the time between two calls does not slow the song down: the player makes up the missed call.
+
+`call_spacing` (2..32 whole numbers from 1 to 32) makes the distances between the calls uneven and repeats them: with
+`call_rate: 100` and `call_spacing: [1, 3]` the player runs a quarter and three quarters of a frame after the last call.
+`call_rate` stays the mean rate.
+
+```yaml
+sidwave: 1.8
+title: Uneven calls
+tempo: 125
+call_rate: 100
+call_spacing: [1, 3]
+instruments: { arp: { waveform: pulse, adsr: [0, 5, 6, 3], wavetable: [{ note: "+0" }, { note: "+4" }, { note: "+7" }], loop: 0 } }
+voices:
+  - { id: 1, instrument: arp, patterns: { a: { length: 1, groove: "C4 F4 G4 C5" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]
+```
+
+```yaml
+sidwave: 1.8
+title: Sixty calls on PAL
+tempo: 120
+call_rate: 60
+instruments: { lead: { waveform: tri, adsr: [0, 6, 8, 3] } }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 0.5, groove: "G4 A4 B4 D5 B4 A4 G4 ~" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]
+```
+
 ## Output formats and limits
 
 **c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset in three cases: BASIC is idle at `READY.`; the SIDWave player owns the IRQ and the keyboard queue is idle; or an unmanaged SIDWave IRQ stub is installed, the NMI vector is `$FE47`, and the keyboard queue is idle. <!-- A:SWV-261 -->
 After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
 Other machine states use the normal PRG runner. <!-- A:SWV-263 -->
+A player with `volume_fast` or `oscillator` samples keeps the CPU and is not detached: the server resets the machine to stop or replace it. <!-- A:SWV-309 -->
 
 The capture harness at `scripts/sidwave-hil.mjs` in the c64bridge repository uses the same launcher. <!-- A:SWV-153 -->
 It starts recording before launching the score so the capture includes startup.
@@ -946,7 +1502,7 @@ The tables below describe the command line.
 | Output | Command | Notes |
 | --- | --- | --- |
 | PRG | `sidwave compile song.yaml -o song.prg` | `10 SYS2061`. Detects PAL or NTSC, plays from a CIA 1 timer interrupt and returns to BASIC with BASIC memory moved behind the player. Supports everything in this document. |
-| PSID | `-o song.sid` | Init `$0810`, play `$0813`. PSID v2 for one SID, v3 for two, v4 for three; the first SID must be at `$D400`. Speed above 1 sets the CIA timer flag. No digis, no sampler, at most 3 SIDs. |
+| PSID | `-o song.sid` | Init `$0810`, play `$0813`. PSID v2 for one SID, v3 for two, v4 for three; the first SID must be at `$D400`. Speed above 1 sets the CIA timer flag. A score with digis becomes an RSID. No sampler, at most 3 SIDs. |
 | Game build | `--target game --origin <addr>` | Player at any origin with `init`, `play`, `stop` and `sfx` entries, symbol files and a contract. See the [README](../../README.md#using-the-player-in-a-game). |
 
 | Limit | Value |
@@ -954,7 +1510,7 @@ The tables below describe the command line.
 | Program end | below `$D000` (about 50 KB) |
 | SIDs, voices | 10 SIDs and 30 voices in a PRG; 3 SIDs in a PSID |
 | Bars | 4096 per song |
-| Compiled instruments | 255 distinct voice/pattern/effect combinations |
+| Compiled instruments | 481 distinct voice/pattern/effect combinations in 1.8, 255 in 1.7. In 1.8, combinations that differ only in the hard restart count once. An instrument behind the first 225 costs up to 630 more cycles in the call that selects it. |
 | Table steps | 255 per table kind after copying references |
 | Songs, effects | 32 each; songs × channels ≤ 255 |
 | Speed | 1..8 calls per frame |
@@ -975,6 +1531,7 @@ warnings. A lint finding never stops compilation.
 | `FILTER-IGNORED` | A filter table on a voice that is not the SID's filter owner. |
 | `LOOP-TIE` | A tie at the loop target with different preceding notes. |
 | `SEQ-CUT` | A sequence item cut by the end of its entry. |
+| `MOD-DEAD` | Vibrato, slide or portamento on an instrument whose wavetable ends on a fixed pitch (since 1.8). |
 | `VOL-STEP` | A volume ramp with more steps than beats. |
 | `FLAT` | Estimated loudness spans less than 3 dB across the song. |
 | `REPEAT` | More than 75 % of the bars repeat an earlier bar in all voices. |
@@ -1471,7 +2028,7 @@ tempo: 125.31
 speed: 8                                   # player calls per video frame, 1 to 8
 player:
   soft_start: false                        # no volume ramp at the start
-  idle_writes: control                     # true (default), false, or control
+  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes, gate_first, gate_last, write_order and write_gap
   init: [{ reg: $D405, value: 0 }]         # written by init, after it clears the SID
   start:                                   # the first player calls, before the song starts
     - [{ reg: $D404, value: 8 }]

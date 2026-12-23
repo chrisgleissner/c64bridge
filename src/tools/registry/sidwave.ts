@@ -13,12 +13,15 @@ import { createOperationHandlers, type GenericOperationMap, type GroupedOperatio
 /** Score operations that play on the machine; they belong to c64_sound. */
 export const PLAYBACK_OPS: ReadonlySet<string> = new Set(["play", "audition_sfx"]);
 
+/** The highest rate of the method `volume_fast`; the others end at 8000 Hz. */
+const MAX_SAMPLE_RATE = 10_000;
+
 const sampleRenderArgsSchema = objectSchema({
   description: "Render a SIDWAVE sample to WAV.",
   properties: {
     op: literalSchema("sample_render"),
     definition: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })),
-    rate: optionalSchema(numberSchema({ integer: true, minimum: 16, maximum: 8000 }), 4000),
+    rate: optionalSchema(numberSchema({ integer: true, minimum: 16, maximum: MAX_SAMPLE_RATE }), 4000),
     outputDir: optionalSchema(stringSchema({ minLength: 1 })),
   },
   required: ["op"],
@@ -33,7 +36,7 @@ const scoreOperations: GroupedOperationConfig[] = [
       try {
         const { definition, rate, outputDir } = sampleRenderArgsSchema.parse(rawArgs);
         if (ctx.signal?.aborted) return cancelledResult();
-        const sample = renderSample(definition ?? { kit: "kick" }, rate ?? 4000, hostSidwaveReadOptions);
+        const sample = renderSample(definition ?? { kit: "kick" }, rate ?? 4000, hostSidwaveReadOptions, MAX_SAMPLE_RATE);
         const dir = outputDir ? resolveHostPath(outputDir, { purpose: "write" }) : defaultHostOutputDir("artifacts", "samples");
         await mkdir(dir, { recursive: true });
         const outputPath = resolveHostChildPath(dir, `sample-${randomUUID()}.wav`);
