@@ -240,15 +240,16 @@ import net from "node:net";
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, display: process.env.DISPLAY ?? null }) + "\\n");
 if (${crashInConsole} && args.includes("-console")) process.kill(process.pid, "SIGABRT");
-else net.createServer((s) => s.on("data", () => {})).listen(Number(args[args.indexOf("-binarymonitoraddress") + 1].split(":")[1]), "127.0.0.1");
-// The text monitor notes its lines and answers a print.
+const binaryMonitor = () => net.createServer((s) => s.on("data", () => {})).listen(Number(args[args.indexOf("-binarymonitoraddress") + 1].split(":")[1]), "127.0.0.1");
+// The text monitor notes its lines and answers a print. It opens first, because an open binary monitor means that VICE is ready.
 const text = args.indexOf("-remotemonitoraddress");
-if (text > 0) net.createServer((s) => s.on("data", (data) => {
+if (text < 0) binaryMonitor();
+else net.createServer((s) => s.on("data", (data) => {
   for (const line of data.toString().split("\\n").filter(Boolean)) {
     if (line.startsWith("print $")) s.write("\\t" + parseInt(line.slice(7), 16) + "\\n(C:$e5cf) ");
     else fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ line }) + "\\n");
   }
-})).listen(Number(args[text + 1].split(":").at(-1)), "127.0.0.1");
+})).listen(Number(args[text + 1].split(":").at(-1)), "127.0.0.1", binaryMonitor);
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "package.json"), "{\"type\":\"module\"}");
   const names = ["FORCE_XVFB", "DISABLE_XVFB", "VICE_HEADLESS", "DISPLAY", "WAYLAND_DISPLAY"];
