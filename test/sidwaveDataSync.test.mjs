@@ -58,7 +58,7 @@ test("the quick card links to the specification resource and is served as a reso
   assert.equal(composeQuick("Summary of [sidwave.md](sidwave.md) and [sidwave.schema.json](sidwave.schema.json)."),
     "Summary of [sidwave specification](c64://sound/sidwave/spec) and [sidwave.schema.json](sidwave.schema.json).");
   const card = readKnowledgeResource("c64://sound/sidwave/quick", root).text;
-  assert.ok(card.startsWith("# SIDWave 1.7 quick card"));
+  assert.ok(card.startsWith("# SIDWave 1.8 quick card"));
   assert.ok(card.includes("(c64://sound/sidwave/spec)"));
   assert.ok(!card.includes("](sidwave.md)"));
   const spec = readKnowledgeResource("c64://sound/sidwave/spec", root).text;

@@ -927,9 +927,10 @@ test("check: src:SIDWAVE ranges are read in the pinned sidwave package, and the 
   const ANCHORS = {
     "data/sound/sidwave.md": {
       "SWV-016": ["lib:kick", "lib:snare", "lib:hat", "lib:bass_pluck", "lib:filter_bass", "lib:lead_pwm", "lib:chip_arp_major", "lib:chip_arp_minor"],
-      "SWV-081": ["# SIDWave language specification"],
       "SWV-295": ["`effects` maps up to 32 names"],
       "SWV-296": ["## Form", "## Dynamics"],
+      "SWV-307": ["| `on_voice` | 1..30 | 3 | With `oscillator`: the voice that plays the samples.", "8-bit samples through the oscillator of one SID voice", "The other voices and the filter are not affected.", "The player switches the display off while it"],
+      "SWV-308": ["plays the same 4-bit samples as `volume` in about half the CPU time", "The KERNAL is switched off while the song plays; the display stays on."],
     },
     "data/sound/sidwave-quick.md": {
       "SWV-296": ["## Form and dynamics"],

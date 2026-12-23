@@ -141,6 +141,9 @@ export const playDefinition: Definition = {
     if (backend === "vice" && !viceNamesSoundDevice()) warnings.push(SILENT_VICE_NOTE);
     if (format.id === "sid") {
       warnings.push(`VICE cannot start a SID file, so an approximate score was reconstructed from the first ${report?.horizon?.seconds} s and played (durationSeconds sets the length). On c64u or u2 the original SID plays unchanged.`);
+      if (parseSidFile(input.bytes).magic === "RSID") {
+        warnings.push("If this RSID plays samples, they are missing here. c64_sidwave op reconstruct with audible: true recovers them (slower); then play its score.");
+      }
     }
     const losses = converted ? lossReport(converted.losses, 15) : undefined;
     const title = document.song.title;

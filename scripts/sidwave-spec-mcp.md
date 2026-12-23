@@ -11,7 +11,7 @@ Statements about the `sidwave` command apply to the command line.
 The server offers `c64_sidwave` operations such as `validate`, `lint`, `format`, `compile`, `convert`, `compose`, `complete` and `reconstruct`. <!-- A:SWV-251 -->
 Paragraphs introduced by **c64bridge** describe the server.
 
-LLM → SIDWave (YAML) → MCP compiler → PRG or PSID → C64 / Ultimate / VICE playback
+LLM → SIDWave (YAML) → MCP compiler → PRG or SID → C64 / Ultimate / VICE playback
 
 <!-- after: ## Generating and completing scores -->
 **c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `c64_sidwave` `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
@@ -30,6 +30,7 @@ The next paragraph describes the command line.
 After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
 Other machine states use the normal PRG runner. <!-- A:SWV-263 -->
+A player with `volume_fast` or `oscillator` samples keeps the CPU and is not detached: the server resets the machine to stop or replace it. <!-- A:SWV-309 -->
 
 The capture harness at `scripts/sidwave-hil.mjs` in the c64bridge repository uses the same launcher. <!-- A:SWV-153 -->
 It starts recording before launching the score so the capture includes startup.

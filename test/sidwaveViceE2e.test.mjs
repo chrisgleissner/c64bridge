@@ -229,3 +229,35 @@ test("play starts a MIDI file, a MOD, a SIDWave score and a SID file on VICE", {
     await connection.close();
   }
 });
+
+// The fast volume method and the oscillator method run without the KERNAL, on their own NMI and IRQ vectors.
+for (const [method, sampleRegister] of [["volume_fast", 24], ["oscillator", 15]]) {
+  test(`a score with ${method} samples and notes plays on VICE, and silencing it brings BASIC back`, { skip: !enabled, timeout: 240_000 }, async (t) => {
+    assert.equal(await portInUse(), false, `port ${port} is in use; set VICE_PORT to a free port`);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-sidwave-digi-"));
+    const dump = path.join(work, "digi.dump");
+    const connect = connections(t, work);
+    const { client } = await connect(`-sounddev dump -soundarg ${dump}`);
+    const sidwave = {
+      sidwave: 1.8, title: "Digi", mode: "PAL", tempo: 126,
+      samples: { method, rate: 6000, defs: { kick: { kit: "kick" }, snare: { kit: "snare" } }, triggers: [{ sample: "kick", at_beat: [0, 2] }, { sample: "snare", at_beat: [1, 3] }] },
+      instruments: { arp: { waveform: "pulse", adsr: [0, 6, 9, 2] } },
+      voices: [
+        { id: 1, instrument: "arp", patterns: { a: { length: 0.5, groove: "E3 E3 G3 E3 D3 D3 B2 D3" } } },
+        { id: 2, instrument: "arp", patterns: { a: { length: 0.5, groove: "E2 E2 E3 E2 G2 G2 D2 D3" } } },
+      ],
+      timeline: [{ bars: 1, layers: { v1: "a", v2: "a" } }],
+    };
+    const reference = await sound(client, { op: "convert", sidwave, to: "vice-dump", durationSeconds: 5, outputPath: path.join(work, "reference.dump") });
+    const played = await sound(client, { op: "compile_play", sidwave });
+    assert.ok(played.sampleBytes > 0);
+    await delay(7000);
+    await sound(client, { op: "silence_all" });
+    const waited = await callTool(client, "c64_memory", { op: "wait_for_text", pattern: "READY.", timeoutMs: 20_000 });
+    assert.ok(waited, "BASIC is back after the reset");
+    await emulatorEnded();
+    const writes = fs.readFileSync(dump, "utf8").split("\n").filter((line) => Number(line.trim().split(/\s+/)[1]) === sampleRegister).length;
+    assert.ok(writes > 6000, `${writes} sample values reached the SID`);
+    t.diagnostic(`${method}: ${verifyNotes(reference.outputPath, dump)} notes verified, ${writes} writes to register ${sampleRegister}`);
+  });
+}

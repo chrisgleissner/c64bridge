@@ -36,7 +36,7 @@ export type Args = {
   name?: string; licence?: string; author?: string; fields?: Record<string, unknown>; durations?: string; includeOriginal?: boolean; rightsPermitted?: boolean;
   forDevice?: boolean; action?: string; semitones?: number; bpm?: number; factor?: number; order?: readonly string[];
   grid?: number; seed?: number; maxShift?: number; scope?: { voices?: string[]; sections?: string[] }; sids?: number;
-  budgetCycles?: number; budgetBytes?: number; allowChanges?: boolean; level?: "T0" | "T1" | "A0" | "A1"; ladder?: boolean;
+  budgetCycles?: number; budgetBytes?: number; allowChanges?: boolean; level?: "T0" | "T1" | "A0" | "A1"; ladder?: boolean; audible?: boolean;
   songlengthsPath?: string; stilPath?: string; hvscDir?: string; hvscPath?: string; sidIdPath?: string; style?: string;
   profile?: string; root?: string; cycleBudget?: number; bars?: number; voice?: number; target?: number; bass?: number;
   drums?: number; section?: string; after?: string; at?: number; harmony?: "arp" | "line"; instrument?: string; driverPath?: string; sfxPreset?: string; effect?: number;
@@ -118,6 +118,7 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
   allowChanges: flag("Allow lossy steps."),
   level: text({ enum: ["T0", "T1", "A0", "A1"] }),
   ladder: flag(),
+  audible: flag("Judge by what is heard, samples included."),
   songlengthsPath: text(),
   stilPath: text(),
   hvscDir: text(),
@@ -266,7 +267,7 @@ const RECOVERED = "Experimental recovery from register writes: an approximate sc
 const PARTIAL_IMPORTS: Readonly<Record<string, string>> = {
   abc: "ABC import is approximate: ornaments, chord symbols and voice overlays are omitted.",
   jch: "JCH import is approximate: the filter, most commands and per-voice looping are not imported.",
-  sf2: "SID Factory II import (driver 11) is approximate: playback differs from the original driver.",
+  sf2: "SID Factory II import (drivers 11 to 16) is approximate: playback differs from the original driver.",
   cheesecutter: "CheeseCutter import is approximate: playback differs from the original player.",
 };
 

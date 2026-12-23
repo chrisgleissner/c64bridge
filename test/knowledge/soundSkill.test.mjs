@@ -219,7 +219,7 @@ knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profile
   assert.equal("sections" in composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C4" }), true);
   assert.match(read("src/tools/audio.ts"), /composeScore\(\{\s*root: parsed\.root, style, seed: parsed\.seed, system,?\s*\}\)/);
   assert.match(read("src/tools/sidwaveOperations.ts"), /composeScore\(\{[^}]*style, seed, system/);
-  assert.match(read("src/sidwaveComposer.ts"), /generateSidwave\(\{ composer: 2,/);
+  assert.deepEqual(composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, generateSidwave({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, "the options reach the composer unchanged");
 });
 
 knowledgeTest(["SWV-278", "SWV-277"], "sample_render defaults to a kick at 4000 Hz and writes below artifacts/samples", () => {

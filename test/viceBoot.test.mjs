@@ -100,6 +100,26 @@ test("a stop at a checkpoint of the user ends the wait of a reset", async () => 
   assert.equal(machine.checkpoints.size, 0);
 });
 
+test("a VICE that plays sound is not run so fast that reSID gives up", async () => {
+  const run = async (settings) => {
+    const resources = new Map([["Speed", 100], ...Object.entries(settings)]);
+    let speed;
+    await atFullSpeed({
+      isOpen: true,
+      async resourceGet(name) { return { value: resources.get(name) }; },
+      async resourceSet(name, value) { resources.set(name, value); },
+    }, async () => { speed = resources.get("Speed"); });
+    return speed;
+  };
+  // reSID (resid/sid.cc) needs 125 * clock / samples < 16384, that is at least 7,803 samples a second on NTSC.
+  for (const rate of [48_000, 44_100, 22_050]) {
+    const speed = await run({ SoundDeviceName: "pulse", SoundSampleRate: rate });
+    assert.ok((125 * 1_022_730) / ((rate * 100) / speed) < 16_384, `${rate} Hz at ${speed} %`);
+    assert.ok(speed > 200, `${speed} % is still faster than the C64`);
+  }
+  assert.ok(await run({ SoundDeviceName: "dummy", SoundSampleRate: 48_000 }) > 10_000);
+});
+
 test("the speed and the redraw of VICE are put back, also after a failure", async () => {
   const resources = new Map([["Speed", 50], ["RefreshOnBreak", 1]]);
   const client = {
@@ -223,15 +243,16 @@ try { fs.writeFileSync("/proc/self/coredump_filter", "0"); } catch { /* no Linux
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, display: process.env.DISPLAY ?? null }) + "\\n");
 if (${crashInConsole} && args.includes("-console")) process.kill(process.pid, "SIGABRT");
-else net.createServer((s) => s.on("data", () => {})).listen(Number(args[args.indexOf("-binarymonitoraddress") + 1].split(":")[1]), "127.0.0.1");
-// The text monitor notes its lines and answers a print.
+const binaryMonitor = () => net.createServer((s) => s.on("data", () => {})).listen(Number(args[args.indexOf("-binarymonitoraddress") + 1].split(":")[1]), "127.0.0.1");
+// The text monitor notes its lines and answers a print. It opens first, because an open binary monitor means that VICE is ready.
 const text = args.indexOf("-remotemonitoraddress");
-if (text > 0) net.createServer((s) => s.on("data", (data) => {
+if (text < 0) binaryMonitor();
+else net.createServer((s) => s.on("data", (data) => {
   for (const line of data.toString().split("\\n").filter(Boolean)) {
     if (line.startsWith("print $")) s.write("\\t" + parseInt(line.slice(7), 16) + "\\n(C:$e5cf) ");
     else fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ line }) + "\\n");
   }
-})).listen(Number(args[text + 1].split(":").at(-1)), "127.0.0.1");
+})).listen(Number(args[text + 1].split(":").at(-1)), "127.0.0.1", binaryMonitor);
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "package.json"), "{\"type\":\"module\"}");
   const names = ["FORCE_XVFB", "DISABLE_XVFB", "VICE_HEADLESS", "DISPLAY", "WAYLAND_DISPLAY"];

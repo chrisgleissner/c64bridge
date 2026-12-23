@@ -6,6 +6,7 @@ import { compileSidwaveToPrg } from "sidwave/compiler";
 import { audioModule } from "../src/tools/audio.js";
 import { metaModule } from "../src/tools/meta/index.js";
 import { sidwaveSetupWarnings } from "../src/sidwavePlaybackConfig.js";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 const ADDRESSING = "SID Addressing";
 const SOCKETS = "SID Sockets Configuration";
@@ -273,6 +274,47 @@ test("stopping a configured digi PRG detaches its CIA2 NMI before restoring the 
   assert.equal(calls.at(-1)[0], "mem");
   assert.deepEqual(config, configBaseline);
 });
+
+// These sample methods keep the CPU and enter their interrupts through $FFFA and $FFFE, so the KERNAL vectors do not reach them.
+for (const method of ["volume_fast", "oscillator"]) {
+  const playing = () => {
+    const machine = hardware();
+    const doc = parseSidwave(score([{ id: "main", address: "$D400" }], {
+      sidwave: 1.8, samples: { method, rate: 6000, defs: { kick: { kit: "kick" } }, triggers: [{ sample: "kick", at_beat: [0] }] },
+    }));
+    const compiled = compileSidwaveToPrg(doc);
+    machine.memory.set(compiled.prg.subarray(2), compiled.loadAddress);
+    machine.memory.set([compiled.irqAddress & 255, compiled.irqAddress >> 8], 0x0314);
+    machine.memory.set([0x47, 0xfe], 0x0318);
+    const plain = parseSidwave(score([{ id: "main", address: "$D400" }]));
+    return { ...machine, doc, compiled, client: clientFor(machine.facade), plain, plainProgram: compileSidwaveToPrg(plain) };
+  };
+  const operations = (calls) => calls.map(([op]) => op).filter((op) => op === "run" || op === "reset");
+
+  knowledgeTest(["SWV-309"], `a player with ${method} samples is stopped by a reset, because it does not use the KERNAL vectors`, async () => {
+    const { client, doc, compiled, calls } = playing();
+    await client.playSidwave(doc, compiled);
+    await client.stopSidwavePlayback();
+    assert.deepEqual(operations(calls), ["run", "reset"]);
+  });
+
+  knowledgeTest(["SWV-309"], `silencing the SID stops a player with ${method} samples of an earlier session and says that it reset the machine`, async () => {
+    const { client, calls } = playing();
+    const result = await client.sidReset();
+    assert.deepEqual(result, { success: true, details: { stoppedSidwavePlayer: true, machineReset: true } });
+    assert.deepEqual(operations(calls), ["reset"]);
+  });
+
+  knowledgeTest(["SWV-309"], `a score is not written over a running player with ${method} samples`, async () => {
+    const earlier = playing();
+    await earlier.client.playSidwave(earlier.plain, earlier.plainProgram);
+    assert.deepEqual(operations(earlier.calls), ["run"], "a player of an earlier session");
+    const own = playing();
+    await own.client.playSidwave(own.doc, own.compiled);
+    await own.client.playSidwave(own.plain, own.plainProgram);
+    assert.deepEqual(operations(own.calls), ["run", "reset", "run"], "a player of this session");
+  });
+}
 
 test("parts of one UltiSID cannot request different hardware pans", async () => {
   const { facade, calls } = hardware();

@@ -23,7 +23,7 @@
     "then": { "properties": { "voices": { "minItems": 1 } } }
   }],
   "properties": {
-    "sidwave": { "type": ["number", "string"], "enum": [1.7, "1.7"], "description": "The language version. This release reads only 1.7." },
+    "sidwave": { "type": ["number", "string"], "enum": [1.7, "1.7", 1.8, "1.8"], "description": "The language version. Fields marked since 1.8 need 1.8." },
     "title": { "type": "string" },
     "author": { "type": "string" },
     "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "$ref": "#/$defs/tempoGrid" }], "description": "Beats (quarter notes) per minute or an exact frame grid." },
@@ -43,11 +43,13 @@
       "description": "One order list per voice instead of a timeline. Excludes timeline, sections, songs, loop_to, end and length_bars."
     },
     "mode": { "type": "string", "enum": ["PAL", "NTSC"] },
+    "call_rate": { "type": "number", "minimum": 16, "maximum": 480, "description": "Since 1.8: player calls per second instead of speed calls per video frame. Not with songs." },
+    "call_spacing": { "type": "array", "minItems": 2, "maxItems": 32, "items": { "type": "integer", "minimum": 1, "maximum": 32 }, "description": "Since 1.8, with call_rate: the relative distances between the player calls, repeated; call_rate is then the mean rate." },
     "meter": { "$ref": "#/$defs/meter", "default": 4, "description": "Song metre. 3 or 4 quarter notes per bar or a time signature." },
     "speed": { "type": "integer", "minimum": 1, "maximum": 8, "description": "Player calls per frame, 1 to 8." },
-    "global_table": { "type": "object", "additionalProperties": false, "required": ["steps"], "description": "Per-call values of the filter and volume registers of the SID; one SID, no songs and no effects.", "properties": { "loop": { "type": "integer", "minimum": 0, "description": "Step the table continues with after the last one; without it the last values are kept." }, "steps": { "type": "array", "minItems": 1, "maxItems": 2048, "items": { "type": "object", "additionalProperties": false, "properties": { "d415": { "type": "integer", "minimum": 0, "maximum": 255 }, "d416": { "type": "integer", "minimum": 0, "maximum": 255 }, "d416_add": { "type": "integer", "minimum": -255, "maximum": 255, "description": "Added to $D416 (modulo 256) in every call of the step." }, "d417": { "type": "integer", "minimum": 0, "maximum": 255 }, "d418": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Needs player.soft_start: false." }, "calls": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1 } } } } } },
-    "player": { "type": "object", "additionalProperties": false, "properties": { "soft_start": { "type": "boolean", "default": true, "description": "False removes the volume ramp over the first calls." }, "idle_writes": { "oneOf": [{ "type": "boolean" }, { "const": "control" }], "default": true, "description": "False stops the player from writing the registers of a voice that has not played a note yet; control writes only its control register." }, "init": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "type": "object", "additionalProperties": false, "required": ["reg", "value"], "properties": { "reg": { "description": "SID register $D400 to $D418, as a number or a string such as $D404.", "oneOf": [{ "type": "integer", "minimum": 54272, "maximum": 54296 }, { "type": "string", "pattern": "^\\$[dD]4[0-1][0-9a-fA-F]$" }] }, "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }, "description": "Register writes that init makes after clearing the SID." }, "start": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "array", "minItems": 0, "maxItems": 32, "items": { "type": "object", "additionalProperties": false, "required": ["reg", "value"], "properties": { "reg": { "description": "SID register $D400 to $D418, as a number or a string such as $D404.", "oneOf": [{ "type": "integer", "minimum": 54272, "maximum": 54296 }, { "type": "string", "pattern": "^\\$[dD]4[0-1][0-9a-fA-F]$" }] }, "value": { "type": "integer", "minimum": 0, "maximum": 255 } } } }, "description": "The register writes of the first player calls, one list per call, in order. The song starts after the last list." }}, "description": "Player options." },
-    "tuning": { "type": "object", "additionalProperties": false, "properties": { "cents": { "type": "number", "minimum": -100, "maximum": 100 }, "registers": { "type": "object", "propertyNames": { "pattern": "^[A-Ga-g][#b]?[0-7]$" }, "additionalProperties": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 65535 }, { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" }] } } }, "description": "Shift of every note in cents and exact frequency registers for single notes (C0 to B7), for the clock of mode." },
+    "global_table": { "type": "object", "additionalProperties": false, "required": ["steps"], "description": "Per-call values of the filter and volume registers of the SID; one SID (since 1.8 also per entry of sids), no songs and no effects.", "properties": { "loop": { "type": "integer", "minimum": 0, "description": "Step the table continues with after the last one; without it the last values are kept." }, "steps": { "type": "array", "minItems": 1, "maxItems": 8192, "items": { "type": "object", "additionalProperties": false, "properties": { "d415": { "type": "integer", "minimum": 0, "maximum": 255 }, "d416": { "type": "integer", "minimum": 0, "maximum": 255 }, "d416_add": { "type": "integer", "minimum": -255, "maximum": 255, "description": "Added to $D416 (modulo 256) in every call of the step." }, "d417": { "type": "integer", "minimum": 0, "maximum": 255 }, "d418": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Needs player.soft_start: false." }, "calls": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1 } } } } } },
+    "player": { "type": "object", "additionalProperties": false, "properties": { "soft_start": { "type": "boolean", "default": true, "description": "False removes the volume ramp over the first calls." }, "idle_writes": { "oneOf": [{ "type": "boolean" }, { "const": "control" }], "default": true, "description": "False stops the player from writing the registers of a voice that has not played a note yet; control writes only its control register." }, "steady_writes": { "type": "boolean", "default": false, "description": "1.8: true writes all registers of a call together at the start of the next call." }, "gate_first": { "oneOf": [{ "type": "boolean" }, { "const": "release" }], "default": false, "description": "1.8: true writes the control register of a voice before its attack/decay and sustain/release; release does so only when the gate goes off, and needs steady_writes." }, "gate_last": { "type": "boolean", "default": false, "description": "1.8, with steady_writes: writes the control register of a voice behind its frequency and pulse width, about 50 cycles after its envelope." }, "write_order": { "type": "array", "minItems": 4, "maxItems": 31, "uniqueItems": true, "items": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 30 }, { "const": "filter" }] }, "default": [1, 2, 3, "filter"], "description": "1.8, with steady_writes: the order in which a call writes the voices of each SID, or with more than three voices in the list those of all SIDs, with the filter and volume before or behind them." }, "write_gap": { "type": "integer", "minimum": 80, "maximum": 600, "description": "1.8, with steady_writes: cycles from the writes of one voice to those of the next." }, "init": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "type": "object", "additionalProperties": false, "required": ["reg", "value"], "properties": { "reg": { "description": "SID register $D400 to $D418, as a number or a string such as $D404.", "oneOf": [{ "type": "integer", "minimum": 54272, "maximum": 54296 }, { "type": "string", "pattern": "^\\$[dD]4[0-1][0-9a-fA-F]$" }] }, "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }, "description": "Register writes that init makes after clearing the SID." }, "start": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "array", "minItems": 0, "maxItems": 32, "items": { "type": "object", "additionalProperties": false, "required": ["reg", "value"], "properties": { "reg": { "description": "SID register $D400 to $D418, as a number or a string such as $D404.", "oneOf": [{ "type": "integer", "minimum": 54272, "maximum": 54296 }, { "type": "string", "pattern": "^\\$[dD]4[0-1][0-9a-fA-F]$" }] }, "value": { "type": "integer", "minimum": 0, "maximum": 255 } } } }, "description": "The register writes of the first player calls, one list per call, in order. The song starts after the last list." }}, "description": "Player options." },
+    "tuning": { "type": "object", "additionalProperties": false, "properties": { "cents": { "oneOf": [{ "type": "number", "minimum": -100, "maximum": 100 }, { "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[A-G][#b]?$" }, "additionalProperties": { "type": "number", "minimum": -100, "maximum": 100 } }], "description": "A shift of every note, or since 1.8 a shift per note name, the same in every octave." }, "registers": { "type": "object", "propertyNames": { "pattern": "^[A-Ga-g][#b]?[0-7]$" }, "additionalProperties": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 65535 }, { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" }] } } }, "description": "Shift of every note in cents and exact frequency registers for single notes (C0 to B7), for the clock of mode." },
     "cpu": { "type": "string", "enum": ["turbo"] },
     "kit": { "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[A-Za-z]$" }, "additionalProperties": { "$ref": "#/$defs/instrumentRef" }, "description": "Default kit for drums.steps; the keys are also groove and motif tokens that play the instrument at C3." },
     "sections": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" }, "additionalProperties": { "$ref": "#/$defs/section" }, "description": "Named sections used by the timeline." },
@@ -180,6 +182,8 @@
           "name": { "type": "string" },
           "instrument": { "$ref": "#/$defs/instrumentRef" },
           "detune": { "$ref": "#/$defs/detune" },
+          "swing": { "$ref": "#/$defs/partSwing" },
+          "feel": { "$ref": "#/$defs/feel" },
           "echo": { "$ref": "#/$defs/echo" },
           "unison": { "$ref": "#/$defs/unison" },
           "follow": { "$ref": "#/$defs/follow" },
@@ -222,7 +226,10 @@
                   "oneOf": [{ "required": ["groove"] }, { "required": ["drums"] }],
                   "properties": {
                     "bars": { "type": "integer", "minimum": 1, "description": "Checked against the pattern length." },
-                    "groove": { "oneOf": [{ "type": "string", "description": "Space-separated tokens [/]NOTE[!][@inst], kit keys, - ~ | and ( ) slurs." }, { "type": "array", "items": { "anyOf": [{ "$ref": "#/$defs/note" }, { "type": "string", "pattern": "^[A-Ga-g][#b]?[0-7]@[^@]+$" }, { "enum": ["-", ".", "r", "rest"], "description": "A rest." }, { "enum": ["~", "_", null], "description": "A tie. YAML reads an unquoted ~ as null, which is also a tie." }, { "$ref": "#/$defs/grooveEntry" }, { "$ref": "#/$defs/chordArp" }, { "type": "string", "pattern": "^[A-G][#b]?[A-Za-z0-9+]*@arp$" }, { "type": "string", "description": "Compact token run, for example \"(A4 C5) | D5!\"." }] }, "minItems": 1 }] },
+                    "groove": { "oneOf": [{ "type": "string", "description": "Space-separated tokens [/]NOTE[!][@inst], kit keys, - ~ | and ( ) slurs. Since 1.8 also cents (E4-50c), lengths in steps (C4*1.5), tuplets ([C4 D4 E4]) grace notes ({B4}C5), chords (C4:m7) and drum attacks (k&C2)." }, { "type": "array", "items": { "anyOf": [{ "$ref": "#/$defs/note" }, { "type": "string", "pattern": "^[A-Ga-g][#b]?[0-7]@[^@]+$" }, { "enum": ["-", ".", "r", "rest"], "description": "A rest." }, { "enum": ["~", "_", null], "description": "A tie. YAML reads an unquoted ~ as null, which is also a tie." }, { "$ref": "#/$defs/grooveEntry" }, { "$ref": "#/$defs/chordArp" }, { "type": "string", "pattern": "^[A-G][#b]?[A-Za-z0-9+]*@arp$" }, { "type": "string", "description": "Compact token run, for example \"(A4 C5) | D5!\"." }] }, "minItems": 1 }] },
+                    "swing": { "$ref": "#/$defs/partSwing" },
+                    "feel": { "$ref": "#/$defs/feel" },
+                    "gate_off": { "$ref": "#/$defs/gateOff" },
                     "drums": { "$ref": "#/$defs/drums" },
                     "length": { "$ref": "#/$defs/length" },
                     "transpositions": { "$ref": "#/$defs/transpositions" },
@@ -265,7 +272,7 @@
       "type": "object", "required": ["sidwave", "library"], "additionalProperties": false,
       "description": "A SIDWave library file: metadata and the maps instruments, patterns and effects, with no voices or timeline. Validate library files against this definition.",
       "properties": {
-        "sidwave": { "enum": [1.7, "1.7"] },
+        "sidwave": { "enum": [1.7, "1.7", 1.8, "1.8"] },
         "library": {
           "type": "object", "required": ["name", "version", "licence", "provenance"], "additionalProperties": false,
           "properties": {
@@ -286,16 +293,16 @@
       }
     },
     "meter": {
-      "description": "3 or 4 (quarter notes per bar), or a time signature, optionally with groups of the denominator unit that add up to the numerator. A beat stays a quarter note, so a 7/8 bar lasts 3.5 beats.",
+      "description": "3 or 4 (quarter notes per bar), or a time signature, optionally with groups of the denominator unit that add up to the numerator. A beat stays a quarter note, so a 7/8 bar lasts 3.5 beats. Up to 1.7 only 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8 are allowed.",
       "oneOf": [
         { "enum": [3, 4] },
-        { "enum": ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"] },
+        { "type": "string", "pattern": "^([1-9]|[12][0-9]|3[0-2])/(2|4|8|16)$" },
         {
           "type": "object",
           "required": ["sig"],
           "properties": {
-            "sig": { "enum": ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"] },
-            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "description": "Defaults: 5/4 3+2, 6/8 3+3, 7/8 2+2+3, 9/8 3+3+3, 12/8 3+3+3+3, otherwise one per beat." }
+            "sig": { "type": "string", "pattern": "^([1-9]|[12][0-9]|3[0-2])/(2|4|8|16)$" },
+            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "description": "Defaults: 5/4 3+2, 6/8 3+3, 7/8 2+2+3, 9/8 3+3+3, 12/8 3+3+3+3, otherwise one per beat, or since 1.8 for eighths and sixteenths threes, or twos and a last three." }
           },
           "additionalProperties": false
         }
@@ -327,7 +334,7 @@
         "use": { "type": "string", "description": "A named section whose fields this entry overrides (layers merge per voice)." },
         "section": { "type": "string" },
         "meter": { "$ref": "#/$defs/meter", "description": "The metre of this entry; bars and bar lines in the entry follow it." },
-        "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "type": "object", "required": ["to"], "properties": { "to": { "type": "number", "minimum": 30, "maximum": 900 } }, "additionalProperties": false }, { "$ref": "#/$defs/tempoGrid" }], "description": "BPM for this entry, or { to } for a linear change over the entry. Or a frame grid { frames, row }." },
+        "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "type": "object", "required": ["to"], "properties": { "from": { "type": "number", "minimum": 30, "maximum": 900, "description": "Since 1.8; default is the song tempo." }, "to": { "type": "number", "minimum": 30, "maximum": 900 } }, "additionalProperties": false }, { "$ref": "#/$defs/tempoGrid" }], "description": "BPM for this entry, or { to } for a linear change over the entry. Or a frame grid { frames, row }." },
         "swing": { "type": "number", "minimum": 0.5, "maximum": 0.75 },
         "bars": { "type": "integer", "minimum": 1, "description": "Optional: defaults to the longest layer's single pass." },
         "transpose": { "type": "integer", "minimum": -96, "maximum": 96, "description": "Semitones; drums, kit tokens and absolute table notes are exempt." },
@@ -400,17 +407,11 @@
       "additionalProperties": false
     },
     "bend": {
-      "type": "object",
-      "required": ["to", "frames"],
-      "properties": {
-        "to": { "anyOf": [
-          { "$ref": "#/$defs/note" },
-          { "type": "integer", "minimum": -48, "maximum": 48 },
-          { "type": "string", "pattern": "^[+-]?[0-9]+$" }
-        ] },
-        "frames": { "type": "integer", "minimum": 1, "maximum": 255 }
-      },
-      "additionalProperties": false
+      "oneOf": [
+        { "type": "object", "required": ["to", "frames"], "properties": { "to": { "$ref": "#/$defs/bendTarget" }, "frames": { "type": "integer", "minimum": 1, "maximum": 255 } }, "additionalProperties": false },
+        { "$ref": "#/$defs/bendPoint" },
+        { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/bendPoint" } }
+      ]
     },
     "hardRestart": {
       "type": "object",
@@ -418,7 +419,10 @@
         "frames": { "type": "integer", "minimum": 0, "maximum": 255 },
         "adsr": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 15 }, "minItems": 4, "maxItems": 4 },
         "test": { "type": "boolean", "default": false },
-        "wave": { "const": "none", "description": "The restart calls hold no waveform bits." }
+        "wave": { "enum": ["none", "tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse"], "description": "Waveform of the restart calls; none holds no waveform bits. Since 1.8 any waveform of a wavetable step. Without it the waveform of the note before stays." },
+        "regate": { "oneOf": [{ "type": "boolean" }, { "type": "integer", "minimum": 1, "maximum": 2500 }], "default": false, "description": "Since 1.8, with frames: 0: the gate goes off and on again in the player call of the attack; a number is the time in cycles that it stays off, with adsr." },
+        "start_level": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Since 1.8: level of 255 to which the envelope jumps before the attack begins." },
+        "late_start": { "type": "boolean", "default": false, "description": "Since 1.8: the attack begins about 33 ms after the gate." }
       },
       "additionalProperties": false
     },
@@ -426,7 +430,10 @@
       "type": "object",
       "required": ["rate"],
       "properties": {
-        "rate": {"type": "integer", "minimum": 16, "maximum": 8000},
+        "rate": {"type": "integer", "minimum": 16, "maximum": 10000, "description": "Above 8000 only with method: volume_fast."},
+        "method": { "enum": ["volume", "volume_fast", "oscillator"], "default": "volume", "description": "Since 1.8. volume_fast takes about half the CPU time of volume and plays 4000 to 10000 Hz on one SID. oscillator plays 8 bits through the oscillator of the SID voice on_voice." },
+        "on_voice": { "type": "integer", "minimum": 1, "maximum": 30, "default": 3, "description": "Since 1.8, with method: oscillator: the voice that plays the samples." },
+        "bits": { "enum": [4, 8], "default": 8, "description": "Since 1.8, with method: oscillator: 4 stores each sample as steps between its 8-bit values and halves its size." },
         "defs": {
           "type": "object",
           "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
@@ -515,26 +522,37 @@
     "sampleDefinition": {
       "type": "object",
       "properties": {
+        "of": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", "description": "Since 1.8, with method: volume_fast: the sample whose memory this one shares." },
+        "skip": { "type": "integer", "minimum": 2, "multipleOf": 2, "description": "Since 1.8, with of: the samples left out at the start." },
         "synth": {"$ref": "#/$defs/sampleSynth"},
         "file": {"type": "string", "minLength": 1},
         "file_rate": {"type": "integer", "minimum": 1, "maximum": 4294967295},
         "b64": {"type": "string", "minLength": 1},
         "base64": {"type": "string", "minLength": 1},
         "hex": {"type": "string", "minLength": 1},
+        "levels": { "type": "string", "pattern": "^[A-Za-z0-9+/]+={0,2}$", "description": "Since 1.8, with method: oscillator: base64 text of the exact 8-bit values." },
         "kit": {"enum": ["kick", "snare", "clap", "hat", "tom", "zap"]},
         "loop": {"type": "boolean"},
         "dither": {"enum": ["none", "tpdf", "shaped"]},
         "gain_db": {"type": "number", "minimum": -96, "maximum": 48},
-        "trim": {"type": "boolean"}
+        "trim": {"type": "boolean"},
+        "slices": { "type": "integer", "minimum": 2, "maximum": 64, "description": "Since 1.8: defines name.1 to name.n, equal parts of the sample." },
+        "slice": { "$ref": "#/$defs/sampleSlice" },
+        "start_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "end_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "reverse": { "type": "boolean", "description": "Since 1.8: plays the sample backwards." }
       },
       "additionalProperties": false,
+      "dependentRequired": { "of": ["skip"], "skip": ["of"] },
       "oneOf": [
         {"required": ["synth"]},
         {"required": ["file"]},
         {"required": ["b64"]},
         {"required": ["base64"]},
         {"required": ["hex"]},
-        {"required": ["kit"]}
+        {"required": ["levels"]},
+        {"required": ["kit"]},
+        {"required": ["of"]}
       ]
     },
     "sampleTrigger": {
@@ -546,11 +564,16 @@
         "b64": {"type": "string", "minLength": 1},
         "base64": {"type": "string", "minLength": 1},
         "hex": {"type": "string", "minLength": 1},
+        "levels": { "type": "string", "pattern": "^[A-Za-z0-9+/]+={0,2}$", "description": "Since 1.8, with method: oscillator: base64 text of the exact 8-bit values." },
         "kit": {"enum": ["kick", "snare", "clap", "hat", "tom", "zap"]},
         "loop": {"type": "boolean"},
         "dither": {"enum": ["none", "tpdf", "shaped"]},
         "gain_db": {"type": "number", "minimum": -96, "maximum": 48},
         "trim": {"type": "boolean"},
+        "slice": { "$ref": "#/$defs/sampleSlice" },
+        "start_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "end_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "reverse": { "type": "boolean", "description": "Since 1.8: plays the sample backwards." },
         "sid": {"$ref": "#/$defs/sidId"},
         "sample": {"type": "string", "minLength": 1},
         "at": {
@@ -596,6 +619,7 @@
             {"required": ["b64"]},
             {"required": ["base64"]},
             {"required": ["hex"]},
+        {"required": ["levels"]},
             {"required": ["kit"]}
           ]
         }
@@ -619,7 +643,7 @@
         "osc": {"enum": ["sine", "triangle", "square", "saw", "noise"]},
         "freq": {"anyOf": [{"type": "number", "minimum": 0.01, "maximum": 100000}, {"type": "string", "pattern": "^[A-Ga-g][#b]?-?[0-9]$"}]},
         "to": {"anyOf": [{"type": "number", "minimum": 0.01, "maximum": 100000}, {"type": "string", "pattern": "^[A-Ga-g][#b]?-?[0-9]$"}]},
-        "ms": {"type": "number", "minimum": 0.1, "maximum": 120000},
+        "ms": {"type": "number", "minimum": 0.1, "maximum": 100000},
         "gain": {"type": "number", "minimum": 0, "maximum": 16},
         "duty": {"type": "number", "minimum": 0.01, "maximum": 0.99},
         "layers": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/sampleLayer"}},
@@ -628,10 +652,10 @@
         "env": {
           "type": "object",
           "properties": {
-            "a": {"type": "number", "minimum": 0, "maximum": 120000},
-            "d": {"type": "number", "minimum": 0, "maximum": 120000},
+            "a": {"type": "number", "minimum": 0, "maximum": 100000},
+            "d": {"type": "number", "minimum": 0, "maximum": 100000},
             "s": {"type": "number", "minimum": 0, "maximum": 1},
-            "r": {"type": "number", "minimum": 0, "maximum": 120000}
+            "r": {"type": "number", "minimum": 0, "maximum": 100000}
           },
           "additionalProperties": false
         },
@@ -658,7 +682,7 @@
         "osc": {"enum": ["sine", "triangle", "square", "saw", "noise"]},
         "freq": {"anyOf": [{"type": "number", "minimum": 0.01, "maximum": 100000}, {"type": "string", "pattern": "^[A-Ga-g][#b]?-?[0-9]$"}]},
         "to": {"anyOf": [{"type": "number", "minimum": 0.01, "maximum": 100000}, {"type": "string", "pattern": "^[A-Ga-g][#b]?-?[0-9]$"}]},
-        "ms": {"type": "number", "minimum": 0.1, "maximum": 120000},
+        "ms": {"type": "number", "minimum": 0.1, "maximum": 100000},
         "gain": {"type": "number", "minimum": 0, "maximum": 16},
         "duty": {"type": "number", "minimum": 0.01, "maximum": 0.99}
       },
@@ -674,7 +698,8 @@
         "model": { "enum": ["6581", "8580"] },
         "pan": { "type": "string", "pattern": "^(Center|(Left|Right) [1-5])$" },
         "volume": { "type": "integer", "minimum": 0, "maximum": 15, "default": 15 },
-        "filter": { "$ref": "#/$defs/sidFilter" }
+        "filter": { "$ref": "#/$defs/sidFilter" },
+        "global_table": { "$ref": "#/properties/global_table", "description": "1.8: the filter and volume registers of this SID per player call." }
       },
       "additionalProperties": false
     },
@@ -721,8 +746,12 @@
     "instrument": {
       "type": "object",
       "properties": {
+        "extends": { "$ref": "#/$defs/instrumentRef", "description": "Since 1.8: takes every field that this instrument does not write from another instrument." },
         "waveform": { "type": "string", "enum": ["pulse", "saw", "sawtooth", "tri", "triangle", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"] },
         "wave": { "type": "string", "enum": ["pulse", "saw", "sawtooth", "tri", "triangle", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"], "description": "Alias of waveform." },
+        "detune": { "type": "number", "minimum": -100, "maximum": 100, "description": "Since 1.8: cents added to every note." },
+        "gate_off": { "$ref": "#/$defs/gateOff" },
+        "release_start": { "enum": ["at_once", "late"], "description": "Since 1.8: the release begins with the gate, or about 33 ms after the gate goes off." },
         "ring": { "type": "boolean", "description": "Ring modulation bit in every note of the instrument." },
         "sync": { "type": "boolean", "description": "Hard sync bit in every note of the instrument." },
         "adsr": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 15 }, "minItems": 4, "maxItems": 4 },
@@ -761,9 +790,13 @@
       "oneOf": [
         { "$ref": "#/$defs/jumpStep" },
         { "type": "object", "not": { "required": ["jump"] }, "properties": {
-          "wave": { "type": "string", "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "none"], "description": "none: no waveform bits." },
+          "wave": { "type": "string", "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse", "none"], "description": "none: no waveform bits." },
           "test": { "type": "boolean" }, "gate": { "type": "boolean", "default": true }, "ring": { "type": "boolean" }, "sync": { "type": "boolean" },
-          "note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7]|hold)$", "description": "hold: keep the frequency register from before the step." },
+          "note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7]|hold|chord)$", "description": "hold: keep the frequency register from before the step. chord (since 1.8): one step per tone of the chord of the note." },
+          "order": { "enum": ["up", "down", "updown"], "default": "up", "description": "Since 1.8, with note: chord." },
+          "octaves": { "type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "Since 1.8, with note: chord." },
+          "cents": { "type": "number", "minimum": -100, "maximum": 100, "description": "Since 1.8: offset from the pitch of the step." },
+          "add": { "type": "integer", "minimum": -32768, "maximum": 32767, "description": "Since 1.8: added to the frequency register on every frame of the step. Cannot be combined with note, reg, slide_to or cents." },
           "frames": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1, "description": "Video frames." },
           "calls": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Player calls instead of frames." },
           "slide_to": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7])$", "description": "Linear pitch slide reaching the target on the last call of the step." },
@@ -811,6 +844,8 @@
         "volume": { "type": "integer", "minimum": 0, "maximum": 15 }
       }
     },
+    "rampCurve": { "enum": ["linear", "exp", "ease"], "default": "linear", "description": "Since 1.8: the shape of a ramp." },
+    "addEvery": { "type": "integer", "minimum": 1, "maximum": 31, "default": 1, "description": "Since 1.8: the add happens on every nth frame of the step." },
     "filterType": { "enum": ["lowpass", "bandpass", "highpass", "lowpass+bandpass", "lowpass+highpass", "bandpass+highpass", "all"], "description": "lowpass+bandpass is $30." },
     "route": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 3 }, "description": "Local channels of the SID routed through the filter ($D417 low nibble)." },
     "portamentoAdd": { "type": "object", "required": ["add"], "additionalProperties": false, "properties": { "add": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Frequency register units per frame toward the target." } } },
@@ -831,7 +866,8 @@
             "steps": { "type": "array", "minItems": 1, "maxItems": 255, "items": { "$ref": "#/$defs/pulsetableStep" } },
             "loop": { "type": "integer", "minimum": 0, "maximum": 254 },
             "reset": { "type": "boolean", "default": true, "description": "False keeps the table running across attacks." },
-            "wrap": { "type": "boolean", "default": false, "description": "Add steps wrap modulo 4096 instead of clamping to 1..4094." }
+            "wrap": { "type": "boolean", "default": false, "description": "Add steps wrap modulo 4096 instead of clamping to 1..4094." },
+            "continue": { "type": "boolean", "default": false, "description": "Since 1.8: a note start keeps the current pulse width, so an add step goes on from the note before." }
           },
           "additionalProperties": false
         }
@@ -839,13 +875,16 @@
     },
     "pulsetableStep": {
       "type": "object",
-      "oneOf": [{ "required": ["set"] }, { "required": ["add"] }, { "$ref": "#/$defs/jumpStep" }],
-      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." }, "add": { "anyOf": [{ "required": ["frames"] }, { "required": ["calls"] }], "description": "An add step needs a duration: frames or calls." } },
+      "oneOf": [{ "required": ["set"] }, { "required": ["add"] }, { "required": ["to", "frames"] }, { "$ref": "#/$defs/jumpStep" }],
+      "dependentSchemas": { "to": { "not": { "anyOf": [{ "required": ["calls"] }, { "required": ["every"] }] } }, "curve": { "required": ["to"] }, "every": { "required": ["add"] }, "jump": { "maxProperties": 1, "description": "A jump step has no other fields." }, "add": { "anyOf": [{ "required": ["frames"] }, { "required": ["calls"] }], "description": "An add step needs a duration: frames or calls." } },
       "properties": {
         "jump": { "$ref": "#/$defs/jump" },
-        "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "Accepts the integer 0." },
-        "add": { "type": "integer", "minimum": -2048, "maximum": 2047 },
-        "frames": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Video frames." },
+        "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "number", "minimum": 0, "maximum": 4094 }], "description": "Accepts the integer 0. Since 1.8 a width above 1 can have a fraction." },
+        "add": { "type": "number", "minimum": -2048, "maximum": 2047, "description": "Since 1.8 with a fraction, in units of 1/256." },
+        "to": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "Since 1.8: a ramp from the current width to this one in frames." },
+        "curve": { "$ref": "#/$defs/rampCurve" },
+        "every": { "$ref": "#/$defs/addEvery" },
+        "frames": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "Video frames, at most 255 without to." },
         "calls": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Player calls instead of frames." }
       },
       "additionalProperties": false
@@ -867,13 +906,16 @@
     },
     "filtertableStep": {
       "type": "object",
-      "oneOf": [{ "required": ["cutoff"] }, { "required": ["add"] }, { "$ref": "#/$defs/jumpStep" }],
-      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." } },
+      "oneOf": [{ "required": ["cutoff"] }, { "required": ["add"] }, { "required": ["to", "frames"] }, { "$ref": "#/$defs/jumpStep" }],
+      "dependentSchemas": { "to": { "not": { "anyOf": [{ "required": ["calls"] }, { "required": ["every"] }] } }, "curve": { "required": ["to"] }, "every": { "required": ["add"] }, "jump": { "maxProperties": 1, "description": "A jump step has no other fields." } },
       "properties": {
         "jump": { "$ref": "#/$defs/jump" },
         "cutoff": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2047 }, { "$ref": "#/$defs/hz" }] },
         "add": { "type": "integer", "minimum": -2048, "maximum": 2047 },
-        "frames": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Video frames." },
+        "to": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2047 }, { "$ref": "#/$defs/hz" }], "description": "Since 1.8: a ramp from the current cutoff to this one in frames." },
+        "curve": { "$ref": "#/$defs/rampCurve" },
+        "every": { "$ref": "#/$defs/addEvery" },
+        "frames": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "Video frames, at most 255 without to." },
         "calls": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Player calls instead of frames." },
         "resonance": { "type": "integer", "minimum": 0, "maximum": 15 },
         "type": { "$ref": "#/$defs/filterType" },
@@ -899,10 +941,19 @@
       "type": "object",
       "required": ["note"],
       "if": { "properties": { "note": { "enum": ["~", "_"] } } },
-      "then": { "required": ["set"], "maxProperties": 2 },
+      "then": { "anyOf": [{ "required": ["set"] }, { "required": ["len"] }, { "required": ["bend"] }, { "required": ["fermata"] }], "propertyNames": { "enum": ["note", "set", "len", "bend", "fermata"] } },
       "else": { "dependentSchemas": { "set": { "required": ["legato"], "properties": { "legato": { "const": true } } } } },
       "properties": {
-        "note": { "oneOf": [{ "$ref": "#/$defs/note" }, { "enum": ["~", "_"], "description": "A tie in object form, which carries set." }] },
+        "note": { "oneOf": [{ "$ref": "#/$defs/pitch" }, { "enum": ["~", "_"], "description": "A tie in object form, which carries set, or since 1.8 len, bend or fermata." }, { "enum": ["-", ".", "r", "rest"], "description": "Since 1.8: a rest with len or fermata." }, { "type": "string", "pattern": "^[A-Za-z]$", "description": "Since 1.8: a kit key." }] },
+        "cents": { "type": "number", "minimum": -100, "maximum": 100, "description": "Since 1.8: offset from the note." },
+        "late": { "type": "integer", "minimum": -64, "maximum": 64, "description": "Since 1.8: player calls by which the note sounds late, or early when negative." },
+        "fermata": { "type": "number", "exclusiveMinimum": 0, "maximum": 64, "description": "Since 1.8: beats that every voice waits at the end of the note." },
+        "grace": { "oneOf": [{ "type": "string" }, { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/pitch" } }], "description": "Since 1.8: grace notes in front of the note." },
+        "trill": { "$ref": "#/$defs/trill" },
+        "chord": { "oneOf": [{ "type": "string", "pattern": "^[a-z0-9+M]*$" }, { "type": "array", "minItems": 1, "maxItems": 32, "items": { "type": "integer", "minimum": -48, "maximum": 48 } }], "description": "Since 1.8: a chord quality or semitones; the note is the root and the instrument plays the tones." },
+        "hit": { "oneOf": [{ "$ref": "#/$defs/instrumentRef" }, { "type": "object", "required": ["inst"], "properties": { "inst": { "$ref": "#/$defs/instrumentRef" }, "frames": { "type": "integer", "minimum": 1, "maximum": 64, "default": 8 } }, "additionalProperties": false }], "description": "Since 1.8: the attack of a drum in front of the note, on the same channel." },
+        "with": { "$ref": "#/$defs/instrument", "description": "Since 1.8: instrument fields that are replaced for this note." },
+        "roll": { "type": "integer", "minimum": 2, "maximum": 64, "description": "Since 1.8: number of equal strokes that fill the note." },
         "set": { "$ref": "#/$defs/setFields", "description": "Changes at the first call of a tie or of a legato note." },
         "inst": { "$ref": "#/$defs/instrumentRef" },
         "len": { "$ref": "#/$defs/length" },
@@ -922,7 +973,7 @@
     },
     "drums": {
       "type": "object",
-      "required": ["kit", "steps"],
+      "required": ["steps"],
       "properties": {
         "kit": {
           "type": "object",
@@ -951,7 +1002,15 @@
       "not": { "required": ["depth", "depth_reg"] },
       "additionalProperties": false
     },
-    "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 64, "description": "Beats per entry (default 1)." },
+    "length": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 64 }, { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?/[0-9]+$" }], "description": "Beats per entry (default 1); since 1.8 also a fraction such as 1/3." },
+    "gateOff": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Since 1.8: frames to release the gate before the end of every note; the note overrides the pattern and the pattern the instrument." },
+    "partSwing": { "type": "number", "minimum": 0.25, "maximum": 0.75, "description": "Since 1.8: replaces the swing of the song for this voice or pattern." },
+    "feel": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": -64, "maximum": 64 }, "description": "Since 1.8: player calls by which each pattern step sounds late (positive) or early, repeated." },
+    "sampleSlice": { "type": "string", "pattern": "^[0-9]+/[0-9]+$", "description": "Since 1.8: one of up to 64 equal parts of the sample, such as 3/8." },
+    "pitch": { "type": "string", "pattern": "^[A-Ga-g][#b]?[0-7]([+-][0-9]+(\\.[0-9]+)?c)?$", "description": "A note, since 1.8 with an offset in cents such as E4-50c." },
+    "bendTarget": { "anyOf": [{ "$ref": "#/$defs/pitch" }, { "type": "number", "minimum": -48, "maximum": 48 }, { "type": "string", "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$" }] },
+    "bendPoint": { "type": "object", "required": ["to", "beats"], "properties": { "to": { "$ref": "#/$defs/bendTarget" }, "beats": { "$ref": "#/$defs/length" } }, "additionalProperties": false, "description": "Since 1.8: a glide to a pitch in beats." },
+    "trill": { "oneOf": [{ "$ref": "#/$defs/bendTarget" }, { "type": "object", "required": ["to"], "properties": { "to": { "$ref": "#/$defs/bendTarget" }, "rate": { "type": "number", "minimum": 1, "maximum": 32, "default": 8 } }, "additionalProperties": false }], "description": "Since 1.8: the note alternates with another one, rate notes per beat." },
     "transpositions": { "type": "array", "items": { "type": "integer", "minimum": -48, "maximum": 48 }, "minItems": 1 },
     "fx": {
       "type": "object",

@@ -23,6 +23,7 @@ A PRG runs as it is. On `c64u` and `u2` a SID file plays unchanged through the f
 Report `summary`, every loss and warning, and the saved paths.
 `approximate: true` means a reconstruction (a SID file on VICE) or a partial importer (ABC, JCH, SID Factory II, CheeseCutter): say so with `warnings`. <!-- A:SWV-004 -->
 For a SID file on VICE set `durationSeconds` for more than the first 30 s. <!-- A:SWV-005 -->
+If the tune is an RSID that plays samples, they are missing on VICE; recover them as in the archivist walkthrough, step 6. <!-- A:SWV-304 -->
 Pass `from` only when detection fails. <!-- A:SWV-006 -->
 Pass `configure: true` for more than three voices on an Ultimate. <!-- A:SWV-007 -->
 Edit the saved score with `op: "transform"` or `op: "retarget"` and play it again.
@@ -111,7 +112,7 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 
 1. Execute `c64_sidwave` with `op: "compose"` (`style`, `seed`, `cycleBudget`, `outputPath`), or write a score with `songs`. <!-- A:SWV-060 -->
-2. For sound effects, edit the score file: set `sidwave: "1.7"` and add top-level `effects`. Read `c64://sound/sidwave/spec#effects`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-295 -->
+2. For sound effects, edit the score file: add top-level `effects`. Read `c64://sound/sidwave/spec#effects`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-295 -->
 
 ```yaml
 effects:
@@ -183,14 +184,20 @@ phase:   .byte 0
 3. To listen, execute `c64_sidwave` with `op: "render"` for the original (`action` mix), and `action: "solo"` with `voice` 1, 2 and 3. Voice audio comes from a reconstructed score and is diagnostic. <!-- A:SWV-072 -->
 4. `op: "play"` starts the original SID on `c64u` and `u2`. On `vice` it plays an approximate reconstruction of the first 30 s (`durationSeconds` sets more). <!-- A:SWV-073 -->
 5. For an editable score execute `c64_sidwave` with `op: "reconstruct"`, the `song` and a `durationSeconds` horizon. Report the `verdict` and horizon unchanged: `strict_exact` (same register writes at the same calls), `register_state_exact` (same register state, timing of writes differs), `differs` (see `fdiff.differingClasses`) or `recompile_failed` (see `compile.error` and try a shorter horizon). Never call a result exact without that verdict. For a second opinion use `op: "compare"` with `inputPath` the SID, `comparePath` the score and a `level`. <!-- A:SWV-074 -->
+6. For a score that aims at the same sound, samples included, instead of the same register writes, use `op: "reconstruct"` with `audible: true`. It takes longer (up to about a minute for 30 s of music), so run it as a task. <!-- A:SWV-305 -->
+   Then execute the call in its `next` field, a `compare` with `audible: true`. Its verdict is `identical`, `transparent` (every calculated difference lies below the hearing thresholds) or `audible`, with a score from 0 to 100 and the places that differ most. <!-- A:SWV-306 -->
+   Report it as a calculated result that was not checked with listeners, and never say that nobody hears a difference. Correct the score at the named places and compare again; `level: "T0"` compares only the registers and is faster for these repeats.
 
 ## Validation
 
 For a 2-4 minute piece, read `c64://sound/sidwave/quick#form-and-dynamics` (details: `c64://sound/sidwave/spec#form,dynamics`): write patterns once, build the form with `sections`, a `timeline` and `loop_to` or `end`, shape dynamics with `level` and `volume`, and fix every `lint` entry and check the `arrangement` lines in the compile result before playing. <!-- A:SWV-296 -->
 
-SIDWave digis play through `$D418`. For high-quality sampled audio on an Ultimate use the Ultimate Audio sampler instead: data format, rate choice and a ring buffer for long audio are in `c64://ultimate/streaming`; verify playback with `c64_sound` `op: "capture_samples"`. For 8-SID songs mixed with PCM see `c64://ultimate/multisid` (mixer items `Vol Sampler L` and `Vol Sampler R`). <!-- A:SWV-081 A:MSID-028 -->
+SIDWave plays samples next to the notes on any C64, from `samples` in the score. Use `method: oscillator`: 8-bit samples through voice 3, while the other voices and the filter stay as they are; the picture is off. <!-- A:SWV-307 -->
+Use `method: volume_fast` (4 bits through `$D418`) only when all three voices play notes at the same time as the samples or the picture must stay on, and `method: volume` only when BASIC or another program must go on running. <!-- A:SWV-308 -->
+Playback with the first two methods keeps the CPU until the song ends, and stopping it resets the machine. <!-- A:SWV-309 -->
+For high-quality sampled audio on an Ultimate use the Ultimate Audio sampler instead: data format, rate choice and a ring buffer for long audio are in `c64://ultimate/streaming`; verify playback with `c64_sound` `op: "capture_samples"`. For 8-SID songs mixed with PCM see `c64://ultimate/multisid` (mixer items `Vol Sampler L` and `Vol Sampler R`). <!-- A:MSID-028 -->
 
-For SIDWAVE PCM digis, never send more than a few hundred raw samples in tool arguments. Use a procedural `synth:` definition or generate PCM on the host and reference it with `file:`. Reserve inline `b64:` for tiny sounds, with two 4-bit levels per byte, high nibble first. Use `c64_sidwave` with `op: "sample_render"` to preview a definition, then `c64_sound` with `op: "analyze"` and the returned WAV path as `wavPath`. Check the compiler's sample size and CPU report before playback. A digi changes the master volume for all voices on its SID. <!-- A:SWV-082 -->
+For SIDWAVE PCM digis, never send more than a few hundred raw samples in tool arguments. Use a procedural `synth:` definition or generate PCM on the host and reference it with `file:`. Reserve inline `b64:` for tiny sounds, with two 4-bit levels per byte, high nibble first. Use `c64_sidwave` with `op: "sample_render"` to preview a definition, then `c64_sound` with `op: "analyze"` and the returned WAV path as `wavPath`. Check the compiler's sample size and CPU report before playback. With the two volume methods a digi changes the master volume for all voices on its SID. <!-- A:SWV-082 -->
 
 1. On `c64u`, prefer `c64_sound` analysis results when verification is enabled.
 2. On `vice`, summarize successful playback launch and state clearly when live audio analysis is unavailable.
