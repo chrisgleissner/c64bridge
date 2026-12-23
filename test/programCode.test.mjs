@@ -431,3 +431,14 @@ test("a stop at an address costs one exchange, for all that its function and the
   const alone = state.monitors[0].reads.filter((read) => read.alone).length;
   assert.ok(alone < 12, `${alone} reads alone for ${stops} stops`);
 });
+
+test("the first hidden BRK is named, also when the program reaches the handler of the KERNAL in the same exchange", async () => {
+  const program = WRONG["a BRK that the interrupt handler takes for an interrupt"].source;
+  // The BRK comes back two bytes behind itself, where the KERNAL is switched on and a second BRK stands.
+  const wild = program.replace(/( stx \$d021\n brk\n)( brk\n)+/, (_, first) => `${first} nop\n lda #$37\n sta $01\n brk\n nop\n`);
+  assert.notEqual(wild, program);
+  for (const wait of ["run(60)", "run(60, () => {})"]) {
+    const { text } = await run(wait, { program: wild });
+    assert.match(text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 .*the interrupt handler irq/, text);
+  }
+});

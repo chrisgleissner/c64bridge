@@ -477,7 +477,11 @@ class CodeRun {
       let within = 0;
       for (const [index, stop] of all.entries()) {
         const at = frame + Math.min(index + 1, count) - within;
-        if (stop.pc === KERNAL_BRK_HANDLER) this.checkBrk(stop, at, memory);
+        if (stop.pc === KERNAL_BRK_HANDLER) {
+          // An earlier BRK that a handler took may have led to this one.
+          if (this.taken) await this.fate();
+          this.checkBrk(stop, at, memory);
+        }
         else if (this.brkStop !== undefined && (stop.pc < 0x200 ? stop.low : memory)[stop.pc] === 0 && !inSystem(stop.pc, stop.low[1]!)) { within += 1; await this.atBrk(stop, at, count, memory); }
       }
     }
