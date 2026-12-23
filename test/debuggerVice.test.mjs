@@ -410,9 +410,15 @@ test("real VICE: a LOAD of a file that is not on the disk is named by try_run, a
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "debugger-disk-"));
   const image = path.join(directory, "empty.d64");
   execFileSync("c1541", ["-format", "test,id", "d64", image]);
+  // The display is off: a drive that does not find the file answers TALK with a short pulse of the clock line only. When a bad line
+  // stops the CPU just then, the KERNAL misses it and waits at $EDD6 for ever (5 of 146 loads with the display on, 0 of 177 without).
   const program = (rest) => `*=$c000
 main: jmp main
-start: lda #name_end-name
+start: lda #$0b
+ sta $d011
+off: lda $d011
+ bpl off
+ lda #name_end-name
  ldx #<name
  ldy #>name
  jsr $ffbd

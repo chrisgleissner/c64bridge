@@ -185,7 +185,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const recorded = own.length ? (Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1) : "0";
     const partial = !whole && !crashed && own.length > 0
       ? [`The history holds only the last ${recorded} frames of the trial, so writes and faults are from these; changed compares the memory before and after the whole trial. Fewer frames show what the program did first.`] : [];
-    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames, own) : [];
+    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames, own, frameCycles) : [];
     const notes = [...(crashed && options.address !== undefined ? basicLine(options.address, before.view.memory, symbols) : []), ...(diagnosis.notes ?? []), ...transfer, ...partial];
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, whole ? stored.addresses : new Set());
@@ -222,11 +222,14 @@ const SERIAL = { start: 0xed09, end: 0xeeb2 };
 /** Entries of the ROM routines behind $FFB4 and $FFB1; A holds the device. */
 const KERNAL_TALK = 0xed09;
 const KERNAL_LISTEN = 0xed0c;
+/** After TALK the KERNAL waits here for the clock line, without a limit; $EEA9 reads the port. A drive with something to send answers at once. */
+const CLOCK_WAIT = { start: 0xedd6, end: 0xeddb };
+const READ_PORT = { start: 0xeea9, end: 0xeeb2 };
 /** Return addresses in these routines name the call. */
 const TRANSFERS = [{ name: "LOAD", start: 0xf4a5, end: 0xf5dc }, { name: "SAVE", start: 0xf5dd, end: 0xf6bb }];
 
 /** Names the KERNAL transfer that the end of the trial has interrupted, so that nobody takes a slow drive for a hang. */
-function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number, history: readonly ViceCpuHistoryEntry[]): string[] {
+function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number, history: readonly ViceCpuHistoryEntry[], frameCycles: number): string[] {
   if ((memory[1]! & 2) === 0) return []; // no KERNAL ROM
   // The stack also holds data: two bytes are a return address only behind a JSR.
   const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8)).filter((address) => memory[address - 2] === JSR);
@@ -237,6 +240,13 @@ function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }
   // $BA is the device of SETLFS, which LOAD and SAVE use. A program can also call LISTEN and TALK with a device in A.
   const addressed = [...history].reverse().find(({ pc }) => pc === KERNAL_TALK || pc === KERNAL_LISTEN);
   const what = call ? `${call.name}${/^[ -_]+$/.test(file) ? ` "${file}"` : ""},${memory[0xba]}` : `a serial transfer${addressed ? ` with device ${addressed.a & 0x1f}` : ""}`;
+  const inWait = (address: number) => [CLOCK_WAIT, READ_PORT].some(({ start, end }) => address >= start && address <= end);
+  let first = history.length;
+  while (first > 0 && inWait(history[first - 1]!.pc)) first -= 1;
+  const waited = inWait(pc) && first < history.length ? Number(history[history.length - 1]!.cycle - history[first]!.cycle) / frameCycles : 0;
+  if (waited >= 2) {
+    return [`The trial ended in the KERNAL during ${what}. It has waited at $EDD6 for ${waited.toFixed(1)} frames${first === 0 ? " or longer" : ""} for a drive that does not answer, for example because the file does not exist; more frames do not help. Read the error channel.`];
+  }
   return [`The trial ended in the KERNAL during ${what}. A disk drive needs about a second to start and several to transfer a file: ${frames < MOST_FRAMES ? `give more frames (at most ${MOST_FRAMES}), or ` : ""}keep: true and let the program run.`];
 }
 

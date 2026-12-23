@@ -376,6 +376,21 @@ test("a trial that ends during a KERNAL transfer names the call and the file", a
   assert.doesNotMatch(await during(0xf66b, { 0x01: [0x35] }), /KERNAL during/, "the program has RAM there");
 });
 
+test("a KERNAL that waits for an answer the drive has not given is no slow transfer", async () => {
+  // $EDD6 after TALK: the KERNAL waits for the clock line without a limit. A drive that has something to send answers at once.
+  const waiting = async (frames) => {
+    const vice = fakeVice("*=$c000\nstart: jmp start", { memory: {
+      0xedd6: [0x20, 0xa9, 0xee, 0x30, 0xfb], 0xeea9: [0xad, 0x00, 0xdd, 0xcd, 0x00, 0xdd, 0xd0, 0xf8, 0x0a, 0x60], 0xdd00: [0xc7],
+      0x01f7: [0xc4, 0xf4], 0xf4c2: [0x20], 0xb7: [3], 0xba: [8], 0xbb: [0, 0x40], 0x4000: [0x41, 0x42, 0x31],
+    } });
+    Object.assign(vice.cpu, { pc: 0xedd6, sp: 0xf6 });
+    return (await trial(vice, { frames })).notes?.join(" ") ?? "";
+  };
+  assert.match(await waiting(5), /^The trial ended in the KERNAL during LOAD "AB1",8\. It has waited at \$EDD6 for [45]\.\d frames or longer for a drive that does not answer, .*file/);
+  assert.doesNotMatch(await waiting(5), /give more frames/);
+  assert.match(await waiting(1), /give more frames/, "too short to tell");
+});
+
 test("a checkpoint on a JAM opcode stops before it, so nothing is halted", async () => {
   const vice = fakeVice("*=$c000\nstart: nop\njam: .byte $02", { idle: true });
   await vice.client.checkpointCreate({ start: 0xc001, end: 0xc001, stopOnHit: true, enabled: true, operations: { execute: true } });
