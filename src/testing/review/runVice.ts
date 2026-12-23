@@ -173,6 +173,7 @@ class Runner {
   private readonly releases: Array<{ frame: number; port: 1 | 2 }> = [];
   private wanted: Array<{ frame: number; label: string; asked?: true }> = [];
   private shots = 0;
+  private deadline = Number.POSITIVE_INFINITY;
   private readonly missed: string[] = [];
   private readonly keyboard = new KeyboardWatch();
   private keyScans = 0;
@@ -214,13 +215,13 @@ class Runner {
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
-    const last = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
+    this.deadline = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
     let late = false;
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
       if (this.over(frame) || this.ended) break;
-      if (Date.now() > last) { late = true; break; }
+      if (Date.now() > this.deadline) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
         if (this.wanted.length > 0 && !player.inputs[0]!.quiet) await this.takePicture();
@@ -335,7 +336,7 @@ class Runner {
   /** Full stretches while the target is far away: VICE executes the next one while the last one is replayed. */
   private async stream(instructions: () => number): Promise<void> {
     let ready = await this.execute(STRETCH);
-    while (!this.replay.end && this.replay.returned === undefined && instructions() > 2.5 * STRETCH) {
+    while (!this.replay.end && this.replay.returned === undefined && instructions() > 2.5 * STRETCH && Date.now() <= this.deadline) {
       const following = this.execute(STRETCH);
       // Handled below; a failure while the replay runs must not count as unhandled.
       following.catch(() => {});

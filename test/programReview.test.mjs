@@ -122,8 +122,9 @@ test("the runner holds an input for its frames, takes pictures around it and put
 });
 
 test("a run that takes too long ends with what it has checked", async () => {
-  const { result, player } = await run(GAME, { frames: 5000, mostMs: 30 });
+  const { result, player } = await run(GAME, { frames: 5000, mostMs: 1500 });
   assert.equal(result.late, true);
+  assert.ok(result.replay.completed < 4900, `${result.replay.completed} frames`);
   assert.match(reportRun({ ...result, symbols: new Map(), failures: player.failures, cut: "not 5,000" }).summary, /^\d+ frames \(PAL\): .*, not 5,000\.$/);
 });
 
