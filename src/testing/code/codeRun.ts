@@ -1,9 +1,10 @@
 /**
  * Runs a program on a VICE of its own and serves the test code of the caller (sandbox.ts). The CPU stands still while the
- * code thinks. One exchange with VICE carries the inputs, the end of the stop, and what the code sees at the next one: the
- * registers, the whole memory and the chips. To read all of it costs VICE half a millisecond.
+ * code thinks. One exchange with VICE carries the inputs, the end of the stop, and what the code will see at the next one:
+ * the registers and the pages of the memory that it has read lately. A page that is missing costs an exchange of its own.
  */
 import { startFreshHistory } from "../../vice/cpuHistory.js";
+import { screenLayoutFromRegisters } from "../../device.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
 import type { ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { typedKeys } from "../../tools/keyText.js";
@@ -53,6 +54,11 @@ const PATIENCE = 1_500;
 const KEEP_HISTORY = 25;
 const FRAME_INSTRUCTIONS = 9_900;
 const IO = 0xd000;
+/** 256 pages of RAM, then the 16 of the chips. */
+const FIRST_IO = 0x100;
+const PAGES = 0x110;
+/** Frames for which a page that the code has read comes along. */
+const REMEMBERED = 25;
 const USED = Uint8Array.from({ length: 0x1000 }, (_, index) => usedBits(IO + index));
 /** The first pixel of visiblePicture: x as for sprites, y as the raster line. */
 const LEFT = -8;
@@ -89,6 +95,9 @@ class CodeRun {
   private state: CodeState = { frame: 0, pc: 0, a: 0, x: 0, y: 0, sp: 0, flags: 0, line: 0, cycle: 0 };
   private image: (NonNullable<CodeAnswer["image"]> & { readonly pixels: Uint8Array }) | undefined;
   private images = 0;
+  /** The pages of `memory` that are as at this stop, and the frame in which the code last read each one. */
+  private readonly here = new Uint8Array(PAGES);
+  private readonly read = new Map<number, number>();
   /** The code has looked at the picture or the text since the last exchange, so it will do so again. */
   private wants = { picture: false, text: false };
   /** Inputs that VICE gets with the next exchange. */
@@ -129,6 +138,7 @@ class CodeRun {
     for (;;) {
       const request = await this.code.next(options.signal);
       if (request.op === "failed") return this.failed(request.message, request.line);
+      this.note(request.pages);
       this.apply(request.actions);
       await this.setHooks(request.actions);
       if (request.op === "done") {
@@ -187,19 +197,57 @@ class CodeRun {
 
   /** What the code sees at a stop. */
   private look() {
-    const { client, banks } = this;
+    const { client } = this;
     return Promise.all([
-      client.registersGet(0), client.memGet(0, 1), client.memGetBank(0, 0xffff, banks.ram), client.memGetBank(IO, IO + 0xfff, banks.io),
+      client.registersGet(0), this.fetch([...this.read].filter(([, frame]) => this.frames - frame <= REMEMBERED).map(([page]) => page)),
       this.wants.picture ? client.displayGet() : undefined, this.history ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : undefined,
     ] as const);
   }
 
-  private take([values, port, ram, io, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
+  /** Pages of the memory, together where they lie together. */
+  private fetch(pages: readonly number[]): Promise<ReadonlyArray<{ readonly page: number; readonly bytes: Buffer; readonly port?: Buffer }>> {
+    const { client, banks } = this;
+    const spans: Array<{ page: number; count: number }> = [];
+    for (const page of [...pages].sort((left, right) => left - right)) {
+      const before = spans[spans.length - 1];
+      if (before && page === before.page + before.count && page !== FIRST_IO) before.count += 1;
+      else spans.push({ page, count: 1 });
+    }
+    return Promise.all(spans.map(async ({ page, count }) => {
+      const from = page >= FIRST_IO ? IO + (page - FIRST_IO) * 256 : page * 256;
+      // The bank "ram" holds the RAM below the port of the CPU.
+      const [bytes, port] = await Promise.all([client.memGetBank(from, from + count * 256 - 1, page >= FIRST_IO ? banks.io : banks.ram), page === 0 ? client.memGet(0, 1) : undefined]);
+      return { page, bytes, ...(port ? { port } : {}) };
+    }));
+  }
+
+  private store(spans: Awaited<ReturnType<CodeRun["fetch"]>>): void {
+    for (const { page, bytes, port } of spans) {
+      this.memory.set(bytes, page * 256);
+      if (port) this.memory.set(port, 0);
+      if (page >= FIRST_IO) for (let index = page * 256; index < page * 256 + bytes.length; index += 1) this.memory[index]! &= USED[index - 0x10000]!;
+      this.here.fill(1, page, page + bytes.length / 256);
+    }
+  }
+
+  /** For what is not at hand: the inputs of the code since the stop are not in VICE yet, so they go into it first. */
+  private async need(pages: readonly number[]): Promise<void> {
+    const missing = pages.filter((page) => !this.here[page]);
+    for (const page of pages) this.read.set(page, this.frames);
+    if (missing.length === 0) return;
+    await this.flush();
+    this.store(await this.fetch(missing));
+  }
+
+  private async flush(): Promise<void> {
+    for (const port of this.joystick.keys()) if (!this.attached.has(port)) { await this.driver.attachJoystick(port); this.attached.add(port); }
+    for (const input of this.inputs.splice(0)) await input();
+  }
+
+  private take([values, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
     const named = (name: string) => values.find(({ id }) => id === this.metadata.find((register) => register.name.toUpperCase() === name)?.id)?.value ?? 0;
-    this.memory.set(ram, 0);
-    // The bank "ram" holds the RAM below the port of the CPU.
-    this.memory.set(port, 0);
-    for (let index = 0; index < io.length; index += 1) this.memory[0x10000 + index] = io[index]! & USED[index]!;
+    this.here.fill(0);
+    this.store(spans);
     this.frames += frames;
     this.state = { frame: this.state.frame + frames, pc: named("PC"), a: named("A"), x: named("X"), y: named("Y"), sp: named("SP"), flags: named("FL"), line: named("LIN"), cycle: named("CYC") };
     this.image = undefined;
@@ -216,11 +264,15 @@ class CodeRun {
 
   private send(answer: CodeAnswer, everything = true): void {
     if (!everything) return this.code.answer(answer);
-    const { image } = this;
-    if (!image) return this.code.answer({ ...answer, state: this.state, ...(this.text === undefined ? {} : { text: this.text }) }, this.memory);
-    const { pixels, ...place } = image;
-    this.code.answer({ ...answer, state: this.state, image: place, ...(this.text === undefined ? {} : { text: this.text }) }, this.memory, pixels);
+    const { image, text, here } = this;
+    const pages = Array.from({ length: PAGES }, (_, page) => page).filter((page) => here[page]);
+    const bytes = pages.map((page) => this.memory.subarray(page * 256, page * 256 + 256));
+    const { pixels, ...place } = image ?? {};
+    this.code.answer({ ...answer, state: this.state, pages, ...(image ? { image: place as Omit<typeof image, "pixels"> } : {}), ...(text === undefined ? {} : { text }) }, ...bytes, ...(pixels ? [pixels] : []));
   }
+
+  /** The pages that the code has read come with the next stops as well. */
+  private note(pages: readonly number[] = []): void { for (const page of pages) if (Number.isInteger(page) && page >= 0 && page < PAGES) this.read.set(page, this.frames); }
 
   private text: string | undefined;
 
@@ -241,6 +293,7 @@ class CodeRun {
           const end = at < 2 ? 2 : at < IO ? IO : at < 0xe000 ? 0xe000 : 0x10000;
           const part = data.subarray(from, from + Math.min(data.length - from, end - at));
           inputs.push(() => client.memSet(at, part, bank));
+          // A page that is not at hand is read with the byte in it.
           part.forEach((byte, index) => { const place = at + index; this.memory[place >= IO && place < 0xe000 ? place + 0x3000 : place] = byte; });
           from += part.length;
         }
@@ -264,10 +317,10 @@ class CodeRun {
     if (Date.now() > this.last) throw new RunOver(`the run took longer than ${options.mostMs / 1000} s`);
     if (this.history && this.kept > KEEP_HISTORY) { await startFreshHistory(client); this.kept = 0; }
     // To put the joystick on a port takes an answer of VICE.
-    if (this.inputs.length > 0 && [...this.joystick.keys()].some((port) => !this.attached.has(port))) {
-      for (const port of this.joystick.keys()) { await this.driver.attachJoystick(port); this.attached.add(port); }
-    }
+    if ([...this.joystick.keys()].some((port) => !this.attached.has(port))) await this.flush();
     const text = this.wants.text;
+    if (text) this.note(this.textPages());
+    if (this.history) this.note([0, FIRST_IO]);
     this.hit = undefined;
     const inputs = this.inputs.splice(0);
     const { pc } = this.state;
@@ -278,14 +331,24 @@ class CodeRun {
     }, BATCH_TIMEOUT_MS);
     this.take(seen[0], this.hit === undefined ? count : 0);
     this.kept += count;
-    this.text = text ? this.screen() : undefined;
+    this.text = text ? await this.screen() : undefined;
     await this.checkCpu(pc);
     if (this.frames - this.reported >= STRIDE) { this.reported = this.frames; options.onFrame?.(this.frames); }
   }
 
   private readonly attached = new Set<1 | 2>();
 
-  private screen(): string { return screenTextOf(this.memory, this.memory[0x10000 + 0x018]!, this.memory[0x10000 + 0xd00]!); }
+  /** The registers that say where the text is, and its pages by what they say now. */
+  private textPages(): number[] {
+    const { baseAddress } = screenLayoutFromRegisters(this.memory[0x10018]!, this.memory[0x10d00]!);
+    return [FIRST_IO, FIRST_IO + 0x0d, ...[0, 1, 2, 3].map((page) => (baseAddress >> 8) + page)];
+  }
+
+  private async screen(): Promise<string> {
+    await this.need([FIRST_IO, FIRST_IO + 0x0d]);
+    await this.need(this.textPages());
+    return screenTextOf(this.memory, this.memory[0x10018]!, this.memory[0x10d00]!);
+  }
 
   private async checkCpu(before: number): Promise<void> {
     const { client, options, state: { pc, sp, frame } } = this;
@@ -307,7 +370,8 @@ class CodeRun {
       for (;;) {
         const request = await this.code.next(this.options.signal);
         if (request.op === "failed") throw new CodeFailed(request.message, request.line);
-        this.apply(request.actions);
+        this.note(request.pages);
+      this.apply(request.actions);
         await this.setHooks(request.actions);
         if (request.op === "go") { if (request.stop) return true; break; }
         await this.serve(request);
@@ -328,9 +392,12 @@ class CodeRun {
         try { answer = { address: addressOf(request.name, this.options.symbols) }; } catch (error) { answer = { error: error instanceof Error ? error.message.replace(/^\$: /, "") : String(error) }; }
         return this.send(answer, false);
       }
+      case "memory":
+        await this.need(request.pages ?? []);
+        return this.send({});
       case "screen":
+        this.text = await this.screen();
         this.wants.text = true;
-        this.text = this.screen();
         return this.send({ text: this.text }, false);
       case "picture":
         if (!this.image) this.see(await client.displayGet());

@@ -7,7 +7,8 @@
  * The code runs in a context of its own, whose functions come from PRELUDE. The only function of this file that they can
  * reach is `ask`, which takes and gives strings and never throws.
  *
- * A message is the length of its JSON, the length of its bytes (32 bits each), the JSON and the bytes.
+ * A message is the length of its JSON, the length of its bytes (32 bits each), the JSON and the bytes: the pages of the
+ * memory that `pages` names, 256 bytes each, and the picture.
  */
 import fs from "node:fs";
 import inspector from "node:inspector";
@@ -55,6 +56,9 @@ let actions = [];
 let hooks = Object.create(null);
 let inHook = false;
 let image, text;
+/** The pages of the memory that came with this stop, and those that the code has read: they come with the next one. */
+let here = new Uint8Array(0x110);
+let used = new Set();
 const fail = (message, kind = "TypeError") => { throw new ERRORS[kind](message); };
 const show = (value) => {
   if (typeof value === "string") return value;
@@ -66,10 +70,16 @@ const show = (value) => {
 };
 /** Sends what the code has done since the last message, and gives the answer. The code called at() for is served on the way. */
 const request = (message) => {
-  let answer = parse(ask(stringify({ ...message, actions })));
-  actions = [];
+  const talk = (words) => {
+    const answer = parse(ask(stringify({ ...words, actions, pages: [...used] })));
+    actions = [];
+    used.clear();
+    if (answer.state) { state = answer.state; image = answer.image; text = answer.text; here.fill(0); }
+    for (const page of answer.pages ?? []) here[page] = 1;
+    return answer;
+  };
+  let answer = talk(message);
   for (;;) {
-    if (answer.state) { state = answer.state; image = answer.image; text = answer.text; }
     if (answer.error !== undefined) fail(answer.error, "Error");
     if (answer.hit === undefined) return answer;
     const hook = hooks[answer.hit];
@@ -78,8 +88,7 @@ const request = (message) => {
       inHook = true;
       try { stop = hook(cpu()) === true; } finally { inHook = false; }
     }
-    answer = parse(ask(stringify({ op: "go", stop, actions })));
-    actions = [];
+    answer = talk({ op: "go", stop });
   }
 };
 const outside = (name) => { if (inHook) fail(name + "() lets frames pass, which a function of at() cannot: the CPU stands in the middle of a frame. Set a variable there and act after run()", "Error"); };
@@ -91,7 +100,21 @@ const address = (place, name) => {
   if (typeof place !== "string") fail(name + ": the first argument must be a label or an address, but it is " + show(place));
   return labels[place] ??= request({ op: "label", name: place }).address;
 };
-const byteAt = (at) => memory[at >= 0xd000 && at < 0xe000 ? at + 0x3000 : at];
+const placeOf = (at) => at >= 0xd000 && at < 0xe000 ? at + 0x3000 : at;
+const load = (from, count) => {
+  let missing = false;
+  for (let at = from & 0xff00; at < from + count; at += 256) {
+    const page = placeOf(at & 0xffff) >> 8;
+    used.add(page);
+    if (!here[page]) missing = true;
+  }
+  if (missing) request({ op: "memory" });
+};
+const byteAt = (at) => {
+  const place = placeOf(at);
+  if (!here[place >> 8]) load(at, 1); else used.add(place >> 8);
+  return memory[place];
+};
 const cpu = () => ({ pc: state.pc, a: state.a, x: state.x, y: state.y, sp: state.sp, flags: state.flags, line: state.line, cycle: state.cycle });
 const joystick = (port) => (directions = "") => {
   let mask = 0xff;
@@ -135,7 +158,7 @@ const api = {
   },
   peek: (place) => byteAt(address(place, "peek")),
   word: (place) => { const at = address(place, "word"); return byteAt(at) + 256 * byteAt((at + 1) & 0xffff); },
-  bytes: (place, count) => { const at = address(place, "bytes"); return Array.from({ length: whole(count, 0, "bytes: the count") }, (_, index) => byteAt((at + index) & 0xffff)); },
+  bytes: (place, count) => { const at = address(place, "bytes"); load(at, whole(count, 0, "bytes: the count")); return Array.from({ length: count }, (_, index) => byteAt((at + index) & 0xffff)); },
   poke(place, value) {
     const at = address(place, "poke");
     const list = Array.isArray(value) || ArrayBuffer.isView(value) ? Array.from(value) : [value];
@@ -143,7 +166,7 @@ const api = {
     if (at + list.length > 0x10000) fail("poke: the bytes run past $FFFF", "RangeError");
     for (const byte of list) if (!Number.isInteger(byte) || byte < 0 || byte > 255) fail("poke: " + show(byte) + " is no byte from 0 to 255; a word is written as [low, high]", "RangeError");
     actions.push({ poke: at, bytes: list });
-    list.forEach((byte, index) => { memory[at + index >= 0xd000 && at + index < 0xe000 ? at + index + 0x3000 : at + index] = byte; });
+    list.forEach((byte, index) => { memory[placeOf(at + index)] = byte; });
     text = undefined;
   },
   screen: () => text ??= request({ op: "screen" }).text,
@@ -183,11 +206,13 @@ return (main) => {
 
 function main(): void {
   const lengths = Buffer.alloc(8);
-  const receive = (): { json: string; bytes: number } => {
+  const receive = (): { json: string; bytes: Buffer } => {
     read(lengths);
     const json = Buffer.alloc(lengths.readUInt32LE(0));
     read(json);
-    return { json: json.toString("utf8"), bytes: lengths.readUInt32LE(4) };
+    const bytes = Buffer.allocUnsafe(lengths.readUInt32LE(4));
+    read(bytes);
+    return { json: json.toString("utf8"), bytes };
   };
   /** Where the bytes of the next message go: the memory, then the picture. */
   let memory: Uint8Array | undefined;
@@ -200,9 +225,10 @@ function main(): void {
     if (op === "done" || op === "failed") over = true;
     if (op === "log" || over) return "";
     const answer = receive();
-    if (answer.bytes > 0) {
-      read(memory!);
-      if (answer.bytes > memory!.length) { picture = Buffer.alloc(answer.bytes - memory!.length); read(picture); }
+    if (answer.bytes.length > 0) {
+      const { pages = [] } = JSON.parse(answer.json) as { pages?: number[] };
+      pages.forEach((page, index) => memory!.set(answer.bytes.subarray(index * 256, index * 256 + 256), page * 256));
+      if (answer.bytes.length > pages.length * 256) picture = answer.bytes.subarray(pages.length * 256);
     }
     return answer.json;
   };

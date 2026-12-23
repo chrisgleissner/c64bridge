@@ -12,8 +12,9 @@ export interface CodeState {
 /** What the code did since its last message. */
 export type CodeAction = { readonly joy: 1 | 2; readonly mask: number } | { readonly poke: number; readonly bytes: readonly number[] } | { readonly at: number; readonly on: boolean };
 
-export type CodeRequest = { readonly actions?: readonly CodeAction[] } & (
-  | { readonly op: "ready" | "screen" | "picture" | "reset" }
+/** `pages`: the pages of the memory that the code has read since then; the chips at $D000 are the pages from 256 on. */
+export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly number[] } & (
+  | { readonly op: "ready" | "memory" | "screen" | "picture" | "reset" }
   | { readonly op: "run"; readonly count: number }
   /** The function of an address is done; `stop` ends the run that led there. */
   | { readonly op: "go"; readonly stop: boolean }
@@ -34,6 +35,8 @@ export interface CodeAnswer {
   /** An address with a function was reached. */
   readonly hit?: number;
   readonly stopped?: boolean;
+  /** The pages of the memory whose bytes come with the answer. */
+  readonly pages?: readonly number[];
   /** Where the first pixel of the picture is, and a number that is new for each picture. */
   readonly image?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly id: number };
 }
