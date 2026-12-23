@@ -67,10 +67,16 @@ const TOP = { PAL: 16, NTSC: 28 } as const;
 /** The end of the run with a reason that the code did not cause. */
 class RunOver extends Error {}
 
+/** The mistake in the text of the code, if it has one; the machine does not have to start for it. */
+export async function readCode(code: CodeProcess, signal?: AbortSignal): Promise<CodeRunResult | undefined> {
+  const first = await code.next(signal);
+  if (first.op !== "failed") return undefined;
+  const { message, line } = first;
+  return { frames: 0, standard: "PAL", failure: { message, ...(line === undefined ? {} : { line }), frame: 0 }, shots: [], missed: [] };
+}
+
+/** Runs the code that readCode() has found to be without a mistake. */
 export async function runCode(client: ReviewMonitor, tools: CaseTools, code: CodeProcess, options: CodeRunOptions): Promise<CodeRunResult> {
-  // A mistake in the text of the code is told before the machine starts.
-  const first = await code.next(options.signal);
-  if (first.op === "failed") return { frames: 0, standard: "PAL", failure: { message: first.message, ...(first.line === undefined ? {} : { line: first.line }), frame: 0 }, shots: [], missed: [] };
   return await withRunFolder(async (directory) => {
     const run = new CodeRun(client, tools, code, options, directory);
     try {
@@ -105,6 +111,10 @@ class CodeRun {
   private readonly joystick = new Map<1 | 2, number>();
   private readonly hooks = new Map<number, number>();
   private hit: number | undefined;
+  /** Stops in the middle of a frame that the code has not asked for. */
+  private strays = 0;
+  /** The CPU stands here at each stop, but goes on. */
+  private notJammed: number | undefined;
   private history: KeyWatch | undefined;
   private kept = Number.POSITIVE_INFINITY;
   private frames = 0;
@@ -188,9 +198,14 @@ class CodeRun {
       if (type !== 0x11) return;
       const { id, hit } = client.decodeCheckpoint(frame);
       if (!hit) return;
-      for (const [address, known] of this.hooks) if (known === id) this.hit = address;
+      const own = [...this.hooks].find(([, known]) => known === id);
+      if (own) [this.hit] = own;
+      // The checkpoint of the driver in the BRK handler of the KERNAL.
+      else this.strays += 1;
     });
     this.joystick.clear();
+    this.wants = { picture: false, text: false };
+    this.text = undefined;
     this.state = { ...this.state, frame: 0 };
     this.take(await client.batch(() => this.look(), BATCH_TIMEOUT_MS), 0);
   }
@@ -245,7 +260,7 @@ class CodeRun {
   }
 
   private take([values, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
-    const named = (name: string) => values.find(({ id }) => id === this.metadata.find((register) => register.name.toUpperCase() === name)?.id)?.value ?? 0;
+    const named = (name: string) => this.named(values, name);
     this.here.fill(0);
     this.store(spans);
     this.frames += frames;
@@ -254,6 +269,10 @@ class CodeRun {
     if (display) this.see(display);
     this.wants = { picture: false, text: false };
     if (history) this.history!.feed(history, this.metadata);
+  }
+
+  private named(values: Awaited<ReturnType<ReviewMonitor["registersGet"]>>, name: string): number {
+    return values.find(({ id }) => id === this.metadata.find((register) => register.name.toUpperCase() === name)?.id)?.value ?? 0;
   }
 
   private see({ bitsPerPixel, debugWidth: width, debugHeight: height, pixels }: Awaited<ReturnType<ReviewMonitor["displayGet"]>>): void {
@@ -293,8 +312,12 @@ class CodeRun {
           const end = at < 2 ? 2 : at < IO ? IO : at < 0xe000 ? 0xe000 : 0x10000;
           const part = data.subarray(from, from + Math.min(data.length - from, end - at));
           inputs.push(() => client.memSet(at, part, bank));
-          // A page that is not at hand is read with the byte in it.
-          part.forEach((byte, index) => { const place = at + index; this.memory[place >= IO && place < 0xe000 ? place + 0x3000 : place] = byte; });
+          // What a chip, or the port of the CPU, makes of a byte is read again; the other pages are up to date with it.
+          part.forEach((byte, index) => {
+            const place = at + index >= IO && at + index < 0xe000 ? at + index + 0x3000 : at + index;
+            this.memory[place] = byte;
+            if (place > 0xffff || place < 2) this.here[place >> 8] = 0;
+          });
           from += part.length;
         }
       }
@@ -310,8 +333,8 @@ class CodeRun {
     }
   }
 
-  /** Lets the machine run for `count` frames, or to an address with a function, and reads what the code sees there. */
-  private async exchange(count: number): Promise<void> {
+  /** Lets the machine run for `count` frames, or to an address with a function, and reads what the code sees there. Gives the frames that passed. */
+  private async exchange(count: number): Promise<number> {
     const { client, options } = this;
     options.signal?.throwIfAborted();
     if (Date.now() > this.last) throw new RunOver(`the run took longer than ${options.mostMs / 1000} s`);
@@ -322,18 +345,29 @@ class CodeRun {
     if (text) this.note(this.textPages());
     if (this.history) this.note([0, FIRST_IO]);
     this.hit = undefined;
+    this.strays = 0;
     const inputs = this.inputs.splice(0);
-    const { pc } = this.state;
-    const seen = await client.batch(() => {
+    const { pc, frame } = this.state;
+    const [seen, stops] = await client.batch(() => {
       const sent = inputs.map((input) => input());
-      const stops = Array.from({ length: count }, () => client.exitMonitor());
-      return Promise.all([this.look(), ...sent, ...stops]);
+      const on = Array.from({ length: count }, (_, index) => Promise.all([client.exitMonitor(), index + 1 < count ? client.registersGet(0) : undefined, index + 1 < count ? client.memGet(0x100, 0x1ff) : undefined]));
+      return Promise.all([this.look(), Promise.all(on), ...sent]);
     }, BATCH_TIMEOUT_MS);
-    this.take(seen[0], this.hit === undefined ? count : 0);
+    const passed = Math.max(0, count - this.strays - (this.hit === undefined ? 0 : 1));
+    this.take(seen, passed);
     this.kept += count;
     this.text = text ? await this.screen() : undefined;
-    await this.checkCpu(pc);
+    if (this.strays > 0) {
+      const last = { pc: this.state.pc, sp: this.state.sp, stack: await client.memGet(0x100, 0x1ff) };
+      const all = [...stops.flatMap(([, values, stack]) => values && stack ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), stack }] : []), last];
+      for (const [index, stop] of all.entries()) if (stop.pc === KERNAL_BRK_HANDLER) await this.checkBrk(stop, frame + Math.min(index + 1, count));
+    }
+    if (this.hit === undefined && this.state.pc === pc && pc !== this.notJammed) {
+      if (await jamAt(client, pc)) throw new RunOver(`the program crashed in frame ${this.state.frame}: the CPU halted at a JAM opcode at ${options.place(pc)}`);
+      this.notJammed = pc;
+    }
     if (this.frames - this.reported >= STRIDE) { this.reported = this.frames; options.onFrame?.(this.frames); }
+    return passed;
   }
 
   private readonly attached = new Set<1 | 2>();
@@ -347,31 +381,34 @@ class CodeRun {
   private async screen(): Promise<string> {
     await this.need([FIRST_IO, FIRST_IO + 0x0d]);
     await this.need(this.textPages());
-    return screenTextOf(this.memory, this.memory[0x10018]!, this.memory[0x10d00]!);
+    const rows = screenTextOf(this.memory, this.memory[0x10018]!, this.memory[0x10d00]!).split("\n");
+    // The code counts rows and columns.
+    return Array.from({ length: 25 }, (_, row) => (rows[row] ?? "").padEnd(40)).join("\n");
   }
 
-  private async checkCpu(before: number): Promise<void> {
-    const { client, options, state: { pc, sp, frame } } = this;
-    if (this.hit !== undefined) return;
-    if (pc === KERNAL_BRK_HANDLER) {
-      const origin = brkOrigin(await client.memGet(0, 0xffff), sp);
-      if (origin !== undefined) throw new RunOver(`the program crashed in frame ${frame}: BRK at ${options.place(origin)}`);
-    }
-    if (pc === before && await jamAt(client, pc)) throw new RunOver(`the program crashed in frame ${frame}: the CPU halted at a JAM opcode at ${options.place(pc)}`);
+  /** The KERNAL may have started BASIC again since, but the stack is that of the stop, and a BRK of the program stays where it is. */
+  private async checkBrk({ sp, stack }: { readonly sp: number; readonly stack: Uint8Array }, frame: number): Promise<void> {
+    const memory = await this.client.memGet(0, 0xffff);
+    memory.set(stack, 0x100);
+    const origin = brkOrigin(memory, sp);
+    if (origin === undefined) return;
+    this.frames -= this.state.frame - frame;
+    this.state = { ...this.state, frame };
+    throw new RunOver(`the program crashed in frame ${frame}: BRK at ${this.options.place(origin)}`);
   }
 
   /** Frames for the code; the functions of its addresses are called on the way. True when one of them ends the run. */
   private async advance(count: number): Promise<boolean> {
     for (let left = count; left > 0;) {
       const frames = this.hooks.size > 0 || this.history ? 1 : Math.min(left, STRIDE);
-      await this.exchange(frames);
-      if (this.hit === undefined) { left -= frames; continue; }
+      left -= await this.exchange(frames);
+      if (this.hit === undefined) continue;
       this.send({ hit: this.hit });
       for (;;) {
         const request = await this.code.next(this.options.signal);
         if (request.op === "failed") throw new CodeFailed(request.message, request.line);
         this.note(request.pages);
-      this.apply(request.actions);
+        this.apply(request.actions);
         await this.setHooks(request.actions);
         if (request.op === "go") { if (request.stop) return true; break; }
         await this.serve(request);

@@ -9,6 +9,8 @@ const MOST_CELLS = 4_000_000;
 
 /** The differences of the texts, in order; a text that comes in another frame is the same text. */
 export function differences(left: readonly LogLine[], right: readonly LogLine[]): Difference[] {
+  // The same frames mean the same steps of the code: the lines belong together one by one.
+  if (left.length === right.length && left.every(({ frame }, index) => frame === right[index]!.frame)) return hunks(placeByPlace(left, right, 0, left.length), 0, left.length, left.length);
   let from = 0;
   while (from < left.length && from < right.length && left[from]!.text === right[from]!.text) from += 1;
   let ends = 0;
@@ -16,9 +18,14 @@ export function differences(left: readonly LogLine[], right: readonly LogLine[])
   const [rows, columns] = [left.length - from - ends, right.length - from - ends];
   if (rows === 0 && columns === 0) return [];
   const pairs = rows * columns <= MOST_CELLS ? common(left, right, from, rows, columns) : placeByPlace(left, right, from, Math.min(rows, columns));
+  return hunks(pairs, from, from + rows, from + columns);
+}
+
+/** What lies between the pairs of equal lines. */
+function hunks(pairs: ReadonlyArray<readonly [number, number]>, from: number, rows: number, columns: number): Difference[] {
   const found: Difference[] = [];
   let [row, column] = [from, from];
-  for (const [nextRow, nextColumn] of [...pairs, [from + rows, from + columns] as const]) {
+  for (const [nextRow, nextColumn] of [...pairs, [rows, columns] as const]) {
     if (nextRow > row || nextColumn > column) found.push({ left: range(row, nextRow), right: range(column, nextColumn) });
     [row, column] = [nextRow + 1, nextColumn + 1];
   }

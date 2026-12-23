@@ -4,7 +4,7 @@ import { availableParallelism } from "node:os";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
 import { CodeProcess, type LogLine } from "../testing/code/codeProcess.js";
-import { runCode, type CodeRunResult } from "../testing/code/codeRun.js";
+import { readCode, runCode, type CodeRunResult } from "../testing/code/codeRun.js";
 import { differences } from "../testing/code/logDiff.js";
 import type { CaseTools } from "../testing/review/cases.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
@@ -77,6 +77,8 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
       });
     };
     try {
+      const mistake = await readCode(child, ctx.signal);
+      if (mistake) return { side, run: mistake, log: [], dropped: 0 };
       const result = own
         ? await ctx.client.viceSecondEmulator({ ...(disk ? { changesDisks: true } : {}), ...(side.standard ? { args: [side.standard === "NTSC" ? "-ntsc" : "-pal"] } : {}) }, run)
         : await ctx.client.viceExclusiveMonitor(run);
@@ -111,7 +113,7 @@ function failureText({ failure }: CodeRunResult, code: string): string {
 
 /** The first and the last lines when the log is long. */
 function shorten(lines: readonly string[], most: number): { readonly text: string; readonly whole: boolean } {
-  const cut = lines.map((line) => clip(line, 400));
+  const cut = lines.map((line) => clip(line, 1_100));
   if (cut.join("\n").length <= most) return { text: cut.join("\n"), whole: cut.every((line, index) => line === lines[index]) };
   const take = (list: readonly string[], room: number) => {
     let used = 0;
@@ -159,8 +161,8 @@ function compared(first: Outcome, second: Outcome): string[] {
   if (found.length === 0) {
     if (first.log.length === 0) return ["Both logs are empty."];
     const moved = first.log.findIndex(({ frame }, index) => frame !== second.log[index]!.frame);
-    const text = `The logs have the same ${first.log.length} lines`;
-    return [moved < 0 ? `${text}, in the same frames.` : `${text}, but in other frames from line ${moved + 1} on: "${clip(first.log[moved]!.text, 80)}" in frame ${first.log[moved]!.frame} and ${second.log[moved]!.frame}.`];
+    const text = `The logs have the same ${first.log.length === 1 ? "line" : `${first.log.length} lines`}`;
+    return [moved < 0 ? `${text}, in the same frames.` : `${text}, but in other frames${moved > 0 ? ` from line ${moved + 1} on` : ""}: "${clip(first.log[moved]!.text, 80)}" in frame ${first.log[moved]!.frame} and ${second.log[moved]!.frame}.`];
   }
   const count = found.reduce((sum, { left, right }) => sum + Math.max(left.length, right.length), 0);
   const lines = [`The logs differ in ${count} of ${Math.max(first.log.length, second.log.length)} lines (- ${first.side.name}, + ${second.side.name}; frame: text):`];

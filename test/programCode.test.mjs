@@ -1,0 +1,271 @@
+// The operation c64_program run_js with the model of the C64 as VICE: what the caller's code sees and does, the comparison
+// of two runs, and the answer. The process of the code is the real one.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { programModule } from "../src/tools/registry/program.js";
+import { toolHelp } from "../src/tools/toolHelp.js";
+import { publishedToolDescription } from "../src/tools/types.js";
+import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
+
+/** Counts the frames in `count`; the joystick moves `x`; each key is shown at the top left; X leads to a BRK, Z to a JAM. */
+const DEMO = `*=$c000
+  lda #0
+  sta $c6
+  sta count
+main: lda $d011
+  bpl main
+low: lda $d011
+  bmi low
+tick: inc count
+  lda $dc00
+  and #$08
+  bne still
+  inc x
+still: lda $c6
+  beq main
+  lda $0277
+  ldx #0
+  stx $c6
+  cmp #$58
+  beq crash
+  cmp #$5a
+  beq halt
+  and #$3f
+  sta $0400
+  jmp main
+crash: brk
+halt: !byte $02
+count: !byte 0
+x: !byte 0
+wide: !word $0201`;
+
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** Emulators that run the program of the call; `programs` are the sources of a call that names files. With `together` the first one waits for the second. */
+function machines({ programs = [], fail = () => false, monitors = [], lost = false, together = false } = {}) {
+  let both;
+  const met = new Promise((resolve) => { both = resolve; });
+  const state = { open: 0, most: 0, opened: 0, monitors, drive: [], options: [] };
+  const second = (source) => async (options, fn) => {
+    state.options.push(options);
+    const number = state.opened++;
+    if (fail(number)) throw new Error("no VICE");
+    state.open += 1;
+    state.most = Math.max(state.most, state.open);
+    if (state.opened === 2) both();
+    if (together) await Promise.race([met, new Promise((resolve) => { setTimeout(resolve, 20_000).unref(); })]);
+    const values = new Map([["MonitorChisLines", 8192], ["MachineVideoStandard", options.args?.[0] === "-ntsc" ? 2 : 1], ["JoyPort1Device", 1], ["JoyPort2Device", 1], ["Drive8Type", 1542], ["AttachDevice8d0Readonly", 0]]);
+    const monitor = {};
+    let handler = () => {};
+    const fresh = () => {
+      const machine = reviewMonitor(programs[number] ?? source, { hits: true });
+      machine.setUnsolicitedHandler((...event) => handler(...event));
+      Object.assign(monitor, machine, {
+        setUnsolicitedHandler: (next) => { handler = next; },
+        resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
+        resourceSet: async (name, value) => { values.set(name, value); if (name === "MonitorChisLines") await machine.resourceSet(name, value); },
+        ...(lost ? { batch: async () => { throw new Error("VICE binary monitor connection closed"); } } : {}),
+      });
+    };
+    fresh();
+    state.monitors.push(monitor);
+    try {
+      return await fn(monitor, { bootToBasic: async () => { fresh(); return { promptOk: true }; }, attachDisk: async (file) => { state.drive.push(file === "" ? "out" : path.basename(file)); } });
+    } finally { state.open -= 1; }
+  };
+  return { state, second };
+}
+
+async function run(code, args = {}, { here = true, signal, platform = "vice", ...options } = {}) {
+  const { state, second } = machines(options);
+  const program = args.path ? undefined : args.program ?? DEMO;
+  const client = {
+    viceRunsHere: async () => here, viceSecondEmulator: (settings, fn) => second(program)(settings, fn),
+    viceExclusiveMonitor: (fn) => second(program)({}, fn), viceBreakpoints: async () => [],
+  };
+  const progress = [];
+  const result = await programModule.invoke("c64_program", { op: "run_js", code, ...(program ? { program } : {}), ...args }, { client, rag: {}, logger: quiet, ...(signal ? { signal } : {}), platform: { id: platform, features: [], limitedFeatures: [] }, setPlatform() {}, reportProgress: (...values) => progress.push(values) });
+  const text = result.content.filter(({ type }) => type === "text").map(({ text }) => text).join("\n");
+  assert.equal(state.open, 0, "no emulator is left");
+  return { result, state, progress, text, log: text.split("\n").filter((line) => /^\d+: /.test(line)) };
+}
+
+test("the code sees the memory of each frame, by label, address and as words, and moves the joystick", async () => {
+  const { log, text, result } = await run(`
+    log(frame, peek("count"), word("wide"), word("wide+0"), peek("wide+1"), peek("count + 0x3"));
+    let last = 0, steps = 0;
+    run(30, () => { steps += peek("count") - last === 1 ? 1 : 0; last = peek("count"); });
+    joy2("right"); run(10); joy2(""); run(5);
+    log(peek("x"), steps);
+    poke("count", 200); run(1); log(peek("count"), bytes("count", 2));
+        return { frame };`);
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /^Ran 46 frames \(PAL\) in \d+\.\d s\.\nResult: \{"frame":46\}\nLog \(frame: text\):\n/);
+  assert.deepEqual(log.slice(0, 2), ["0: 0 0 513 513 2 2", "45: 10 29"]);
+  assert.deepEqual(log[2], "46: 201 [201,10]");
+});
+
+test("an address calls its function between the frames, with the registers and the beam, and can end the run", async () => {
+  const { log, text } = await run(`
+    const seen = [];
+    at("tick", (cpu) => { seen.push(cpu.pc.toString(16) + " " + (cpu.line < 40) + " " + peek("count")); return peek("count") === 4; });
+    log(run(20), frame, seen.length, seen[4]);
+    at("tick"); log(run(3), seen.length, peek("count"));`);
+  assert.equal(log.length, 2, text);
+  assert.match(log[0], /^\d: true \d 5 c0[0-9a-f]{2} true 4$/);
+  assert.match(log[1], /: false 5 [78]$/);
+});
+
+test("keys go in one by one, the text of the screen is read, and the machine starts again", async () => {
+  const { log, text } = await run(`
+    type("ab"); run(2); log(screen().split("\\n").length, screen()[0], frame > 2);
+    joy2("fire"); run(1); reset(); log(frame, peek("count"), screen().length); run(3); log(peek("count"));`);
+  assert.equal(log[2], "3: 2", text);
+  assert.match(log[0], /^\d+: 25 B true$/);
+  assert.match(log[1], /^0: 0 0 1024$/);
+});
+
+test("a crash of the program is an error of the run, with its place, in single frames and in many", async () => {
+  for (const step of ["run(100)", "run(100, () => {})"]) {
+    const { text, result } = await run(`run(3);\npoke("$0277", 0x58); poke("$c6", 1);\n${step};\nlog("not reached");`);
+    assert.equal(result.isError, true);
+    assert.match(text, /^Ran \d+ frames \(PAL\) in .*\nStopped in frame [45]: the program crashed in frame [45]: BRK at crash \(\$C0[0-9A-F]{2}, line 26\)\.$/, text);
+    const halted = await run(`run(3);\npoke("$0277", 0x5a); poke("$c6", 1);\n${step};\nlog("not reached");`);
+    assert.match(halted.text, /the CPU halted at a JAM opcode at halt \(\$C0[0-9A-F]{2}, line 27\)/, halted.text);
+    assert.doesNotMatch(halted.text, /not reached/);
+  }
+});
+
+test("a mistake names the frame, the line and its text, and keeps the log until then", async () => {
+  const { text, result } = await run("log('a');\nrun(3);\nlog('b', nothing);");
+  assert.equal(result.isError, true);
+  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  const similar = await run("peek('cuont')");
+  assert.match(similar.text, /line 1 of the code: Error: "cuont" is no label of the program; did you mean "count"\?\.\n/);
+  const syntax = await run("run(;");
+  assert.match(syntax.text, /^Ran 0 frames .*\nStopped in frame 0, line 1 of the code: SyntaxError: Unexpected token ';'\.\n {2}run\(;$/);
+  assert.equal(syntax.state.opened, 0, "no emulator starts for a mistake in the text");
+  const inside = await run("at('tick', () => {\n  peek('nix');\n});\nrun(5);");
+  assert.match(inside.text, /line 2 of the code: Error: "nix" is no label/);
+});
+
+test("the pictures come as image and as files; names may repeat", async () => {
+  const { text, result } = await run("run(1); log(pixel(-8, 16), row(17), column(-7)[0]); shot('Start 1'); run(1); shot(); shot(); for (let i = 0; i < 12; i += 1) shot('more' + i);");
+  assert.match(text, /\n1: 1 \[\[-8,6\]\] \[16,6\]\n/);
+  const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
+  assert.deepEqual(names.split(", ").slice(0, 3), ["1-start-1.png", "2-picture.png", "2-picture-2.png"]);
+  for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
+  assert.match(text, /\nPictures not taken, because a run keeps at most 12: more9, more10, more11\.\n/);
+  assert.equal(result.content[1].type, "image");
+});
+
+test("a long log is shortened in the answer and complete in a file", async () => {
+  const { text } = await run("for (let i = 0; i < 900; i += 1) log('value', i, 'x'.repeat(20));");
+  assert.ok(text.length < 3_600, `${text.length}`);
+  const [, file] = /\nLog \(frame: text\), all 900 lines in (.*):\n0: value 0 /.exec(text);
+  assert.match(text, /\n\.\.\. \d+ lines \.\.\.\n0: value \d+ (.*\n)+0: value 899 x+$/);
+  assert.equal(fs.readFileSync(file, "utf8").trim().split("\n").length, 900);
+  assert.match((await run("run(2)")).text, /^Ran 2 frames .*\nThe code logged nothing and returned nothing\.$/);
+});
+
+test("the same code runs on two versions of a program at once, and the answer shows where their logs differ", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-"));
+  const changed = DEMO.replace("inc x", "inc x\n  inc x");
+  fs.writeFileSync(path.join(folder, "old.asm"), DEMO);
+  fs.writeFileSync(path.join(folder, "new.asm"), changed);
+  const code = 'joy2("right"); log("start"); run(3, () => { log("x", peek("x")); }); log("end"); return peek("x");';
+  const files = { path: path.join(folder, "new.asm"), compare: path.join(folder, "old.asm") };
+  const { text, state } = await run(code, files, { programs: [changed, DEMO], together: os.availableParallelism() >= 4 });
+  assert.equal(state.most, os.availableParallelism() >= 4 ? 2 : 1);
+  assert.match(text, /^Ran new\.asm and old\.asm: 3 frames each, \d+\.\d s\.\nnew\.asm: Result: 4\nold\.asm: Result: 2\nThe logs differ in 2 of 5 lines \(- new\.asm, \+ old\.asm; frame: text\):\n/);
+  assert.match(text, /\n- 2: x 2\n- 3: x 4\n\+ 2: x 1\n\+ 3: x 2\n/);
+  const [, first, second] = /\nThe logs: (.*), (.*)$/.exec(text);
+  assert.match(fs.readFileSync(first, "utf8"), /^0: start\n1: x 0\n2: x 2\n/);
+  assert.match(fs.readFileSync(second, "utf8"), /^0: start\n1: x 0\n2: x 1\n/);
+  const same = await run(code, { compare: DEMO });
+  assert.match(same.text, /^Ran first and second: 3 frames each, .*\nResult: 2\nThe logs have the same 5 lines, in the same frames\.\n/);
+  // The same text at another time.
+  const later = await run('run(100, () => peek("x") === 2 || joy2("right")); log("two");', { compare: DEMO.replace("inc x", "lda count\n  lsr\n  bcc still\n  inc x") });
+  assert.match(later.text, /\nThe logs have the same line, but in other frames: "two" in frame \d+ and \d+\.\n/);
+  // One of them crashes.
+  const crash = await run("run(5); log('there');", { compare: DEMO.replace("tick: inc count", "tick: brk") }, { programs: [DEMO, DEMO.replace("tick: inc count", "tick: brk")] });
+  assert.equal(crash.result.isError, true);
+  assert.match(crash.text, /\nfirst: none\nsecond: Stopped in frame \d: the program crashed .*BRK at tick/);
+  // An emulator that does not start ends the call when the other one is gone.
+  const none = await run(code, { compare: DEMO }, { fail: (number) => number === 1 });
+  assert.equal(none.result.isError, true);
+  assert.match(none.text, /no VICE/);
+});
+
+test("the code runs on PAL and NTSC at once", async () => {
+  const { text, state } = await run("run(2); log(picture().y, picture().height);", { bothStandards: true });
+  assert.deepEqual(state.options.map(({ args }) => args[0]).sort(), ["-ntsc", "-pal"]);
+  assert.match(text, /^Ran PAL and NTSC: 2 frames each/);
+});
+
+test("a disk is in the drive when the code or the call uses one", async () => {
+  const { text, state, log } = await run('disk("remove"); run(2); disk("protect"); disk("insert"); try { disk("eat"); } catch (error) { log(error.message); }', {});
+  assert.deepEqual(state.drive, ["disk0.d64", "out", "disk0.d64", "out"], text);
+  assert.equal(state.options[0].changesDisks, true);
+  assert.deepEqual(log, ['2: disk: "eat" is not remove, insert, protect, unprotect, off, on']);
+  assert.match(text, /\nDisk: .*\.$/);
+  const off = await run('disk("off"); try { reset(); } catch (error) { log(error.message); } disk("on"); reset(); return frame;', { disk: "write protected" });
+  assert.match(off.text, /Result: 0\n.*\n0: reset: switch the drive on before, with disk\("on"\)/);
+  const without = await run("run(1)");
+  assert.deepEqual(without.state.drive, []);
+});
+
+test("what does not fit together is refused before an emulator starts", async () => {
+  const refused = async (args, message, options, code = "run(1)") => {
+    const { result, text, state } = await run(code, args, options);
+    assert.equal(result.isError, true);
+    assert.match(text, message);
+    assert.equal(state.opened, 0);
+  };
+  await refused({ compare: DEMO, bothStandards: true }, /use one of compare and bothStandards/);
+  await refused({ disk: { from: "a" } }, /from names a case of run_and_check/);
+  await refused({ compare: DEMO }, /need a VICE that this server starts itself/, { here: false });
+  await refused({ code: undefined }, /code/);
+  await assert.rejects(run("run(1)", {}, { platform: "c64u" }), /requires backend vice/);
+  await refused({}, /not found|no such file|ENOENT/i, {}, "missing-code.js");
+});
+
+test("one run uses the VICE that is there; the code may come from a file", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-")), "driver.js");
+  fs.writeFileSync(file, "run(4);\nreturn peek('count');\n");
+  const { text } = await run(file, {}, { here: false });
+  assert.match(text, /^Ran 4 frames \(PAL\) in .*\nResult: [34]$/);
+});
+
+test("a cancelled call ends at once, a lost VICE and a loop without an end with their reason", async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error("cancelled")), 1_500);
+  const began = Date.now();
+  const cancelled = await run("log('x'); run(() => false);", {}, { signal: controller.signal });
+  assert.equal(cancelled.result.isError, true);
+  assert.match(cancelled.text, /cancelled/);
+  assert.ok(Date.now() - began < 20_000);
+  const { text, result } = await run("log('x'); run(5);", {}, { lost: true });
+  assert.equal(result.isError, true);
+  assert.match(text, /VICE/);
+});
+
+test("progress is told while the frames pass", async () => {
+  const { progress } = await run("run(120)");
+  assert.ok(progress.length >= 2 && progress.at(-1)[0] >= 100, JSON.stringify(progress));
+});
+
+test("a model finds run_js in the tool list, and its help has everything in one short text", () => {
+  const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
+  assert.match(publishedToolDescription(tool), /- run_js\(code, .*compare\?.*\)/);
+  const help = toolHelp(tool, "run_js");
+  assert.ok(help.length < 4_000, `${help.length} characters`);
+  const source = fs.readFileSync(new URL("../src/testing/code/sandbox.ts", import.meta.url), "utf8");
+  const api = /const api = \{([\s\S]*?)\n\};/.exec(source)[1];
+  const names = [...api.matchAll(/^ {2}([a-z][a-z0-9]*)(?:\(|:|,)/gm)].map(([, name]) => name).filter((name) => name !== "console");
+  assert.ok(names.length >= 18, names.join(" "));
+  for (const name of [...names, "joy2", "cpu", "frame"]) assert.match(help, new RegExp(`\\b${name}\\b`), `${name} is in the help`);
+});

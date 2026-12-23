@@ -59,10 +59,13 @@ let node: { readonly binary: string; readonly inspector: boolean } | undefined;
 function findNode(): NonNullable<typeof node> {
   if (node) return node;
   if (!process.versions.bun) return node = { binary: process.execPath, inspector: process.allowedNodeEnvironmentFlags.has("--allow-inspector") };
-  let version = "", inspector = "";
-  try { [version = "", inspector = ""] = execFileSync("node", ["-p", "process.versions.node + ' ' + process.allowedNodeEnvironmentFlags.has('--allow-inspector')"], { encoding: "utf8" }).trim().split(" "); } catch { /* below */ }
-  if (Number.parseInt(version, 10) < 24 || version === "") throw new Error("Test code needs Node.js 24 or later on the PATH, which isolates it.");
-  return node = { binary: "node", inspector: inspector === "true" };
+  let found: { version: string; binary: string; inspector: boolean } | undefined;
+  try {
+    const probe = "JSON.stringify({ version: process.versions.node, binary: process.execPath, inspector: process.allowedNodeEnvironmentFlags.has('--allow-inspector') })";
+    found = JSON.parse(execFileSync("node", ["-p", probe], { encoding: "utf8" })) as NonNullable<typeof found>;
+  } catch { /* below */ }
+  if (!found || Number.parseInt(found.version, 10) < 24) throw new Error("Test code needs Node.js 24 or later on the PATH, which isolates it.");
+  return node = found;
 }
 
 const TYPESCRIPT = import.meta.url.endsWith(".ts");
@@ -89,7 +92,7 @@ export class CodeProcess {
     this.child = spawn(binary, [
       "--permission", ...(inspector ? ["--allow-inspector"] : []), "--disallow-code-generation-from-strings", "--disable-sigusr1", "--no-warnings", `--max-old-space-size=${HEAP_MB}`,
       `--input-type=module${TYPESCRIPT ? "-typescript" : ""}`, "--eval", source,
-    ], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, cwd: path.parse(binary === "node" ? process.cwd() : binary).root, env: process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {} });
+    ], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, cwd: path.parse(binary).root, env: process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {} });
     this.child.stdout!.on("data", (chunk: Buffer) => this.receive(chunk));
     this.child.stderr!.on("data", (chunk: Buffer) => { this.errors = (this.errors + chunk.toString("utf8")).slice(-4_000); });
     // The end of the process is what counts; a message to one that is gone must not end the server.
@@ -174,7 +177,9 @@ export class CodeProcess {
     return { op: "failed", message: this.endless(), ...(line === undefined ? {} : { line }) };
   }
 
-  private keep({ frame, text }: LogLine): void {
+  private keep({ frame, text: whole }: LogLine): void {
+    // The text of a screen without its empty places.
+    const text = whole.replace(/ +$/gm, "").replace(/\n+$/, "");
     this.logged += text.length + 8;
     if (this.logged > MOST_LOG) { this.dropped += 1; return; }
     this.log.push({ frame, text: text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE)}...` : text });

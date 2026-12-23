@@ -182,7 +182,8 @@ const api = {
     if (at + list.length > 0x10000) fail("poke: the bytes run past $FFFF", "RangeError");
     for (const byte of list) if (!Number.isInteger(byte) || byte < 0 || byte > 255) fail("poke: " + show(byte) + " is no byte from 0 to 255; a word is written as [low, high]", "RangeError");
     actions.push({ poke: at, bytes: list });
-    list.forEach((byte, index) => { memory[placeOf(at + index)] = byte; });
+    // What a chip, or the port of the CPU, makes of a byte is read again.
+    list.forEach((byte, index) => { const place = placeOf(at + index); memory[place] = byte; if (place > 0xffff || place < 2) here[place >> 8] = 0; });
     text = undefined;
   },
   screen: () => text ??= request({ op: "screen" }).text,

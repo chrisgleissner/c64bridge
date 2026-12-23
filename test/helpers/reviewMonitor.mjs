@@ -32,9 +32,9 @@ export function historyFrame(entries) {
 
 /**
  * `log` collects the inputs; `late(batch)` says when VICE has run one more frame before it takes the commands;
- * `draw(machine)` gives the 384x272 pixels of a picture, by default one of two colours.
+ * with `hits` VICE reports each checkpoint that it stops at; `draw(machine)` gives the 384x272 pixels of a picture, by default one of two colours.
  */
-export function reviewMonitor(source, { resources = {}, draw, late } = {}) {
+export function reviewMonitor(source, { resources = {}, draw, late, hits = false } = {}) {
   const machine = createC64(source, { instructions: 200_000 });
   const values = new Map(Object.entries({ MonitorChisLines: 8192, VICIIFilter: 1, MachineVideoStandard: 1, JoyPort2Device: 1, JoyPort1Device: 1, ...resources }));
   const log = [];
@@ -74,6 +74,7 @@ export function reviewMonitor(source, { resources = {}, draw, late } = {}) {
     async exitMonitor() {
       // Before the start the machine stands at the BASIC prompt.
       if (inBatch && !started) return;
+      if (inBatch && hits) { toNextFrame(); if (places.has(machine.cpu.pc)) handler(0x11, Buffer.from([places.get(machine.cpu.pc)])); return; }
       if (inBatch) { toNextFrame(); if (late?.(batches)) toNextFrame(); return; }
       started = true;
       const stop = Buffer.alloc(14);
