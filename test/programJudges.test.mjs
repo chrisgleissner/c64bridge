@@ -46,10 +46,10 @@ test("a report names what was looked at, and nothing else", () => {
   assert.match(judged(RIGHT["a tune with an effect on its own voice"], 260).report.measured, /tuning of voice 1 to 2\./);
 
   const off = "*=$c000\nstart: lda #$0b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\nw2: cmp $d012\n beq w2\n jmp main";
-  assert.doesNotMatch(judged(off, 80).report.measured, /colour changes|text/);
+  assert.doesNotMatch(judged(off, 80).report.measured, /splits|text/);
   assert.match(judged(off, 80).report.seen.join("\n"), /^The display is off \(bit 4 of \$D011 is 0\)/m);
-  assert.match(judged(off.replace("$0b", "$1b"), 80).report.measured, /colour changes/);
-  assert.doesNotMatch(judged(off.replace("$0b", "$1b"), 30).report.measured, /colour changes/);
+  assert.match(judged(off.replace("$0b", "$1b"), 80).report.measured, /splits/);
+  assert.doesNotMatch(judged(off.replace("$0b", "$1b"), 30).report.measured, /splits/);
 
   // Characters of a row that change at random are no scroller.
   const noise = `*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n ldx #39\nl: lda seed\n asl\n bcc s\n eor #$1d\ns: sta seed\n sta $0540,x\n dex\n bpl l\nw2: lda $d012\n cmp #251\n beq w2\n jmp main\nseed: !byte 7`;

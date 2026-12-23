@@ -242,6 +242,6 @@ export function lookAtPicture(replay: Replay, symbols: Symbols): Measurement {
   const text = lookAtText(replay, symbols);
   return {
     seen: [...lookAtSplits(replay, symbols), ...sprites.seen, ...text.seen], values: [],
-    looked: ["colour changes", ...(sprites.looked.length > 0 ? [`motion of sprite ${ranges(sprites.looked)}`] : []), ...(text.scrolling.length > 0 ? [`scrolling row ${ranges(text.scrolling)}`] : []), ...(screen.compared.length > 20 ? ["redrawn text"] : [])],
+    looked: ["splits", ...(sprites.looked.length > 0 ? [`motion of sprite ${ranges(sprites.looked)}`] : []), ...(text.scrolling.length > 0 ? [`scrolling row ${ranges(text.scrolling)}`] : []), ...(screen.compared.length > 20 ? ["redrawn text"] : [])],
   };
 }
