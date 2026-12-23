@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { BUDGETS, evaluateBudgets } from "../../scripts/check-package-budget.mjs";
 
-const ok = { tarballBytes: 1_300_000, unpackedBytes: 6_000_000, initializeMs: 600, toolsListBytes: 70_700, files: ["dist/index.js", "README.md"] };
+const ok = { tarballBytes: 1_300_000, unpackedBytes: 6_000_000, initializeMs: 600, toolsListBytes: 31_600, files: ["dist/index.js", "README.md"] };
 
 test("PACKAGE-4 budgets accept today's measured package", () => {
   assert.deepEqual(evaluateBudgets(ok), []);
