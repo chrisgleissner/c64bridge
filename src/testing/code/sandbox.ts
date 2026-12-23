@@ -5,7 +5,8 @@
  * needs no `await`.
  *
  * The code runs in a context of its own, whose functions come from PRELUDE. The only function of this file that they can
- * reach is `ask`, which takes and gives strings and never throws.
+ * reach is `ask`, which takes and gives strings. No object of this file, not even an error, may come into the hands of the
+ * code: it would lead to the functions of Node.
  *
  * A message is the length of its JSON, the length of its bytes (32 bits each), the JSON and the bytes: the pages of the
  * memory that `pages` names, 256 bytes each, and the picture.
@@ -30,11 +31,24 @@ const read = (target: Uint8Array): void => {
   }
 };
 
-const send = (json: string): void => {
+/** import(...), also with a comment before the bracket. */
+const IMPORT = /(?<![\w$])import\s*(?:\(|\/[/*]|\.)/;
+
+/** Lines of the log go out with the next message, because each write wakes the server up. */
+let waiting: Buffer[] = [];
+let waitingBytes = 0;
+const MOST_WAITING = 65_536;
+
+const send = (json: string, now = true): void => {
   const text = Buffer.from(json, "utf8");
-  const message = Buffer.alloc(8 + text.length);
-  message.writeUInt32LE(text.length, 0);
-  text.copy(message, 8);
+  const head = Buffer.alloc(8);
+  head.writeUInt32LE(text.length, 0);
+  waiting.push(head, text);
+  waitingBytes += head.length + text.length;
+  if (!now && waitingBytes < MOST_WAITING) return;
+  const message = Buffer.concat(waiting);
+  waiting = [];
+  waitingBytes = 0;
   for (let at = 0; at < message.length;) {
     try { at += fs.writeSync(1, message, at); } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EAGAIN") process.exit(0);
@@ -43,8 +57,10 @@ const send = (json: string): void => {
 };
 
 /** The functions of the caller. Everything here belongs to the context of the code. */
-const PRELUDE = `(ask, slot) => {
+const PRELUDE = `(outerAsk, slot) => {
 "use strict";
+// An error of the process around this context, for example when the stack is full, must not come into the hands of the code.
+const ask = (text) => { try { return outerAsk(text); } catch { throw new Error("the message could not be sent"); } };
 const { parse, stringify } = JSON;
 const DIRECTIONS = { up: 1, down: 2, left: 4, right: 8, fire: 16 };
 const ERRORS = { TypeError, RangeError, Error };
@@ -217,17 +233,19 @@ function main(): void {
   /** Where the bytes of the next message go: the memory, then the picture. */
   let memory: Uint8Array | undefined;
   let picture: Buffer | undefined;
-  const slot = (target: Uint8Array) => { if (!memory) memory = target; else if (picture) target.set(picture); };
+  // The arrays belong to the context: their own `set` could be a function of the code.
+  const { set } = Uint8Array.prototype;
+  const slot = (target: Uint8Array) => { if (!memory) memory = target; else if (picture) set.call(target, picture); };
   let over = false;
   const ask = (json: string): string => {
-    send(json);
     const { op } = JSON.parse(json) as { op: string };
+    send(json, op !== "log");
     if (op === "done" || op === "failed") over = true;
     if (op === "log" || over) return "";
     const answer = receive();
     if (answer.bytes.length > 0) {
       const { pages = [] } = JSON.parse(answer.json) as { pages?: number[] };
-      pages.forEach((page, index) => memory!.set(answer.bytes.subarray(index * 256, index * 256 + 256), page * 256));
+      pages.forEach((page, index) => set.call(memory!, answer.bytes.subarray(index * 256, index * 256 + 256), page * 256));
       if (answer.bytes.length > pages.length * 256) picture = answer.bytes.subarray(pages.length * 256);
     }
     return answer.json;
@@ -246,11 +264,19 @@ function main(): void {
   } catch { session = undefined; }
   // Nothing of Node is left that opens a connection, should the code ever get out of its context.
   const { exit } = process;
-  Object.defineProperty(process, "getBuiltinModule", { value: undefined });
+  for (const name of ["getBuiltinModule", "binding", "_linkedBinding", "dlopen"]) Object.defineProperty(process, name, { value: undefined });
   for (const name of ["fetch", "WebSocket", "EventSource"]) delete (globalThis as Record<string, unknown>)[name];
 
   const context = vm.createContext(Object.create(null) as object, { microtaskMode: "afterEvaluate", codeGeneration: { strings: false, wasm: false } });
   const start = (vm.runInContext(PRELUDE, context, { filename: "c64" }) as (ask: unknown, slot: unknown) => (main: unknown) => void)(ask, slot);
+  // The error of a refused import would be an object of this realm.
+  const loads = IMPORT.exec(code);
+  if (loads) {
+    const line = code.slice(0, loads.index).split("\n").length;
+    send(JSON.stringify({ op: "failed", message: "import does not exist here: the code has JavaScript itself and the functions of the help", stack: `code:${line}`, frame: 0 }));
+    exit(0);
+    return;
+  }
   let script: vm.Script;
   try { script = new vm.Script(`(async () => {\n${code}\n})`, { filename: "code", lineOffset: -1 }); } catch (error) {
     send(JSON.stringify({ op: "failed", message: String(error), stack: String((error as Error).stack), frame: 0 }));

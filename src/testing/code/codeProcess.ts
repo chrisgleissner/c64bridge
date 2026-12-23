@@ -46,6 +46,8 @@ export interface LogLine { readonly frame: number; readonly text: string }
 /** Time for the code between two calls that let frames pass. */
 export const LONGEST_THOUGHT_MS = 10_000;
 const GRACE_MS = 3_000;
+/** Until the process has started and read the code, on a busy computer. */
+const LONGEST_START_MS = 60_000;
 const HEAP_MB = 256;
 /** Arrays of bytes are not in the heap. */
 const MOST_BYTES = 1024 * 1024 * 1024;
@@ -78,6 +80,8 @@ export class CodeProcess {
   private ended: string | undefined;
   private errors = "";
   private tooMuch = false;
+  /** The code has begun: from now on it has to come back in time. */
+  private started = false;
 
   constructor(code: string, private readonly longestThoughtMs = LONGEST_THOUGHT_MS) {
     const { binary, inspector } = findNode();
@@ -118,11 +122,10 @@ export class CodeProcess {
   }
 
   private async wait(signal: AbortSignal | undefined): Promise<void> {
-    const seconds = this.longestThoughtMs / 1000;
-    const timers = [
+    const timers = this.started ? [
       setTimeout(() => this.child.kill("SIGINT"), this.longestThoughtMs),
-      setTimeout(() => { this.finish(`the code ran for ${seconds} s without a call that lets frames pass`); this.child.kill("SIGKILL"); }, this.longestThoughtMs + GRACE_MS),
-    ];
+      setTimeout(() => { this.finish(this.endless()); this.child.kill("SIGKILL"); }, this.longestThoughtMs + GRACE_MS),
+    ] : [setTimeout(() => { this.finish("the process for the test code did not start in time"); this.child.kill("SIGKILL"); }, LONGEST_START_MS)];
     const watch = process.platform === "linux" ? setInterval(() => this.weigh(), 250) : undefined;
     await new Promise<void>((resolve) => {
       this.wake = resolve;
@@ -159,13 +162,16 @@ export class CodeProcess {
       if (message.op === "log") this.keep({ frame: message.frame ?? 0, text: message.text ?? "" });
       else {
         this.messages.push(message.op === "stopped" ? this.stopped(message.line) : message.op === "failed" ? failed(message as { message: string; stack: string }) : message as CodeRequest);
+        this.started = true;
         this.wake?.();
       }
     }
   }
 
+  private endless(): string { return `the code ran for ${this.longestThoughtMs / 1000} s without a call that lets frames pass`; }
+
   private stopped(line: number | undefined): CodeFailure {
-    return { op: "failed", message: `the code ran for ${this.longestThoughtMs / 1000} s without a call that lets frames pass`, ...(line === undefined ? {} : { line }) };
+    return { op: "failed", message: this.endless(), ...(line === undefined ? {} : { line }) };
   }
 
   private keep({ frame, text }: LogLine): void {
