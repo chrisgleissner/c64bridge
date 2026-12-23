@@ -5,6 +5,7 @@
  */
 import { MOST_HISTORY, startFreshHistory } from "../../vice/cpuHistory.js";
 import { screenLayoutFromRegisters } from "../../device.js";
+import { ioVisible } from "../../vice/ciaRead.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { typedKeys } from "../../tools/keyText.js";
@@ -24,7 +25,7 @@ import { withRunFolder } from "../review/runFolder.js";
 import { typeInto, type Picture, type ReviewMonitor } from "../review/runVice.js";
 import { DISK_ACTIONS, type DiskAction, type DiskImage } from "../review/script.js";
 import { awaited, imageOf, lacksLine, LOOK_MS, noLineText, noStartText, start as startProgram } from "../review/start.js";
-import type { CodeAction, CodeAnswer, CodeProcess, CodeRequest, CodeState } from "./codeProcess.js";
+import { CHIPS, PAGES, VIEW, type CodeAction, type CodeAnswer, type CodeProcess, type CodeRequest, type CodeState, type Part } from "./codeProcess.js";
 
 export interface CodeRunOptions {
   readonly prg: Uint8Array;
@@ -61,9 +62,14 @@ const STARTED = 100;
 const KEEP_HISTORY = 25;
 const FRAME_INSTRUCTIONS = 9_900;
 const IO = 0xd000;
-/** 256 pages of RAM, then the 16 of the chips. */
-const FIRST_IO = 0x100;
-const PAGES = 0x110;
+/** The key count of the KERNAL, the register of the VIC that says where the text is, and that of the bank. */
+const KEYS: Part = [0, KEY_COUNT, KEY_COUNT];
+const D018: Part = [CHIPS, 0x18, 0x18];
+const DD00: Part = [CHIPS + 0x0d, 0, 0];
+/** The type of drive 8; 0 is none. */
+const DRIVE = "Drive8Type";
+/** So many frames a BRK is looked for in any case: the program may switch the KERNAL off in them. */
+const EARLY = 50;
 /** Frames for which a page that the code has read comes along. */
 const REMEMBERED = 25;
 const USED = Uint8Array.from({ length: 0x1000 }, (_, index) => usedBits(IO + index));
@@ -104,13 +110,13 @@ class CodeRun {
   private metadata: readonly ViceRegisterMetadata[] = [];
   private banks = { ram: 0, io: 0 };
   private standard: "PAL" | "NTSC" = "PAL";
-  private readonly memory: Buffer = Buffer.alloc(0x11000);
+  private readonly memory: Buffer = Buffer.alloc(PAGES * 256);
   private state: CodeState = { frame: 0, pc: 0, a: 0, x: 0, y: 0, sp: 0, flags: 0, line: 0, cycle: 0 };
   private image: (NonNullable<CodeAnswer["image"]> & { readonly pixels: Uint8Array }) | undefined;
   private images = 0;
-  /** The pages of `memory` that are as at this stop, and the frame in which the code last read each one. */
-  private readonly here = new Uint8Array(PAGES);
-  private readonly read = new Map<number, number>();
+  /** The parts of `memory` that are as at this stop, by page, and what the code has read of each page lately, with the frame. */
+  private readonly here = new Map<number, Part>();
+  private readonly read = new Map<number, { part: Part; frame: number }>();
   /** The code has looked at the picture or the text since the last exchange, so it will do so again. */
   private wants = { picture: false, text: false };
   /** Inputs that VICE gets with the next exchange. */
@@ -120,8 +126,9 @@ class CodeRun {
   private hit: number | undefined;
   /** Stops in the middle of a frame that the code has not asked for. */
   private strays = 0;
-  /** The CPU stands here at each stop, but goes on. */
-  private notJammed: number | undefined;
+  /** The CPU stands at these addresses at several stops, but goes on. */
+  private readonly notJammed = new Set<number>();
+  private still = 0;
   private history: KeyWatch | undefined;
   private kept = Number.POSITIVE_INFINITY;
   private frames = 0;
@@ -135,6 +142,11 @@ class CodeRun {
   private unstarted: number | undefined;
   /** Stops the CPU at each BRK, until one has shown that the program uses it. */
   private brkStop: number | undefined;
+  private brkStops = true;
+  /** The port of the CPU, which switches the ROMs. */
+  private port = 0;
+  /** The drive of the machine, when the run has taken it out. */
+  private drive: number | undefined;
   /** A BRK that the KERNAL has not taken, until the instructions behind it say what became of it. */
   private taken: { readonly pc: number; readonly frame: number; exchanges: number; readonly most: number } | undefined;
 
@@ -155,6 +167,10 @@ class CodeRun {
       this.diskStarted = true;
       await this.disk.start(options.disk.disk, options.disk.state);
       this.driveOn = !options.disk.state.off;
+    } else {
+      // The emulation of a drive that nobody uses takes time in each frame.
+      const type = await client.resourceGet(DRIVE).then(({ value }) => Number(value), () => 0);
+      if (type !== 0) { await client.resourceSet(DRIVE, 0); this.drive = type; }
     }
     await this.start(false);
     this.send({ state: this.state });
@@ -183,6 +199,7 @@ class CodeRun {
     await this.endDisk().catch(() => {});
     for (const id of [...this.hooks.values(), this.unstarted, this.brkStop]) if (id !== undefined) await this.client.checkpointDelete(id).catch(() => {});
     await this.driver?.finish().catch(() => {});
+    if (this.drive !== undefined) await this.client.resourceSet(DRIVE, this.drive).catch(() => {});
   }
 
   private summary(): Pick<CodeRunResult, "frames" | "standard" | "shots" | "missed"> {
@@ -211,6 +228,7 @@ class CodeRun {
     await this.driver.disarmClock();
     if (noStart) throw new RunOver(addLines(noStartText(noStart, image, names), lineOf));
     client.setUnsolicitedHandler((type, frame) => {
+      if (type === 0x31) this.stopped = frame;
       if (type !== 0x11) return;
       const { id, hit } = client.decodeCheckpoint(frame);
       if (!hit) return;
@@ -223,6 +241,7 @@ class CodeRun {
     this.started = false;
     const { id } = await client.checkpointCreate({ start: 0, end: 0xffff, stopOnHit: true, enabled: true, operations: { execute: true } });
     this.brkStop = id;
+    this.brkStops = true;
     this.taken = undefined;
     await client.checkpointSetCondition(id, AT_BRK);
     if (lacksLine(image)) this.unstarted = (await client.checkpointCreate({ start: image.address, end: image.address + image.bytes.length - 1, stopOnHit: true, enabled: true, operations: { execute: true } })).id;
@@ -249,46 +268,64 @@ class CodeRun {
     await this.client.checkpointDelete(id);
   }
 
-  /** What the code sees at a stop. */
-  private look() {
+  /** The registers, which VICE tells at each stop unasked. */
+  private stopped: Buffer | undefined;
+
+  /**
+   * What the code sees at a stop. VICE stops at the end of a frame because a command waits, so there is always one: the registers
+   * are asked for where VICE does not tell them, and where nothing else is read.
+   */
+  private look(told = false) {
     const { client } = this;
+    const parts = [...this.read.values()].filter(({ frame }) => this.frames - frame <= REMEMBERED).map(({ part }) => part);
     return Promise.all([
-      client.registersGet(0), this.fetch([...this.read].filter(([, frame]) => this.frames - frame <= REMEMBERED).map(([page]) => page)),
+      told && parts.length > 0 ? undefined : client.registersGet(0), this.fetch(parts),
       this.wants.picture ? client.displayGet() : undefined, this.history ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : undefined,
     ] as const);
   }
 
-  /** Pages of the memory, together where they lie together. */
-  private fetch(pages: readonly number[]): Promise<ReadonlyArray<{ readonly page: number; readonly bytes: Buffer; readonly port?: Buffer }>> {
+  /** Parts of the memory, together where they lie together. */
+  private fetch(parts: readonly Part[]): Promise<ReadonlyArray<{ readonly parts: readonly Part[]; readonly from: number; readonly bytes: Buffer; readonly port?: Buffer }>> {
     const { client, banks } = this;
-    const spans: Array<{ page: number; count: number }> = [];
-    for (const page of [...pages].sort((left, right) => left - right)) {
+    const spans: Array<{ parts: Part[]; from: number; to: number }> = [];
+    for (const part of [...parts].sort((left, right) => left[0] - right[0])) {
+      const [page, first, last] = part;
       const before = spans[spans.length - 1];
-      // Two commands cost more than a few pages that nobody needs.
-      if (before && page <= before.page + before.count + 3 && (page < FIRST_IO) === (before.page < FIRST_IO)) before.count = page - before.page + 1;
-      else spans.push({ page, count: 1 });
+      const [from, to] = [page * 256 + first, page * 256 + last];
+      // Two commands cost more than a few pages that nobody needs. The reading of a timer has an effect, so that of a CIA stays alone.
+      if (before && regionOf(from) === regionOf(before.from) && from <= before.to + 0x300 && !isCia(from) && !isCia(before.to)) { before.parts.push(part); before.to = to; }
+      else spans.push({ parts: [part], from, to });
     }
-    return Promise.all(spans.map(async ({ page, count }) => {
-      const from = page >= FIRST_IO ? IO + (page - FIRST_IO) * 256 : page * 256;
+    return Promise.all(spans.map(async ({ parts, from, to }) => {
+      const [bank, at] = from >= VIEW * 256 ? [0, from - VIEW * 256] : from >= CHIPS * 256 ? [banks.io, from - CHIPS * 256 + IO] : [banks.ram, from];
       // The bank "ram" holds the RAM below the port of the CPU.
-      const [bytes, port] = await Promise.all([client.memGetBank(from, from + count * 256 - 1, page >= FIRST_IO ? banks.io : banks.ram), page === 0 ? client.memGet(0, 1) : undefined]);
-      return { page, bytes, ...(port ? { port } : {}) };
+      const [bytes, port] = await Promise.all([client.memGetBank(at, at + to - from, bank), from < 2 ? client.memGet(0, 1) : undefined]);
+      return { parts, from, bytes, ...(port ? { port } : {}) };
     }));
   }
 
   private store(spans: Awaited<ReturnType<CodeRun["fetch"]>>): void {
-    for (const { page, bytes, port } of spans) {
-      this.memory.set(bytes, page * 256);
-      if (port) this.memory.set(port, 0);
-      if (page >= FIRST_IO) for (let index = page * 256; index < page * 256 + bytes.length; index += 1) this.memory[index]! &= USED[index - 0x10000]!;
-      this.here.fill(1, page, page + bytes.length / 256);
+    const { memory } = this;
+    for (const { parts, from, bytes, port } of spans) {
+      memory.set(bytes, from);
+      if (port) memory.set(port.subarray(from), from);
+      const chips = from >= VIEW * 256 ? ioVisible(this.port) ? VIEW * 256 + IO : Number.POSITIVE_INFINITY : CHIPS * 256;
+      for (let at = Math.max(from, chips); at < Math.min(from + bytes.length, chips + USED.length); at += 1) memory[at]! &= USED[at - chips]!;
+      for (const part of parts) this.here.set(part[0], part);
     }
   }
 
-  /** For what is not at hand: the inputs of the code since the stop are not in VICE yet, so they go into it first. */
-  private async need(pages: readonly number[]): Promise<void> {
-    const missing = pages.filter((page) => !this.here[page]);
-    for (const page of pages) this.read.set(page, this.frames);
+  /**
+   * For what is not at hand: the inputs of the code since the stop are not in VICE yet, so they go into it first. Of the RAM the whole
+   * page is read, because the code often goes on with the bytes beside; the next stops read only what it has used.
+   */
+  private async need(parts: readonly Part[]): Promise<void> {
+    this.note({ pages: parts });
+    const missing: Part[] = [];
+    for (const [page] of parts) {
+      const [wanted, have] = [this.read.get(page)?.part, this.here.get(page)];
+      if (wanted && (!have || wanted[1] < have[1] || wanted[2] > have[2])) missing.push(page < CHIPS ? [page, 0, 255] : wanted);
+    }
     if (missing.length === 0) return;
     await this.flush();
     this.store(await this.fetch(missing));
@@ -299,9 +336,11 @@ class CodeRun {
     for (const input of this.inputs.splice(0)) await input();
   }
 
-  private take([values, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
+  private take([asked, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
+    const values = asked ?? this.client.decodeRegisters!(this.stopped!);
     const named = (name: string) => this.named(values, name);
-    this.here.fill(0);
+    this.here.clear();
+    this.port = named("01");
     this.store(spans);
     this.frames += frames;
     this.state = { frame: this.state.frame + frames, pc: named("PC"), a: named("A"), x: named("X"), y: named("Y"), sp: named("SP"), flags: named("FL"), line: named("LIN"), cycle: named("CYC") };
@@ -323,21 +362,42 @@ class CodeRun {
 
   private send(answer: CodeAnswer, everything = true): void {
     if (!everything) return this.code.answer(answer);
-    const { image, text, here } = this;
-    const pages = Array.from({ length: PAGES }, (_, page) => page).filter((page) => here[page]);
-    const bytes = pages.map((page) => this.memory.subarray(page * 256, page * 256 + 256));
+    const { image } = this;
+    const pages = [...this.here.values()];
+    const bytes = pages.map(([page, first, last]) => this.memory.subarray(page * 256 + first, page * 256 + last + 1));
     const { pixels, ...place } = image ?? {};
-    this.code.answer({ ...answer, state: this.state, pages, ...(image ? { image: place as Omit<typeof image, "pixels"> } : {}), ...(text === undefined ? {} : { text }) }, ...bytes, ...(pixels ? [pixels] : []));
+    this.code.answer({ ...answer, state: this.state, pages, ...(image ? { image: place as Omit<typeof image, "pixels"> } : {}), ...this.textOnce() }, ...bytes, ...(pixels ? [pixels] : []));
   }
 
-  /** The pages that the code has read come with the next stops as well. */
+  /** The text for the code, which has the last one still. */
+  private textOnce(): Pick<CodeAnswer, "text" | "sameText"> {
+    const { text } = this;
+    if (text === undefined) return {};
+    if (text === this.sent) return { sameText: true };
+    this.sent = text;
+    return { text };
+  }
+
+  /** What the code has read comes with the next stops as well. */
   private note({ pages = [], looked = {} }: Pick<CodeRequest, "pages" | "looked">): void {
-    for (const page of pages) if (Number.isInteger(page) && page >= 0 && page < PAGES) this.read.set(page, this.frames);
+    for (const [page, first, last] of pages) {
+      if (![page, first, last].every(Number.isInteger) || page < 0 || page >= PAGES || first < 0 || last > 255 || first > last) continue;
+      const known = this.read.get(page);
+      if (!known || this.frames - known.frame > REMEMBERED) this.read.set(page, { part: [page, first, last], frame: this.frames });
+      else {
+        known.frame = this.frames;
+        if (first < known.part[1] || last > known.part[2]) known.part = [page, Math.min(first, known.part[1]), Math.max(last, known.part[2])];
+      }
+    }
     if (looked.text) this.wants.text = true;
     if (looked.picture) this.wants.picture = true;
   }
 
   private text: string | undefined;
+  private sent: string | undefined;
+  /** The bytes that `shown` was made of. */
+  private codes: Buffer = Buffer.alloc(0);
+  private shown = "";
 
   private apply(actions: readonly CodeAction[] = []): void {
     const { client, inputs } = this;
@@ -360,10 +420,11 @@ class CodeRun {
           part.forEach((byte, index) => {
             const place = at + index >= IO && at + index < 0xe000 ? at + index + 0x3000 : at + index;
             this.memory[place] = byte;
-            if (place > 0xffff || place < 2) this.here[place >> 8] = 0;
+            if (place > 0xffff || place < 2) this.here.delete(place >> 8);
           });
           from += part.length;
         }
+        for (const page of this.here.keys()) if (page >= VIEW) this.here.delete(page);
       }
     }
   }
@@ -387,16 +448,23 @@ class CodeRun {
     if ([...this.joystick.keys()].some((port) => !this.attached.has(port))) await this.flush();
     const text = this.wants.text;
     if (text) this.note({ pages: this.textPages() });
-    if (this.history) this.note({ pages: [0, FIRST_IO] });
+    if (this.history) this.note({ pages: [KEYS, D018] });
+    // The condition is tested before each instruction. It is needed only for a program without the KERNAL, whose own handler stops the CPU at $FE66.
+    const id = this.brkStop;
+    const stops = count > 1 || this.state.frame < EARLY || (this.port & 2) === 0 || this.taken !== undefined;
+    if (id !== undefined && stops !== this.brkStops) { this.inputs.push(() => client.checkpointToggle!(id, stops)); this.brkStops = stops; }
     this.hit = undefined;
     this.strays = 0;
+    this.stopped = undefined;
     const inputs = this.inputs.splice(0);
+    const told = client.decodeRegisters !== undefined;
     const { pc, frame } = this.state;
-    const [seen, stops] = await client.batch(() => {
+    const [seen, passing] = await client.batch(() => {
       const sent = inputs.map((input) => input());
       const on = Array.from({ length: count }, (_, index) => Promise.all([client.exitMonitor(), index + 1 < count ? client.registersGet(0) : undefined, index + 1 < count ? client.memGet(0, 0x1ff) : undefined]));
-      return Promise.all([this.look(), Promise.all(on), ...sent]);
+      return Promise.all([this.look(told), Promise.all(on), ...sent]);
     }, BATCH_TIMEOUT_MS);
+    if (told && !this.stopped) seen[0] = await client.registersGet(0);
     const passed = Math.max(0, count - this.strays - (this.hit === undefined ? 0 : 1));
     this.take(seen, passed);
     this.kept += count;
@@ -405,18 +473,24 @@ class CodeRun {
     if (this.strays > 0) {
       const memory = await client.memGet(0, 0xffff);
       const last = { pc: this.state.pc, sp: this.state.sp, low: memory.subarray(0, 0x200) };
-      const all = [...stops.flatMap(([, values, low]) => values && low ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), low }] : []), last];
+      const all = [...passing.flatMap(([, values, low]) => values && low ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), low }] : []), last];
       let within = 0;
       for (const [index, stop] of all.entries()) {
         const at = frame + Math.min(index + 1, count) - within;
-        if (stop.pc === KERNAL_BRK_HANDLER) this.checkBrk(stop, at, memory);
+        if (stop.pc === KERNAL_BRK_HANDLER) {
+          // An earlier BRK that a handler took may have led to this one.
+          if (this.taken) await this.fate();
+          this.checkBrk(stop, at, memory);
+        }
         else if (this.brkStop !== undefined && (stop.pc < 0x200 ? stop.low : memory)[stop.pc] === 0 && !inSystem(stop.pc, stop.low[1]!)) { within += 1; await this.atBrk(stop, at, count, memory); }
       }
     }
     if (this.taken) await this.fate();
-    if (this.hit === undefined && this.state.pc === pc && pc !== this.notJammed) {
+    this.still = this.hit === undefined && this.state.pc === pc ? this.still + 1 : 0;
+    // The opcode there can become another one later.
+    if (this.still > 0 && (!this.notJammed.has(pc) || this.still % STRIDE === 0)) {
       if (await jamAt(client, pc)) throw new RunOver(`the program crashed: the CPU halted at a JAM opcode at ${options.place(pc)}`);
-      this.notJammed = pc;
+      this.notJammed.add(pc);
     }
     if (this.frames - this.reported >= STRIDE) { this.reported = this.frames; options.onFrame?.(this.frames); }
     return passed;
@@ -425,17 +499,23 @@ class CodeRun {
   private readonly attached = new Set<1 | 2>();
 
   /** The registers that say where the text is, and its pages by what they say now. */
-  private textPages(): number[] {
+  private textPages(): Part[] {
     const { baseAddress } = screenLayoutFromRegisters(this.memory[0x10018]!, this.memory[0x10d00]!);
-    return [FIRST_IO, FIRST_IO + 0x0d, ...[0, 1, 2, 3].map((page) => (baseAddress >> 8) + page)];
+    return [D018, DD00, ...[0, 1, 2, 3].map((page): Part => [(baseAddress >> 8) + page, 0, page === 3 ? 0xe7 : 255])];
   }
 
   private async screen(): Promise<string> {
-    await this.need([FIRST_IO, FIRST_IO + 0x0d]);
+    await this.need([D018, DD00]);
     await this.need(this.textPages());
-    const rows = screenTextOf(this.memory, this.memory[0x10018]!, this.memory[0x10d00]!).split("\n");
+    const { memory } = this;
+    const [d018, dd00] = [memory[0x10018]!, memory[0x10d00]!];
+    const { baseAddress } = screenLayoutFromRegisters(d018, dd00);
+    const codes = Buffer.concat([memory.subarray(baseAddress, baseAddress + 1000), Buffer.of(d018)]);
+    if (codes.equals(this.codes)) return this.shown;
+    const rows = screenTextOf(memory, d018, dd00).split("\n");
+    this.codes = codes;
     // The code counts rows and columns.
-    return Array.from({ length: 25 }, (_, row) => (rows[row] ?? "").padEnd(40)).join("\n");
+    return this.shown = Array.from({ length: 25 }, (_, row) => (rows[row] ?? "").padEnd(40)).join("\n");
   }
 
   /** The KERNAL may have started BASIC again since, but the stack is that of the stop, and a BRK of the program stays where it is. */
@@ -514,7 +594,7 @@ class CodeRun {
         return this.send({});
       case "screen":
         this.text = await this.screen();
-        return this.send({ text: this.text }, false);
+        return this.send(this.textOnce(), false);
       case "picture":
         if (!this.image) this.see(await client.displayGet());
         return this.send({});
@@ -585,6 +665,10 @@ class CodeRun {
 export class CodeFailed extends Error {
   constructor(message: string, readonly line: number | undefined) { super(message); }
 }
+
+/** RAM, chips, or what the CPU sees. */
+const regionOf = (place: number) => (place >= VIEW * 256 ? 2 : place >= CHIPS * 256 ? 1 : 0);
+const isCia = (place: number) => { const page = place >> 8; return [CHIPS + 0x0c, CHIPS + 0x0d, VIEW + 0xdc, VIEW + 0xdd].includes(page); };
 
 /** `label`, `label+2`, `$C000` or `0xC000`. */
 function addressOf(name: string, symbols: ReadonlyMap<string, number>): number {

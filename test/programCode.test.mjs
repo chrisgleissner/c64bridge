@@ -51,7 +51,7 @@ const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 function machines({ programs = [], fail = () => false, monitors = [], lost = false, together = false } = {}) {
   let both;
   const met = new Promise((resolve) => { both = resolve; });
-  const state = { open: 0, most: 0, opened: 0, monitors, drive: [], options: [] };
+  const state = { open: 0, most: 0, opened: 0, monitors, drive: [], options: [], resources: [] };
   const second = (source) => async (options, fn) => {
     state.options.push(options);
     const number = state.opened++;
@@ -74,7 +74,7 @@ function machines({ programs = [], fail = () => false, monitors = [], lost = fal
           await (loaded ? monitor : machine).memSet(address, bytes);
         },
         resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
-        resourceSet: async (name, value) => { values.set(name, value); if (name === "MonitorChisLines") await machine.resourceSet(name, value); },
+        resourceSet: async (name, value) => { state.resources.push([name, value]); values.set(name, value); if (name === "MonitorChisLines") await machine.resourceSet(name, value); },
         ...(lost ? { batch: async () => { throw new Error("VICE binary monitor connection closed"); } } : {}),
       });
     };
@@ -349,4 +349,96 @@ for (const [kind, wait] of [["many frames at once", "run(50)"], ["each frame", "
 test("the program's own handler behind $0316 is there for BRK alone", async () => {
   const vector = "*=$c000\nstart: lda #<own\n sta $0316\n lda #>own\n sta $0317\nmain: brk\n nop\n inc $0400\n ldx #0\nw: dex\n bne w\n jmp main\nown: pla\n tay\n pla\n tax\n pla\n rti";
   assert.match((await run("run(40); log(frame, peek(0x400) > 9);", { program: vector })).text, /\n40: 40 true$/);
+});
+
+test("a frame costs one exchange, with the bytes that the code has read and no others", async () => {
+  const { state, text } = await run(`
+    run(100, () => { peek("count"); word("wide"); screen(); });
+    log(peek("count"), screen().length);`);
+  assert.match(text, /\n100: \d+ 1024$/, text);
+  const { reads } = state.monitors[0];
+  // The program is loaded and started, each place is asked for once, and the CPU stands at one of few addresses.
+  const alone = reads.filter((read) => read.alone).length;
+  assert.ok(alone < 30, `${alone} reads alone`);
+  const chips = new Set(reads.filter(({ from }) => from >= 0xd000 && from < 0xe000).map(({ from, to }) => `${from.toString(16)}-${to.toString(16)}`));
+  assert.deepEqual([...chips].sort(), ["d018-d018", "dd00-dd00"], "a read of the timers would disturb the program");
+  assert.ok(reads.filter(({ from, to, alone: single }) => !single && from >= 0xc000 && from < 0xd000 && to - from < 12).length >= 95);
+});
+
+test("the text of the screen is that of each frame, whether it has changed or not", async () => {
+  const { log, text } = await run(`
+    const all = [];
+    run(6, (now) => { if (now === 2 || now === 5) poke(0x400, now); all.push(screen()[0]); });
+    poke(0x400, 7); all.push(screen()[0], screen()[0]);
+    log(all.join(""));`, { program: "*=$c000\nmain: jmp main" });
+  assert.match(log[0], /^6: [^B]BBBEEGG$/, text);
+});
+
+test("a BRK is looked for before each instruction only while the program has the KERNAL off", async () => {
+  const each = "run(80, () => {});";
+  const on = (await run(each)).state.monitors[0].log;
+  assert.equal(on.filter((line) => line.startsWith("disable")).length, 1);
+  assert.equal(on.filter((line) => line.startsWith("enable")).length, 0);
+  assert.equal((await run("run(80, () => {}); run(5); run(5);")).state.monitors[0].log.filter((line) => line.startsWith("enable")).length, 1, "many frames at once cost no waiting");
+  const off = (await run(each, { program: RIGHT["tasks that change with BRK"] })).state.monitors[0].log;
+  assert.equal(off.filter((line) => line.startsWith("disable")).length, 0);
+});
+
+test("a run without a disk has no drive, and the emulator gets it back", async () => {
+  const drives = ({ state }) => state.resources.filter(([name]) => name === "Drive8Type");
+  assert.deepEqual(drives(await run("run(2);")), [["Drive8Type", 0], ["Drive8Type", 1542]]);
+  assert.deepEqual(drives(await run("throw 1;")), [["Drive8Type", 0], ["Drive8Type", 1542]]);
+  assert.ok(!drives(await run("run(2);", { disk: "full" })).some(([, value]) => value === 0));
+});
+
+test("an instruction that becomes a JAM later, where the CPU has long stood, ends the run", async () => {
+  const { text } = await run("run(60, () => {}); poke('main', 2); run(200, () => {});", { program: "*=$c000\nmain: jmp main" });
+  assert.match(text, /the CPU halted at a JAM opcode at main \(\$C000, line 2\)/, text);
+  assert.ok(Number(/Stopped in frame (\d+)/.exec(text)[1]) <= 115, text);
+});
+
+test("what the CPU sees is read with its own word, by label as well", async () => {
+  const { log, text } = await run(`
+    run(2);
+    log(peek("cpu count") === peek("count"), peek("cpu $0001"), bytes("cpu wide", 2));`);
+  assert.deepEqual(log, ["2: true 55 [1,2]"], text);
+});
+
+test("frames in which the code reads nothing are counted as well", async () => {
+  const { log, text } = await run(`
+    run(3); const before = peek("count");
+    run(150, () => {}); run(5, () => {});
+    log(peek("count") - before, frame);`);
+  assert.deepEqual(log, ["158: 155 158"], text);
+});
+
+test("an error of the code at the end keeps what the run has logged and shown", async () => {
+  const { result, text } = await run(`run(5); shot("early"); log("one"); run(9, () => { log("each", frame); }); shot("late"); log("two"); row(311);`);
+  assert.notEqual(result.isError, true, "a client may leave out the pictures of an error");
+  assert.match(text, /Stopped in frame 14, line 1 of the code: RangeError: y 311 is outside of the picture/);
+  assert.match(text, /\n5: one\n6: each 6\n(.*\n)*14: each 14\n14: two\nPictures \(.*5-early\.png, 14-late\.png\./, text);
+  assert.equal(result.content.filter(({ type }) => type === "image").length, 1);
+});
+
+test("a stop at an address costs one exchange, for all that its function and the others read", async () => {
+  const { state, log, text } = await run(`
+    run(1); let stops = 0;
+    at("tick", () => { stops++; peek("count"); word("wide"); peek("$D020"); peek(0xc100); });
+    run(100, () => { for (let a = 0xc200; a < 0xc228; a++) peek(a); joy2(frame & 8 ? "left" : ""); });
+    log(stops);`);
+  const stops = Number(log[0]?.split(" ")[1]);
+  assert.ok(stops >= 100, text);
+  const alone = state.monitors[0].reads.filter((read) => read.alone).length;
+  assert.ok(alone < 12, `${alone} reads alone for ${stops} stops`);
+});
+
+test("the first hidden BRK is named, also when the program reaches the handler of the KERNAL in the same exchange", async () => {
+  const program = WRONG["a BRK that the interrupt handler takes for an interrupt"].source;
+  // The BRK comes back two bytes behind itself, where the KERNAL is switched on and a second BRK stands.
+  const wild = program.replace(/( stx \$d021\n brk\n)( brk\n)+/, (_, first) => `${first} nop\n lda #$37\n sta $01\n brk\n nop\n`);
+  assert.notEqual(wild, program);
+  for (const wait of ["run(60)", "run(60, () => {})"]) {
+    const { text } = await run(wait, { program: wild });
+    assert.match(text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 .*the interrupt handler irq/, text);
+  }
 });

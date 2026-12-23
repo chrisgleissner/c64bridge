@@ -149,8 +149,9 @@ async function report(outcomes: readonly Outcome[], code: string, seconds: numbe
   const shots = outcomes.flatMap(({ side, run }) => run.shots.map((shot) => ({ ...shot, label: second ? `${side.name} ${shot.label}` : shot.label })));
   if (first.run.missed.length > 0) parts.push(`Pictures not taken, because a run keeps at most ${first.run.shots.length}: ${clip(first.run.missed.join(", "), 200)}.`);
   if (shots.length > 0) parts.push(await savePictures(shots));
-  const result: ToolRunResult = { ...textResult(parts.join("\n")), ...(outcomes.some(({ run }) => run.failure) ? { isError: true } : {}) };
-  if (shots.length === 0) return result;
+  const result: ToolRunResult = textResult(parts.join("\n"));
+  if (shots.length === 0) return outcomes.some(({ run }) => run.failure) ? { ...result, isError: true } : result;
+  // Not marked as an error, because a client may show only the text of one; the second line says why the run stopped.
   return { ...result, content: [...result.content, await image(shots.map(({ picture }) => picture))] };
 }
 

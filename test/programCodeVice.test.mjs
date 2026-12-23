@@ -8,10 +8,13 @@ import { AUTOSTART } from "./fixtures/startCorpus.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
+import { spawn } from "node:child_process";
 import { ViceBackend } from "../src/device.js";
 import { CODE_EXAMPLE } from "../src/tools/registry/programCode.js";
 import { programModule } from "../src/tools/registry/program.js";
-import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { assemblyToPrg } from "../src/tools/translation/assembler.js";
+import { gateVice, viceCommand, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -38,7 +41,8 @@ async function call(vice, args, cancelAfter) {
 
 const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
   const vice = gateVice(t);
-  if (vice) await fn((args, cancelAfter) => call(vice, args, cancelAfter));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-vice-"));
+  try { if (vice) await fn((args, cancelAfter) => call(vice, args, cancelAfter), vice, directory); } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
 /** Counts frames, shows a red band from line 100 on, and a white sprite at the first place of the text. */
@@ -221,4 +225,93 @@ vicetest("a BRK that the program's own interrupt handler takes ends the run, and
     const { log, text } = await run({ program: RIGHT["calls through BRK"], code: `${wait}; ${wait}; log(frame, peek("calls") > 0);` });
     assert.deepEqual(log, ["120 true"], text);
   }
+});
+
+/** The upper and lower border open, text moved by both scroll registers, and sprites in the borders, one of them wide and one high. */
+const OPEN = (d011, d016) => `* = $c000
+start: sei
+  ldx #62
+fill: txa
+  eor #$a5
+  sta $0340,x
+  dex
+  bpl fill
+  lda #13
+  sta $07f8
+  sta $07f9
+  sta $07fa
+  ldx #17
+set: lda value,x
+  ldy place,x
+  sta $d000,y
+  dex
+  bpl set
+  lda #$a5
+  sta $3fff
+main: lda #249
+bottom: cmp $d012
+  bne bottom
+  lda #${d011 - 8}
+  sta $d011
+top: lda $d012
+  bne top
+  lda #${d011}
+  sta $d011
+  jmp main
+place: .byte $15, 0, 1, 2, 3, 4, 5, $10, $1c, $1d, $17, $25, $26, $27, $28, $29, $16, $20
+value: .byte 7, 24, 255, 100, 20, 90, 240, 4, 2, 1, 4, 3, 4, 1, 7, 13, ${d016}, 11`;
+
+/** The colours of a PNG with 8 bits for each part of a colour, one text for each pixel. */
+function pngPixels(png) {
+  const parts = [];
+  let width, height, bytes;
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    const body = png.subarray(at + 8, at + 8 + png.readUInt32BE(at));
+    const kind = png.toString("latin1", at + 4, at + 8);
+    if (kind === "IHDR") { width = body.readUInt32BE(0); height = body.readUInt32BE(4); assert.equal(body[8], 8); bytes = { 0: 1, 2: 3, 3: 1, 6: 4 }[body[9]]; }
+    if (kind === "IDAT") parts.push(body);
+  }
+  const raw = zlib.inflateSync(Buffer.concat(parts));
+  const row = width * bytes;
+  const out = Buffer.alloc(row * height);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < row; x += 1) {
+    const left = x >= bytes ? out[y * row + x - bytes] : 0, up = y > 0 ? out[(y - 1) * row + x] : 0, corner = y > 0 && x >= bytes ? out[(y - 1) * row + x - bytes] : 0;
+    const [a, b, c] = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)];
+    out[y * row + x] = raw[y * (row + 1) + 1 + x] + [0, left, up, (left + up) >> 1, a <= b && a <= c ? left : b <= c ? up : corner][raw[y * (row + 1)]];
+  }
+  return { width, height, colours: Array.from({ length: width * height }, (_, index) => out.toString("hex", index * bytes, index * bytes + bytes)) };
+}
+
+vicetest("open borders, sprites in them and scrolled text are pixel by pixel those of a picture that VICE saves itself", async (run, vice, directory) => {
+  for (const [standard, d011, d016] of [["-pal", 0x1e, 0xcd], ["-ntsc", 0x18, 0xc3]]) {
+    const [prg, png, commands] = ["p.prg", "p.png", "m.mon"].map((name) => path.join(directory, `${standard}-${name}`));
+    fs.writeFileSync(prg, assemblyToPrg(OPEN(d011, d016)));
+    fs.writeFileSync(commands, `load "${prg}" 0\nkeybuf sys49152\\x0d\n`);
+    const { command, args, env } = viceCommand(vice, ["-default", standard, "-console", "-warp", "-sounddev", "dummy", "-initbreak", "ready", "-moncommands", commands, "-limitcycles", "12000000", "-exitscreenshot", png], { timeoutSec: 120, lock: false });
+    await withViceLock(() => new Promise((resolve) => { spawn(command, args, { env, stdio: "ignore" }).on("close", resolve); }));
+    const saved = pngPixels(fs.readFileSync(png));
+    const { text, result } = await run({ path: prg, bothStandards: true, code: `
+      run(60);
+      const { width, height, pixels } = picture();
+      log(width, height, pixel(40, 260) !== 11, pixel(100, 262), pixel(100, 30), row(100)[1][0]);
+      for (let at = 0; at < pixels.length; at += 3000) log("*" + pixels.slice(at, at + 3000).reduce((all, colour) => all + colour.toString(16), ""));` });
+    assert.equal(result.isError ?? false, false, text);
+    const log = fs.readFileSync(new RegExp(`\\S+log-${standard === "-pal" ? "PAL" : "NTSC"}\\.txt`).exec(text)[0], "utf8").trim().split("\n").map((line) => line.replace(/^\d+: /, ""));
+    assert.match(log[0], new RegExp(`^${saved.width} ${saved.height} true `), "the lower border is open");
+    const pixels = log.slice(1).map((line) => line.slice(1)).join("");
+    assert.equal(pixels.length, saved.colours.length);
+    // Each colour here is one colour there.
+    const names = new Map();
+    let wrong = 0;
+    saved.colours.forEach((colour, index) => { if (!names.has(pixels[index])) names.set(pixels[index], colour); if (names.get(pixels[index]) !== colour) wrong += 1; });
+    assert.equal(wrong, 0, standard);
+    assert.ok(names.size >= 7 && new Set(names.values()).size === names.size, `${names.size} colours`);
+  }
+});
+
+vicetest("the ROM is seen with its own word, and a run without a disk has no drive", async (run) => {
+  const { log, text } = await run({ program: "10 POKE 57344,7:POKE 1024,1:LOAD\"X\",8", code: `
+    run(200, () => screen().includes("ERROR"));
+    log(peek(0xe000), peek("cpu $E000"), word("cpu $FFFC").toString(16), peek("cpu $D021"), /DEVICE NOT PRESENT/.test(screen()));` });
+  assert.deepEqual(log, ["7 133 fce2 6 true"], text);
 });
