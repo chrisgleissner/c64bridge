@@ -165,6 +165,6 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
   const own: number[] = [];
   replay.lastRun.forEach((cycle, pc) => { if (last - cycle < GONE * frameCycles) own.push(pc); });
   if (access) return { text: `${frames}: at the end the KERNAL works on a file for the program${before}` };
-  if (own.length === 0) return { text: `${frames}: ${replay.port & 1 && replay.ram[0x3a] !== 0xff ? `BASIC is in line ${basicLine} at the end` : "at the end only the ROM runs"}${interrupts}` };
+  if (own.length === 0) return { text: `${frames}: ${replay.port & 1 && replay.ram[0x3a] !== 0xff ? `BASIC is in line ${basicLine} at the end` : replay.asksForKey ? "the program waits for a key in the KERNAL" : "at the end only the ROM runs"}${interrupts}` };
   return { text: `${frames}: the main program never waited${loop ? ` since frame ${frameAt(replay, loop.left[loop.left.length - 1]!)}, the last time that its loop at ${at(loop.start, symbols)} ran` : ""}, and ran between ${place(own[0]!)} and ${place(own[own.length - 1]!)} at the end${interrupts}` };
 }

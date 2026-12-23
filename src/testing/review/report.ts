@@ -87,7 +87,6 @@ function crash(input: ReportInput, all: readonly Diagnosed[]): string[] {
   const { kind, pc, handler } = replay.end!;
   const address = hex4(pc);
   const last = all.filter((entry) => entry.frame === input.diagnoses[input.diagnoses.length - 1]?.frame && CAUSES.includes(entry.kind)).sort((left, right) => CAUSES.indexOf(left.kind) - CAUSES.indexOf(right.kind));
-  // Behind a BRK that the program's handler took for an interrupt, everything is a consequence.
   const known = last.find(({ text }) => addresses(text).has(address));
   const from = replay.left && `; the program left its memory at ${at(replay.left.pc, symbols)}, which went to ${codePlace(replay.left.to, symbols)}`;
   const text = known?.text ?? `${kind === "jam" ? "The CPU halted at a JAM opcode" : "The CPU executed BRK"} at ${codePlace(pc, symbols)}${from ?? ""}.`;
@@ -121,11 +120,13 @@ export function reportRun(input: ReportInput): RunReport {
   const parts = [lookAtPace(replay, symbols), lookAtMemory(replay, symbols), lookAtPicture(replay, symbols), lookAtSound(replay, symbols)];
   const drift = all.some(({ kind }) => kind === "stack_drift");
   const last = pictures[pictures.length - 1];
+  // Behind a BRK that the program's handler took for an interrupt, everything is a consequence, and the machine ran on until it was seen.
+  const wild = replay.end?.handler === undefined ? undefined : input.diagnoses[input.diagnoses.length - 1]?.frame;
   const observations: Observation[] = [
-    ...all.filter((entry) => !ELSEWHERE.test(entry.kind) && entry !== loop && !faults.includes(entry.text) && (!CAUSES.includes(entry.kind) || (entry.kind === "stack_drift" && !replay.end)))
+    ...all.filter((entry) => entry.frame !== wild && !ELSEWHERE.test(entry.kind) && entry !== loop && !faults.includes(entry.text) && (!CAUSES.includes(entry.kind) || (entry.kind === "stack_drift" && !replay.end)))
       .map(({ kind, frame, text }) => ({ weight: WEIGHTS[kind] ?? (/^(?:vic|sprite)_/.test(kind) ? VIC : OTHER), text: `${frame < replay.completed && frame > 0 ? `Frame ${frame}: ` : ""}${withoutAdvice(text)}` })),
     ...parts.flatMap(({ seen }) => seen).filter(({ text }) => !drift || !text.startsWith("The stack grows: its pointer")),
-    ...(last && oneColour(last.picture) ? [{ weight: 70, text: "The last picture is one colour." }] : []),
+    ...(last && wild === undefined && oneColour(last.picture) ? [{ weight: 70, text: "The last picture is one colour." }] : []),
   ];
   // What a fault has named is not named again.
   const named = new Set(faults.flatMap((text) => [...addresses(text)].slice(0, 1)));

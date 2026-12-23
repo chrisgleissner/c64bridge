@@ -115,7 +115,7 @@ vicetest("a program that hangs fails its case, also behind the last step, and on
   const program = (loop) => `*=$c000\nstart: lda $dc00\n and #16\n bne start\n inc $0400\n${loop}`;
   const script = [{ after: 30, joy2: "fire" }, { after: 20, expect: { $0400: "!= 32" } }];
   const hangs = await run({ program: program("find: lda table\n cmp #7\n bne find\n rts\ntable: !byte 1"), cases: [{ name: "fire", script }, { name: "text", script: [...script, { waitFor: "DONE", within: 20 }] }] });
-  assert.match(hangs, /FAILED fire, after the last step the program hangs: the loop from find \(\$C0[0-9A-F]{2}, line 6\) to find\+5 \(\$C0[0-9A-F]{2}\) never ends/, hangs);
+  assert.match(hangs, /FAILED fire, after the last step the program hangs: the loop from find \(\$C0[0-9A-F]{2}, line 6\) to find\+5 \(\$C0[0-9A-F]{2}, line 8\) never ends/, hangs);
   assert.match(hangs, /FAILED text, step 3 .*did not appear.*; the program hangs: the loop from find /, hangs);
   assert.match(await run({ program: program("rest: jmp rest"), cases: [{ name: "fire", script }] }), /all passed/);
 });
