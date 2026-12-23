@@ -11,16 +11,18 @@ import { typedKeys } from "../../tools/keyText.js";
 import { visiblePicture } from "../borderProfile.js";
 import { brkOrigin, jamAt, KERNAL_BRK_HANDLER } from "../crashDiagnosis.js";
 import type { ScenarioPlan } from "../scenario.js";
-import { prgEntry, ViceScenarioDriver } from "../scenarioRunnerVice.js";
+import { ViceScenarioDriver } from "../scenarioRunnerVice.js";
 import { BATCH_TIMEOUT_MS } from "../viceRunAhead.js";
 import { bootWithDisk, CaseDisk, type DiskState } from "../review/caseDisk.js";
 import { KeyWatch, problemOf, type CaseTools } from "../review/cases.js";
 import { labelAddress } from "../review/labels.js";
 import { usedBits } from "../review/registers.js";
 import { KEY_COUNT, screenTextOf } from "../review/replay.js";
+import { addLines } from "../review/report.js";
 import { withRunFolder } from "../review/runFolder.js";
 import { typeInto, type Picture, type ReviewMonitor } from "../review/runVice.js";
 import { DISK_ACTIONS, type DiskAction, type DiskImage } from "../review/script.js";
+import { awaited, imageOf, lacksLine, LOOK_MS, noLineText, noStartText, start as startProgram } from "../review/start.js";
 import type { CodeAction, CodeAnswer, CodeProcess, CodeRequest, CodeState } from "./codeProcess.js";
 
 export interface CodeRunOptions {
@@ -28,6 +30,8 @@ export interface CodeRunOptions {
   readonly symbols: ReadonlyMap<string, number>;
   /** `label+3 (line 40)` for an address of the program. */
   readonly place: (address: number) => string;
+  readonly names: ReadonlyMap<number, string>;
+  readonly lineOf: (address: number) => string | undefined;
   /** The drive has a disk that the code changes, or that the program writes to. */
   readonly disk?: { readonly disk?: DiskImage; readonly state: DiskState };
   readonly mostMs: number;
@@ -51,6 +55,8 @@ const STRIDE = 50;
 const MOST_SHOTS = 12;
 /** Frames that a program may take to ask for the next key: half a minute. */
 const PATIENCE = 1_500;
+/** After so many frames RUN has come to the program, or never does. */
+const STARTED = 100;
 const KEEP_HISTORY = 25;
 const FRAME_INSTRUCTIONS = 9_900;
 const IO = 0xd000;
@@ -124,6 +130,8 @@ class CodeRun {
   private reported = 0;
   private diskStarted = false;
   private driveOn = true;
+  /** Stops the CPU at the first instruction of code without a BASIC line, which RUN may never come to. */
+  private unstarted: number | undefined;
 
   constructor(private readonly client: ReviewMonitor, private readonly tools: CaseTools, private readonly code: CodeProcess, private readonly options: CodeRunOptions, directory: string) {
     this.last = Date.now() + options.mostMs;
@@ -147,11 +155,12 @@ class CodeRun {
     this.send({ state: this.state });
     for (;;) {
       const request = await this.code.next(options.signal);
-      if (request.op === "failed") return this.failed(request.message, request.line);
+      if (request.op === "failed") { this.mustHaveStarted(); return this.failed(request.message, request.line); }
       this.note(request);
       this.apply(request.actions);
       await this.setHooks(request.actions);
       if (request.op === "done") {
+        this.mustHaveStarted();
         // The last inputs of the code do not matter any more.
         const changes = await this.endDisk();
         return { ...this.summary(), ...(request.text === undefined ? {} : { result: request.text }), ...(changes === undefined ? {} : { changes }) };
@@ -167,7 +176,7 @@ class CodeRun {
   /** The machine as it was before, with the disk out. The connection may be gone. */
   async close(): Promise<void> {
     await this.endDisk().catch(() => {});
-    for (const id of this.hooks.values()) await this.client.checkpointDelete(id).catch(() => {});
+    for (const id of [...this.hooks.values(), ...(this.unstarted === undefined ? [] : [this.unstarted])]) await this.client.checkpointDelete(id).catch(() => {});
     await this.driver?.finish().catch(() => {});
   }
 
@@ -185,29 +194,50 @@ class CodeRun {
   /** Switches the machine on and lets it run to the first instruction of the program. */
   private async start(again: boolean): Promise<void> {
     const { client, tools, options } = this;
-    const { signal, prg } = options;
+    const { signal, prg, names, lineOf } = options;
+    const { image, entry } = imageOf(prg);
     const boot = options.disk && this.disk.image !== undefined && !options.disk.state.removed ? bootWithDisk(tools.bootToBasic, client) : tools.bootToBasic;
     this.driver = new ViceScenarioDriver(client, {
-      source: { kind: "prg", bytes: prg }, clock: { kind: "address", address: prgEntry(prg).entry ?? 0xa7ae, label: "the program's entry point" }, hardReset: again,
+      source: { kind: "prg", bytes: prg }, clock: { kind: "address", ...awaited(image, entry), label: "the program's entry point" }, firstFrameTimeoutMs: LOOK_MS, hardReset: again,
       bootToBasic: boot, captureDirectory: async () => { throw new Error("The run writes no files."); }, typeKeys: (text) => typeInto(client, text), ...(signal ? { signal } : {}),
     });
     await this.driver.start({ name: "code", backends: ["vice"], steps: [], lastFrame: Number.MAX_SAFE_INTEGER } as unknown as ScenarioPlan);
-    await this.driver.waitForFrame(0);
+    const noStart = await startProgram(client, () => this.driver.waitForFrame(0), image, entry, this.metadata);
     await this.driver.disarmClock();
+    if (noStart) throw new RunOver(addLines(noStartText(noStart, image, names), lineOf));
     client.setUnsolicitedHandler((type, frame) => {
       if (type !== 0x11) return;
       const { id, hit } = client.decodeCheckpoint(frame);
       if (!hit) return;
       const own = [...this.hooks].find(([, known]) => known === id);
-      if (own) [this.hit] = own;
-      // The checkpoint of the driver in the BRK handler of the KERNAL.
-      else this.strays += 1;
+      if (own) { [this.hit] = own; return; }
+      // The checkpoint of the driver in the BRK handler of the KERNAL, or the first instruction of the program.
+      this.strays += 1;
+      if (id === this.unstarted) this.started = true;
     });
+    this.started = false;
+    if (lacksLine(image)) this.unstarted = (await client.checkpointCreate({ start: image.address, end: image.address + image.bytes.length - 1, stopOnHit: true, enabled: true, operations: { execute: true } })).id;
     this.joystick.clear();
     this.wants = { picture: false, text: false };
     this.text = undefined;
     this.state = { ...this.state, frame: 0 };
     this.take(await client.batch(() => this.look(), BATCH_TIMEOUT_MS), 0);
+  }
+
+  private started = false;
+
+  /** What the code found in a machine that has not executed the program says nothing about the program. */
+  private mustHaveStarted(): void {
+    const { names, lineOf, prg } = this.options;
+    if (this.unstarted !== undefined) throw new RunOver(addLines(noLineText(imageOf(prg).image, names), lineOf));
+  }
+
+  private async watchStart(): Promise<void> {
+    if (this.unstarted === undefined) return;
+    if (!this.started) { if (this.state.frame >= STARTED) this.mustHaveStarted(); return; }
+    const id = this.unstarted;
+    this.unstarted = undefined;
+    await this.client.checkpointDelete(id);
   }
 
   /** What the code sees at a stop. */
@@ -362,6 +392,7 @@ class CodeRun {
     this.take(seen, passed);
     this.kept += count;
     this.text = text ? await this.screen() : undefined;
+    await this.watchStart();
     if (this.strays > 0) {
       const last = { pc: this.state.pc, sp: this.state.sp, stack: await client.memGet(0x100, 0x1ff) };
       const all = [...stops.flatMap(([, values, stack]) => values && stack ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), stack }] : []), last];
@@ -467,6 +498,8 @@ class CodeRun {
         if (!this.driveOn) return this.send({ error: 'reset: switch the drive on before, with disk("on")' }, false);
         for (const id of this.hooks.values()) await client.checkpointDelete(id);
         this.hooks.clear();
+        if (this.unstarted !== undefined) await client.checkpointDelete(this.unstarted);
+        this.unstarted = undefined;
         this.inputs.length = 0;
         this.attached.clear();
         await this.driver.finish();

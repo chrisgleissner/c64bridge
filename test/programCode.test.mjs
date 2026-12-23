@@ -300,3 +300,35 @@ test("a model finds run_js in the tool list, and its help has everything in one 
   assert.ok(names.length >= 18, names.join(" "));
   for (const name of [...names, "joy2", "cpu", "frame"]) assert.match(help, new RegExp(`\\b${name}\\b`), `${name} is in the help`);
 });
+
+/** Shows an A at the top left; a constant has the address of its loop. */
+const BARE = "lives = $c005\n*=$c000\n lda #1\n sta $0400\nmain: jmp main";
+const UNDER_ROM = "*=$a000\nstart: lda #1\n sta $0400\nmain: jmp main";
+const NO_BASIC_LINE = "*=$0801\nstart: lda #1\n sta $0400\nmain: jmp main";
+
+test("a program that does not start ends the run with the cause, as in run_and_check", async () => {
+  const rom = await run('log("no");', { program: UNDER_ROM });
+  assert.equal(rom.result.isError, true);
+  assert.match(rom.text, /\nStopped in frame 0: The program did not start: it loads from \$A000 to \$A007 into the RAM below the ROM, and SYS40960 executes what lies in front of it\. /);
+  const same = await run('log("no");', { program: UNDER_ROM, bothStandards: true });
+  assert.equal(same.text.split("did not start").length, 2, same.text);
+  // RUN made something else of the code; the machine runs another program. The code waits, returns, or fails.
+  const cause = /The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line 2\)\. Put a line such as/;
+  for (const [code, frame] of [["run(() => false);", 100], ["run(9); return 1;", 9], ["run(3); throw new Error('no title');", 3]]) {
+    const { text, result } = await run(code, { program: NO_BASIC_LINE }, { programs: [BARE] });
+    assert.equal(result.isError, true, code);
+    assert.match(text, cause, code);
+    assert.match(text, new RegExp(`\\nStopped in frame ${frame}: `), code);
+  }
+});
+
+test("code at $0801 without a BASIC line that runs all the same is a program as any other", async () => {
+  const { text, result } = await run("run(200); reset(); run(3); return [frame, peek(0x400)];", { program: NO_BASIC_LINE });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /Result: \[3,1\]/);
+});
+
+test("a constant names no place in the code", async () => {
+  const { text } = await run("run(20);", { program: "bad = $20\n*=$c000\n ldx #0\nput: lda code,x\n sta $20,x\n inx\n cpx #1\n bne put\n jmp $20\ncode: !byte 0" });
+  assert.match(text, /BRK at \$0020\.?(\n|$)/, text);
+});

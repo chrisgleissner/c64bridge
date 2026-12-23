@@ -196,3 +196,16 @@ vicetest("two versions of a program are compared, and a cancelled call leaves no
   assert.equal(result.isError, true);
   assert.match(cancelled, /enough|cancel/);
 });
+
+vicetest("a program that does not start gives the cause, and one with a BASIC line runs", async (run) => {
+  const body = "start: lda #1\n sta $0400\nmain: jmp main";
+  const rom = await run({ program: `*=$a000\n${body}`, code: "run(5);" });
+  assert.match(rom.text, /\nStopped in frame 0: The program did not start: it loads from \$A000 to \$A007 into the RAM below the ROM/, rom.text);
+  const zero = await run({ program: `*=$00a5\n${body}\n *=$0c00\n .byte 1`, code: "run(5);" });
+  assert.match(zero.text, /Stopped in frame 0: The program did not start: its PRG loads from \$00A5 to \$0C00, over the zero page/, zero.text);
+  const line = await run({ program: `*=$0801\n${body}`, code: "run(() => false);" });
+  assert.match(line.text, /Stopped in frame 100: The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line 2\)/, line.text);
+  assert.equal(line.result.isError, true);
+  const good = await run({ program: `*=$0801\n .word next\n .word 10\n .byte $9e, "2061", 0\nnext: .word 0\n${body}`, code: "run(5); return peek(0x400);" });
+  assert.match(good.text, /\nResult: 1$/m, good.text);
+});

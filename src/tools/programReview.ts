@@ -8,11 +8,12 @@ import { createDefaultRunDirectory } from "../runArtifacts.js";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
 import { MANIFEST_FILE } from "../project/manifest.js";
+import { codePlace } from "../debugger/flow.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { STANDS_STILL } from "../testing/review/pace.js";
 import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
-import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
+import { addLines, reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
@@ -228,7 +229,7 @@ interface Checked { readonly result: ReviewRun; readonly report: RunReport; read
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
   const names = namesByAddress(built.symbols);
-  if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
+  if (args.cases) return await checkCases(args, args.cases, built, ctx);
   const drive = await readDisk(args.disk, "$.disk");
   if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
   const steps = parseScript(await readSteps(args.script ?? [], "$.script", drive), built.symbols);
@@ -355,25 +356,29 @@ const onDisk = (client: ViceClient, tools: ExclusiveMonitorTools, fn: (disk: Cas
   return { ...checked, ...(changes === undefined ? {} : { changes: `${changes}${works ? "; the drive was still at work when the run ended" : ""}` }) };
 });
 
+/** How the answers name an address of the program. What the CPU executes is no variable, so a constant such as `lives = $02` names no place in the code. */
+export function namesOf({ symbols, lines }: Built) {
+  const names = namesByAddress(symbols);
+  const lineOf = (address: number) => lines.get(address);
+  const place = (address: number) => addLines(codePlace(address, names), lineOf);
+  return { names, lineOf, place };
+}
+
 /** More emulators at once do not make a call faster on a busy computer. */
 const MOST_EMULATORS = 8;
 
-async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Built, names: ReadonlyMap<number, string>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Built, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   for (const name of ["script", "pilot", "watch", "frames"] as const) {
     if (args[name] !== undefined) throw new ToolValidationError(`${name} belongs into a call without cases${name === "script" ? ", or into each case" : ""}`, { path: `$.${name}` });
   }
   const plans: CasePlan[] = await planCases(cases, { disk: args.disk, symbols: built.symbols, standards: args.bothStandards ? [1, 2] : [1] });
   const emulators = Math.min(plans.length, availableParallelism(), MOST_EMULATORS);
   const began = Date.now();
-  const place = (address: number) => {
-    const name = nearestSymbol(address, names);
-    const line = built.lines.get(address);
-    return [name, name === undefined ? formatWord(address) : `(${formatWord(address)}${line === undefined ? "" : `, line ${line}`})`].filter((part) => part !== undefined).join(" ");
-  };
+  const { names, ...shown } = namesOf(built);
   const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
     ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
   })), {
-    prg: built.prg, patience: CASE_PATIENCE, place, symbols: names, lineOf: (address) => built.lines.get(address), size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    prg: built.prg, patience: CASE_PATIENCE, symbols: names, ...shown, size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
     onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
   });
   const shots = results.flatMap((result) => result.shots);

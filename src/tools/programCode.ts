@@ -7,11 +7,10 @@ import { CodeProcess, type LogLine } from "../testing/code/codeProcess.js";
 import { readCode, runCode, type CodeRunResult } from "../testing/code/codeRun.js";
 import { differences, size, type Difference } from "../testing/code/logDiff.js";
 import type { CaseTools } from "../testing/review/cases.js";
-import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { ToolValidationError } from "./errors.js";
 import { readDisk, type DiskSpec } from "./programCases.js";
-import { buildForCheck, image, savePictures } from "./programReview.js";
+import { buildForCheck, image, namesOf, savePictures } from "./programReview.js";
 import { textResult } from "./responses.js";
 import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 
@@ -61,19 +60,13 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
   const frames = sides.map(() => 0);
   const began = Date.now();
   const play = async (side: Side, index: number): Promise<Outcome> => {
-    const names = new Map([...side.built.symbols].map(([name, address]) => [address, name]));
-    const place = (address: number) => {
-      const name = nearestSymbol(address, names);
-      const line = side.built.lines.get(address);
-      return [name, name === undefined ? formatWord(address) : `(${formatWord(address)}${line === undefined ? "" : `, line ${line}`})`].filter((part) => part !== undefined).join(" ");
-    };
     const child = new CodeProcess(code);
     const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean; reuse?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
       // The emulator has just been started for this run.
       let fresh = own;
       const bootToBasic = () => { const reuse = fresh; fresh = false; return tools.bootToBasic({ shortBoot: true, reuse }); };
       return runCode(client, { bootToBasic, ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}) }, child, {
-        prg: side.built.prg, symbols: side.built.symbols, place, mostMs: MOST_MS, ...(disk ? { disk } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
+        prg: side.built.prg, symbols: side.built.symbols, ...namesOf(side.built), mostMs: MOST_MS, ...(disk ? { disk } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
         onFrame: (frame) => { frames[index] = frame; ctx.reportProgress?.(frames.reduce((sum, count) => sum + count, 0), undefined, `frame ${frame}`); },
       });
     };
