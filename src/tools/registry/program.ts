@@ -11,6 +11,7 @@ import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
 import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
 import { CASES_EXAMPLE, PILOT_EXAMPLE, runAndCheckOperation } from "./programCheck.js";
+import { CODE_EXAMPLE, runJsOperation } from "./programCode.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -108,6 +109,7 @@ const programOperations: GroupedOperationConfig[] = [
   },
   lintOperation,
   runAndCheckOperation,
+  runJsOperation,
 ];
 
 const programOperationHandlers = createOperationHandlers(programOperations);
@@ -137,9 +139,9 @@ export const programModule = defineToolModule({
       }),
       operationEffects: {
         load_prg: "write", run_prg: "write", run_crt: "write", upload_run_basic: "write",
-        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read", run_and_check: "write",
+        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read", run_and_check: "write", run_js: "write",
       },
-      operationPlatforms: { run_and_check: ["vice"] },
+      operationPlatforms: { run_and_check: ["vice"], run_js: ["vice"] },
       tags: ["programs", "execution", "grouped"],
       operationToolNames: {
         load_prg: "load_prg",
@@ -172,6 +174,11 @@ export const programModule = defineToolModule({
           name: "Play several cases",
           description: "Type into a program with a menu, save its file and load it after a restart",
           arguments: CASES_EXAMPLE,
+        },
+        {
+          name: "Run with your own test code",
+          description: "Press fire, follow a value and compare two versions of a program",
+          arguments: CODE_EXAMPLE,
         },
       ],
       execute: async (args, ctx) => {

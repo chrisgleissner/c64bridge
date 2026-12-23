@@ -36,6 +36,18 @@ const ADDRESS: JsonSchema = { type: "string", description: "$C000, a label, labe
 const MACHINE = "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}";
 const bare = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, ""]));
 
+/** The functions of the code in run_js; src/testing/code/sandbox.ts has them. */
+const CODE_HELP = `The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
+  - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
+  - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips; a SID register gives what was last written.
+  - screen(): the text, 25 rows of 40 characters with "\\n" between them (reversed characters look like plain ones; codes: bytes(0x400, 1000)). cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
+  - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
+  - at("label", fn): fn(cpu) each time the CPU comes to this address, before the instruction; line and cycle are those of the raster beam. at("label") ends it.
+  - pixel(x, y): colour 0-15. row(y), column(x): runs [[start, colour], ...]. picture(): {x, y, width, height, pixels}. x as for sprites (text begins at 24), y is the raster line (text begins at 51), on PAL and NTSC; the border is part of it.
+  - shot("name"): the answer shows the picture. log(...values): one line with the frame. return value: the result. A throw, a BRK or a JAM ends the run.
+  - disk("remove" | "insert" | "protect" | "unprotect" | "off" | "on"). reset(): off and on, the program starts again; variables stay.
+  Files, network and timers do not exist here. At most 5 minutes, and 10 s between two runs`;
+
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run BASIC or assembly source, PRG and CRT files; check source.",
@@ -46,6 +58,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
       run_and_check: "Build, play, type: faults by line, image.",
+      run_js: "Run on VICE, driven by your JavaScript in every frame; compare versions.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -65,10 +78,11 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         description: '{if: "x<9", joy2: "up"}',
       },
       cases: { type: "array", items: { type: "object" }, description: '{name, script, disk: full}' },
-      ...bare("source", "bothStandards"),
+      ...bare("source", "bothStandards", "compare"),
+      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))). Or a .js file.',
     },
     unlisted: [
-      "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile",
+      "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile", "run_js.symbolsFile",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
@@ -77,6 +91,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot`: title of a picture. "
         + 'expect: {text: "SAVED", noText: ["ERROR"], label, word(label) or $address: 5, "> 5" or a list of bytes}.',
       cycles: "Also the cycles of each block of code.",
+      code: CODE_HELP,
+      compare: "Path of another version of the program. The same code runs on both at once, and the answer shows where their logs differ.",
       cases: "Short runs, several at once, each in a fresh machine with its own disk. "
         + "It ends 50 frames after the last step; {after: 300} looks longer. A failure is reported with step, reason and screen. Only a call without cases checks timing, picture and sound. "
         + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not with script, pilot, watch or frames.',

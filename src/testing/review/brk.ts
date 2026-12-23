@@ -3,6 +3,15 @@ import type { ViceCpuHistoryEntry } from "../../vice/viceClient.js";
 import { RTI, STACK, tellsBrk } from "./replay.js";
 
 const BRK = 0x00;
+/** The next instruction is a BRK (see the condition in VICE's monitor/mon_parse.y). */
+export const AT_BRK = "@cpu:(PC) == $00";
+/** Frames after which a BRK whose fate is still open has a use in the program. */
+export const OPEN_FRAMES = 4;
+
+export function brkText(place: (address: number) => string, pc: number, handler?: number): string {
+  return `the program crashed: BRK at ${place(pc)}${handler === undefined ? "" : `; the interrupt handler ${place(handler)} took it for an interrupt, because it does not test the B flag`}`;
+}
+
 /** A handler that has not come back after this time, in cycles, does not: it starts the program again, for example. */
 const LONGEST = 40_000;
 
