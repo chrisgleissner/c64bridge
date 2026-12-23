@@ -3,7 +3,11 @@
 // test/helpers/knowledgeVice.mjs).
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { ViceBackend } from "../src/device.js";
+import { CODE_EXAMPLE } from "../src/tools/registry/programCode.js";
 import { programModule } from "../src/tools/registry/program.js";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
@@ -63,6 +67,63 @@ till: cmp $d012
   inc count
   jmp main
 count: .byte 0`;
+
+/** Waits for fire; then a raster interrupt moves `x` with the joystick and counts `score` up at each step. */
+const FOLLOWED = `* = $c000
+start: ldx #9
+text: lda title,x
+  sta $0400,x
+  dex
+  bpl text
+fire: lda $dc00
+  and #$10
+  bne fire
+  sei
+  lda #$7f
+  sta $dc0d
+  lda $dc0d
+  lda #<irq
+  sta $0314
+  lda #>irq
+  sta $0315
+  lda #100
+  sta $d012
+  lda $d011
+  and #$7f
+  sta $d011
+  lda #1
+  sta $d01a
+  cli
+idle: jmp idle
+irq: lda #1
+  sta $d019
+  lda $dc00
+  and #8
+  bne left
+  inc x
+  jmp count
+left: lda $dc00
+  and #4
+  bne done
+  dec x
+count: inc score
+  bne done
+  inc score+1
+done: jmp $ea81
+title: .byte 16,18,5,19,19,32,6,9,18,5
+x: .byte 90
+score: .word 0`;
+
+vicetest("the example of the help runs as it stands and finds the difference of two versions", async (run) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-"));
+  fs.writeFileSync(path.join(folder, "new.asm"), FOLLOWED);
+  fs.writeFileSync(path.join(folder, "old.asm"), FOLLOWED.replace("lda #100", "lda #120"));
+  const { op: _op, ...example } = CODE_EXAMPLE;
+  const { text, result } = await run({ ...example, path: path.join(folder, example.path), compare: path.join(folder, example.compare) });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /^Ran new\.asm and old\.asm: \d+ frames each, .*\nResult: \d+\nThe logs differ in 2 of \d lines \(- new\.asm, \+ old\.asm; frame: text\):\n- \d+: line 100 cycle \d+\n\+ \d+: line 120 cycle \d+\n/, text);
+  assert.match(text, /new-asm-end\.png, .*old-asm-end\.png/);
+});
 
 vicetest("every frame is counted once, with and without a function, and at an address", async (run) => {
   const { log, text } = await run({ program: BAND, code: `

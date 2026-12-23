@@ -47,9 +47,9 @@ test("the code runs from top to bottom, keeps its variables, logs with the frame
     poke("score", [1, 2]);
     console.log(word("score"), word(0x2000), peek("$D020"), bytes("score", 3));
     await 1;
-    return { frame, pc: cpu().pc };`);
+    return { frame, pc: cpu().pc, same: cpu.pc === cpu().pc && cpu.a };`);
   assert.equal(end.op, "done", end.message);
-  assert.deepEqual(JSON.parse(end.text), { frame: 6, pc: 0xc000 });
+  assert.deepEqual(JSON.parse(end.text), { frame: 6, pc: 0xc000, same: 1 });
   assert.deepEqual(log, ["6 sum 15 {\"early\":true} [1,2] [3] 5", "6 513 513 0 [1,2,0]"]);
   // Without a function all frames go in one request, and a page is asked for once.
   assert.deepEqual(asked.filter(({ op }) => op === "run").map(({ count }) => count), [3, 1, 1, 1]);
@@ -114,6 +114,7 @@ test("a mistake is told with its line, also when a function here has found it", 
     ["run(1, 'x')", 1, /the second argument must be a function/],
     ["at('irq', 3)", 1, /at: the second argument must be a function/],
     ["type(5)", 1, /type: the text must be a string/],
+    ["run(3, async () => { await run(1); });", 1, /the function must not be async/],
     ["peek()", 1, /must be a label or an address/],
     ["await new Promise(() => {})", undefined, /waits for a promise that nothing settles/],
   ]) {

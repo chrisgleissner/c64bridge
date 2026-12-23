@@ -149,12 +149,14 @@ test("a crash of the program is an error of the run, with its place, in single f
 test("a mistake names the frame, the line and its text, and keeps the log until then", async () => {
   const { text, result } = await run("log('a');\nrun(3);\nlog('b', nothing);");
   assert.equal(result.isError, true);
-  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\. All functions: c64:\/\/help\/c64_program#run_js\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
   const similar = await run("peek('cuont')");
   assert.match(similar.text, /line 1 of the code: Error: "cuont" is no label of the program; did you mean "count"\?\.\n/);
   const syntax = await run("run(;");
-  assert.match(syntax.text, /^Ran 0 frames .*\nStopped in frame 0, line 1 of the code: SyntaxError: Unexpected token ';'\.\n {2}run\(;$/);
+  assert.match(syntax.text, /^Ran 0 frames .*\nStopped in frame 0, line 1 of the code: SyntaxError: Unexpected token ';'\. All functions: \S+\n {2}run\(;$/);
   assert.equal(syntax.state.opened, 0, "no emulator starts for a mistake in the text");
+  const bare = await run("log(peek(count));");
+  assert.match(bare.text, /ReferenceError: count is not defined\. A label is written in quotes: peek\("count"\)\.\n/);
   const inside = await run("at('tick', () => {\n  peek('nix');\n});\nrun(5);");
   assert.match(inside.text, /line 2 of the code: Error: "nix" is no label/);
 });

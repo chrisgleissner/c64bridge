@@ -105,7 +105,7 @@ const request = (message) => {
     let stop = false;
     if (hook) {
       inHook = true;
-      try { stop = hook(cpu()) === true; } finally { inHook = false; }
+      try { stop = call(hook, cpu(), "at"); } finally { inHook = false; }
     }
     answer = talk({ op: "go", stop });
   }
@@ -135,6 +135,14 @@ const byteAt = (at) => {
   return memory[place];
 };
 const cpu = () => ({ pc: state.pc, a: state.a, x: state.x, y: state.y, sp: state.sp, flags: state.flags, line: state.line, cycle: state.cycle });
+// cpu.pc is what cpu().pc is.
+for (const name of ["pc", "a", "x", "y", "sp", "flags", "line", "cycle"]) Object.defineProperty(cpu, name, { get: () => state[name] });
+/** Calls a function of the code; true ends the run. An async function would go on after its first await when the run is over. */
+const call = (own, value, name) => {
+  const answer = own(value);
+  if (typeof answer?.then === "function") fail(name + ": the function must not be async; nothing here needs await");
+  return answer === true;
+};
 const joystick = (port) => (directions = "") => {
   let mask = 0xff;
   for (const word of (Array.isArray(directions) ? directions : String(directions ?? "").split(/[\\s,+]+/))) {
@@ -173,7 +181,7 @@ const api = {
     if (count !== Infinity) whole(count, 0, "run: the number of frames");
     if (each !== undefined && typeof each !== "function") fail("run: the second argument must be a function, but it is " + show(each));
     if (each === undefined) return count > 0 && request({ op: "run", count: count === Infinity ? 1e9 : count }).stopped === true;
-    for (let index = 0; index < count; index += 1) if (request({ op: "run", count: 1 }).stopped || each(state.frame) === true) return true;
+    for (let index = 0; index < count; index += 1) if (request({ op: "run", count: 1 }).stopped || call(each, state.frame, "run")) return true;
     return false;
   },
   peek: (place) => byteAt(address(place, "peek")),

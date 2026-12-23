@@ -106,10 +106,14 @@ async function codeOf(code: string): Promise<string> {
   return (await readHostFile(resolveHostPath(code.trim(), { purpose: "read" }), { maxBytes: MOST_CODE_BYTES })).toString("utf8");
 }
 
-function failureText({ failure }: CodeRunResult, code: string): string {
+const HELP = "All functions: c64://help/c64_program#run_js.";
+
+function failureText({ failure }: CodeRunResult, code: string, { symbols }: Built): string {
   const { message, line, frame } = failure!;
+  const unknown = /^ReferenceError: ([\w$]+) is not defined$/.exec(message)?.[1];
+  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : HELP;
   const text = line === undefined ? undefined : code.split(/\r?\n/)[line - 1]?.trim();
-  return `Stopped in frame ${frame}${line === undefined ? "" : `, line ${line} of the code`}: ${message.replace(/\.$/, "")}.${text ? `\n  ${clip(text, 160)}` : ""}`;
+  return `Stopped in frame ${frame}${line === undefined ? "" : `, line ${line} of the code`}: ${message.replace(/\.$/, "")}.${hint && ` ${hint}`}${text ? `\n  ${clip(text, 160)}` : ""}`;
 }
 
 /** The first and the last lines when the log is long. */
@@ -136,7 +140,7 @@ async function report(outcomes: readonly Outcome[], code: string, seconds: numbe
     if (texts.length === 1 || texts[0] === texts[1]) { if (texts[0] !== undefined) parts.push(texts[0]); return; }
     outcomes.forEach(({ side }, index) => { parts.push(`${side.name}: ${texts[index] ?? "none"}`); });
   };
-  each(({ run }) => run.failure ? failureText(run, code) : undefined);
+  each(({ run, side }) => run.failure ? failureText(run, code, side.built) : undefined);
   each(({ run }) => run.result === undefined ? undefined : `Result: ${clip(run.result, LONGEST_RESULT)}`);
   const lines = outcomes.map(({ log, dropped }) => [...log.map(lineText), ...(dropped > 0 ? [`(${dropped} more lines were not kept)`] : [])]);
   const save = (name: string, content: readonly string[]) => writeSessionArtifact(name, `${content.join("\n")}\n`);

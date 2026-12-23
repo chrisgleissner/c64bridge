@@ -23,7 +23,7 @@ const schema = objectSchema({
 
 /** For any program with the labels `x` and `score` and a text on the screen. */
 export const CODE_EXAMPLE = {
-  op: "run_js", path: "new.asm", compare: "old.prg",
+  op: "run_js", path: "new.asm", compare: "old.asm",
   code: `run(500, () => screen().includes("PRESS FIRE"));
 joy2("fire"); run(5); joy2("");
 run(300, () => {
