@@ -122,7 +122,7 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 /** The first call for a test that the client writes itself. The operation run_js replaces the ones of c64_test as soon as c64_program has it. */
 export function ownTestLine(programOperations: readonly string[]): string {
   return programOperations.includes("run_js")
-    ? "- Own test, or one routine with many inputs, its cycles: c64_program run_js with `path` and `code`, JavaScript that calls routines, reads memory, moves joysticks."
+    ? "- Own test, or a routine with many inputs, its cycles: c64_program run_js with `path` and `code`, JavaScript that calls routines, reads memory, sets joysticks."
     : "- Run your own test: c64_test unit calls one routine with values; run_scenario gives inputs and checks by frame.";
 }
 

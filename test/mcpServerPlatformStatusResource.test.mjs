@@ -109,7 +109,7 @@ knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first 
   const jobs = lines.slice(1, 5);
   assert.match(jobs[0], /^- Check a program that you wrote: c64_program run_and_check \(vice\) with `path` and `script`/);
   assert.match(jobs[1], /^- A program misbehaves: c64_debug diagnose .* trace /);
-  assert.match(jobs[2], /^- Own test, or one routine/);
+  assert.match(jobs[2], /^- Own test, or a routine/);
   assert.match(jobs[3], /^- On hardware, .* c64_program upload_run_asm, upload_run_basic\.$/);
   const operations = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool)]));
   const named = [["c64_program", ["run_and_check", "upload_run_asm", "upload_run_basic"]], ["c64_debug", ["diagnose", "trace"]], ["c64_test", ["unit", "run_scenario"]], ["c64_system", ["start_task"]], ["c64_memory", ["wait_until"]]];
@@ -118,7 +118,7 @@ knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first 
   for (const name of ["path", "script", "pilot", "cases"]) assert.ok(check.optional.includes(name), name);
   // run_js takes the place of c64_test as soon as c64_program has it
   assert.match(ownTestLine(["run_and_check"]), /c64_test unit .* run_scenario/);
-  assert.match(ownTestLine(["run_and_check", "run_js"]), /^- Own test, or one routine with many inputs, its cycles: c64_program run_js with `path` and `code`/);
+  assert.match(ownTestLine(["run_and_check", "run_js"]), /^- Own test, or a routine with many inputs, its cycles: c64_program run_js with `path` and `code`/);
   assert.equal(jobs[2], ownTestLine(operations.get("c64_program").map(({ op }) => op)));
   // Claude Code cuts instructions at 2 KB: the longest state and the longest line for own tests still fit.
   const previous = process.env.C64BRIDGE_ACCESS;
