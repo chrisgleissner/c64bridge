@@ -2,18 +2,10 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "resource_get",
-        "resource_set",
-        "snapshot_save",
-        "snapshot_restore",
-        "version"
-      ]
+      "type": "string"
     },
     "name": {
-      "type": "string",
-      "description": "Such as SidModel; safe prefixes only."
+      "type": "string"
     },
     "value": {
       "type": [

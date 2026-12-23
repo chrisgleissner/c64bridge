@@ -103,8 +103,7 @@ test("a BASIC line at $0801 is told from code", () => {
 
 test("a program whose start address holds none of its code did not start, and the report still has a picture", async () => {
   const rom = await check(UNDER_ROM, [{ after: 5, label: "x", expect: [] }]);
-  assert.equal(rom.report.summary, "The program did not start (PAL); 1 script step did not run: 1 fault.");
-  assert.equal(rom.report.incomplete, true);
+  assert.equal(rom.report.summary, "The program did not start (PAL); 1 script step did not run.");
   assert.match(rom.report.faults[0], /^The program did not start: it loads from \$A000 to \$A00A into the RAM below the ROM, and SYS40960 executes what lies in front of it\. /);
   assert.equal(rom.run.pictures.length, 1);
 
@@ -119,16 +118,17 @@ test("machine code at $0801 without a BASIC line never ran, whatever BASIC made 
   const { replay } = replayProgram("*=$c000\nmain: inc $0400\n jmp main", 10);
   const report = (source) => {
     const { image, names } = build(source);
-    return judge({ replay, image, diagnoses: [{ frame: 9, diagnosis: { faults: ["Corrupt BASIC link at $0801."] } }], pictures: [], inputs: [], late: false, faults: [], missed: [] }, new ScriptPlayer([], 60), names, new Map([[0x0801, "2"]]), 10);
+    return judge({ replay, image, diagnoses: [{ frame: 9, found: { faults: [{ kind: "basic_program_damaged", text: "Corrupt BASIC link at $0801." }], remarks: [] } }], pictures: [], inputs: [], late: false, faults: [], missed: [] }, new ScriptPlayer([], 60), names, new Map([[0x0801, "2"]]), 10);
   };
   assert.deepEqual(report(NO_BASIC_LINE).faults, ["The program did not start: RUN looks for a BASIC line at $0801, but the output begins there with start ($0801, line 2). Put a line such as 10 SYS2061 in front of the code."]);
   // A BASIC program is not executed by the CPU either.
-  assert.deepEqual(report("*=$0801\n !byte $07, $08, $0a, $00, $80, $00, $00, $00").faults, ["Corrupt BASIC link at $0801."]);
+  const basic = report("*=$0801\n !byte $07, $08, $0a, $00, $80, $00, $00, $00");
+  assert.deepEqual([basic.faults, basic.seen], [[], ["Corrupt BASIC link at $0801."]]);
 });
 
 test("a program that leaves its own memory is named with the instruction that did so, and a constant is no place in the code", async () => {
   const { report } = await check(LEAVES);
-  assert.match(report.summary, /^The program crashed with BRK in frame 0: 1 fault\.$/);
+  assert.match(report.summary, /^The program crashed with BRK in frame 0 \(PAL\)\.$/);
   assert.match(report.faults[0], /^The CPU executed BRK at \$0002; the program left its memory at off \(\$C004\), which went to \$0002\.$/);
 
   // A BRK in the program itself is no way out of it.
@@ -141,5 +141,6 @@ test("a program that leaves its own memory is named with the instruction that di
   const player = new ScriptPlayer([], 60);
   const run = await runForReview(monitor, { prg, frames: 60, player, symbols: names, bootToBasic: async () => ({ promptOk: true }) });
   const away = judge(run, player, names, new Map(), 60);
-  assert.equal(away.faults[0], "The program left its memory in frame 0 and never came back: away ($C002) went to $8000, where nothing was loaded or written.");
+  assert.equal(away.summary, "60 frames (PAL): the program left its memory in frame 0 and never came back.");
+  assert.equal(away.faults[0], "away ($C002) went to $8000, where nothing was loaded or written.");
 });

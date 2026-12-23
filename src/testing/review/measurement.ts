@@ -1,27 +1,23 @@
-/** What the judges of a replayed run have in common. */
+/** What the parts of a report have in common. */
 import { place, symbolAt } from "../../debugger/flow.js";
 import type { Replay } from "./replay.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
-export interface Finding {
-  /** Lower is more serious. */
-  readonly rank: number;
+/** Something that was measured. Whether it is wanted depends on what the program is meant to be, which only its author knows. */
+export interface Observation {
+  /** Higher stands out more. */
+  readonly weight: number;
   readonly text: string;
 }
 
-export interface Judgement {
-  readonly faults: readonly Finding[];
-  /** What may be wanted: the reader decides. */
-  readonly notes: readonly Finding[];
-  /** What was measured, in a few words, for the line that says what is in order. */
-  readonly measured?: string;
-  /** Faults that are only counted, because the first ones of their kind are in the list. */
-  readonly more?: number;
+export interface Measurement {
+  readonly seen: readonly Observation[];
+  /** What was looked at in this program, in a few words. */
+  readonly looked: readonly string[];
+  /** Values for the last line. */
+  readonly values: readonly string[];
 }
-
-/** The order of the faults in the report. */
-export const RANK = { crash: 0, expectation: 1, memory: 2, time: 3, picture: 4, sound: 5 } as const;
 
 export function median(values: readonly number[]): number {
   return percentile(values, 0.5);
@@ -36,8 +32,19 @@ export function percentile(values: readonly number[], share: number): number {
 /** Numbers in groups of three digits. */
 export const count = (value: number) => Math.round(value).toLocaleString("en-US");
 export const times = (value: number, word: string) => `${count(value)} ${word}${value === 1 ? "" : "s"}`;
+/** 0, 1, 2, 5 becomes `0 to 2, 5`. */
+export function ranges(numbers: Iterable<number>): string {
+  const sorted = [...new Set(numbers)].sort((left, right) => left - right);
+  const parts: string[] = [];
+  for (let index = 0; index < sorted.length; index += 1) {
+    const first = index;
+    while (sorted[index + 1] === sorted[index]! + 1) index += 1;
+    parts.push(index === first ? `${sorted[first]}` : `${sorted[first]} to ${sorted[index]}`);
+  }
+  return parts.join(", ");
+}
 
-/** Runs of neighbours: 5, 6, 7, 20 are two. A fault that lasts is one fault. */
+/** Runs of neighbours: 5, 6, 7, 20 are two. What lasts is one event. */
 export function groups(numbers: readonly number[], gap = 2): number {
   let found = 0;
   let last = Number.NEGATIVE_INFINITY;

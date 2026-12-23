@@ -3,8 +3,8 @@
  * `skills.ts`. The catalogue owns discovery, validation, digests and served bytes; this module only maps
  * them onto `skills/list`, `skills/get` and `resources/read` for `skill://` URIs.
  *
- * Choice: `skill://` resources are NOT added to `resources/list`. The same 13 skills are already listed as
- * `c64://skills/<name>`; listing them twice would duplicate every skill for a client that ignores the
+ * Choice: `skill://` resources are NOT added to `resources/list`. The document `c64://skills` already
+ * names every skill as `c64://skills/<name>`; listing them too would duplicate every skill for a client that ignores the
  * extension. Clients that use the extension find skills through `skills/list`; `skill://` URIs stay
  * readable through `resources/read` for every client.
  */

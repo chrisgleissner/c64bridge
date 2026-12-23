@@ -10,14 +10,13 @@ import { loadConfig } from "./config.js";
 import { C64Client } from "./c64Client.js";
 import {
   listKnowledgeResources,
-  publishedResourceMeta,
   readKnowledgeResource,
 } from "./rag/knowledgeIndex.js";
 import { PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./rag/resourceUris.js";
 import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
-import { listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
+import { SKILL_URI_PREFIX, listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
 import { attachHttpSession, runHttpExchange, trackHttpCall } from "./mcp/httpCancellation.js";
 import { SKILLS_EXTENSION_ID, isSkillExtensionUri, readSkillExtensionResource, registerSkillsHandlers } from "./mcp/skillsAdapter.js";
@@ -27,9 +26,9 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { HELP_URI_PREFIX, toolHelp } from "./tools/toolHelp.js";
+import { HELP_URI_PREFIX, operationsOf, toolHelp } from "./tools/toolHelp.js";
 import { readDocument, readFileParts } from "./rag/documentSections.js";
-import { listedDescription } from "./rag/resourceListing.js";
+import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, SKILL_INDEX_URI, SKILL_TEXT, listedResource } from "./rag/resourceListing.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "./platform.js";
@@ -120,19 +119,35 @@ const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 /** A VICE that does not answer a command for this long at shutdown hangs. Clients kill a server about 4 s after closing. */
 const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 
-/** Returned from initialize: the minimum a client needs before its first call (D7). */
+/** The first call for a test that the client writes itself. The operation run_js replaces the ones of c64_test as soon as c64_program has it. */
+export function ownTestLine(programOperations: readonly string[]): string {
+  return programOperations.includes("run_js")
+    ? "- Run your own test code: c64_program run_js with `path` and `code`, JavaScript that reads memory, screen and picture and moves the joystick by frame."
+    : "- Run your own test: c64_test unit calls one routine with values; run_scenario gives inputs and checks by frame.";
+}
+
+const programOperations = operationsOf(toolRegistry.list().find(({ name }) => name === "c64_program")!).map(({ op }) => op);
+
+/** The first lines: what saves the client work, and the first call of the usual jobs. */
+const FIRST_CALLS = [
+  "c64bridge controls a Commodore 64. One call builds the source, plays it with your inputs and returns crashes, hangs and measurements by source line and an image, so you need no driver for VICE of your own. First call by job:",
+  "- Check a program that you wrote: c64_program run_and_check (vice) with `path` and `script` (inputs), `pilot` (rules per frame) or `cases` (typing, disk faults).",
+  "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
+  ownTestLine(programOperations),
+  "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
+];
+
+/** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
-  "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}.",
-  "\"...\" in an operation stands for rare arguments; c64://help/<tool>#<op> has all of them with types and examples.",
+  "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}. Put independent calls in one request.",
+  "\"...\" in an operation: more arguments, all in c64://help/<tool>#<op>.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "Shortest way for a program that you write: put the source in a file and call c64_program run_and_check (vice) with `path` and a `script` of inputs, a `pilot` (rules per frame) or `cases` (typing, disk faults). It builds and plays the program and reports each fault with its line, and an image. Correct and repeat; you need no test harness. On hardware, or to leave a program running: upload_run_asm, upload_run_basic. Send independent calls in one request, or as c64_batch.",
-  "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, drive-manager, ...).",
-  "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
+  "For a fact that you lack: c64_rag {op:\"docs\", q} finds one passage; c64://...#name reads one section.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, ...).",
+  "Addresses: $HHHH, decimal, or a label from upload_run_asm or a symbolsFile until the next start; bare hex such as 0400 is rejected.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
-  "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
-  "Labels from upload_run_asm or a symbolsFile can be used as addresses until the next program start, reset or backend switch.",
-  "Long operations also run in the background: c64_system start_task and task_result. To wait for a condition use c64_memory wait_until.",
+  "Ultimate hardware reads paths of run_prg/load_prg from its own storage; location: \"host\" uploads a file of this machine.",
+  "In the background: c64_system start_task. Wait for a condition: c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
@@ -146,7 +161,8 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
   const active = getPlatformStatus().id;
   const access = getAccessMode();
   return [
-    `c64bridge controls a Commodore 64. Active backend: ${active}; configured: ${client.getAvailableBackends().join(", ")}`
+    ...FIRST_CALLS,
+    `Active backend: ${active}; configured: ${client.getAvailableBackends().join(", ")}`
       + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge, vice: emulator)."
       + ` Access mode: ${access} (${ACCESS_MODE_EFFECT[access]}).`
       + " Operations with a [backend] mark run only there.",
@@ -315,25 +331,9 @@ async function main() {
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_resources_start");
     try {
-      // The example scores are named in c64://sound/examples; they stay readable.
-      const knowledgeResources = listKnowledgeResources().filter(({ uri }) => !uri.startsWith(`${RESOURCE_URIS.sound.examples}/`)).map((resource) => ({
-        uri: resource.uri,
-        name: resource.name,
-        description: listedDescription(resource.uri, resource.description, documentSize(resource.uri)),
-        mimeType: resource.mimeType,
-        _meta: publishedResourceMeta(resource.metadata),
-      }));
-
-      const platformResource = createPlatformResourceDescriptor();
-      const skillResources = listSkillResources().map((skill) => ({
-        uri: skill.uri,
-        name: skill.name,
-        description: listedDescription(skill.uri, skill.description),
-        mimeType: skill.mimeType,
-      }));
-
+      const complete = process.env.C64BRIDGE_VERBOSE_SCHEMA === "1";
       const response = {
-        resources: [...knowledgeResources, ...skillResources, { ...platformResource, description: listedDescription(platformResource.uri, platformResource.description) }],
+        resources: complete ? completeResourceList() : Object.keys(RESOURCE_ENTRIES).map((uri) => listedResource(uri, documentSize(uri))),
       };
 
       const latency = Date.now() - startedAt;
@@ -363,8 +363,7 @@ async function main() {
     }
   });
 
-  // No resource templates; answering keeps clients that ask from logging a method-not-found error.
-  server.setRequestHandler("resources/templates/list", async () => ({ resourceTemplates: [] }));
+  server.setRequestHandler("resources/templates/list", async () => ({ resourceTemplates: [...RESOURCE_TEMPLATES] }));
 
   server.setRequestHandler("resources/read", async (request, ctx) => {
     // A #fragment names a section, as in the links of c64_rag.
@@ -388,7 +387,7 @@ async function main() {
         // Served bytes of the catalogue, already rewritten once; digests in skills/list cover exactly these bytes.
         response = { contents: [readSkillExtensionResource(uri)] };
       } else {
-        const skill = readSkillResource(uri);
+        const skill = readSkillResource(uri) ?? readSkillIndex(uri);
         const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT) ?? readToolHelp(uri, fragment);
         if (!result) {
           // The SDK puts -32602 with data { uri } on the wire for every protocol era; it never emits -32002.
@@ -803,6 +802,25 @@ function readToolHelp(uri: string, operations: string): { uri: string; mimeType:
   return tool && { uri, mimeType: "text/markdown", text: toolHelp(tool, operations || undefined) };
 }
 
+/** c64://skills: the recipes with one line each, so that resources/list needs only this entry. */
+function readSkillIndex(uri: string): { uri: string; mimeType: "text/markdown"; text: string } | undefined {
+  if (uri !== SKILL_INDEX_URI) return undefined;
+  const lines = listSkillResources().map((skill) => {
+    const name = skill.uri.slice(SKILL_URI_PREFIX.length);
+    return `- ${skill.uri}: ${SKILL_TEXT[name] ?? skill.description}`;
+  });
+  return { uri, mimeType: "text/markdown", text: ["# Recipes", "", ...lines, ""].join("\n") };
+}
+
+/** Every document with its registry description and metadata, for documentation generators and clients that ask for it. */
+export function completeResourceList() {
+  return [
+    ...listKnowledgeResources().map(({ uri, name, description, mimeType, metadata }) => ({ uri, name, description, mimeType, _meta: metadata })),
+    ...listSkillResources().map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType })),
+    createPlatformResourceDescriptor(),
+  ];
+}
+
 /** Length of a served document; the packaged files do not change while the server runs. */
 const documentSizes = new Map<string, number>();
 function documentSize(uri: string): number {
@@ -819,7 +837,7 @@ function createPlatformResourceDescriptor() {
     name: "Active Platform Status",
     description: "Reports the active MCP platform and tool compatibility snapshot.",
     mimeType: "text/markdown",
-    _meta: publishedResourceMeta({
+    _meta: {
       domain: "platform",
       priority: "critical",
       summary: "Current platform (c64u or vice), feature flags, and tool support overview.",
@@ -827,7 +845,7 @@ function createPlatformResourceDescriptor() {
       tools: [],
       tags: ["platform", "compatibility"],
       relatedResources: [],
-    }),
+    },
   };
 }
 

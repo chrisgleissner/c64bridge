@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDocument, readDocumentSections, readFileParts, WHOLE_DOCUMENT_CHARS, WHOLE_SECTION_CHARS } from "../src/rag/documentSections.js";
 import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
-import { listedDescription, RESOURCE_LISTING_TEXT } from "../src/rag/resourceListing.js";
+import { listedResource, namedByEntry, RESOURCE_ENTRIES } from "../src/rag/resourceListing.js";
 import { listSkillResources, readSkillResource } from "../src/mcp/skills.js";
 import { PLATFORM_RESOURCE_URI } from "../src/rag/resourceUris.js";
 import { HELP_URI_PREFIX, toolHelp } from "../src/tools/toolHelp.js";
@@ -125,14 +125,19 @@ test("every section link that c64_rag returns for a served document resolves", (
 });
 
 test("the resource list states each document briefly and names the size of a large one", () => {
-  const known = new Set([...listKnowledgeResources().map(({ uri }) => uri), ...listSkillResources().map(({ uri }) => uri), PLATFORM_RESOURCE_URI]);
-  for (const [uri, text] of Object.entries(RESOURCE_LISTING_TEXT)) {
+  const known = new Set([...listKnowledgeResources().map(({ uri }) => uri), PLATFORM_RESOURCE_URI, "c64://skills"]);
+  const uris = Object.keys(RESOURCE_ENTRIES);
+  for (const uri of uris) {
+    const { name, description } = listedResource(uri);
     assert.ok(known.has(uri), uri);
-    assert.ok(text.length <= 160, `${uri}: ${text.length}`);
+    assert.ok(name.length <= 20 && description.length <= 125, `${uri}: ${name.length}, ${description.length}`);
   }
-  for (const uri of known) if (!uri.startsWith("c64://sound/examples/")) assert.ok(uri in RESOURCE_LISTING_TEXT, `${uri} has no short text`);
-  assert.equal(listedDescription("c64://x", "Long text.", 48_600), "Long text. 49 KB.");
-  assert.equal(listedDescription("c64://x", "Long text.", 19_999), "Long text.");
+  // Each document has an entry of its own or is named by exactly one other entry.
+  const named = [...uris, ...uris.flatMap(namedByEntry)];
+  assert.deepEqual(named.toSorted(), [...known].filter((uri) => !uri.startsWith("c64://sound/examples/")).sort());
+  assert.equal(listedResource("c64://ultimate/reu", 48_600).description, "Registers, DMA, preload. 49 KB.");
+  assert.equal(listedResource("c64://ultimate/reu", 19_999).description, "Registers, DMA, preload.");
+  assert.equal(listedResource("c64://io/spec", 20_000).description, "All chips. 20 KB. Also c64://io/{cia/spec}.");
 });
 
 test("the index of the example scores names every score, because the resource list does not", () => {

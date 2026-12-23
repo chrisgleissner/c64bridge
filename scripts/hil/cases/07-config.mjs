@@ -165,6 +165,7 @@ export default {
     },
   },
   "c64_config.save_flash": {
+    writesFlash: true,
     skip: { vice: "unsupported per c64://platform/status" },
     async run(c) {
       // Persist one category only; the original value is saved back in the finally block.

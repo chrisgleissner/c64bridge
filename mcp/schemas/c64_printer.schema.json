@@ -2,30 +2,10 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "print_text",
-        "print_bitmap",
-        "define_chars"
-      ]
+      "type": "string"
     },
     "text": {
       "type": "string"
-    },
-    "target": {
-      "type": "string",
-      "enum": [
-        "commodore",
-        "epson"
-      ]
-    },
-    "secondaryAddress": {
-      "type": "integer",
-      "description": "0: upper case/graphics, 7: lower case."
-    },
-    "formFeed": {
-      "type": "boolean",
-      "description": "Eject the page (PNG); default: if the Ultimate printer is on."
     },
     "printer": {
       "type": "string",
@@ -38,37 +18,7 @@
       "type": "array",
       "items": {
         "type": "integer"
-      },
-      "description": "One byte per column."
-    },
-    "repeats": {
-      "type": "integer"
-    },
-    "useSubRepeat": {
-      "type": "integer",
-      "description": "Commodore: repeat the next byte this often."
-    },
-    "mode": {
-      "type": "string",
-      "description": "Epson K, L, Y, Z or *."
-    },
-    "density": {
-      "type": "integer",
-      "description": "With mode *."
-    },
-    "timesPerLine": {
-      "type": "integer"
-    },
-    "firstChar": {
-      "type": "integer",
-      "description": "PETSCII 33-126."
-    },
-    "chars": {
-      "type": "array",
-      "items": {
-        "type": "object"
-      },
-      "description": "{columns: 11 bytes, a: 0 normal | 1 graphics} each."
+      }
     }
   },
   "required": [

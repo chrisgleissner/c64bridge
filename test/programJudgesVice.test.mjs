@@ -82,26 +82,35 @@ function grouped(title, runs, fn) {
   });
 }
 
-/** The report without what the texts of the judges have not: the numbers of the list, and the lines of the source. */
-const plain = (text) => text.replace(/^\d+\. /gm, "").replace(/, line [\w.:]+\)/g, ")");
+/** The lines of a report that begin with `head`, without it and without the lines of the source. */
+const lines = (text, head) => text.split("\n").filter((line) => line.startsWith(head)).map((line) => line.slice(head.length).replace(/, line [\w.:]+\)/g, ")")).join("\n");
+const GOES_ON = /^\d+ frames \(\w+\): (?:the main loop at .* ran \d+ times|the program waits at .* since frame \d+|the main program .* since frame \d+|the main program never waited).*\.\n/;
 
 for (const [name, program] of Object.entries(RIGHT)) {
-  grouped(`no fault in ${name}`, [{ program, frames: 260 }], (text) => assert.match(text, /^Checked \d+ frames \(\w+\): no fault\.\n/));
-}
-
-for (const [name, { source, named }] of Object.entries(WRONG)) {
-  grouped(`the report names ${name}`, [{ program: source, frames: 300 }], (text) => assert.match(plain(text), new RegExp(named.source, "m"), text));
-}
-
-for (const [kind, { good, bad, named }] of Object.entries(CHECKED)) {
-  grouped(`the planted fault ${kind} is found, and the correct program passes`, [{ program: good, frames: 200 }, { program: bad, frames: 200 }], (right, wrong) => {
-    assert.match(right, /: no fault\.\n/);
-    // With the program as it was loaded, the diagnosis of the crash says how far the store goes, before what followed from it.
-    assert.match(plain(wrong), kind === "stray_store" ? /: 3 faults\.\nSTA buffer,X at c1 \(\$C0[0-9A-F]{2}\) writes up to buffer\+8, .* the index goes 1 byte/ : named, wrong);
+  grouped(`no fault in ${name}`, [{ program, frames: 260 }], (text) => {
+    assert.match(text, GOES_ON);
+    assert.equal(lines(text, "Fault: "), "", text);
   });
 }
 
-vicetest("a tune without a clock is not called in time", async (run) => assert.match(await run({ program: NO_CLOCK, frames: 300 }), /\nLook at: Tempo not judged: /));
+for (const [name, { source, first, fault, seen }] of Object.entries(WRONG)) {
+  grouped(`the report names ${name}`, [{ program: source, frames: 300 }], (text) => {
+    if (first) assert.match(text.split("\n")[0].replace("NTSC", "PAL"), first);
+    if (fault) assert.match(lines(text, "Fault: "), new RegExp(fault.source, "m"), text);
+    if (seen) assert.match(lines(text, "- "), new RegExp(seen.source, "m"), text);
+  });
+}
+
+for (const [kind, { good, bad, fault, seen }] of Object.entries(CHECKED)) {
+  grouped(`the planted fault ${kind} is found, and the correct program passes`, [{ program: good, frames: 200 }, { program: bad, frames: 200 }], (right, wrong) => {
+    assert.match(right, GOES_ON);
+    assert.equal(lines(right, "Fault: "), "", right);
+    if (fault) assert.match(lines(wrong, "Fault: "), fault, wrong);
+    if (seen) assert.match(lines(wrong, "- "), seen, wrong);
+  });
+}
+
+vicetest("a tune without a clock is not called in time", async (run) => assert.match(await run({ program: NO_CLOCK, frames: 300 }), /\n- The main program starts notes .* and looks at no raster line, interrupt or timer/));
 
 // SYS starts these programs in direct mode, in which the KERNAL waits for a line of BASIC as well.
 const ASKS = `*=$c000
@@ -122,34 +131,34 @@ text: !pet "what now", 0
 turns: !byte 0`;
 vicetest("a program that reads lines with CHRIN goes on", async (run) => {
   const text = await run({ program: ASKS, frames: 400, script: [{ waitFor: "WHAT NOW" }, { type: "north{RETURN}" }, { type: "south{RETURN}" }, { after: 40 }], watch: ["turns"] });
-  assert.match(text, /^Checked 400 frames \(\w+\): no fault\.\n/, text);
+  assert.match(text, /^400 frames \(\w+\): the program waits for a key in the KERNAL\.\n(?!Fault)/, text);
   assert.match(text, /Watched: turns 2 /);
 });
 
 vicetest("a loop that stands still on NTSC is named with its wait", async (run) => {
   const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: bit $d011\n bpl main\n lda $d012\n cmp #$2c\n bne main\nw2: bit $d011\n bmi w2\n inc n\n jmp main\nn: !byte 0";
   const text = await run({ program, frames: 200, bothStandards: true });
-  assert.match(text, /^Checked 200 frames \(PAL\): no fault\.\n/, text);
-  assert.match(text, /\nOnly on NTSC: The program stands still: since frame \d+ its main program waits at main \(\$C0[0-9A-F]{2}, line 4\) for the raster beam, and no line lets it go on\. NTSC has lines 0 to 262\./);
+  assert.match(text, /^200 frames \(PAL\): the main loop at .* ran \d+ times, once per frame, to the end\.\n(?!Fault)/, text);
+  assert.match(text, /\n200 frames \(NTSC\): the program hangs since frame \d+.*\nFault on NTSC: The wait at main \(\$C0[0-9A-F]{2}, line 4\) for the raster beam never ends: no line fulfils it\. NTSC has lines 0 to 262\./);
 });
 
 vicetest("a raster line that the interrupt of the KERNAL hides is not blamed on the loop", async (run) => {
   const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc $0400\nw2: cmp $d012\n beq w2\n jmp main";
   const text = await run({ program, frames: 500 });
-  assert.match(text, /: 1 fault\.\n1\. The main loop misses raster line 251 \d+ times?, .* KERNAL IRQ.* runs while the wait at w \(\$C0[0-9A-F]{2}, line 5\) should see the line\. Its own work is not the cause/, text);
+  assert.match(text, /\n- Main loop: \d+ passes came a frame later, .* KERNAL IRQ.* ran while line 251 went by, which the wait at w \(\$C0[0-9A-F]{2}, line 5\) looks for\./, text);
 });
 
 vicetest("a program that loads over the zero page did not start, and its load range is the cause", async (run) => {
   const text = await run({ program: FROM_ZERO_PAGE, frames: 60 });
-  assert.match(text, /^The program did not start \((PAL|NTSC)\): 1 fault\.\n1\. The program did not start: its PRG loads from \$00A5 to \$0C10, over the zero page, .* to execute SYS165\. The first byte of the output is fx_a \(\$00A5, line 2\)\. The CPU was at \S.* instead\.\nPictures/, text);
+  assert.match(text, /^The program did not start \((PAL|NTSC)\)\.\nFault: The program did not start: its PRG loads from \$00A5 to \$0C10, over the zero page, .* to execute SYS165\. The first byte of the output is fx_a \(\$00A5, line 2\)\. The CPU was at \S.* instead\.\nPictures/, text);
   assert.doesNotMatch(text, /FX_WARN/);
 });
 
 vicetest("the other ways not to start are named", async (run) => {
-  assert.match(await run({ program: UNDER_ROM, frames: 60 }), /\n1\. The program did not start: it loads from \$A000 to \$A00A into the RAM below the ROM/);
-  assert.match(await run({ program: SYS_ELSEWHERE, frames: 60 }), /\n1\. The program did not start: its BASIC line calls SYS49152 \(\$C000\), but the PRG loads only from \$0801 to/);
-  assert.match(await run({ program: NO_BASIC_LINE, frames: 60 }), /\n1\. The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line \d\)\./);
-  assert.match(await run({ program: LEAVES, frames: 60 }), /^The program crashed with BRK in frame 0: 1 fault\.\n1\. .*BRK.* at \$0002.*off \(\$C004, line 5\)/);
+  assert.match(await run({ program: UNDER_ROM, frames: 60 }), /\nFault: The program did not start: it loads from \$A000 to \$A00A into the RAM below the ROM/);
+  assert.match(await run({ program: SYS_ELSEWHERE, frames: 60 }), /\nFault: The program did not start: its BASIC line calls SYS49152 \(\$C000\), but the PRG loads only from \$0801 to/);
+  assert.match(await run({ program: NO_BASIC_LINE, frames: 60 }), /\nFault: The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line \d\)\./);
+  assert.match(await run({ program: LEAVES, frames: 60 }), /^The program crashed with BRK in frame 0 \(\w+\)\.\nFault: .*BRK.* at \$0002.*off \(\$C004, line 5\)/);
 });
 
 vicetest("a program that does not start fails its cases and both standards with the cause", async (run) => {
@@ -157,7 +166,7 @@ vicetest("a program that does not start fails its cases and both standards with 
   assert.match(await run({ program: FROM_ZERO_PAGE, cases }), /: 2 failed\.\nFAILED a, b, the program did not start: its PRG loads from \$00A5 to \$0C10, over the zero page, /);
   assert.match(await run({ program: NO_BASIC_LINE, cases, bothStandards: true }), /: 4 failed\.\nFAILED a \(PAL\), .*, the program did not start: RUN looks for a BASIC line at \$0801/);
   const both = await run({ program: FROM_ZERO_PAGE, frames: 60, bothStandards: true });
-  assert.match(both, /^The program did not start \((PAL|NTSC)\): 1 fault\.\n1\. The program did not start: its PRG loads from/, both);
+  assert.match(both, /^The program did not start \((PAL|NTSC)\)\.\nFault: The program did not start: its PRG loads from/, both);
   assert.doesNotMatch(both, /frame clock/i);
 });
 
@@ -168,12 +177,12 @@ vicetest("a BRK that the program's own interrupt handler takes fails its case", 
   assert.match(await run({ program: RIGHT["calls through BRK"], cases: [{ name: "fire", script: [...script, { expect: { calls: "> 0" } }] }] }), /all passed/);
 });
 
-vicetest("a start-up that does not end is no run without a fault", async (run) => {
+vicetest("a start-up that does not end is said to have no main loop", async (run) => {
   const text = await run({ program: START_UP(0), frames: 200 });
-  assert.match(text, /^Checked 200 frames \(\w+\): not judged, because no main loop ran\.\nLook at: No main loop ran: in 200 frames .* At the end it was at b(\+\d)? \(\$C0/, text);
-  assert.match(await run({ program: START_UP(1), frames: 200 }), /: no fault\.\n/);
+  assert.match(text, /^200 frames \(\w+\): the main program never waited, and ran between b(\+\d+)? \(\$C0.*\n- The display is off /s, text);
+  assert.match(await run({ program: START_UP(1), frames: 200 }), /^200 frames \(\w+\): the main loop at .*, to the end\.\n/);
 });
 
 vicetest("a program that starts itself through a vector that it loads over runs, and the range is a fact", async (run) => {
-  assert.match(await run({ program: AUTOSTART, frames: 60 }), /^Checked 60 frames \(\w+\): no fault\.\n(Look at.*\n)*Measured: loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333; /);
+  assert.match(await run({ program: AUTOSTART, frames: 60 }), /^60 frames \(\w+\): the main program never waited, .*\n(?!Fault).*Loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333[;.]/s);
 });

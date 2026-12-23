@@ -2,78 +2,41 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "read",
-        "write",
-        "read_screen",
-        "wait_for_text",
-        "wait_until",
-        "list_basic",
-        "disassemble",
-        "copy_memory",
-        "fill_memory",
-        "search_memory",
-        "compare_memory",
-        "save_memory",
-        "find_variable"
-      ]
+      "type": "string"
     },
     "address": {
       "type": "string",
-      "description": "$C000, 49152, a loaded label or a system name (screen, CHROUT); label+2, label-1."
-    },
-    "length": {
-      "type": "integer"
+      "description": "$C000, a label, label+2 or a system name (screen, CHROUT)."
     },
     "format": {
       "type": "string",
       "enum": [
         "hex",
         "dump"
-      ],
-      "description": "dump: with PETSCII."
+      ]
     },
     "bank": {
       "type": "string",
-      "description": "VICE: ram (below ROM and I/O), io; default: as the CPU sees it."
+      "description": "VICE: ram (below ROM and I/O) or io."
     },
     "bytes": {
       "type": "string",
       "description": "Hex: A9 00 8D."
     },
-    "verify": {
-      "type": "boolean",
-      "description": "Read back and compare."
-    },
     "pattern": {
       "type": "string",
-      "description": "Text or regex (^ $ per row); fill and search: hex."
-    },
-    "isRegex": {
-      "type": "boolean"
+      "description": "Text; to search or fill: hex."
     },
     "timeoutMs": {
       "type": "integer"
     },
     "condition": {
       "type": "object",
-      "description": "{type: equals|not_equals, address, bytes} | {type: masked, address, mask, value: $80 or 128} | {type: changed, address, length} | {type: screen_text, text} | {type: screen_changed} | {type: checkpoint}; also range, threshold with comparison: c64://help/c64_memory#wait_until"
-    },
-    "includeIo": {
-      "type": "boolean",
-      "description": "Ultimate: for $D000-$DFFF; reading I/O can clear interrupts."
-    },
-    "startAddress": {
-      "type": "string"
-    },
-    "endAddress": {
-      "type": "string",
-      "description": "Inclusive."
+      "description": "{type: equals, address, bytes} | {type: changed, address, length} | {type: screen_text, text}; more: c64://help/c64_memory#wait_until"
     },
     "test": {
       "type": "string",
-      "description": "start; then per round equal, changed, higher, lower (against the last round) or the value (3, $03)."
+      "description": "start, then per round: equal, changed, higher, lower or the value."
     }
   },
   "required": [

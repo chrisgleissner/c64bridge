@@ -1,9 +1,10 @@
 /**
  * Runs a program on VICE for a number of frames, without a gap and without a stop for each frame: the CPU executes up to
  * 60,000 instructions at a time, and the history of each stretch goes through the replay. The machine stands still only
- * between two stretches, where inputs are applied and pictures are taken, so two runs of a program are the same.
+ * between two stretches, where inputs are applied and pictures are taken. The beam can stand at another line at the start
+ * of another run, so what does not wait for it comes at another place then.
  */
-import { diagnose, type Diagnosis } from "../../debugger/diagnosis.js";
+import { investigate, type Findings } from "../../debugger/diagnosis.js";
 import { parseChipState, type ChipState } from "../../debugger/chips.js";
 import type { ProgramImage } from "../../debugger/code.js";
 import { cyclesPerFrame, videoTiming } from "../../debugger/timeline.js";
@@ -14,7 +15,7 @@ import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
 import { ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
-import { inSystem, KEY_COUNT, Replay } from "./replay.js";
+import { KEY_COUNT, Replay } from "./replay.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
 import { awaited, imageOf, LOOK_MS, start, type NoStart } from "./start.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
@@ -58,8 +59,10 @@ export interface Picture { readonly frame: number; readonly label: string; reado
 export interface ReviewRun {
   readonly replay: Replay;
   readonly pictures: readonly Picture[];
-  /** The verdicts of diagnose: during the run, whenever new code was executed, and at its end. */
-  readonly diagnoses: ReadonlyArray<{ readonly frame: number; readonly diagnosis: Diagnosis }>;
+  /** What diagnose found: during the run, whenever new code was executed, and at its end. */
+  readonly diagnoses: ReadonlyArray<{ readonly frame: number; readonly found: Findings }>;
+  /** Frame of the last input. */
+  readonly played?: number;
   readonly inputs: ReadonlyArray<{ readonly frame: number; readonly label: string }>;
   readonly image: ProgramImage;
   /** The time was over before the wanted number of frames. */
@@ -120,7 +123,7 @@ function tail(frame: Buffer, count: number): Buffer {
 }
 
 export async function runForReview(client: ReviewMonitor, options: RunOptions): Promise<ReviewRun> {
-  const { prg, player, symbols } = options;
+  const { prg, symbols } = options;
   const { image, entry } = imageOf(prg);
   const metadata = await client.registersAvailable(0);
   const driver = new ViceScenarioDriver(client, {
@@ -146,14 +149,31 @@ export async function runForReview(client: ReviewMonitor, options: RunOptions): 
   }
 }
 
+/** A replay that begins with the next instruction of the stopped CPU. */
+export async function replayFrom(client: ReviewMonitor, image: ProgramImage, metadata: readonly ViceRegisterMetadata[]): Promise<Replay> {
+  const timing = await videoTiming(client);
+  const values = await client.registersGet(0);
+  const named = (name: string) => {
+    const id = metadata.find((register) => register.name.toUpperCase() === name)?.id;
+    return values.find((value) => value.id === id)?.value ?? 0;
+  };
+  const [ram, seen, io] = [await readViceBank(client, "ram", 0, 0xffff), await client.memGet(0, 0xffff), await readViceBank(client, "io", 0xd000, 0xdfff)];
+  // The bank "ram" holds the RAM below the CPU port, which VICE shows as 0.
+  ram.set(seen.subarray(0, 2), 0);
+  // The history begins with this instruction; what RUN did is dropped.
+  await startFreshHistory(client);
+  return new Replay({ ram, rom: seen, io, timing, line: named("LIN"), cycle: named("CYC"), image: { start: image.address, end: image.address + image.bytes.length } });
+}
+
 class Runner {
   private replay!: Replay;
   private readonly pictures: Picture[] = [];
-  private readonly diagnoses: Array<{ frame: number; diagnosis: Diagnosis }> = [];
+  private readonly diagnoses: Array<{ frame: number; found: Findings }> = [];
   private readonly inputs: Array<{ frame: number; label: string }> = [];
   private readonly releases: Array<{ frame: number; port: 1 | 2 }> = [];
   private wanted: Array<{ frame: number; label: string; asked?: true }> = [];
   private shots = 0;
+  private deadline = Number.POSITIVE_INFINITY;
   private readonly missed: string[] = [];
   private readonly keyboard = new KeyboardWatch();
   private keyScans = 0;
@@ -175,7 +195,7 @@ class Runner {
 
   /** What there is of a program that did not start: the state of the machine and its picture. */
   async standing(noStart: NoStart): Promise<ReviewRun> {
-    this.replay = await this.startReplay();
+    this.replay = await replayFrom(this.client, this.image, this.metadata);
     await this.keepPicture("end");
     return { replay: this.replay, pictures: this.pictures, diagnoses: [], inputs: [], image: this.image, late: false, faults: [], missed: [], noStart };
   }
@@ -183,7 +203,7 @@ class Runner {
   async run(): Promise<ReviewRun> {
     const { options, driver } = this;
     const { player } = options;
-    this.replay = await this.startReplay();
+    this.replay = await replayFrom(this.client, this.image, this.metadata);
     const { replay } = this;
     const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
     replay.onFrame = (frame) => {
@@ -195,13 +215,13 @@ class Runner {
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
-    const last = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
+    this.deadline = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
     let late = false;
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
       if (this.over(frame) || this.ended) break;
-      if (Date.now() > last) { late = true; break; }
+      if (Date.now() > this.deadline) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
         if (this.wanted.length > 0 && !player.inputs[0]!.quiet) await this.takePicture();
@@ -221,33 +241,17 @@ class Runner {
       else await this.advance(target, player.waiting ? WATCH : STRETCH);
     }
     await this.finish();
-    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image, late, faults: this.keyboard.dead ? [`${DEAD_KEYBOARD}.`] : [], missed: this.missed };
+    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, ...(options.pilot ? { played: replay.completed } : this.inputs.length > 0 ? { played: this.inputs[this.inputs.length - 1]!.frame } : {}), image: this.image, late, faults: this.keyboard.dead ? [`${DEAD_KEYBOARD}.`] : [], missed: this.missed };
   }
 
   /** Whether nothing of the program is left to run. */
   private over(frame: number): boolean {
     const { replay } = this;
     if (replay.end) return true;
-    if (replay.returned === undefined || frame - replay.frameOf(replay.returned) < 5) return false;
+    if (replay.returned === undefined || frame - replay.frameOf(replay.returned.cycle) < 5) return false;
     const recent = replay.last - 5 * replay.frameCycles;
     // An interrupt handler of the program's own goes on after its return to BASIC.
-    return ![...replay.handlers.values()].some(({ pc, starts }) => !inSystem(pc, 7) && starts[starts.length - 1]! > recent);
-  }
-
-  private async startReplay(): Promise<Replay> {
-    const { client, image } = this;
-    const timing = await videoTiming(client);
-    const values = await client.registersGet(0);
-    const named = (name: string) => {
-      const id = this.metadata.find((register) => register.name.toUpperCase() === name)?.id;
-      return values.find((value) => value.id === id)?.value ?? 0;
-    };
-    const [ram, seen, io] = [await readViceBank(client, "ram", 0, 0xffff), await client.memGet(0, 0xffff), await readViceBank(client, "io", 0xd000, 0xdfff)];
-    // The bank "ram" holds the RAM below the CPU port, which VICE shows as 0.
-    ram.set(seen.subarray(0, 2), 0);
-    // The history begins with this instruction; what RUN did is dropped.
-    await startFreshHistory(client);
-    return new Replay({ ram, rom: seen, io, timing, line: named("LIN"), cycle: named("CYC"), image: { start: image.address, end: image.address + image.bytes.length } });
+    return ![...replay.handlers.values()].some(({ system, starts }) => !system && starts[starts.length - 1]! > recent);
   }
 
   /**
@@ -332,7 +336,7 @@ class Runner {
   /** Full stretches while the target is far away: VICE executes the next one while the last one is replayed. */
   private async stream(instructions: () => number): Promise<void> {
     let ready = await this.execute(STRETCH);
-    while (!this.replay.end && this.replay.returned === undefined && instructions() > 2.5 * STRETCH) {
+    while (!this.replay.end && this.replay.returned === undefined && instructions() > 2.5 * STRETCH && Date.now() <= this.deadline) {
       const following = this.execute(STRETCH);
       // Handled below; a failure while the replay runs must not count as unhandled.
       following.catch(() => {});
@@ -375,12 +379,12 @@ class Runner {
     if (!this.latest) return;
     const history = parseCpuHistory(tail(this.latest, DIAGNOSED), this.metadata);
     const { registers } = replay;
-    const diagnosis = diagnose({
+    const { found } = investigate({
       view: { registers: { ...registers, line: replay.lineOf(replay.last), cycle: replay.cycleOf(replay.last) } as never, memory: replay.view(), history, checkpoints: [] },
       ram: Uint8Array.from(replay.ram), io: Uint8Array.from(replay.io), image, symbols: options.symbols, stopped: false, complete: replay.instructions === history.length,
       frameCycles: cyclesPerFrame(replay.timing), lines: 0, ...(options.segments?.length ? { segments: options.segments } : {}), ...(chips ? { chips } : {}),
     });
-    this.diagnoses.push({ frame: replay.completed, diagnosis });
+    this.diagnoses.push({ frame: replay.completed, found });
   }
 
   private async finish(): Promise<void> {

@@ -3,7 +3,10 @@ import assert from "#test/assert";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { parseCompat } from "../scripts/hil/session.mjs";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "../src/platform.js";
+import { listSkillResources } from "../src/mcp/skills.js";
+import { listKnowledgeResources } from "../src/rag/knowledgeIndex.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
+import { operationsOf } from "../src/tools/toolHelp.js";
 
 // mcp-server.ts auto-starts a live server on import unless opted out (it is
 // always imported as a side effect by src/index.ts in real deployments, so
@@ -14,7 +17,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 // auto-start for every server spawned by unrelated test files afterward.
 const previousSkipAutoStart = process.env.C64BRIDGE_SKIP_AUTO_START;
 process.env.C64BRIDGE_SKIP_AUTO_START = "1";
-const { renderPlatformStatusMarkdown, serverInstructions } = await import("../src/mcp-server.js");
+const { completeResourceList, ownTestLine, renderPlatformStatusMarkdown, serverInstructions } = await import("../src/mcp-server.js");
 if (previousSkipAutoStart === undefined) delete process.env.C64BRIDGE_SKIP_AUTO_START;
 else process.env.C64BRIDGE_SKIP_AUTO_START = previousSkipAutoStart;
 
@@ -88,7 +91,7 @@ knowledgeTest(["TOOL-671b"], "the server instructions name the active backend, t
     setPlatform("vice");
     process.env.C64BRIDGE_ACCESS = "read-only";
     const text = serverInstructions({ getAvailableBackends: () => ["vice", "c64u"] });
-    assert.match(text, /^c64bridge controls a Commodore 64\. Active backend: vice; configured: vice, c64u .* Access mode: read-only \(only read operations are allowed\)/);
+    assert.match(text, /^Active backend: vice; configured: vice, c64u .* Access mode: read-only \(only read operations are allowed\)/m);
     assert.ok(!text.includes("c64://platform/status"));
     assert.ok(Buffer.byteLength(text) < 2048, `${Buffer.byteLength(text)} bytes; Claude Code cuts instructions at 2 KB`);
     setPlatform("c64u");
@@ -98,6 +101,44 @@ knowledgeTest(["TOOL-671b"], "the server instructions name the active backend, t
     setPlatform(previous.platform);
     if (previous.access === undefined) delete process.env.C64BRIDGE_ACCESS; else process.env.C64BRIDGE_ACCESS = previous.access;
   }
+});
+
+knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first call of the three usual jobs, and only operations that exist", () => {
+  const lines = serverInstructions({ getAvailableBackends: () => ["vice"] }).split("\n");
+  assert.match(lines[0], /^c64bridge controls a Commodore 64\. One call builds the source, .* no driver for VICE of your own\. First call by job:$/);
+  const jobs = lines.slice(1, 5);
+  assert.match(jobs[0], /^- Check a program that you wrote: c64_program run_and_check \(vice\) with `path` and `script`/);
+  assert.match(jobs[1], /^- A program misbehaves: c64_debug diagnose .* trace /);
+  assert.match(jobs[2], /^- Run your own test/);
+  assert.match(jobs[3], /^- On hardware, .* c64_program upload_run_asm, upload_run_basic\.$/);
+  const operations = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool)]));
+  const named = [["c64_program", ["run_and_check", "upload_run_asm", "upload_run_basic"]], ["c64_debug", ["diagnose", "trace"]], ["c64_test", ["unit", "run_scenario"]], ["c64_system", ["start_task"]], ["c64_memory", ["wait_until"]]];
+  for (const [tool, ops] of named) for (const op of ops) assert.ok(operations.get(tool).some((operation) => operation.op === op), `${tool} ${op}`);
+  const check = operations.get("c64_program").find(({ op }) => op === "run_and_check");
+  for (const name of ["path", "script", "pilot", "cases"]) assert.ok(check.optional.includes(name), name);
+  // run_js takes the place of c64_test as soon as c64_program has it
+  assert.match(ownTestLine(["run_and_check"]), /c64_test unit .* run_scenario/);
+  assert.match(ownTestLine(["run_and_check", "run_js"]), /^- Run your own test code: c64_program run_js with `path` and `code`/);
+  assert.equal(jobs[2], ownTestLine(operations.get("c64_program").map(({ op }) => op)));
+  // Claude Code cuts instructions at 2 KB: the longest state and the longest line for own tests still fit.
+  const previous = process.env.C64BRIDGE_ACCESS;
+  try {
+    for (const access of ["full", "no-destructive", "read-only"]) {
+      process.env.C64BRIDGE_ACCESS = access;
+      const text = serverInstructions({ getAvailableBackends: () => ["c64u", "u2", "vice"] }).replace(jobs[2], ownTestLine(["run_js"]));
+      assert.ok(Buffer.byteLength(text) < 2048, `${access}: ${Buffer.byteLength(text)} bytes`);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.C64BRIDGE_ACCESS; else process.env.C64BRIDGE_ACCESS = previous;
+  }
+});
+
+knowledgeTest(["TOOL-132"], "the complete resource list has every document and skill with its registry description and type", () => {
+  const list = completeResourceList();
+  const uris = list.map(({ uri }) => uri);
+  const expected = [...listKnowledgeResources(), ...listSkillResources()].map(({ uri }) => uri);
+  assert.deepEqual(uris.toSorted(), [...expected, "c64://platform/status"].sort());
+  for (const entry of list) assert.ok(entry.name && entry.description && entry.mimeType, entry.uri);
 });
 
 test("platform status reports the active access mode", async () => {

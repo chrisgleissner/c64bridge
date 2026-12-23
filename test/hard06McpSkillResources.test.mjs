@@ -8,19 +8,27 @@ import {
   ReadResourceResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { listSkillResources, rewriteSkillPaths } from "../src/mcp/skills.ts";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
+import { SKILL_TEXT } from "../src/rag/resourceListing.ts";
+import { urisIn } from "./helpers/reachableResources.mjs";
 
 registerHarnessSuite("hard06-mcp-skills");
 
 const PROMPTS = ["hello-world", "basic-program", "assembly-program", "game-development", "graphics-demo", "printer-job", "memory-debug", "drive-manager", "sid-music"];
 
-test("MCP-3 every packaged skill is a c64://skills resource and prompts reference only readable skills", async () => {
+knowledgeTest(["TOOL-133"], "every packaged skill is named by c64://skills and prompts reference only readable skills", async () => {
   const skills = listSkillResources();
   assert.ok(skills.length >= 12);
   assert.equal(skills.some((skill) => skill.uri === "c64://skills/pr-converge"), false, "developer-only skill is not served");
   await withSharedMcpClient(async ({ client }) => {
     const listed = await client.request({ method: "resources/list", params: {} }, ListResourcesResultSchema);
-    const uris = new Set(listed.resources.map((resource) => resource.uri));
-    for (const skill of skills) assert.ok(uris.has(skill.uri), skill.uri);
+    assert.ok(listed.resources.some(({ uri }) => uri === "c64://skills"));
+    const index = (await client.request({ method: "resources/read", params: { uri: "c64://skills" } }, ReadResourceResultSchema)).contents[0].text;
+    assert.ok(index.length <= 2000, `${index.length} characters`);
+    const uris = new Set(urisIn(index));
+    assert.deepEqual([...uris].sort(), skills.map(({ uri }) => uri).sort());
+    for (const { uri } of skills) assert.ok(uri.slice("c64://skills/".length) in SKILL_TEXT, `${uri} has a short text`);
+    assert.equal(Object.keys(SKILL_TEXT).length, skills.length);
 
     const game = await client.request({ method: "resources/read", params: { uri: "c64://skills/game-development" } }, ReadResourceResultSchema);
     assert.match(game.contents[0].text, /## Intent/);

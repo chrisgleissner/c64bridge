@@ -2,41 +2,7 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "record",
-        "capture_frame",
-        "render_petscii_art",
-        "render_petscii_text",
-        "render_sprite",
-        "render_bitmap",
-        "get_display_state",
-        "convert_sprites",
-        "convert_font",
-        "convert_upic",
-        "convert_led",
-        "convert_tiles",
-        "import",
-        "capture_sequence",
-        "compare_frames",
-        "analyze_motion"
-      ]
-    },
-    "durationMs": {
-      "type": "integer"
-    },
-    "outputPath": {
       "type": "string"
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "count": {
-      "type": "integer"
-    },
-    "includePixels": {
-      "type": "boolean",
-      "description": "Raw pixels."
     },
     "format": {
       "type": "string",
@@ -44,43 +10,7 @@
         "png",
         "hires",
         "multicolor"
-      ],
-      "description": "capture_frame: png."
-    },
-    "text": {
-      "type": "string"
-    },
-    "borderColor": {
-      "type": "integer"
-    },
-    "backgroundColor": {
-      "type": "integer"
-    },
-    "outputDir": {
-      "type": "string"
-    },
-    "frames": {
-      "type": "integer"
-    },
-    "gif": {
-      "type": "boolean"
-    },
-    "sequenceDir": {
-      "type": "string"
-    },
-    "sprites": {
-      "type": "array",
-      "items": {
-        "type": "array"
-      },
-      "description": "[x, y, width, height, color] each."
-    },
-    "scroll": {
-      "type": "boolean"
-    },
-    "region": {
-      "type": "array",
-      "description": "[x, y, width, height]"
+      ]
     }
   },
   "required": [

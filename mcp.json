@@ -1,6 +1,6 @@
 {
   "name": "c64bridge",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Stdio-based Model Context Protocol (MCP) server that bridges Commodore 64 Ultimate hardware with AI agents.",
   "entry": "dist/index.js",
   "type": "stdio",
@@ -61,7 +61,7 @@
       "default": "4000"
     },
     "C64BRIDGE_VERBOSE_SCHEMA": {
-      "description": "Set to 1 to include full per-operation schemas in tools/list",
+      "description": "Set to 1 to include full per-operation schemas in tools/list and every document in resources/list",
       "default": ""
     },
     "C64BRIDGE_TASK_INLINE_MS": {

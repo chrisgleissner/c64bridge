@@ -5,6 +5,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { basicToPrg } from "../../src/tools/translation/basicTokenizer.js";
 import fs from "node:fs";
+import { listedOperationNames } from "../helpers/listingLines.mjs";
 import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { VICE_SRC, extractResid, read, readFixture, tableAfter } from "./soundOracles.mjs";
@@ -340,7 +341,7 @@ knowledgeTest(["SID-117", "SID-116", "SID-118"], "the best practices document no
   assert.match(server, /request\.url\?\.split\("\?"\)\[0\] !== "\/mcp"/);
   const tools = JSON.parse(read("mcp/tools.json"));
   const list = Array.isArray(tools) ? tools : tools.tools;
-  const ops = (name) => list.find((t) => t.name === name).inputSchema.properties.op.enum;
+  const ops = (name) => listedOperationNames(list.find((t) => t.name === name));
   assert.ok(ops("c64_program").includes("upload_run_basic"));
   assert.ok(ops("c64_sound").includes("analyze"));
 });

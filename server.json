@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/chrisgleissner/c64bridge",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "c64bridge",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "transport": {
         "type": "stdio"
       },
@@ -71,7 +71,7 @@
         },
         {
           "name": "C64BRIDGE_VERBOSE_SCHEMA",
-          "description": "Set to 1 to include full per-operation schemas in tools/list.",
+          "description": "Set to 1 to include full per-operation schemas in tools/list and every document in resources/list.",
           "format": "string"
         },
         {

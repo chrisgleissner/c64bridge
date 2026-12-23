@@ -14,6 +14,7 @@ import {
 } from "../../src/rag/resourceUris.js";
 import { listSkillResources, rewriteSkillPaths } from "../../src/mcp/skills.js";
 import { stripAssertionMarkers } from "../../src/assertionMarkers.js";
+import { listedUris, urisIn } from "../helpers/reachableResources.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,14 +29,20 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
         ListResourcesResultSchema,
       );
 
-      const serverUris = new Set(listResult.resources.map((r) => r.uri));
+      // The index of the recipes and of the example scores name the documents that the list leaves out.
+      const readText = async (uri) => (await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema)).contents[0].text;
+      const serverUris = new Set(listedUris(listResult.resources));
+      for (const index of ["c64://skills", "c64://sound/examples"]) {
+        assert.ok(serverUris.has(index), index);
+        for (const uri of urisIn(await readText(`${index}#all`))) if (uri.startsWith(`${index}/`)) serverUris.add(uri);
+      }
 
       // 2) Build expected set from hardcoded list + platform resource
       const knowledge = listKnowledgeResources();
       // D7: skills are served as c64://skills/<name> next to the knowledge resources.
       const expectedUris = new Set([
-        // The example scores are readable, but only c64://sound/examples is listed; it names them.
-        ...CANONICAL_KNOWLEDGE_RESOURCE_URIS.filter((uri) => !uri.startsWith("c64://sound/examples/")),
+        ...CANONICAL_KNOWLEDGE_RESOURCE_URIS,
+        "c64://skills",
         ...listSkillResources().map((skill) => skill.uri),
         PLATFORM_RESOURCE_URI,
       ]);

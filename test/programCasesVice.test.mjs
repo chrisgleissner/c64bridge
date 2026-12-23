@@ -35,7 +35,8 @@ async function check(vice, args, starts = () => {}, here = true) {
   }
 }
 
-const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
+// The limit counts the wait for the lock as well, which other real-VICE files can hold for minutes.
+const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 25 * 60_000 }, async (t) => {
   const vice = gateVice(t);
   if (vice) await fn((args, starts, here) => check(vice, args, starts, here));
 });
@@ -66,10 +67,10 @@ vicetest("a BRK and a JAM in a case are named with their line", async (run) => {
   assert.match(text, /FAILED jam, step 2 \(type "j"\): the CPU halted at a JAM opcode at jam \(\$C0[0-9A-F]{2}, line 13\)/);
 });
 
-vicetest("a checked run has a disk of its own, and waiting for the drive is no missed frame", async (run) => {
+vicetest("a checked run has a disk of its own, and waiting for the drive is no fault", async (run) => {
   const text = await run({ path: NOTES, frames: 500, bothStandards: true, disk: "write protected", script: [{ waitFor: "4 LOAD" }, { type: "1Bach{RETURN}3" }, { waitFor: "DISK ERROR 26" }] });
-  assert.match(text, /^Checked \d+ frames \((PAL|NTSC)\): no fault\./, text);
-  assert.match(text, /\nDisk: disk unchanged\.\n(NTSC|PAL): no other fault\./);
+  assert.doesNotMatch(text, /^Fault/m);
+  assert.match(text, /^\d+ frames \((PAL|NTSC)\): .*\nDisk: disk unchanged\.\n\d+ frames \((PAL|NTSC)\): /s, text);
   const saved = await run({ path: NOTES, frames: 500, disk: { files: [] }, script: [{ waitFor: "4 LOAD" }, { type: "1Bach{RETURN}3" }, { waitFor: "SAVED" }, { type: "3" }, { waitFor: "SAVED" }] });
   assert.match(saved, /Did not wait, because the text of waitFor was on the screen before the input .*: script step 5\./, saved);
 });
@@ -110,6 +111,21 @@ vicetest("a file that was not closed and a sector that a program wrote are named
   assert.match(block, /\nok b: no file changed, but sector 1\/0 \(track\/sector\)$/, block);
 });
 
+vicetest("a program that hangs fails its case, also behind the last step, and one that waits does not", async (run) => {
+  const program = (loop) => `*=$c000\nstart: lda $dc00\n and #16\n bne start\n inc $0400\n${loop}`;
+  const script = [{ after: 30, joy2: "fire" }, { after: 20, expect: { $0400: "!= 32" } }];
+  const hangs = await run({ program: program("find: lda table\n cmp #7\n bne find\n rts\ntable: !byte 1"), cases: [{ name: "fire", script }, { name: "text", script: [...script, { waitFor: "DONE", within: 20 }] }] });
+  assert.match(hangs, /FAILED fire, after the last step the program hangs: the loop from find \(\$C0[0-9A-F]{2}, line 6\) to find\+5 \(\$C0[0-9A-F]{2}, line 8\) never ends/, hangs);
+  assert.match(hangs, /FAILED text, step 3 .*did not appear.*; the program hangs: the loop from find /, hangs);
+  assert.match(await run({ program: program("rest: jmp rest"), cases: [{ name: "fire", script }] }), /all passed/);
+});
+
+vicetest("a case can wait for the message of an error that ends a BASIC program", async (run) => {
+  const program = '10 OPEN 1,8,2,"X,S,R"\n20 INPUT#1,A$';
+  assert.match(await run({ program, cases: [{ name: "off", disk: "drive off", script: [{ waitFor: "DEVICE NOT PRESENT" }] }] }), /all passed/);
+  assert.match(await run({ program, cases: [{ name: "off", disk: "drive off", script: [{ waitFor: "READY." }] }] }), /the program ended with "\?DEVICE NOT PRESENT ERROR IN 10"/);
+});
+
 vicetest("a BASIC error fails a case, and the end of a program is said", async (run) => {
   const error = await run({ program: '10 PRINT "HI"\n20 INPUT A$\n30 GOTO 99', cases: [{ name: "x", script: [{ waitFor: "HI" }, { type: "A{RETURN}" }] }] });
   assert.match(error, /FAILED x, .*: the program ended with "\?UNDEF'D STATEMENT ERROR IN 30"\./, error);
@@ -121,7 +137,7 @@ vicetest("keys fail a program that does not scan the keyboard, in a case and in 
   const typing = { script: [{ after: 20 }, { type: "HELLO" }, { waitFor: "HELLO" }] };
   assert.match(await run({ program: typer(false), cases: [typing] }), /1 failed\.\nFAILED case 1, step \d.*: The keyboard is dead: /);
   assert.match(await run({ program: typer(true), cases: [typing] }), /all passed/);
-  assert.match(await run({ program: typer(false), frames: 150, ...typing }), /\d\. The keyboard is dead: /);
+  assert.match(await run({ program: typer(false), frames: 150, ...typing }), /\nFault: The keyboard is dead: /);
   assert.doesNotMatch(await run({ program: typer(true), frames: 150, ...typing }), /keyboard is dead/);
 });
 
@@ -135,6 +151,6 @@ vicetest("inputs follow each other", async (run) => {
 
 vicetest("both standards with a disk work one after the other, also when the drive still turns at the end", async (run) => {
   const text = await run({ path: NOTES, frames: 100, bothStandards: true, disk: { files: [] }, script: [{ waitFor: "4 LOAD" }, { type: "1Bach{RETURN}3" }, { waitFor: "SAVED" }] }, () => {}, false);
-  assert.match(text, /^Checked \d+ frames \(PAL\): no fault\./, text);
-  assert.match(text, /\nNTSC: no other fault\./, text);
+  assert.doesNotMatch(text, /^Fault/m);
+  assert.match(text, /^\d+ frames \(PAL\): .*\n\d+ frames \(NTSC\): /s, text);
 });

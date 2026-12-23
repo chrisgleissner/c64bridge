@@ -4,11 +4,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listedOperationNames } from "../test/helpers/listingLines.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tools = JSON.parse(readFileSync(join(root, "mcp", "tools.json"), "utf8"));
 const list = Array.isArray(tools) ? tools : tools.tools;
-const opsByTool = new Map(list.map((tool) => [tool.name, new Set(tool.inputSchema?.properties?.op?.enum ?? [])]));
+const opsByTool = new Map(list.map((tool) => [tool.name, new Set(listedOperationNames(tool))]));
 const allOps = new Set([...opsByTool.values()].flatMap((ops) => [...ops]));
 
 const problems = [];

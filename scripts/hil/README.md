@@ -10,6 +10,8 @@ node scripts/hil/run.mjs --backends vice --only c64_memory    # one backend, sel
 npm run hil:coverage                          # lists operations without a case; touches no device
 ```
 
+`--no-flash` leaves out the two cases that save settings to the flash of a device.
+
 A failing case is run a second time unless `--no-retry` is given. A case that passes on the retry is recorded as `pass` with `flaky: true`, counted as `flaky` in the run summary, and does not fail the gate, so three passing runs can include flaky cases. Reports (JSON and markdown) go to `~/.c64bridge/hil/reports/`. Host files go under `~/.c64bridge/hil/`; the harness sets `C64BRIDGE_ALLOWED_DIRS` to that folder. <!-- A:TOOL-861 -->
 
 ## Cases

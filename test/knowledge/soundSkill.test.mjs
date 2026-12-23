@@ -12,6 +12,7 @@ import { DEFAULT_THRESHOLD_DB } from "sidwave/fidelity";
 import { DEFAULT_COMPOSER2_PROFILES, generateSidwave } from "sidwave/generate";
 import { composeScore } from "../../src/sidwaveComposer.js";
 import { SIDWAVE_EXAMPLES, readSidwaveExample } from "sidwave/examples";
+import { listedOperationNames } from "../helpers/listingLines.mjs";
 import { read, root } from "./soundOracles.mjs";
 
 const skill = read(".github/skills/sid-music/SKILL.md");
@@ -21,8 +22,8 @@ const ci = read("doc/sidwave-ci-rendering.md");
 const addendum = read("scripts/sidwave-spec-mcp.md");
 const tools = JSON.parse(read("mcp/tools.json"));
 const toolList = Array.isArray(tools) ? tools : tools.tools;
-const opsOf = (name) => toolList.find((t) => t.name === name).inputSchema.properties.op.enum;
-const allOps = new Set(toolList.flatMap((t) => t.inputSchema?.properties?.op?.enum ?? []));
+const opsOf = (name) => listedOperationNames(toolList.find((t) => t.name === name));
+const allOps = new Set(toolList.flatMap(listedOperationNames));
 
 /** Operation names written as `op: "name"` or `op: name` in a text, with the line number. */
 export function mentionedOps(markdown) {

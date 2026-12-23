@@ -58,7 +58,7 @@ export default {
       const ok = await c.must("c64_sidwave", { op: "validate", sidwave: i.text });
       assert.doesNotMatch(J(ok.val), /"valid":\s*false/);
       const bad = await c.call("c64_sidwave", { op: "validate", sidwave: "sidwave: 9.9\nnonsense: true\n" });
-      assert.ok(!bad.ok || /"valid":\s*false|error/i.test(bad.text), `invalid score accepted: ${bad.text.slice(0, 200)}`);
+      assert.ok(!bad.ok || /\bvalid"?:\s*false|error/i.test(bad.text), `invalid score accepted: ${bad.text.slice(0, 200)}`);
     },
   },
   "c64_sidwave.lint": {

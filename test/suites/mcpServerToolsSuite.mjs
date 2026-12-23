@@ -1,9 +1,10 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { ListToolsResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ListToolsResultSchema, ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { toolRegistry } from "../../src/tools/registry/index.js";
 import { publishedInputSchema, publishedToolDescription } from "../../src/tools/types.js";
 import { LISTING_TEXT } from "../../src/tools/listingText.js";
+import { listedOperations } from "../helpers/listingLines.mjs";
 import {
   TOOLS_LIST_TOTAL_LIMIT, budgetViolations, measureListing, readBaseline,
 } from "../helpers/toolsListBudget.mjs";
@@ -83,9 +84,9 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
       const bytes = Buffer.byteLength(JSON.stringify(listResult));
       // 76,686 bytes before the game-development operations; the limit leaves room for them.
       assert.ok(bytes < TOOLS_LIST_TOTAL_LIMIT, `tools/list is ${bytes} bytes`);
-      const soundSchema = JSON.stringify(listResult.tools.find(({ name }) => name === "c64_sound").inputSchema);
+      const { contents: [help] } = await client.request({ method: "resources/read", params: { uri: "c64://help/c64_sound#play_preset" } }, ReadResourceResultSchema);
       for (const name of ["chiptune_drive", "stereo_echo", "wall_of_sid"]) {
-        assert.ok(soundSchema.includes(`"${name}"`), `play_preset advertises ${name}`);
+        assert.ok(help.text.includes(`"${name}"`), `the help of play_preset has ${name}`);
       }
       for (const tool of listResult.tools) {
         assert.ok(
@@ -147,13 +148,14 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
         if (!operations) continue;
         const text = listed.get(descriptor.name).description;
         const rare = (LISTING_TEXT[descriptor.name]?.rare ?? []).flat();
+        const entries = listedOperations(text);
         for (const operation of operations) {
-          const lines = text.split("\n").filter((entry) => entry.startsWith("- ") && entry.slice(2).split(/[(:]/)[0].split(/, | \[/).includes(operation.op));
+          const lines = entries.filter(({ op }) => op === operation.op);
           assert.equal(lines.length, 1, `${descriptor.name} should list ${operation.op} once`);
           // a required argument is in the line, except in the line of rare operations, which ends with "..."
-          const listed = /^[^(:]*\(([^)]*)\)/.exec(lines[0])?.[1].split(", ") ?? [];
+          const listed = lines[0].parameters;
           const missing = operation.required.filter((name) => !listed.includes(name));
-          assert.ok(missing.length === 0 || rare.includes(operation.op) && listed.includes("..."), `${lines[0]} lacks ${missing.join(", ")}`);
+          assert.ok(missing.length === 0 || rare.includes(operation.op) && listed.includes("..."), `${lines[0].text} lacks ${missing.join(", ")}`);
           checked += 1;
         }
       }

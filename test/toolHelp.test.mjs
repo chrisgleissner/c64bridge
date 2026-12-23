@@ -7,6 +7,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { operationsOf, readUnlistedArguments, toolHelp } from "../src/tools/toolHelp.js";
 import { publishedInputSchema, publishedToolDescription } from "../src/tools/types.js";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
+import { listedOperations } from "./helpers/listingLines.mjs";
 
 const tool = (name) => toolRegistry.list().find((entry) => entry.name === name);
 const context = { client: { getActiveBackendType: () => "vice" }, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
@@ -14,15 +15,13 @@ const call = async (name, args) => toCallToolResult(await toolRegistry.invoke(na
 
 knowledgeTest(["TOOL-997"], "an operation whose line hides an argument says so with ..., and the help names every argument with its type", () => {
   for (const entry of toolRegistry.list()) {
-    const lines = publishedToolDescription(entry).split("\n").filter((line) => line.startsWith("- "));
-    const words = { SCORE: "sidwave?, inputPath?", OUT: "outputPath?, overwrite?, includeScore?" };
+    const lines = listedOperations(publishedToolDescription(entry));
     for (const { op, required, optional } of operationsOf(entry)) {
-      const line = lines.find((text) => text.slice(2).split(/[(:]/)[0].split(/, | \[/).includes(op));
-      assert.ok(line, `${entry.name}.${op} is listed`);
-      const list = (/^[^(:]*\(([^)]*)\)/.exec(line)?.[1] ?? "").replace(/SCORE|OUT/g, (word) => words[word]);
-      const shown = list.split(", ").filter(Boolean);
+      const listed = lines.find((line) => line.op === op);
+      assert.ok(listed, `${entry.name}.${op} is listed`);
+      const { text: line, parameters: shown } = listed;
       const complete = [...required, ...optional].every((name) => shown.includes(name) || shown.includes(`${name}?`));
-      const several = /^- \w+(?: \[[^\]]*\])*, /.test(line); // a line for several operations has ... if one of them hides an argument
+      const several = listed.shared > 1; // a line for several operations has ... if one of them hides an argument
       if (!complete || !several) assert.equal(shown.includes("..."), !complete, `${entry.name}.${op}: ${line}`);
       for (const name of shown.filter((text) => text !== "...")) assert.ok(name.endsWith("?") ? optional.includes(name.slice(0, -1)) : required.includes(name), `${entry.name}.${op}: ${name}`);
       const help = toolHelp(entry, op);
@@ -33,11 +32,19 @@ knowledgeTest(["TOOL-997"], "an operation whose line hides an argument says so w
   }
 });
 
-test("the published schema has every parameter that an operation line lists, except those of rare operations", () => {
-  const { properties } = publishedInputSchema(tool("c64_graphics").inputSchema, { tool: "c64_graphics", verbose: false });
-  assert.ok("includePixels" in properties && "sequenceDir" in properties);
-  assert.ok(!("goldenPath" in properties) && !("cellWidth" in properties) && !("maxWidth" in properties));
-  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_sprites, convert_font, convert_tiles, convert_upic\(inputPath, outputDir, name, \.\.\.\): /m);
+test("the published schema has the listed parameters whose values the line does not show; the line of similar operations is shared", () => {
+  const schemaOf = (name) => publishedInputSchema(tool(name).inputSchema, { tool: name, verbose: false });
+  const { properties } = schemaOf("c64_memory");
+  // values, a text, or needed by a usual operation
+  assert.deepEqual([properties.format.enum, typeof properties.bank.description, properties.timeoutMs], [["hex", "dump"], "string", { type: "integer" }]);
+  assert.ok(!("length" in properties), "an optional number without a text is only in the line");
+  assert.deepEqual(properties.op, { type: "string" });
+  assert.deepEqual(Object.keys(schemaOf("c64_batch").properties), ["commands", "stopOnError"]);
+  const graphics = schemaOf("c64_graphics").properties;
+  assert.ok(!("goldenPath" in graphics) && !("cellWidth" in graphics) && !("maxWidth" in graphics));
+  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(inputPath, outputDir, name, \.\.\.\): /m);
+  // The complete schema is still there for a client that asks for it.
+  assert.ok(publishedInputSchema(tool("c64_memory").inputSchema, { tool: "c64_memory", verbose: true }).properties.op.enum.includes("wait_until"));
 });
 
 test("the help of an operation has types, limits, defaults, texts, backends and an example", () => {
@@ -62,12 +69,12 @@ knowledgeTest(["TOOL-997"], "an error about a missing or unknown argument names 
 
 knowledgeTest(["TOOL-997"], "an argument without a listed type is read as the type that the operation expects", () => {
   const read = (name, args) => readUnlistedArguments(tool(name), args);
-  assert.deepEqual(read("c64_memory", { op: "search_memory", startAddress: "$0800", maxResults: "20", includeIo: "true" }), { op: "search_memory", startAddress: "$0800", maxResults: 20, includeIo: "true" });
+  assert.deepEqual(read("c64_memory", { op: "search_memory", startAddress: "$0800", maxResults: "20", includeIo: "true" }), { op: "search_memory", startAddress: "$0800", maxResults: 20, includeIo: true });
   assert.deepEqual(read("c64_graphics", { op: "convert_sprites", name: "7", cellWidth: "24", sharedColors: "[1, 2]", overlay: "true" }), { op: "convert_sprites", name: "7", cellWidth: 24, sharedColors: [1, 2], overlay: true });
   assert.deepEqual(read("c64_debug", { op: "set_registers", writes: '[{"name":"A","value":1}]' }).writes, [{ name: "A", value: 1 }]);
   // a wrong text stays as it is, so the validator names the correct form; a listed argument is not read
   assert.deepEqual(read("c64_graphics", { op: "convert_sprites", cellWidth: "wide", cellHeight: "1.5" }), { op: "convert_sprites", cellWidth: "wide", cellHeight: "1.5" });
-  assert.deepEqual(read("c64_memory", { op: "read", length: "16", other: "1" }), { op: "read", length: "16", other: "1" });
+  assert.deepEqual(read("c64_memory", { op: "wait_for_text", timeoutMs: "16", other: "1" }), { op: "wait_for_text", timeoutMs: "16", other: "1" });
   assert.deepEqual([read("c64_memory", undefined), read("c64_memory", { op: "nope", a: "1" })], [undefined, { op: "nope", a: "1" }]);
 });
 

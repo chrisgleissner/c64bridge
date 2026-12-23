@@ -4,27 +4,12 @@
     "commands": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "tool": {
-            "type": "string"
-          },
-          "args": {
-            "type": "object"
-          },
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "tool",
-          "args"
-        ]
-      }
+        "type": "object"
+      },
+      "description": "{tool, args} each."
     },
     "stopOnError": {
-      "type": "boolean",
-      "default": true
+      "type": "boolean"
     }
   },
   "required": [

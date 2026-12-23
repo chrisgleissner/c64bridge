@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.9.0 - 2026-12-23
+
+### Breaking Changes
+
+- tool results contain the complete result as short text and no `structuredContent`; `C64BRIDGE_STRUCTURED_CONTENT=1` restores it (#339). A result above 4,000 characters is written to a file, and the answer has an excerpt and the path (`C64BRIDGE_MAX_RESULT_CHARS`) (#342)
+- existing files are kept: `c64_config snapshot`, `compile_play`, `memory_dump`, `charset`, `sprites` and `save_memory` refuse them unless `overwrite` is true (#333, #341)
+- numbers with a leading zero such as `0400` are refused as ambiguous; `run_prg`, `load_prg` and `run_scenario` refuse source text and name the operation to use (#341)
+- `tools/list` has no enumeration of `op` and only the usual arguments; `c64://help/<tool>#<op>` has all of them, and `C64BRIDGE_VERBOSE_SCHEMA=1` returns the complete schemas (#344)
+
+### Features
+
+- `c64_program run_and_check`: builds, starts and plays a program on VICE with inputs, rules per frame (`pilot`) or several `cases` with typed text and disks (full, write-protected, missing). It names crashes, hangs and unmet expectations with label and line, and reports timing, picture and sound as measurements, on PAL and NTSC (#342, #343, #344)
+- `c64_program run_js`: runs your own JavaScript with a program on VICE, frame by frame. It reads memory, screen and picture, moves the joystick, stops at labels and compares two versions. The code runs in a separate process without rights for files and other processes (#344)
+- `c64_debug trace` shows who reads, writes or runs an address; `c64_debug try_run` calls a routine and restores the machine, disk image included; `c64_memory find_variable` finds where a program keeps a value (#339, #340)
+- `c64_disk build_image` builds a PRG, D64 or cartridge (8 KB, 16 KB, Magic Desk) from sources and files; `read_image` lists and extracts files (#339, #340, #341)
+- the score operations of `c64_sound` (`compile`, `compose`, `convert`, `render` and 16 more) are in the new tool `c64_sidwave`; calls with the old name still work (#339)
+- assembler: every operation that takes a source also takes what an installed 64tass accepts; the built-in assembler knows `.virtual`, `.weak`, `?`, `.cerror` and `.cwarn` (#342, #343)
+- `tools/list` is less than half as long as in 1.8.0, and `resources/list` has 40 short entries; long documents and skills answer with their sections, and `#name` reads one (#342, #344)
+
+### Bug Fixes
+
+- backend: a call with several steps stays on the backend on which it began. Before, a switch by another call could send its remaining steps to a real device (#332)
+- configuration: a machine profile is refused before the first write when a setting could not be read, so the original values are never lost (#333)
+- VICE disks: an image that was rebuilt on the host is no longer overwritten, and saves to a D81 are kept (#339)
+- VICE debugger: wrong frame counts, cut-off disk transfers, lost interrupt flags and faults reported in correct programs are corrected (#339, #340, #341)
+- calls over HTTP can be cancelled, and background tasks return images and stop reliably (#332)
+- `c64_project` starters run, a failed build removes old outputs, and unusual BASIC lines are refused with a reason (#334)
+- pictures, sprites and Tiled maps are converted without changed pixels (#335)
+
+### Performance
+
+- on Linux a VICE without a visible window needs no Xvfb and starts in about half the time; a program start on a running VICE takes a fraction of a second; `capture_sequence` and `c64_test` are several times faster (#342)
+
+### Other
+
+- HIL: cases for the new operations, and `--no-flash` for a run that saves no settings to the flash of a device (#344)
+- dependencies: axios 1.22, hono 4.13.26 (security advisories) (#342)
+
 ## 1.8.0 - 2026-12-12
 
 ### Breaking Changes

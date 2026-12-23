@@ -20,7 +20,7 @@ export const BUDGETS = Object.freeze({
   tarballBytes: 2_600_000,
   unpackedBytes: 11_000_000,
   initializeMs: 3_000,
-  toolsListBytes: 96_000,
+  toolsListBytes: 36_000,
 });
 
 export const FORBIDDEN_PATTERNS = Object.freeze([

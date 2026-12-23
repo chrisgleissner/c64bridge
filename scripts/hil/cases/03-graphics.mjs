@@ -92,7 +92,8 @@ export default {
       const two = await c.must("c64_graphics", { op: "capture_frame", count: 2, format: "png" }, { timeoutMs: 60000 });
       assert.equal(two.images.length, 2);
       const px = await c.must("c64_graphics", { op: "capture_frame", count: 1, includePixels: true }, { timeoutMs: 60000 });
-      assert.ok(px.text.length > 100000, "pixel payload missing");
+      // The text is an excerpt; the complete payload is in the structured data, which the harness asks for.
+      assert.ok(JSON.stringify(px.val).length > 100000, "pixel payload missing");
     },
   },
   "c64_graphics.capture_sequence": {

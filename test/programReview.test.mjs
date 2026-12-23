@@ -1,44 +1,28 @@
-// c64_program run_and_check: every kind of fault that it names is planted once, and the same program without the fault
-// has none. The programs run in a model of the C64; the runner gets its bytes as VICE sends them.
+// c64_program run_and_check: every kind of thing that it names is planted once, and the same program without it has none. The programs run in a model of the C64; the runner gets its bytes as VICE sends them.
 import test from "#test/runner";
 import assert from "#test/assert";
 import { PAL, NTSC } from "../src/debugger/timeline.js";
 import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
 import { parseExpression } from "../src/testing/review/expression.js";
-import { frameLoops } from "../src/testing/review/pace.js";
 import { isSeen } from "../src/testing/review/picture.js";
 import { parsePilot } from "../src/testing/review/pilot.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
 import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
-import { groups } from "../src/testing/review/verdict.js";
+import { groups } from "../src/testing/review/measurement.js";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { judged } from "./helpers/replayModel.mjs";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 
-for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
-  test(`[A:TOOL-960r] run_and_check names the planted fault ${name}, and nothing without it`, () => {
+for (const [name, { good, bad, fault, seen }] of Object.entries(CHECKED)) {
+  test(`[A:TOOL-110] run_and_check names the planted fault ${name}, and nothing without it`, () => {
     const { report } = judged(bad);
-    assert.match([report.summary, ...report.faults].join("\n"), named);
-    assert.deepEqual(judged(good).report.faults, []);
+    if (fault) assert.match(report.faults.join("\n"), fault); else assert.deepEqual(report.faults, []);
+    if (seen) assert.match(report.seen.join("\n"), seen);
+    const without = judged(good).report;
+    assert.deepEqual([...without.faults, ...without.seen], []);
   });
 }
-
-test("a sprite that repeats every sixth picture is a remark on PAL, and has the speed of PAL on NTSC", () => {
-  // It moves in five of six frames. The model runs with the frame of PAL; the report gets the timing of each standard.
-  const { bad } = CHECKED.uneven_sprite;
-  const sixth = bad.replace(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
-  assert.notEqual(sixth, bad);
-  const texts = (source, timing) => {
-    const { replay, input } = judged(source);
-    const report = reportRun({ replay: Object.create(replay, { timing: { value: timing } }), diagnoses: [], pictures: [], symbols: input.symbols });
-    return [...report.faults, ...report.notes].join("\n");
-  };
-  assert.match(texts(sixth, PAL), /rests once in 6 frames: a wanted rhythm, or an uneven motion/);
-  assert.match(texts(sixth, NTSC), /the speed of a PAL one/);
-  assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
-  assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
-});
 
 test("an interrupt during a wait does not end it", () => {
   // Interrupts at two lines of each frame; only one of them sets the flag that the main program waits for.
@@ -82,23 +66,10 @@ lines: !byte 100, 103`;
   assert.ok(frames.length > 50, `${frames.length}`);
 });
 
-test("a loop that waits for the drive has missed no frame", () => {
-  // Every third frame, but three passes take five frames more; `serial` has the frames in which the KERNAL used the bus.
-  const left = [];
-  for (let frame = 30, pass = 0; pass < 40; pass += 1) { left.push(frame * 100 + 5); frame += pass % 12 === 11 ? 8 : 3; }
-  const replay = (serial, polled = []) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left, came: left }]]), frameOf: (cycle) => Math.floor(cycle / 100), readsOf: () => new Set(), keysTaken: [], serial: new Set(serial), polled: new Map(polled), screen: { off: [], drawn: new Map() } });
-  assert.equal(frameLoops(replay([]))[0].late.length, 3);
-  assert.equal(frameLoops(replay(left.map((cycle) => Math.floor(cycle / 100) + 1)))[0].late.length, 0);
-  // A loader of the program's own that reads $DD00 for a good part of the pass, and one that only looks at it now and then.
-  const polled = (cycles) => frameLoops(replay([], left.map((cycle) => [Math.floor(cycle / 100) + 1, cycles])))[0].late.length;
-  assert.equal(polled(90 * 3), 0);
-  assert.equal(polled(20), 3);
-});
-
-test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
+test("a program that follows neither the beam nor an interrupt has no change at a fixed place", () => {
   // Its loop takes one cycle more than a frame, with the screen off: the border changes one cycle later each time.
   const free = `*=$c000\n sei\n lda #$0b\n sta $d011\n ldx #0\nw1: dex\n bne w1\n ldx #128\nw2: dex\n bne w2\nmain: inc $d020\n ldy #177\nd2: ldx #21\nd1: dex\n bne d1\n dey\n bne d2\n jmp main`;
-  assert.deepEqual(judged(free, 75).report.faults, []);
+  assert.deepEqual(judged(free, 75).report.seen.filter((text) => text.includes("$D020")), []);
 });
 
 /** A run through the runner, with the model behind the monitor. */
@@ -151,9 +122,10 @@ test("the runner holds an input for its frames, takes pictures around it and put
 });
 
 test("a run that takes too long ends with what it has checked", async () => {
-  const { result, player } = await run(GAME, { frames: 5000, mostMs: 30 });
+  const { result, player } = await run(GAME, { frames: 5000, mostMs: 1500 });
   assert.equal(result.late, true);
-  assert.match(reportRun({ ...result, symbols: new Map(), failures: player.failures, cut: "not 5,000" }).summary, /^Checked \d+ frames \(PAL\), not 5,000: no fault\.$/);
+  assert.ok(result.replay.completed < 4900, `${result.replay.completed} frames`);
+  assert.match(reportRun({ ...result, symbols: new Map(), failures: player.failures, cut: "not 5,000" }).summary, /^\d+ frames \(PAL\): .*, not 5,000\.$/);
 });
 
 test("a long run is stepped in stretches without a gap in the history", async () => {
@@ -223,15 +195,18 @@ test("a crash and a halted CPU end the run at once", async () => {
   assert.equal(crashed.player.remaining, 1);
   const jammed = await run("*=$c000\n sei\n ldx #0\nl: inx\n bne l\n jam: !byte $02", { frames: 5000 });
   const report = reportRun({ ...jammed.result, symbols: new Map() });
-  assert.match(report.summary, /^The program jammed in frame 0: \d faults?\.$/);
+  assert.match(report.summary, /^The program jammed in frame 0 \(PAL\)\.$/);
   assert.match(report.faults.join("\n"), /JAM/);
 });
 
+/** The return addresses that BASIC has on the stack while it waits for a line; the model goes to the wait at once. */
+const DIRECT = [0x64, 0xa5, 0x85, 0xa4].map((byte, index) => `lda #${byte}\n sta ${0x1f9 + index}\n`).join(" ");
+
 test("a program that returns to BASIC ends the run, but not when its interrupt goes on", async () => {
-  const ended = await run("*=$c000\n lda #0\n sta $d021\n lda #$ff\n sta $3a\n rts", { frames: 2000 });
+  const ended = await run(`*=$c000\n lda #0\n sta $d021\n ${DIRECT} rts`, { frames: 2000 });
   assert.ok(ended.result.replay.completed < 60, `${ended.result.replay.completed} frames`);
-  assert.match(reportRun({ ...ended.result, symbols: new Map() }).summary, /the program returned to BASIC in frame \d: no fault/);
-  const goesOn = await run("*=$c000\n sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n lda #$ff\n sta $3a\n cli\n rts\nirq: inc $0400\n jmp $ea31", { frames: 40 });
+  assert.match(reportRun({ ...ended.result, symbols: new Map() }).summary, /^The program returned to BASIC in frame \d \(PAL\)/);
+  const goesOn = await run(`*=$c000\n sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n ${DIRECT} cli\n rts\nirq: inc $0400\n jmp $ea31`, { frames: 40 });
   assert.ok(goesOn.result.replay.completed >= 40, `${goesOn.result.replay.completed} frames`);
 });
 
@@ -334,21 +309,20 @@ test("a step without a time waits for the end of the input before, and after: 0 
 
 test("the report names the source line once, and stays below its limit", () => {
   assert.equal(addLines("a ($C000) b ($C000) c ($E000)", (address) => (address === 0xc000 ? "12" : undefined)), "a ($C000, line 12) b ($C000) c ($E000)");
-  const many = { summary: "S.", faults: Array.from({ length: 12 }, (_, index) => `fault ${index} ${"word ".repeat(80)}`), notes: ["note"], measured: "m ".repeat(400) };
-  const text = reportText(many, ["Pictures: end."]);
-  assert.ok(text.length <= 2000, `${text.length} characters`);
-  assert.match(text, /^S\.\n1\. fault 0 .*\.\.\.\n/);
-  assert.match(text, /\nIn short: fault \d /);
-  for (let index = 0; index < 12; index += 1) assert.ok(text.includes(`fault ${index} `), `fault ${index} is counted and named`);
-  assert.match(text, /Pictures: end\.$/);
+  const report = { summary: "S.", faults: Array.from({ length: 6 }, (_, index) => `fault ${index} ${"word ".repeat(80)}`), seen: Array.from({ length: 9 }, (_, index) => `thing ${index}.`), measured: "Looked at: all." };
+  const text = reportText(report, ["Pictures: end."]);
+  assert.match(text, /^S\.\nFault: fault 0 .*\.\.\.\n/);
+  assert.equal(text.match(/^Fault: /gm).length, 4);
+  assert.match(text, /\nAnd 2 more\.\nMay be wanted:\n- thing 0\.\n(?:- thing \d\.\n){4}And 4 more\.\nLooked at: all\.\nPictures: end\.$/);
+  assert.ok(text.length <= 1800, `${text.length} characters`);
 });
 
-test("a fault that an earlier report has explained is only named", () => {
+test("what an earlier report has explained is only named", () => {
   const known = new Set();
-  const report = (faults, notes = []) => reportText({ summary: "S.", faults, notes, measured: "" }, [], { known });
-  const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) runs every frame, but was late ${count} times, first in frame ${count}0; ${"and so on ".repeat(10)}`;
-  assert.match(report([late(3), "Voice 1 is out of tune: 5."], ["Look here 1."]), /^S\.\n1\. The main loop .*\n2\. Voice 1 .*\nLook at: Look here 1\.$/);
-  assert.match(report([late(5), "Voice 2 is out of tune: 5."], ["Look here 2."]), /^S\.\n1\. Voice 2 is out of tune: 5\.\nAs before: The main loop \(wait at w .{20,70}\.\nLook at, as before: Look here 2\.$/);
+  const report = (faults, seen) => reportText({ summary: "S.", faults, seen, measured: "" }, [], known);
+  const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) comes round every frame, but ${count} passes took longer, first in frame ${count}0; ${"and so on ".repeat(10)}`;
+  assert.match(report([late(3)], ["Voice 1 is out of tune: 5."]), /^S\.\nFault: The main loop .*and so on .*\nMay be wanted:\n- Voice 1 is out of tune: 5\.$/);
+  assert.match(report([late(5)], ["Voice 2 is out of tune: 5."]), /^S\.\nFault: as before: The main loop \(wait at w .{20,80}\.\nMay be wanted:\n- Voice 2 is out of tune: 5\.$/);
 });
 
 test("the horizontal blank hides a colour change, and the window hides the border", () => {

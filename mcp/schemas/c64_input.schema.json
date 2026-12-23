@@ -2,52 +2,25 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "write_text",
-        "key",
-        "joystick",
-        "keyboard",
-        "release_all",
-        "state"
-      ]
+      "type": "string"
     },
     "text": {
       "type": "string",
-      "description": "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512. Letters go without SHIFT; SHIFT letters: {$C1}-{$DA}."
-    },
-    "delayMs": {
-      "type": "integer"
+      "description": "ASCII, {RETURN}, {CLR}, {F1}, {UP}, {RED}, {$1D}; SHIFT letters {$C1}-{$DA}."
     },
     "key": {
       "type": "string",
-      "description": "Character or RETURN, F1, UP. STOP does not break a program; use keyboard run_stop."
-    },
-    "durationMs": {
-      "type": "integer",
-      "description": "key: between presses; tap: hold time."
-    },
-    "count": {
-      "type": "integer"
+      "description": "A, RETURN, F1, UP"
     },
     "port": {
-      "type": "integer",
-      "description": "1 or 2."
+      "type": "integer"
     },
     "controls": {
       "type": "array",
       "items": {
-        "type": "string",
-        "enum": [
-          "up",
-          "down",
-          "left",
-          "right",
-          "fire",
-          "fire2",
-          "fire3"
-        ]
-      }
+        "type": "string"
+      },
+      "description": "up, down, left, right, fire, fire2, fire3"
     },
     "action": {
       "type": "string",
@@ -57,21 +30,6 @@
         "tap"
       ],
       "description": "press holds until release."
-    },
-    "inputs": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Such as [left_shift, a]."
-    },
-    "transition": {
-      "type": "string",
-      "enum": [
-        "press",
-        "release",
-        "tap"
-      ]
     }
   },
   "required": [

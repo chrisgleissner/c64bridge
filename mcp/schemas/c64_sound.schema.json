@@ -2,132 +2,19 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "play",
-        "capture_samples",
-        "set_volume",
-        "reset",
-        "note_on",
-        "note_off",
-        "silence_all",
-        "play_sid_file",
-        "play_mod_file",
-        "generate",
-        "compile_play",
-        "play_preset",
-        "pipeline",
-        "analyze",
-        "record_analyze",
-        "audition_sfx",
-        "convert_sample"
-      ]
-    },
-    "sidwave": {
-      "type": [
-        "string",
-        "object"
-      ],
-      "description": "Score as text or object; or inputPath."
+      "type": "string"
     },
     "inputPath": {
       "type": "string",
       "description": "Host file."
     },
-    "grid": {
-      "type": "number"
-    },
-    "system": {
-      "type": "string",
-      "enum": [
-        "PAL",
-        "NTSC"
-      ],
-      "description": "Default: as the machine."
-    },
-    "durationSeconds": {
-      "type": "number",
-      "description": "Up to 30 for a capture."
-    },
-    "configure": {
-      "type": "boolean",
-      "description": "Set up the SID configuration."
-    },
-    "outputDir": {
-      "type": "string"
-    },
-    "voice": {
-      "type": "integer"
-    },
-    "verify": {
-      "type": "boolean",
-      "description": "silence_all: check that it is quiet."
-    },
-    "includeScore": {
-      "type": "boolean"
-    },
-    "seed": {
-      "type": "integer"
-    },
-    "output": {
-      "type": "string",
-      "enum": [
-        "prg",
-        "sid"
-      ],
-      "description": "sid plays only on c64u and u2."
-    },
     "preset": {
       "type": "string",
-      "enum": [
-        "chiptune_drive",
-        "ambient_filter",
-        "funk_bass",
-        "acid_line",
-        "arp_ballad",
-        "drum_and_bass",
-        "digi_groove",
-        "metal_sync",
-        "stereo_echo",
-        "chamber_waltz",
-        "title_fanfare",
-        "ultisid_orchestra",
-        "game_songs",
-        "wall_of_sid",
-        "fuer_elise"
-      ]
-    },
-    "platforms": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "vice",
-          "c64u",
-          "u2"
-        ]
-      }
-    },
-    "expectedSidwave": {
-      "type": [
-        "string",
-        "object"
-      ],
-      "description": "Reference score."
-    },
-    "wavPath": {
-      "type": "string"
-    },
-    "request": {
-      "type": "string",
-      "description": "\"Does it sound right\" adds a verdict."
+      "description": "Such as funk_bass, title_fanfare, fuer_elise."
     },
     "sfxPreset": {
       "type": "string",
       "description": "shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over"
-    },
-    "effect": {
-      "type": "integer"
     }
   },
   "required": [
