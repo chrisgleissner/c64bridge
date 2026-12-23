@@ -494,9 +494,10 @@ const B_TEST = ` txa
 hardware: pla
  tax`;
 
-/** A figure that walks 2 pixels per frame and rests one frame of `step`; its last position is one frame long. */
+/** A figure that walks 2 pixels per frame and rests in one of `step` frames. */
 const walker = (step) => `*=$c000
-start: lda #$80
+start: sei
+ lda #$80
  sta $07f8
  lda #$ff
  ldx #62

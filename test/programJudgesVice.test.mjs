@@ -50,7 +50,8 @@ async function runGroup(vice, first) {
       await backend.withSecondEmulator({}, async (client, tools) => {
         for (let next = waiting.shift(); next; next = waiting.shift()) {
           try {
-            reports[next.index] = { text: await invoke(backend, next.args, (fn) => fn(client, tools)) };
+            // The program before still runs, so the machine is reset, unlike one that has just booted.
+            reports[next.index] = { text: await invoke(backend, next.args, (fn) => fn(client, { ...tools, bootToBasic: (options) => tools.bootToBasic({ ...options, reuse: false }) })) };
           } catch (error) {
             reports[next.index] = { error };
             return;
