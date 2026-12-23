@@ -53,6 +53,31 @@ test("a program that loads over the zero page and never starts gets its load ran
   await assert.rejects(start(machine(0x02, [0x01]), async () => { throw new Error("read ECONNRESET"); }, image, image.entry, METADATA), /ECONNRESET/);
 });
 
+test("the cause of a start that does not come is known after one look, and a slow emulator gets its time", async () => {
+  const from = (source, pc, ran) => {
+    const { image, names } = build(source);
+    const counted = { looks: 0, names, image };
+    const wait = async () => { counted.looks += 1; throw new FrameClockTimeoutError(0, 1_000, "the CPU was at $E5CD"); };
+    return { counted, result: start(machine(pc, [0xe5cf], ran), wait, image, image.entry, METADATA) };
+  };
+  const low = from(FROM_ZERO_PAGE, 0x02);
+  assert.deepEqual(await low.result, { kind: "unreached", pc: 0x02 });
+  assert.equal(low.counted.looks, 1);
+  // The CPU runs neither in the program nor in the ROM.
+  const away = from("*=$c000\nstart: jmp start", 0x3333);
+  assert.deepEqual(await away.result, { kind: "astray", pc: 0x3333 });
+  assert.equal(away.counted.looks, 1);
+  assert.equal(noStartText({ kind: "astray", pc: 0x3333 }, away.counted.image, away.counted.names), "The program did not start: the CPU never came to $C000, where it begins, and was at $3333 two seconds after the start.");
+  // It waits in the ROM, or has hardly run: 20 looks, then the error with the whole time.
+  for (const [pc, ran] of [[0xe5cd, 5_000_000], [0x3333, 90_000]]) {
+    const slow = from("*=$c000\nstart: jmp start", pc, ran);
+    await assert.rejects(slow.result, /did not reach frame 0 within 20000 ms \(the CPU was at \$E5CD\)/);
+    assert.equal(slow.counted.looks, 20);
+  }
+  // The program came to its start after the end of the wait.
+  assert.equal(await from("*=$c000\nstart: jmp start", 0xc000, 90_000).result, undefined);
+});
+
 test("a program over the vectors starts from the ROM, and one that the CPU slides into has not started", async () => {
   const { image } = build("*=$0326\n !word start\n !fill 12, 0\nstart: jmp start");
   assert.deepEqual(awaited(image, image.entry), { address: 0x0326, end: 0x0336 });

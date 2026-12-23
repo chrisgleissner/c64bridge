@@ -11,7 +11,7 @@ import { MANIFEST_FILE } from "../project/manifest.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { STANDS_STILL } from "../testing/review/pace.js";
-import { hasBasicLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
+import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
 import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
@@ -373,7 +373,7 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
   const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
     ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
   })), {
-    prg: built.prg, patience: CASE_PATIENCE, place, size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    prg: built.prg, patience: CASE_PATIENCE, place, symbols: names, lineOf: (address) => built.lines.get(address), size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
     onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
   });
   const shots = results.flatMap((result) => result.shots);
@@ -410,8 +410,8 @@ async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
 /** Why the program did not start, if so. RUN takes machine code at $0801 for a BASIC line and executes none of it. */
 function startFault({ replay, image, noStart }: ReviewRun, symbols: ReadonlyMap<number, string>): string | undefined {
   if (noStart) return noStartText(noStart, image, symbols);
-  const { address, bytes, entry } = image;
-  const unstarted = replay.completed > 0 && address === 0x0801 && entry === address && !hasBasicLine(image) && !replay.ran(address, address + bytes.length);
+  const { address, bytes } = image;
+  const unstarted = replay.completed > 0 && lacksLine(image) && !replay.ran(address, address + bytes.length);
   return unstarted ? noLineText(image, symbols) : undefined;
 }
 

@@ -129,6 +129,9 @@ export function prgEntry(prg: Uint8Array): { load: number; entry?: number } {
   while (index < prg.length && prg[index] === 0x20) index += 1;
   let digits = "";
   while (index < prg.length && prg[index]! >= 0x30 && prg[index]! <= 0x39 && digits.length < 5) digits += String.fromCharCode(prg[index++]!);
+  while (index < prg.length && prg[index] === 0x20) index += 1;
+  // SYS 4096*12: only BASIC knows where that is. The operators are the tokens $AA to $B3.
+  if (prg[index]! >= 0xaa && prg[index]! <= 0xb3) return { load };
   const entry = Number(digits);
   return digits.length > 0 && entry <= 0xffff ? { load, entry } : { load };
 }

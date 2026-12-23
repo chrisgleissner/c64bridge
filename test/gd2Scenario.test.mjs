@@ -255,6 +255,8 @@ test("frame clocks resolve a label or a raster line", () => {
 test("prgEntry reads the SYS target of a BASIC stub and the load address otherwise", () => {
   const stub = Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00]);
   assert.deepEqual(prgEntry(stub), { load: 0x0801, entry: 2062 });
+  // 10 SYS 4096*12: the number is not the address.
+  assert.deepEqual(prgEntry(Uint8Array.from([0x01, 0x08, 0x0e, 0x08, 0x0a, 0x00, 0x9e, 0x20, ...Buffer.from("4096"), 0xac, 0x31, 0x32, 0x00, 0x00, 0x00])), { load: 0x0801 });
   assert.deepEqual(prgEntry(Uint8Array.from([0x00, 0xc0, 0x60])), { load: 0xc000, entry: 0xc000 });
   assert.deepEqual(prgEntry(Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, 0x00])), { load: 0x0801 });
   assert.equal(pictureHash({ width: 2, height: 1, pixels: Uint8Array.from([1, 2]) }).length, 64);

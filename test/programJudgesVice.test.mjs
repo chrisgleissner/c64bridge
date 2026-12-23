@@ -4,60 +4,99 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { ViceBackend } from "../src/device.js";
 import { programModule } from "../src/tools/registry/program.js";
-import { NO_CLOCK, RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { NO_CLOCK, RIGHT, START_UP, WRONG } from "./fixtures/judgeCorpus.mjs";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { AUTOSTART, FROM_ZERO_PAGE, LEAVES, NO_BASIC_LINE, SYS_ELSEWHERE, UNDER_ROM } from "./fixtures/startCorpus.mjs";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
-/** Calls the operation on an emulator that is closed afterwards. */
-async function check(vice, args) {
+/** Runs `fn` with the VICE of `vice` in the environment and without another emulator test at the same time. */
+async function alone(vice, fn) {
   const settings = { VICE_TEST_TARGET: "", VICE_BINARY: vice.binary, VICE_VISIBLE: "false", VICE_WARP: "true", VICE_ARGS: "-sounddev dummy", ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) };
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
   Object.assign(process.env, settings);
   try {
-    return await withViceLock(async () => {
-      const backend = new ViceBackend({ host: "127.0.0.1", port: 6643 });
-      const client = {
-        viceRunsHere: async () => true, viceBreakpoints: async () => [],
-        // A VICE of its own ends with the call; the one of the backend would keep the test process alive.
-        viceExclusiveMonitor: (fn) => backend.withSecondEmulator({}, fn),
-        viceSecondEmulator: async (options, fn) => await backend.withSecondEmulator(options, fn),
-      };
-      const result = await programModule.invoke("c64_program", { op: "run_and_check", ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
-      return result.content[0].text;
-    });
+    return await withViceLock(async () => await fn(new ViceBackend({ host: "127.0.0.1", port: 6643 })));
   } finally {
     for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
   }
 }
 
+/** Calls the operation. A VICE of its own ends with the call; the one of the backend would keep the test process alive. */
+async function invoke(backend, args, main = (fn) => backend.withSecondEmulator({}, fn)) {
+  const client = { viceRunsHere: async () => true, viceBreakpoints: async () => [], viceExclusiveMonitor: main, viceSecondEmulator: async (options, fn) => await backend.withSecondEmulator(options, fn) };
+  const result = await programModule.invoke("c64_program", { op: "run_and_check", ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
+  return result.content[0].text;
+}
+
 const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
   const vice = gateVice(t);
-  if (vice) await fn((args) => check(vice, args));
+  if (vice) await fn((args) => alone(vice, (backend) => invoke(backend, args)));
 });
+
+/** So many programs run while the others wait for the lock, on two emulators. */
+const GROUP = 8;
+const programs = [];
+/** The reports of a group by its number. */
+const groups = new Map();
+
+/** The programs of a group, each on the next emulator that is free; one that broke is not used again. */
+async function runGroup(vice, first) {
+  const waiting = programs.slice(first, first + GROUP).map((args, index) => ({ args, index }));
+  const reports = [];
+  const worker = async (backend) => {
+    while (waiting.length > 0) {
+      await backend.withSecondEmulator({}, async (client, tools) => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) {
+          try {
+            reports[next.index] = { text: await invoke(backend, next.args, (fn) => fn(client, tools)) };
+          } catch (error) {
+            reports[next.index] = { error };
+            return;
+          }
+        }
+      });
+    }
+  };
+  await alone(vice, (backend) => Promise.all([worker(backend), worker(backend)]));
+  return reports;
+}
+
+/** A test of the reports on several programs. They run together with those of the tests beside it. */
+function grouped(title, runs, fn) {
+  const places = runs.map((args) => programs.push(args) - 1);
+  test(`real VICE: ${title}`, { timeout: 600_000 }, async (t) => {
+    const vice = gateVice(t);
+    if (!vice) return;
+    const texts = [];
+    for (const place of places) {
+      const first = place - place % GROUP;
+      if (!groups.has(first)) groups.set(first, runGroup(vice, first));
+      const { text, error } = (await groups.get(first))[place - first];
+      if (error) throw error;
+      texts.push(text);
+    }
+    fn(...texts);
+  });
+}
 
 /** The report without what the texts of the judges have not: the numbers of the list, and the lines of the source. */
 const plain = (text) => text.replace(/^\d+\. /gm, "").replace(/, line [\w.:]+\)/g, ")");
 
 for (const [name, program] of Object.entries(RIGHT)) {
-  vicetest(`no fault in ${name}`, async (run) => assert.match(await run({ program, frames: 260 }), /^Checked \d+ frames \(\w+\): no fault\.\n/));
+  grouped(`no fault in ${name}`, [{ program, frames: 260 }], (text) => assert.match(text, /^Checked \d+ frames \(\w+\): no fault\.\n/));
 }
 
 for (const [name, { source, named }] of Object.entries(WRONG)) {
-  vicetest(`the report names ${name}`, async (run) => {
-    const text = await run({ program: source, frames: 300 });
-    assert.match(plain(text), new RegExp(named.source, "m"), text);
-  });
+  grouped(`the report names ${name}`, [{ program: source, frames: 300 }], (text) => assert.match(plain(text), new RegExp(named.source, "m"), text));
 }
 
 for (const [kind, { good, bad, named }] of Object.entries(CHECKED)) {
-  vicetest(`the planted fault ${kind} is found, and the correct program passes`, async (run) => {
-    assert.match(await run({ program: good, frames: 200 }), /: no fault\.\n/);
-    const text = await run({ program: bad, frames: 200 });
+  grouped(`the planted fault ${kind} is found, and the correct program passes`, [{ program: good, frames: 200 }, { program: bad, frames: 200 }], (right, wrong) => {
+    assert.match(right, /: no fault\.\n/);
     // With the program as it was loaded, the diagnosis of the crash says how far the store goes, before what followed from it.
-    assert.match(plain(text), kind === "stray_store" ? /: 3 faults\.\nSTA buffer,X at c1 \(\$C0[0-9A-F]{2}\) writes up to buffer\+8, .* the index goes 1 byte/ : named, text);
+    assert.match(plain(wrong), kind === "stray_store" ? /: 3 faults\.\nSTA buffer,X at c1 \(\$C0[0-9A-F]{2}\) writes up to buffer\+8, .* the index goes 1 byte/ : named, wrong);
   });
 }
 
@@ -110,6 +149,28 @@ vicetest("the other ways not to start are named", async (run) => {
   assert.match(await run({ program: SYS_ELSEWHERE, frames: 60 }), /\n1\. The program did not start: its BASIC line calls SYS49152 \(\$C000\), but the PRG loads only from \$0801 to/);
   assert.match(await run({ program: NO_BASIC_LINE, frames: 60 }), /\n1\. The program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line \d\)\./);
   assert.match(await run({ program: LEAVES, frames: 60 }), /^The program crashed with BRK in frame 0: 1 fault\.\n1\. .*BRK.* at \$0002.*off \(\$C004, line 5\)/);
+});
+
+vicetest("a program that does not start fails its cases and both standards with the cause", async (run) => {
+  const cases = [{ name: "a", script: [{ after: 5 }] }, { name: "b", script: [{ waitFor: "X" }] }];
+  assert.match(await run({ program: FROM_ZERO_PAGE, cases }), /: 2 failed\.\nFAILED a, b, the program did not start: its PRG loads from \$00A5 to \$0C10, over the zero page, /);
+  assert.match(await run({ program: NO_BASIC_LINE, cases, bothStandards: true }), /: 4 failed\.\nFAILED a \(PAL\), .*, the program did not start: RUN looks for a BASIC line at \$0801/);
+  const both = await run({ program: FROM_ZERO_PAGE, frames: 60, bothStandards: true });
+  assert.match(both, /^The program did not start \((PAL|NTSC)\): 1 fault\.\n1\. The program did not start: its PRG loads from/, both);
+  assert.doesNotMatch(both, /frame clock/i);
+});
+
+vicetest("a BRK that the program's own interrupt handler takes fails its case", async (run) => {
+  const script = [{ after: 60, joy2: "fire" }, { after: 60, expect: { ticks: "> 0" } }];
+  const taken = await run({ program: WRONG["a BRK that the interrupt handler takes for an interrupt"].source, cases: [{ name: "fire", script }] });
+  assert.match(taken, /FAILED fire, .*: the program crashed: BRK at bad\+5 \(\$C0[0-9A-F]{2}, line \d+\); the interrupt handler irq \(\$C0[0-9A-F]{2}, line \d+\) took it for an interrupt/, taken);
+  assert.match(await run({ program: RIGHT["calls through BRK"], cases: [{ name: "fire", script: [...script, { expect: { calls: "> 0" } }] }] }), /all passed/);
+});
+
+vicetest("a start-up that does not end is no run without a fault", async (run) => {
+  const text = await run({ program: START_UP(0), frames: 200 });
+  assert.match(text, /^Checked 200 frames \(\w+\): not judged, because no main loop ran\.\nLook at: No main loop ran: in 200 frames .* At the end it was at b(\+\d)? \(\$C0/, text);
+  assert.match(await run({ program: START_UP(1), frames: 200 }), /: no fault\.\n/);
 });
 
 vicetest("a program that starts itself through a vector that it loads over runs, and the range is a fact", async (run) => {

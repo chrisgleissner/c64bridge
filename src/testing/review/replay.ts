@@ -156,7 +156,8 @@ const M_NONE = 0, M_ZP = 1, M_ZPX = 2, M_ZPY = 3, M_ABS = 4, M_ABSX = 5, M_ABSY 
 const MODE_CODE: Readonly<Record<string, number>> = {
   [Mode.Zp]: M_ZP, [Mode.ZpX]: M_ZPX, [Mode.ZpY]: M_ZPY, [Mode.Abs]: M_ABS, [Mode.AbsX]: M_ABSX, [Mode.AbsY]: M_ABSY, [Mode.IndX]: M_INDX, [Mode.IndY]: M_INDY,
 };
-const JSR = 0x20, RTS = 0x60, RTI = 0x40, BRK = 0x00, JMP = 0x4c, TXS = 0x9a, PHA = 0x48, PHP = 0x08;
+export const RTI = 0x40;
+const JSR = 0x20, RTS = 0x60, BRK = 0x00, JMP = 0x4c, TXS = 0x9a, PHA = 0x48, PHP = 0x08;
 
 const SIZE = Uint8Array.from(OPCODES_BY_BYTE, (entry) => opcodeSize(entry.mode));
 const MODE = Uint8Array.from(OPCODES_BY_BYTE, (entry) => (entry.opcode === JSR || entry.opcode === JMP ? M_NONE : MODE_CODE[entry.mode] ?? M_NONE));
@@ -169,8 +170,22 @@ const JAM = Uint8Array.from(OPCODES_BY_BYTE, (entry) => (entry.mnemonic === "JAM
 const RELATIVE = Uint8Array.from(OPCODES_BY_BYTE, (entry) => (entry.mode === Mode.Rel ? 1 : 0));
 const MNEMONIC = OPCODES_BY_BYTE.map((entry) => entry.mnemonic);
 /** Stack pointer after the instruction minus the one before; TXS is special. */
-const STACK = new Int8Array(256);
+export const STACK = new Int8Array(256);
 STACK[JSR] = -2; STACK[RTS] = 2; STACK[RTI] = 3; STACK[BRK] = -3; STACK[PHA] = -1; STACK[PHP] = -1; STACK[0x68] = 1; STACK[0x28] = 1;
+
+/** One instruction, with the stack pointer behind it. */
+export interface Executed { readonly op: number; readonly p1: number; readonly p2: number; readonly x: number; readonly y: number; readonly after: number }
+
+/**
+ * Whether an instruction of an interrupt handler tells a BRK from an interrupt: it reads the status at the address `status`
+ * of the stack. One that sets the stack pointer switches between tasks.
+ */
+export function tellsBrk({ op, p1, p2, x, y, after }: Executed, status: number): boolean {
+  const mode = MODE[op]!;
+  const absolute = p1 | (p2 << 8);
+  const read = op === 0x68 || op === 0x28 ? 0x100 | after : ACCESS[op] !== LOAD ? -1 : mode === M_ABSX ? absolute + x : mode === M_ABSY ? absolute + y : mode === M_ABS ? absolute : -1;
+  return read === status || op === TXS;
+}
 
 /** Instructions that a loop can hold and still only wait. */
 const PASSIVE = new Set(["LDA", "LDX", "LDY", "CMP", "CPX", "CPY", "BIT", "AND", "ORA", "EOR", "NOP", "LSR", "ASL", "BCC", "BCS", "BEQ", "BNE", "BMI", "BPL", "BVC", "BVS", "JMP"]);
@@ -314,6 +329,11 @@ export class Replay {
   /** Cycle within the raster line, from 0. */
   cycleOf(cycle: number): number { return this.position(cycle) % this.timing.cyclesPerLine; }
   private position(cycle: number): number { const at = (cycle - this.top) % this.frameCycles; return at < 0 ? at + this.frameCycles : at; }
+  /** The address of the last instruction, or where the main program goes on when that is in an interrupt. */
+  get at(): number {
+    const [first] = this.inside;
+    return first ? this.ram[0x100 | ((first.sp + 2) & 0xff)]! | (this.ram[0x100 | ((first.sp + 3) & 0xff)]! << 8) : this.pc;
+  }
   /** Frames that are complete. */
   get completed(): number { return this.frame; }
   /** Cycles from `last` to the start of frame `frame`. */
@@ -506,12 +526,9 @@ export class Replay {
     if (brk.status < 0) return;
     // It did not come back: a handler that starts the program again, for example.
     if (this.last - brk.cycle > 2 * this.frameCycles) { this.brk = undefined; return; }
-    const { sp, p1, p2 } = this;
-    const mode = MODE[op]!;
-    const absolute = p1 | (p2 << 8);
-    const read = op === 0x68 || op === 0x28 ? 0x100 | after : ACCESS[op] !== LOAD ? -1 : mode === M_ABSX ? absolute + this.x : mode === M_ABSY ? absolute + this.y : mode === M_ABS ? absolute : -1;
-    if (read === brk.status || op === TXS) brk.tested = true;
-    if (op !== RTI || (0x101 + sp) !== brk.status) return;
+    const { p1, p2, x, y } = this;
+    if (tellsBrk({ op, p1, p2, x, y, after }, brk.status)) brk.tested = true;
+    if (op !== RTI || 0x101 + this.sp !== brk.status) return;
     if (brk.tested) this.brk = undefined;
     else if (this.handlers.has(brk.handler)) this.end = { kind: "brk", pc: brk.pc, cycle: brk.cycle, handler: brk.handler };
     // Whether interrupts use the handler is seen later.

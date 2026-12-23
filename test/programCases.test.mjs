@@ -12,11 +12,14 @@ import { casesReport, planCases, readDisk } from "../src/tools/programCases.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
 import { CaseDisk, contentText, diskChanges, readsToo } from "../src/testing/review/caseDisk.js";
+import { fateOfBrk } from "../src/testing/review/brk.js";
 import { expects, KeyWatch, runCases } from "../src/testing/review/cases.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "../src/testing/review/keyboard.js";
 import { sweepRunFolders, withRunFolder } from "../src/testing/review/runFolder.js";
 import { parseScript } from "../src/testing/review/script.js";
 import { TextMonitor } from "../src/vice/textMonitor.js";
+import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { NO_BASIC_LINE, UNDER_ROM } from "./fixtures/startCorpus.mjs";
 import { historyFrame, METADATA, reviewMonitor } from "./helpers/reviewMonitor.mjs";
 
 const bytes = (text) => Buffer.from(text, "latin1");
@@ -221,7 +224,7 @@ function farm(source, { log = [], disks = () => {}, fail = () => false, boot = (
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 async function check(args, options) {
-  const emulators = farm(args.program ?? ECHO, options);
+  const emulators = farm(options?.runs ?? args.program ?? ECHO, options);
   const client = { viceRunsHere: async () => true, viceSecondEmulator: emulators.second };
   const progress = [];
   const result = await programModule.invoke("c64_program", { op: "run_and_check", program: ECHO, ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {}, reportProgress: (...values) => progress.push(values) });
@@ -308,6 +311,48 @@ test("a case that ends in BASIC with an error fails, and a plain end is said", a
   assert.match(failed.text, /: 2 failed\.\nFAILED x, step 1 \(type "a"\): the program ended with "\?UNDEF'D STATEMENT ERROR IN 30"\./);
   const plain = await check({ program: ends("bye"), cases });
   assert.match(plain.text, /\nran x, \d+ frames without a crash, back in BASIC in frame \d+( during step 1)?\nFAILED y, .* did not appear within 9 frames \(frame \d+\); the program returned to BASIC in frame \d+ during step \d\./);
+});
+
+test("a BRK that the program's own interrupt handler takes fails a case, and one that it expects does not", async () => {
+  const cases = [{ name: "fire", script: [{ after: 60, joy2: "fire" }, { after: 30, expect: { ticks: "> 0" } }] }];
+  const taken = await check({ program: WRONG["a BRK that the interrupt handler takes for an interrupt"].source, cases });
+  assert.match(taken.text, /: 1 failed\.\nFAILED fire, step 1 .*: the program crashed: BRK at bad\+5 \(\$C0[0-9A-F]{2}, line \d+\); the interrupt handler irq \(\$C0[0-9A-F]{2}, line \d+\) took it for an interrupt, because it does not test the B flag\./);
+  // Nothing at $FFFE: the CPU goes on in empty memory.
+  const none = await check({ program: "*=$c000\nstart: sei\n lda #$35\n sta $01\n lda #0\n sta $fffe\n sta $ffff\n ldx #0\nw: dex\n bne w\nbad: brk", cases: [{ script: [{ after: 5 }] }] });
+  assert.match(none.text, /the program crashed: BRK at bad \(\$C0[0-9A-F]{2}, line \d+\)\./);
+  for (const [name, wanted] of [["calls through BRK", "calls"], ["tasks that change with BRK", "ticks"]]) {
+    const meant = await check({ program: RIGHT[name], cases: [{ script: [{ after: 60 }, { after: 30, expect: { [wanted]: "> 0", ticks: "> 80" } }] }] });
+    assert.match(meant.text, /all passed/, name);
+  }
+  // With the KERNAL on, the vector at $0316 is there for BRK alone.
+  const vector = "*=$c000\nstart: lda #<own\n sta $0316\n lda #>own\n sta $0317\nmain: brk\n nop\n inc $0400\n ldx #0\nw: dex\n bne w\n jmp main\nown: pla\n tay\n pla\n tax\n pla\n rti";
+  assert.match((await check({ program: vector, cases: [{ script: [{ after: 40, expect: { $0400: "> 9" } }] }] })).text, /all passed/);
+});
+
+test("what became of a BRK is told from the instructions behind it", () => {
+  const memory = new Uint8Array(0x10000).fill(0xea);
+  const steps = (...list) => list.map(([pc, op, sp, cycle, p1 = 0, p2 = 0]) => ({ pc, a: 0, x: 0, y: 0, sp, flags: 0, cycle: BigInt(cycle), bytes: [op, p1, p2] }));
+  const brk = [[0xc010, 0x00, 0xf6, 0], [0xc100, 0xea, 0xf3, 7]];
+  assert.equal(fateOfBrk(steps(...brk), 0xc020, memory), "open");
+  assert.equal(fateOfBrk(steps(brk[0]), 0xc010, memory), "open");
+  assert.equal(fateOfBrk(steps(...brk), 0xc010, memory), "open");
+  assert.equal(fateOfBrk(steps(...brk, [0xc101, 0xea, 0xf3, 50_000]), 0xc010, memory), "meant", "it does not come back");
+  assert.equal(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15]), 0xc010, memory), "open", "no interrupt has used the handler yet");
+  assert.equal(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15], [0xc013, 0xea, 0xf6, 50_000]), 0xc010, memory), "meant");
+  assert.deepEqual(fateOfBrk(steps(...brk, [0xc101, 0x40, 0xf3, 9], [0xc012, 0xea, 0xf6, 15], [0xc100, 0xea, 0xf3, 25], [0xc101, 0x40, 0xf3, 27]), 0xc010, memory), { handler: 0xc100 });
+  memory[0xc100] = 0;
+  assert.deepEqual(fateOfBrk(steps(...brk), 0xc010, memory), {});
+});
+
+test("a program that does not start fails its cases with the cause, which stands once", async () => {
+  const cases = [{ name: "a", script: [{ after: 5 }] }, { name: "b", script: [{ waitFor: "X" }] }];
+  const rom = await check({ program: UNDER_ROM, cases, bothStandards: true });
+  assert.match(rom.text, /: 4 failed\.\nFAILED a \(PAL\), a \(NTSC\), b \(PAL\), b \(NTSC\), the program did not start: it loads from \$A000 to \$A00A into the RAM below the ROM, and SYS40960 executes what lies in front of it\. [^\n]*$/);
+  // BASIC made something else of the code; the machine runs another program.
+  const line = await check({ program: NO_BASIC_LINE, cases: [{ name: "a", script: [{ type: "a" }] }] }, { runs: ends("?syntax error") });
+  assert.match(line.text, /FAILED a, the program did not start: RUN looks for a BASIC line at \$0801, but the output begins there with start \(\$0801, line \d\)\./);
+  const runs = await check({ program: NO_BASIC_LINE, cases: [{ name: "a", script: [{ waitFor: "NEVER", within: 5 }] }] });
+  assert.match(runs.text, /FAILED a, step 1 .*did not appear/);
 });
 
 test("a case without an expectation has not passed", async () => {

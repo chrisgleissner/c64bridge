@@ -151,6 +151,9 @@ function rows(screen: string): string[] {
 export function casesReport(results: readonly CaseResult[], { emulators, seconds }: { readonly emulators: number; readonly seconds: number }): string {
   const standards = new Set(results.map(({ plan }) => plan.standard));
   const failed = results.filter(({ failures }) => failures.length > 0);
+  // A program that never runs fails in each case for the same reason, which stands once.
+  const unstarted = failed.filter(({ noStart }) => noStart);
+  const told = failed.filter((result) => !result.noStart || result === unstarted[0]);
   // A case without an expectation only shows that the program does not crash.
   const idle = results.filter(({ plan, failures }) => failures.length === 0 && !expects(plan)).length;
   const passes = results.length - failed.length - idle;
@@ -170,11 +173,11 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     passed.set(text, twin ? [passed.get(text), standardName(result.plan.standard)].filter((name) => name !== undefined).join(", ") : "");
   }
   const lines = [...passed].map(([text, names]) => `${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
-  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ").replace(/[^.]$/, "$&.")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
+  const reasons = told.map((result) => `FAILED ${result.noStart ? clip(unstarted.map(label).join(", "), 200) : label(result)}, ${result.failures.join("; ").replace(/[^.]$/, "$&.")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
   let room = LONGEST_REPORT - head.length - lines.join("\n").length - reasons.reduce((sum, reason) => sum + Math.min(reason.length, 420) + 2, 0);
-  const details = failed.map((result, index) => {
+  const details = told.map((result, index) => {
     const screen = rows(result.screen ?? "");
-    const share = Math.floor(room / (failed.length - index));
+    const share = Math.floor(room / (told.length - index));
     const shown: string[] = [];
     let used = 0;
     for (const row of screen) { if (used + row.length + 1 > share) break; shown.push(row); used += row.length + 1; }
@@ -183,7 +186,7 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     return [clip(reasons[index]!, 420), ...(result.screen !== undefined && screen.length === 0 ? ["The screen shows no text."] : shown)].join("\n");
   });
   const file = whole ? undefined : writeSessionArtifact("cases.txt", results.map((result) => {
-    const index = failed.indexOf(result);
+    const index = told.indexOf(result.noStart ? unstarted[0]! : result);
     return index < 0 ? `ok ${label(result)}${result.changes === undefined ? "" : `: ${result.changes}`}` : [reasons[index], ...rows(result.screen ?? "")].join("\n");
   }).join("\n\n"));
   const early = results.flatMap((result) => result.early?.length && result.failures.length === 0 ? [`${label(result)}, step ${result.early.join(", ")}`] : []);

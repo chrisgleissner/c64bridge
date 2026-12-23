@@ -494,6 +494,41 @@ const B_TEST = ` txa
 hardware: pla
  tax`;
 
+/** A figure that walks 2 pixels per frame and rests one frame of `step`; its last position is one frame long. */
+const walker = (step) => `*=$c000
+start: lda #$80
+ sta $07f8
+ lda #$ff
+ ldx #62
+s: sta $2000,x
+ dex
+ bpl s
+ lda #1
+ sta $d015
+ lda #60
+ sta $d000
+ sta $d001
+ lda #$1b
+ sta $d011
+main: lda #251
+w: cmp $d012
+ bne w
+ inc n
+ lda n
+ cmp #${step}
+ bne go
+ lda #0
+ sta n
+ beq w2
+go: inc $d000
+ inc $d000
+w2: lda $d012
+ cmp #251
+ beq w2
+ jmp main
+n: !byte 0
+`;
+
 /** What is right, and was called faulty by the first judges or could be by the next ones. */
 export const RIGHT = {
   "a scroller that turns round": scroller({ move: TURNS, data: "dir: !byte 0" }),
@@ -514,9 +549,43 @@ export const RIGHT = {
   "a loop that patches a routine": PATCH,
   "a loader that polls the drive": LOADER,
   "another screen now and then": LEVELS,
+  "a figure that rests after each character": walker(9),
+  "a figure that rests in every sixteenth frame": walker(16),
   "calls through BRK": NO_KERNAL(" brk\n nop\n jmp main", { entry: B_TEST, data: "calls: !byte 0" }),
   "tasks that change with BRK": NO_KERNAL(" brk\n nop\n jmp main", { entry: " txa\n pha\n tsx\n stx sp\n ldx sp\n txs\n pla\n tax", data: "sp: !byte 0" }),
 };
+
+/** Fills a page with the display off, `rounds` times or for ever (0), before the main loop begins. */
+export const START_UP = (rounds, { body = "" } = {}) => `*=$c000
+start: lda #$0b
+ sta $d011
+ ldy #0
+ lda #${rounds}
+ sta left
+ ldx #0
+b: lda $2000,x
+ eor #$5a
+ sta $2000,x
+ inx
+ bne b
+ iny
+ bne b
+${body}
+ lda left
+ beq b
+ dec left
+ bne b
+ lda #$1b
+ sta $d011
+main: lda #251
+w: cmp $d012
+ bne w
+ inc $0400
+w2: cmp $d012
+ beq w2
+ jmp main
+left: !byte 0
+`;
 
 /** A line of text below an empty one is erased and drawn again at a time that drifts, so the beam meets both. */
 export const ERASED = `*=$c000

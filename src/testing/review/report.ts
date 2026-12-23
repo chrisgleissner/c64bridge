@@ -3,7 +3,7 @@ import type { Diagnosis } from "../../debugger/diagnosis.js";
 import type { BorderFrame } from "../borderProfile.js";
 import { codePlace, hex4 } from "../../debugger/flow.js";
 import { judgeMemory } from "./memory.js";
-import { activityOf, judgePace, type Activity } from "./pace.js";
+import { activityOf, cameToNothing, judgePace, type Activity } from "./pace.js";
 import { judgePicture } from "./picture.js";
 import type { Replay } from "./replay.js";
 import { judgeSound, players } from "./sound.js";
@@ -127,8 +127,13 @@ export function reportRun(input: ReportInput): RunReport {
   const faults = [...noStart, ...crashed, ...(input.failures ?? []).map((text) => ({ rank: RANK.expectation, text })), ...judged].sort((left, right) => left.rank - right.rank);
   const met = (input.expectations ?? 0) - (input.failures?.length ?? 0);
   const more = [memory, picture, sound].reduce((sum, judgement) => sum + (judgement.more ?? 0), 0);
-  const incomplete = (input.remaining ?? 0) > 0;
-  const none = incomplete ? "not checked to the end" : "no fault";
+  const remaining = (input.remaining ?? 0) > 0;
+  // An expectation that was met shows that the program did something.
+  const nothing = faults.length === 0 && !remaining && met <= 0 && replay.returned === undefined && cameToNothing(replay);
+  // The one colour of a display that is off follows from it.
+  if (nothing) notes.splice(0, notes.length, { rank: RANK.time, text: `No main loop ran: in ${times(replay.completed, "frame")} the program never waited for a frame, a key or an interrupt, and its display stayed off. At the end it was at ${codePlace(replay.at, symbols)}. The start-up takes longer than this run, or never ends.` }, ...notes.filter(({ text }) => !/one colour/.test(text)));
+  const incomplete = remaining || nothing;
+  const none = remaining ? "not checked to the end" : nothing ? "not judged, because no main loop ran" : "no fault";
   return {
     ...(more > 0 ? { more } : {}), ...(incomplete ? { incomplete } : {}),
     summary: `${headline(input)}: ${faults.length === 0 ? none : times(faults.length, "fault")}${more > 0 ? ` and ${count(more)} more like them` : ""}.`,

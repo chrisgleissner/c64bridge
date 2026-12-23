@@ -12,11 +12,11 @@ import { readViceBank } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
-import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
+import { ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
 import { inSystem, KEY_COUNT, Replay } from "./replay.js";
-import { awaited, FIRST_STATEMENT, start, type NoStart } from "./start.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
+import { awaited, imageOf, LOOK_MS, start, type NoStart } from "./start.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
 import type { DiskAction, Input, ScriptPlayer } from "./script.js";
 import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
@@ -121,15 +121,12 @@ function tail(frame: Buffer, count: number): Buffer {
 
 export async function runForReview(client: ReviewMonitor, options: RunOptions): Promise<ReviewRun> {
   const { prg, player, symbols } = options;
-  const info = prgEntry(prg);
-  const image: ProgramImage = { address: info.load, bytes: prg.slice(2), entry: info.entry ?? info.load };
+  const { image, entry } = imageOf(prg);
   const metadata = await client.registersAvailable(0);
-  // A BASIC program begins where the interpreter comes to its first statement.
-  const entry = info.entry ?? FIRST_STATEMENT;
   const driver = new ViceScenarioDriver(client, {
     source: { kind: "prg", bytes: prg }, clock: { kind: "address", ...awaited(image, entry), label: "the program's entry point" },
     bootToBasic: options.bootToBasic, captureDirectory: async () => { throw new Error("The check writes no files."); },
-    addressSymbols: symbols, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
+    addressSymbols: symbols, firstFrameTimeoutMs: LOOK_MS, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
   });
   const filter = await client.resourceGet(FILTER).then(({ value }) => Number(value), () => undefined);
   let depth: number | undefined;

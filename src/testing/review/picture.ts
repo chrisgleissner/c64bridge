@@ -2,7 +2,7 @@
 import { inSystem, type Replay } from "./replay.js";
 import { SCREEN_ROWS, type Step } from "./screen.js";
 import { START } from "./pace.js";
-import { at, count, groups, percentile, RANK, times, type Finding, type Judgement, type Symbols } from "./verdict.js";
+import { at, count, groups, median, percentile, RANK, times, type Finding, type Judgement, type Symbols } from "./verdict.js";
 import { hex2 } from "../../debugger/flow.js";
 
 /**
@@ -85,6 +85,13 @@ function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; not
   return { faults: faults.sort((left, right) => right.width - left.width).slice(0, 2), notes: [...shaky.slice(0, 1), ...notes.slice(0, 1)], steady, more: Math.max(0, faults.length - 2) };
 }
 
+/** The number of frames from one rest to the next when it is the same all the time; a few rests can be missing or late. */
+function restsEvery(stops: readonly number[]): number | undefined {
+  const gaps = stops.slice(1).map((stop, index) => stop - stops[index]!);
+  const usual = median(gaps);
+  return gaps.filter((gap) => gap % usual !== 0).length <= gaps.length * 0.2 ? usual : undefined;
+}
+
 function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { faults: Finding[]; notes: Finding[] } {
   const faults: Finding[] = [];
   const notes: Finding[] = [];
@@ -123,6 +130,13 @@ function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { 
       // Six pictures of NTSC take as long as five of PAL. A program with the same speed on both repeats every sixth one.
       if (replay.timing.lines < 300 && stops.every((stop) => (stop - stops[0]!) % 6 === 0)) {
         if (!paced) notes.push({ rank: RANK.picture, text: "Sprites stand still in every sixth picture, which gives an NTSC machine the speed of a PAL one." });
+        paced = true;
+        break;
+      }
+      const rests = restsEvery(stops);
+      if (rests !== undefined) {
+        // A step of a walk, or a slower speed: nothing tells it from a mistake.
+        if (!paced) notes.push({ rank: RANK.picture, text: `Sprite ${sprite} moves ${speed} pixels per frame ${axis === "x" ? "sideways" : "vertically"} and rests once in ${rests} frames: a wanted rhythm, or an uneven motion.` });
         paced = true;
         break;
       }

@@ -6,7 +6,8 @@ import { diagnose } from "../src/debugger/diagnosis.js";
 import { cyclesPerFrame, NTSC, PAL } from "../src/debugger/timeline.js";
 import { reportRun } from "../src/testing/review/report.js";
 import { otherStandard } from "../src/tools/programReview.js";
-import { ERASED, NO_CLOCK, RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { ERASED, NO_CLOCK, RIGHT, START_UP, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { judged, replayProgram } from "./helpers/replayModel.mjs";
 
 for (const [name, source] of Object.entries(RIGHT)) {
@@ -40,6 +41,40 @@ test("a run says what it did not judge", () => {
   // Characters of a row that change at random are no scroller.
   const noise = `*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n ldx #39\nl: lda seed\n asl\n bcc s\n eor #$1d\ns: sta seed\n sta $0540,x\n dex\n bpl l\nw2: lda $d012\n cmp #251\n beq w2\n jmp main\nseed: !byte 7`;
   assert.match(judged(noise, 90).report.measured, /not judged: the characters of row 8, which change but do not scroll/);
+});
+
+test("a start-up that does not end is no run without a fault", () => {
+  const { report } = judged(START_UP(0), 200);
+  assert.equal(report.summary, "Checked 199 frames (PAL): not judged, because no main loop ran.");
+  assert.equal(report.incomplete, true);
+  assert.deepEqual(report.faults, []);
+  assert.match(report.notes[0], /^No main loop ran: in 199 frames the program never waited for a frame, a key or an interrupt, and its display stayed off\. At the end it was at b(\+\d+)? \(\$C0[0-9A-F]{2}\)\. The start-up takes longer than this run, or never ends\.$/);
+  // The other standard says so as well.
+  const fine = judged(START_UP(1), 200).report;
+  assert.match(fine.summary, /: no fault\.$/);
+  assert.match(otherStandard(fine, report, "NTSC")[0], /^NTSC: Checked 199 frames \(PAL\): not judged, because no main loop ran\./);
+  // What the border, the sound or an expectation shows is a result.
+  assert.match(judged(START_UP(0, { body: " inc $d020" }), 200).report.summary, /: no fault\.$/);
+  assert.match(judged(START_UP(0, { body: " sty $d401" }), 200).report.summary, /: no fault\.$/);
+  const { replay, input } = replayProgram(START_UP(0), 200);
+  assert.match(reportRun({ replay, diagnoses: [], pictures: [], symbols: input.symbols, expectations: 1 }).summary, /: no fault\.$/);
+});
+
+test("the place of a program is that of its main part also while an interrupt runs", () => {
+  const seen = new Set();
+  replayProgram(START_UP(0), 6, (replay) => {
+    const { step } = replay;
+    replay.step = (...entry) => { step.apply(replay, entry); if (replay.instructions > 200) seen.add(replay.at >= 0xc000 && replay.at < 0xc040); };
+  });
+  assert.deepEqual([...seen], [true]);
+});
+
+test("a sprite that rests in a fixed rhythm is a remark, one without a rhythm a fault", () => {
+  const { report } = judged(RIGHT["a figure that rests after each character"], 260);
+  assert.match(report.notes.join("\n"), /^Sprite 0 moves 2 pixels per frame sideways and rests once in 9 frames: a wanted rhythm, or an uneven motion\.$/m);
+  const uneven = judged(CHECKED.uneven_sprite.bad, 110).report;
+  assert.match(uneven.faults.join("\n"), /the motion is uneven/);
+  assert.doesNotMatch(uneven.notes.join("\n"), /rhythm/);
 });
 
 test("a row that is erased and drawn again flickers, and is no scroller that is torn", () => {

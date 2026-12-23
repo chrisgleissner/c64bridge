@@ -251,6 +251,19 @@ export function activityOf(replay: Replay, symbols: Symbols): Activity {
   };
 }
 
+/**
+ * Whether the program came to nothing that can be judged: in the whole run it waited for nothing, no interrupt handler of
+ * its own ran, it took no key and used no drive, the display stayed off, and the border and the sound did not change.
+ */
+export function cameToNothing(replay: Replay): boolean {
+  const { waits, handlers, keysTaken, serial, polled, screen, completed, vic, sid } = replay;
+  if (completed < START || keysTaken.length + serial.size + polled.size > 0) return false;
+  if ([...waits.values()].some(({ left }) => left.length > 0) || [...handlers.keys()].some((pc) => !inSystem(pc, 7))) return false;
+  if (screen.off.filter((frame) => frame >= START).length < (completed - START) * 0.9) return false;
+  const later = (log: typeof vic, change: (index: number) => boolean) => log.cycle.subarray(0, log.count).some((cycle, index) => frameAt(replay, cycle) >= START && change(index));
+  return !later(vic, (index) => vic.register[index] === 0x20) && !later(sid, (index) => sid.value[index] !== sid.old[index]);
+}
+
 /** The work that made a pass long; undefined when it was something else. */
 const unitOf = (replay: Replay, { from, took }: LatePass): WorkUnit | undefined =>
   replay.long.filter((unit) => unit.from >= from && unit.from < from + took * replay.frameCycles).sort((left, right) => right.cycles - left.cycles)[0];

@@ -3,20 +3,24 @@
  * VICE at once. A case follows the screen, the keyboard buffer and the memory, not each instruction: it takes the time of
  * the emulation and little more.
  */
-import { startFreshHistory } from "../../vice/cpuHistory.js";
+import type { ProgramImage } from "../../debugger/code.js";
+import { MOST_HISTORY, startFreshHistory } from "../../vice/cpuHistory.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
-import type { ViceRegisterMetadata } from "../../vice/viceClient.js";
+import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { visiblePicture } from "../borderProfile.js";
 import { brkOrigin, formatWord, jamAt, KERNAL_BRK_HANDLER, returnAddresses } from "../crashDiagnosis.js";
 import type { ScenarioPlan } from "../scenario.js";
-import { prgEntry, ViceScenarioDriver, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
+import { ViceScenarioDriver, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import { BATCH_TIMEOUT_MS } from "../viceRunAhead.js";
+import { fateOfBrk } from "./brk.js";
 import { bootWithDisk, CaseDisk, contentText, type DiskState, type DriveControl } from "./caseDisk.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
-import { itemLayout, KEY_COUNT, KEY_SCAN, screenTextOf } from "./replay.js";
+import { inSystem, itemLayout, KEY_COUNT, KEY_SCAN, screenTextOf } from "./replay.js";
+import { addLines } from "./report.js";
 import { withRunFolder } from "./runFolder.js";
 import { typeInto, type Picture, type ReviewMonitor } from "./runVice.js";
 import { ScriptPlayer, type DiskImage, type parseScript } from "./script.js";
+import { awaited, imageOf, lacksLine, LOOK_MS, noLineText, noStartText, start } from "./start.js";
 
 /** What a file must be at the end: `true` present, `false` absent, or a text that its content has. */
 export type FileTest = readonly [name: string, wanted: boolean | string];
@@ -50,6 +54,8 @@ export interface CaseResult {
   readonly early?: readonly number[];
   /** The program ended without an error: `in frame 40 during step 3`. */
   readonly returned?: string;
+  /** The program never came to its first instruction, which is the same in each case. */
+  readonly noStart?: boolean;
   /** The next case needs another emulator. */
   readonly spent?: boolean;
 }
@@ -64,6 +70,8 @@ export interface CaseOptions {
   readonly patience: number;
   /** `label+3 (line 40)` for an address of the program. */
   readonly place: (address: number) => string;
+  readonly symbols: ReadonlyMap<number, string>;
+  readonly lineOf: (address: number) => string | undefined;
   readonly signal?: AbortSignal;
 }
 
@@ -123,12 +131,13 @@ async function playCase(client: ReviewMonitor, tools: CaseTools, plan: CasePlan,
     resourceGet: (name) => client.resourceGet(name), resourceSet: (name, value) => client.resourceSet(name, value),
     attachDisk: tools.attachDisk ?? (async () => { throw new Error("This VICE cannot change disks."); }),
   }, directory);
-  const info = prgEntry(prg);
+  const { image, entry } = imageOf(prg);
+  const metadata = await client.registersAvailable(0);
   const driver = new ViceScenarioDriver(client, {
-    source: { kind: "prg", bytes: prg }, clock: { kind: "address", address: info.entry ?? 0xa7ae, label: "the program's entry point" }, hardReset: true,
+    source: { kind: "prg", bytes: prg }, clock: { kind: "address", ...awaited(image, entry), label: "the program's entry point" }, firstFrameTimeoutMs: LOOK_MS, hardReset: true,
     bootToBasic: given && !plan.state.removed ? bootWithDisk(tools.bootToBasic, client) : tools.bootToBasic, captureDirectory: async () => directory, typeKeys: (text) => typeInto(client, text), ...(signal ? { signal } : {}),
   });
-    const run = new CaseRun(client, driver, disk, plan, options);
+    const run = new CaseRun(client, driver, disk, plan, options, metadata, image);
     let end: Awaited<ReturnType<CaseRun["play"]>>;
     let changes: string | undefined;
     try {
@@ -136,11 +145,13 @@ async function playCase(client: ReviewMonitor, tools: CaseTools, plan: CasePlan,
       // After the drive: VICE 3.10 resets its clock with the standard, and hangs when the drive is set then and its motor still turns.
       if (plan.standard !== undefined && Number((await client.resourceGet(STANDARD)).value) !== plan.standard) await client.resourceSet(STANDARD, plan.standard);
       await driver.start({ name: "case", backends: ["vice"], steps: [], lastFrame: Number.MAX_SAFE_INTEGER } as unknown as ScenarioPlan);
-      await driver.waitForFrame(0);
+      const noStart = await start(client, () => driver.waitForFrame(0), image, entry, metadata);
       await driver.disarmClock();
-      end = await run.play();
+      end = noStart ? { frames: 0, failures: [noStartText(noStart, image, options.symbols)], shots: [], noStart: true } : await run.play();
+      await run.finish();
     } catch (error) {
       // The connection may be gone; what ended the case is the message.
+      await run.finish().catch(() => {});
       await disk.finish().catch(() => {});
       await driver.finish().catch(() => {});
       throw error;
@@ -150,8 +161,9 @@ async function playCase(client: ReviewMonitor, tools: CaseTools, plan: CasePlan,
     await driver.finish();
     changes = disk.changes();
     const files = end.failures.length > 0 ? [] : plan.files.flatMap(([name, wanted]) => fileFailure(name, wanted, disk.file(name)));
-    const { image } = disk;
-    return { plan, frames: end.frames, failures: [...end.failures, ...files], shots: end.shots, early: run.early, ...(run.returned === undefined ? {} : { returned: run.returned }), ...(disk.spent ? { spent: true } : {}), ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(image ? { disk: image } : {}) };
+    const failures = end.noStart ? end.failures.map((text) => addLines(`${text[0]!.toLowerCase()}${text.slice(1)}`, options.lineOf)) : end.failures;
+    const { image: left } = disk;
+    return { plan, frames: end.frames, failures: [...failures, ...files], ...(end.noStart ? { noStart: true } : {}), shots: end.shots, early: run.early, ...(run.returned === undefined ? {} : { returned: run.returned }), ...(disk.spent ? { spent: true } : {}), ...(end.screen === undefined ? {} : { screen: end.screen }), ...(changes === undefined ? {} : { changes }), ...(left ? { disk: left } : {}) };
 }
 
 /** The case checks something of the program besides that it does not crash. */
@@ -187,6 +199,11 @@ function fileFailure(name: string, wanted: boolean | string, file: ReturnType<Ca
   return plain(content).includes(plain(wanted)) ? [] : [`the file "${name}" does not have "${wanted}"; its ${bytes.length} bytes begin with ${JSON.stringify(content.slice(0, 60))}`];
 }
 
+interface CaseEnd { readonly frames: number; readonly failures: readonly string[]; readonly screen?: string; readonly shots: readonly Picture[]; readonly noStart?: true }
+
+/** The next instruction is a BRK (see the condition in VICE's monitor/mon_parse.y). */
+const AT_BRK = "@cpu:(PC) == $00";
+
 class CaseRun {
   private readonly keys = new KeyWatch();
   private readonly keyboard = new KeyboardWatch();
@@ -203,17 +220,45 @@ class CaseRun {
   private readonly shots: Picture[] = [];
   private readonly releases = new Map<1 | 2, number>();
   private readonly player: ScriptPlayer;
-  private metadata: readonly ViceRegisterMetadata[] = [];
+  /** Stops the CPU at each BRK. */
+  private brkStop: number | undefined;
 
-  constructor(private readonly client: ReviewMonitor, private readonly driver: ViceScenarioDriver, private readonly disk: CaseDisk, private readonly plan: CasePlan, private readonly options: CaseOptions) {
+  constructor(
+    private readonly client: ReviewMonitor, private readonly driver: ViceScenarioDriver, private readonly disk: CaseDisk, private readonly plan: CasePlan, private readonly options: CaseOptions,
+    private readonly metadata: readonly ViceRegisterMetadata[], private readonly image: ProgramImage,
+  ) {
     this.player = new ScriptPlayer(plan.steps, options.patience, false);
   }
 
   get early(): readonly number[] { return this.player.early; }
 
-  async play(): Promise<{ frames: number; failures: string[]; screen?: string; shots: Picture[] }> {
-    const { player, client } = this;
-    this.metadata = await client.registersAvailable(0);
+  async play(): Promise<CaseEnd> {
+    const { client, image } = this;
+    const { id } = await client.checkpointCreate({ start: 0, end: 0xffff, stopOnHit: true, enabled: true, operations: { execute: true } });
+    this.brkStop = id;
+    await client.checkpointSetCondition(id, AT_BRK);
+    const end = await this.steps();
+    if (!lacksLine(image) || (end.failures.length === 0 && this.returned === undefined) || await this.ran(image)) return end;
+    this.returned = undefined;
+    return { ...end, failures: [noLineText(image, this.options.symbols)], noStart: true };
+  }
+
+  /** The next case in this emulator has no use for the checkpoint. */
+  async finish(): Promise<void> {
+    const id = this.brkStop;
+    this.brkStop = undefined;
+    if (id !== undefined) await this.client.checkpointDelete(id);
+  }
+
+  /** Whether the CPU was in the program in the last frames. */
+  private async ran({ address, bytes }: ProgramImage): Promise<boolean> {
+    return (await this.history(MOST_HISTORY)).some(({ pc }) => pc >= address && pc < address + bytes.length);
+  }
+
+  private async history(count: number) { return parseCpuHistory(await this.client.cpuHistoryFrame(count), this.metadata); }
+
+  private async steps(): Promise<CaseEnd> {
+    const { player } = this;
     const view = {
       text: () => this.screen(), lowerCase: () => (this.io[0x18]! & 2) !== 0,
       byte: (address: number) => address >= 0xd000 && address < 0xe000 ? this.io[address - 0xd000]! : this.ram[address]!,
@@ -279,11 +324,15 @@ class CaseRun {
       return Promise.all(all);
     }, BATCH_TIMEOUT_MS);
     const [stops, memory, registers, history] = await read;
-    this.frame += count;
     this.kept += count;
     this.ram = memory;
     this.io = registers;
     const named = (values: Awaited<ReturnType<ReviewMonitor["registersGet"]>>, name: string) => values.find(({ id }) => id === this.metadata.find((register) => register.name.toUpperCase() === name)?.id)?.value ?? 0;
+    const atBrk = ([values, low]: (typeof stops)[number]) => { const pc = named(values, "PC"); return this.brkStop !== undefined && pc > 1 && (pc < 0x200 ? low : memory)[pc] === 0 && !inSystem(pc, low[1]!); };
+    const brks = stops.filter(atBrk);
+    // A BRK stops the CPU in the middle of a frame.
+    this.frame += count - brks.length;
+    if (!this.crash && brks[0]) await this.brkAt(named(brks[0][0], "PC"), brks[0][1], count);
     let still = 0;
     for (const [values, low] of stops) {
       const pc = named(values, "PC");
@@ -313,6 +362,28 @@ class CaseRun {
     if (this.keyboard.dead) this.crash ??= DEAD_KEYBOARD;
   }
 
+  /**
+   * The CPU was at a BRK. With the KERNAL switched on, its handler or the program's own one behind $0316 follows, which has no
+   * other use. With the KERNAL switched off the handler of the interrupts takes it.
+   */
+  private async brkAt(pc: number, low: Buffer, count: number): Promise<void> {
+    const { client, ram } = this;
+    if ((low[1]! & 2) !== 0) {
+      if ((ram[0x0316]! | (ram[0x0317]! << 8)) !== KERNAL_BRK_HANDLER) await this.finish();
+      return;
+    }
+    for (let frames = count + 1; ; frames += 1) {
+      const fate = fateOfBrk(await this.history(Math.min(MOST_HISTORY, frames * FRAME_INSTRUCTIONS)), pc, ram);
+      if (fate === "meant" || (fate === "open" && frames > count + 4)) return await this.finish();
+      if (fate !== "open") {
+        this.crash = `the program crashed: BRK at ${this.options.place(pc)}${fate.handler === undefined ? "" : `; the interrupt handler ${this.options.place(fate.handler)} took it for an interrupt, because it does not test the B flag`}`;
+        return;
+      }
+      await client.batch(() => Promise.all([client.exitMonitor(), client.registersGet(0)]), BATCH_TIMEOUT_MS);
+      this.frame += 1;
+    }
+  }
+
   private async driveWorks(): Promise<boolean> {
     // VICE does not answer a read of the memory of a drive that is off.
     return this.disk.has1541 && ((await this.client.memGetBank(MOTOR, MOTOR, 0, 1))[0]! & 4) !== 0;
@@ -322,8 +393,8 @@ class CaseRun {
   private where(): string {
     if (this.crash) return ".";
     if (this.returned !== undefined) return `; the program returned to BASIC ${this.returned}.`;
-    const { bytes, load } = { bytes: this.options.prg.length - 2, load: prgEntry(this.options.prg).load };
-    const own = (address: number) => address >= load && address < load + bytes;
+    const { address: first, bytes } = this.image;
+    const own = (address: number) => address >= first && address < first + bytes.length;
     if (own(this.pc)) return `; the CPU is at ${this.options.place(this.pc)}.`;
     const caller = returnAddresses(this.ram, this.sp, 12).find(own);
     return `; the CPU is at ${formatWord(this.pc)}${caller === undefined ? "" : `, called near ${this.options.place(caller)}`}.`;

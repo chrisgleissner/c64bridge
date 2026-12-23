@@ -7,6 +7,7 @@ import { codePlace, hex4 } from "../../debugger/flow.js";
 import type { ProgramImage } from "../../debugger/code.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { FrameClockTimeoutError, ProgramCrashError } from "../scenario.js";
+import { prgEntry } from "../scenarioRunnerVice.js";
 import { inSystem } from "./replay.js";
 import { at, type Symbols } from "./verdict.js";
 
@@ -36,21 +37,31 @@ export function awaited(image: ProgramImage, entry: number): { readonly address:
 }
 
 /** Why the program did not start. `pc`: where the CPU was instead. */
-export interface NoStart { readonly kind: "unreached" | "hidden" | "unloaded"; readonly pc: number }
+export interface NoStart { readonly kind: "unreached" | "astray" | "hidden" | "unloaded"; readonly pc: number }
 
 interface StartMonitor {
   cpuHistoryFrame(count: number): Promise<Buffer>;
   registersGet(memspace?: 0): Promise<ReadonlyArray<{ readonly id: number; readonly value: number }>>;
 }
 
-/** So long the machine must have run, in cycles, before a start that did not come is the fault of the program. */
+/** So long the machine must have run, in cycles, before a start that did not come is the fault of the program: two seconds. */
 const RAN = 2_000_000;
+/** After so long the check looks where the CPU is, and it gives up when nothing explains the wait. */
+export const LOOK_MS = 1_000;
+const MOST_LOOKS = 20;
 /** Where BASIC goes for the first statement of a program without SYS in its first line. */
 export const FIRST_STATEMENT = 0xa7ae;
 
+/** The program as it was loaded, and where its first instruction is. A BASIC program begins where the interpreter comes to its first statement. */
+export function imageOf(prg: Uint8Array): { readonly image: ProgramImage; readonly entry: number } {
+  const { load, entry } = prgEntry(prg);
+  return { image: { address: load, bytes: prg.slice(2), entry: entry ?? load }, entry: entry ?? FIRST_STATEMENT };
+}
+
 /**
  * Lets the machine run to the first instruction of the program; the CPU stands there afterwards. Without an answer the
- * program has started. An error that the program does not explain is thrown.
+ * program has started. An error that the program does not explain is thrown. `firstFrame` waits for LOOK_MS and can be
+ * called again.
  */
 export async function start(client: StartMonitor, firstFrame: () => Promise<void>, image: ProgramImage, entry: number, metadata: readonly ViceRegisterMetadata[]): Promise<NoStart | undefined> {
   const register = metadata.find(({ name }) => name.toUpperCase() === "PC")?.id;
@@ -58,13 +69,25 @@ export async function start(client: StartMonitor, firstFrame: () => Promise<void
   const history = async (count: number) => parseCpuHistory(await client.cpuHistoryFrame(count), metadata);
   const cycles = async () => Number((await history(1)).pop()?.cycle ?? 0);
   const low = loadsOver(image) !== undefined;
-  const before = low ? await cycles() : 0;
-  try {
-    await firstFrame();
-  } catch (error) {
-    // Without a cause in the program it can be a slow emulator.
-    if (!low || !(error instanceof FrameClockTimeoutError) || (!(error instanceof ProgramCrashError) && await cycles() - before < RAN)) throw error;
-    return { kind: "unreached", pc: await where() };
+  const { address, end = address } = awaited(image, entry);
+  const before = await cycles();
+  for (let looks = 1; ; looks += 1) {
+    try {
+      await firstFrame();
+      break;
+    } catch (error) {
+      if (!(error instanceof FrameClockTimeoutError)) throw error;
+      const pc = await where();
+      if (error instanceof ProgramCrashError) { if (low) return { kind: "unreached", pc }; throw error; }
+      // It came there in the moment between the end of the wait and this look.
+      if (pc >= address && pc <= end) break;
+      // A machine that has hardly run says nothing about the program: the emulator can be slow.
+      if (await cycles() - before >= RAN) {
+        if (low) return { kind: "unreached", pc };
+        if (!inSystem(pc, 7) && (pc < image.address || pc > lastAddress(image))) return { kind: "astray", pc };
+      }
+      if (looks >= MOST_LOOKS) throw new FrameClockTimeoutError(0, looks * error.waitedMs, error.hint);
+    }
   }
   const pc = await where();
   if (low) {
@@ -93,8 +116,12 @@ export function noStartText({ kind, pc }: NoStart, image: ProgramImage, symbols:
   const [from, to] = [`$${hex4(image.address)}`, `$${hex4(lastAddress(image))}`];
   if (kind === "hidden") return `${NOT_STARTED}: it loads from ${from} to ${to} into the RAM below the ${image.address >= 0xd000 && image.address < 0xe000 ? "chips" : "ROM"}, and SYS${image.address} executes what lies in front of it. Load it elsewhere and copy it there, or start it from code below $A000 that sets $01 first.`;
   if (kind === "unloaded") return `${NOT_STARTED}: its BASIC line calls SYS${image.entry} ($${hex4(image.entry)}), but the PRG loads only from ${from} to ${to}.`;
+  if (kind === "astray") return `${NOT_STARTED}: the CPU never came to $${hex4(image.entry)}, where it begins, and was at ${codePlace(pc, symbols)} two seconds after the start.`;
   return `${NOT_STARTED}: its PRG ${loadsOver(image)}, which BASIC and the KERNAL need to execute SYS${image.address}. The first byte of the output is ${at(image.address, symbols)}. The CPU was at ${codePlace(pc, symbols)} instead.`;
 }
+
+/** Code at $0801 without a BASIC line, which RUN takes for one. It was not started when none of it was executed. */
+export const lacksLine = (image: ProgramImage) => image.address === BASIC_START && image.entry === BASIC_START && !hasBasicLine(image);
 
 /** For code at $0801 that RUN took for a BASIC program, so that it never ran. */
 export function noLineText(image: ProgramImage, symbols: Symbols): string {

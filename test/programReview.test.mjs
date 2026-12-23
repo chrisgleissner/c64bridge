@@ -24,17 +24,18 @@ for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   });
 }
 
-test("a sprite that repeats every sixth picture is a fault on PAL, and the speed of PAL on NTSC", () => {
+test("a sprite that repeats every sixth picture is a remark on PAL, and has the speed of PAL on NTSC", () => {
   // It moves in five of six frames. The model runs with the frame of PAL; the report gets the timing of each standard.
   const { bad } = CHECKED.uneven_sprite;
-  const sixth = bad.replace(" inc tick\n lda tick\n and #15\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
+  const sixth = bad.replace(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
   assert.notEqual(sixth, bad);
   const texts = (source, timing) => {
     const { replay, input } = judged(source);
     const report = reportRun({ replay: Object.create(replay, { timing: { value: timing } }), diagnoses: [], pictures: [], symbols: input.symbols });
-    return report.faults.join("\n");
+    return [...report.faults, ...report.notes].join("\n");
   };
-  assert.match(texts(sixth, PAL), /the motion is uneven/);
+  assert.match(texts(sixth, PAL), /rests once in 6 frames: a wanted rhythm, or an uneven motion/);
+  assert.match(texts(sixth, NTSC), /the speed of a PAL one/);
   assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
   assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
 });
