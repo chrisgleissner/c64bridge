@@ -506,7 +506,8 @@ export class Replay {
   /** Notes where the main program leaves the memory that was loaded; a return makes it forgotten. */
   private crosses({ start, end }: { readonly start: number; readonly end: number }, nextPc: number): void {
     if (nextPc >= start && nextPc < end) this.left = undefined;
-    else if (this.pc >= start && this.pc < end) this.left = { pc: this.pc, to: nextPc, cycle: this.last, unknown: !inSystem(nextPc, this.port) && this.written[nextPc] === 0 };
+    // A BRK leads into the KERNAL; the program did not choose that way.
+    else if (this.op !== BRK && this.pc >= start && this.pc < end) this.left = { pc: this.pc, to: nextPc, cycle: this.last, unknown: !inSystem(nextPc, this.port) && this.written[nextPc] === 0 };
   }
 
   private executedBrk(nextPc: number): void {

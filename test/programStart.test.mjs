@@ -131,6 +131,9 @@ test("a program that leaves its own memory is named with the instruction that di
   assert.match(report.summary, /^The program crashed with BRK in frame 0: 1 fault\.$/);
   assert.match(report.faults[0], /^The CPU executed BRK at \$0002; the program left its memory at off \(\$C004\), which went to \$0002\.$/);
 
+  // A BRK in the program itself is no way out of it.
+  assert.equal((await check("*=$c000\nstart: ldx #1\nbad: brk")).report.faults[0], "The CPU executed BRK at bad ($C002).");
+
   // The RAM behind the program holds what an earlier program left there: a loop. Nothing crashes.
   const { prg, names } = build("*=$c000\nstart: ldx #1\naway: jmp $8000");
   const monitor = reviewMonitor("*=$c000\nstart: ldx #1\naway: jmp $8000");
