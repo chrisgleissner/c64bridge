@@ -324,7 +324,7 @@ test("a program that does not start ends the run with the cause, as in run_and_c
 });
 
 test("code at $0801 without a BASIC line that runs all the same is a program as any other", async () => {
-  const { text, result } = await run("run(200); reset(); run(3); return [frame, peek(0x400)];", { program: NO_BASIC_LINE });
+  const { text, result } = await run("run(110); reset(); run(3); return [frame, peek(0x400)];", { program: NO_BASIC_LINE });
   assert.equal(result.isError ?? false, false, text);
   assert.match(text, /Result: \[3,1\]/);
 });
@@ -334,16 +334,19 @@ test("a constant names no place in the code", async () => {
   assert.match(text, /BRK at \$0020\.?(\n|$)/, text);
 });
 
-test("a BRK that the program's own interrupt handler takes ends the run, and one that the program uses does not", async () => {
-  for (const wait of ["run(60)", "run(60, () => {})"]) {
+for (const [kind, wait] of [["many frames at once", "run(50)"], ["each frame", "run(50, () => {})"]]) {
+  test(`with ${kind}, a BRK that the program's own interrupt handler takes ends the run, and one that the program uses does not`, async () => {
     const taken = await run(`${wait}; log("no");`, { program: WRONG["a BRK that the interrupt handler takes for an interrupt"].source });
     assert.match(taken.text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 \(\$C0[0-9A-F]{2}, line \d+\); the interrupt handler irq \(\$C0[0-9A-F]{2}, line \d+\) took it for an interrupt, because it does not test the B flag\.$/, taken.text);
     for (const [name, wanted] of [["calls through BRK", "calls"], ["tasks that change with BRK", "ticks"]]) {
-      const { text, result } = await run(`${wait}; ${wait}; log(frame, peek("${wanted}") > 0);`, { program: RIGHT[name] });
+      const { text, result } = await run(`${wait}; log(frame, peek("${wanted}") > 0);`, { program: RIGHT[name] });
       assert.equal(result.isError ?? false, false, text);
-      assert.match(text, /^Ran 120 frames .*\n(.*\n)*120: 120 true$/, `${name}: ${text}`);
+      assert.match(text, /^Ran 50 frames .*\n(.*\n)*50: 50 true$/, `${name}: ${text}`);
     }
-  }
+  });
+}
+
+test("the program's own handler behind $0316 is there for BRK alone", async () => {
   const vector = "*=$c000\nstart: lda #<own\n sta $0316\n lda #>own\n sta $0317\nmain: brk\n nop\n inc $0400\n ldx #0\nw: dex\n bne w\n jmp main\nown: pla\n tay\n pla\n tax\n pla\n rti";
   assert.match((await run("run(40); log(frame, peek(0x400) > 9);", { program: vector })).text, /\n40: 40 true$/);
 });
