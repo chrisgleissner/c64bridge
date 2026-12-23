@@ -57,7 +57,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
-      run_and_check: "Build, play, type: faults and measurements by line, image.",
+      run_and_check: "Build, play, type: faults by line, image.",
       run_js: "Run on VICE, driven by your JavaScript in every frame; compare versions.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },

@@ -35,7 +35,8 @@ async function check(vice, args, starts = () => {}, here = true) {
   }
 }
 
-const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
+// The limit counts the wait for the lock as well, which other real-VICE files can hold for minutes.
+const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 25 * 60_000 }, async (t) => {
   const vice = gateVice(t);
   if (vice) await fn((args, starts, here) => check(vice, args, starts, here));
 });
