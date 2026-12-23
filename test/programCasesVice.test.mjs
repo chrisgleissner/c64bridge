@@ -28,6 +28,9 @@ async function check(vice, args, starts = () => {}, here = true) {
       return result.content[0].text;
     });
   } finally {
+    // The emulator of a run without a disk stays for the next call; it would keep this process alive.
+    await ViceBackend.endAllSessions();
+    await ViceBackend.quitManagedProcesses(2_000);
     for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
   }
 }
