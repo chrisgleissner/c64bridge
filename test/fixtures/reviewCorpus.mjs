@@ -148,7 +148,7 @@ ${TEXT_ROW}`;
 
 export const CHECKED = {
   late_loop: {
-    seen: /Main loop \(wait at w1 .*\): \d+ passes took longer than a frame, up to \d\.\d \(frame \d+\), first in frame \d+, \d+% of it in d2/,
+    seen: /Main loop: \d+ passes took longer than a frame, up to \d\.\d \(frame \d+\), first in frame \d+, \d+% of it in d2/,
     good: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(10)}`) + "tick: !byte 0",
     bad: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(17)}`) + "tick: !byte 0",
   },

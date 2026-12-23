@@ -95,6 +95,8 @@ export function lookAtPace(replay: Replay, symbols: Symbols): Measurement {
   const { frameCycles, worst } = replay;
   const seen: Observation[] = [];
   const see = (weight: number, text: string) => seen.push({ weight, text });
+  /** Left out when it is nearly the usual value. */
+  const atMost = (most: number, usual: number) => (most > usual * 1.1 ? `, at most ${count(most)}` : "");
   const share = (cycles: number) => `${Math.round((100 * cycles) / frameCycles)}%`;
   const loops = frameLoops(replay);
   /** The other waits of the same loop show the same. */
@@ -108,7 +110,7 @@ export function lookAtPace(replay: Replay, symbols: Symbols): Measurement {
   const slow = worstLoop("late");
   if (slow) {
     const longest = slow.late.reduce((left, right) => (right.took > left.took ? right : left));
-    see(78, `Main loop (wait at ${at(slow.wait.start, symbols)}): ${count(slow.late.length)} passes took longer than ${slow.frames === 1 ? "a frame" : `the usual ${slow.frames} frames`}, up to ${longest.took.toFixed(1)} (frame ${longest.frame}), first in frame ${slow.late[0]!.frame}${expensive(slow.late.flatMap((pass) => unitOf(replay, pass) ?? []), symbols)}.`);
+    see(78, `Main loop${slow.wait === mainLoop(replay) ? "" : ` (wait at ${at(slow.wait.start, symbols)})`}: ${count(slow.late.length)} passes took longer than ${slow.frames === 1 ? "a frame" : `the usual ${slow.frames} frames`}, up to ${longest.took.toFixed(1)} (frame ${longest.frame}), first in frame ${slow.late[0]!.frame}${expensive(slow.late.flatMap((pass) => unitOf(replay, pass) ?? []), symbols)}.`);
   }
   const again = [...replay.waits.values()].filter((wait) => wait.again.length > 0 && replay.readsOf(wait).has(0xd012)).map((wait) => ({ wait, frames: [...new Set(wait.again.map((cycle) => frameAt(replay, cycle)))].filter((frame) => frame >= START) })).sort((left, right) => right.frames.length - left.frames.length)[0];
   if (again && again.frames.length > 10) see(70, `The main loop runs more than once in ${times(again.frames.length, "frame")}, first in frame ${again.frames[0]}: it is back at its wait ${at(again.wait.start, symbols)} while the awaited line still goes by.`);
@@ -119,7 +121,7 @@ export function lookAtPace(replay: Replay, symbols: Symbols): Measurement {
     const starts = handler.starts.filter((start) => frameAt(replay, start) >= START);
     const beat = rhythm(starts);
     const mean = handler.cycles / handler.ends.length;
-    parts.push(`${at(handler.pc, symbols)} ${count(mean)}, at most ${count(handler.longest)}`);
+    parts.push(`${at(handler.pc, symbols)} ${count(mean)}${atMost(handler.longest, mean)}`);
     // A handler that lets others in between may go on for long: the game runs in it, the music interrupts it.
     const others = [...replay.handlers.values()].some((other) => other !== handler && other.starts.some((start) => start > handler.longestAt && start < handler.longestAt + handler.longest));
     if (mean > frameCycles && starts.length >= REPEATED && !others) {
@@ -136,14 +138,15 @@ export function lookAtPace(replay: Replay, symbols: Symbols): Measurement {
     if (events < REPEATED) continue;
     const longest = Math.max(...gaps.map(({ cycles }) => cycles));
     const files = gaps.every(({ frame, to }) => { for (let each = frame; each <= to; each += 1) if (replay.serial.has(each)) return true; return false; });
-    see(files ? 40 : 76, `Interrupt ${at(handler.pc, symbols)}: came late ${times(events, "time")}, first in frame ${gaps[0]!.frame}, up to ${(longest / frameCycles).toFixed(1)} frames after the one before instead of ${(beat.cycles / frameCycles).toFixed(1)}${files ? ", while the KERNAL worked on a file" : `; its longest run: ${count(handler.longest)} cycles`}.`);
+    see(files ? 40 : 76, `Interrupt ${at(handler.pc, symbols)}: came late ${times(events, "time")}, first in frame ${gaps[0]!.frame}, up to ${(longest / frameCycles).toFixed(1)} frames after the one before instead of ${(beat.cycles / frameCycles).toFixed(1)}${files ? ", while the KERNAL worked on a file" : ""}.`);
   }
 
   const busy = replay.frames.slice(START).map((frame) => frame.busy);
   const values: string[] = [];
   if (busy.length > 0 && (mainLoop(replay) !== undefined || median(busy) < frameCycles * 0.98)) {
     const most = busy.indexOf(Math.max(...busy));
-    values.push(`${count(median(busy))} cycles of work per frame (${share(median(busy))}), at most ${count(busy[most]!)} (frame ${most + START})`);
+    const longest = atMost(busy[most]!, median(busy));
+    values.push(`${count(median(busy))} cycles of work per frame (${share(median(busy))})${longest}${longest ? ` (frame ${most + START})` : ""}`);
     if (worst && worst.cycles > frameCycles && !slow) values.push(`longest pass ${(worst.cycles / frameCycles).toFixed(1)} frames, in frame ${frameAt(replay, worst.from)}${expensive([worst], symbols)}`);
   }
   if (parts.length > 0) values.push(`interrupt ${parts.slice(0, 4).join(", ")}`);
