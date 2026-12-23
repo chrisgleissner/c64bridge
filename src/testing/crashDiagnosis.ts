@@ -129,7 +129,8 @@ export function nearestSymbol(address: number, symbols: AddressNames | undefined
 }
 
 function describe(address: number, symbols: ReadonlyMap<number, string> | undefined, segments?: CrashInput["segments"]): SymbolisedAddress {
-  const symbol = nearestSymbol(address, symbols);
+  // What the CPU executes is no variable: a constant such as `lives = $02` is not the name of this place.
+  const symbol = (symbols as AddressNames | undefined)?.exactOnly?.has(address) ? undefined : nearestSymbol(address, symbols);
   const segment = segments?.find((s) => address >= s.start && address <= s.end)?.name;
   return { address: formatWord(address), ...(symbol ? { symbol } : {}), ...(segment ? { segment } : {}) };
 }

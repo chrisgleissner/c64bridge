@@ -171,7 +171,7 @@ export const CHECKED = {
   uneven_sprite: {
     named: /Sprite 0 moves 2 pixels per frame sideways, but stands still for one frame \d+ times/,
     good: LOOP(" inc $d000\n inc $d000", { setup: SPRITE }),
-    bad: LOOP(" inc tick\n lda tick\n and #15\n beq w2\n inc $d000\n inc $d000", { setup: SPRITE }) + "tick: !byte 0",
+    bad: LOOP(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n inc $d000\n inc $d000", { setup: SPRITE }) + "tick: !byte 0",
   },
   flicker: {
     named: /The text flickers or is missing: in \d+ frames the characters that \S+ \(\$[0-9A-F]{4}\) overwrites are drawn again only after the beam has passed them/,

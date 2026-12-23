@@ -12,10 +12,11 @@ import { readViceBank } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
-import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
+import { ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
 import { inSystem, KEY_COUNT, Replay } from "./replay.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
+import { awaited, imageOf, LOOK_MS, start, type NoStart } from "./start.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
 import type { DiskAction, Input, ScriptPlayer } from "./script.js";
 import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
@@ -63,6 +64,8 @@ export interface ReviewRun {
   readonly image: ProgramImage;
   /** The time was over before the wanted number of frames. */
   readonly late: boolean;
+  /** The CPU never came to the program; the replay is empty then. */
+  readonly noStart?: NoStart;
   /** Faults that only the inputs show. */
   readonly faults: readonly string[];
   /** Pictures that the script or the rules asked for and that were not taken. */
@@ -118,15 +121,12 @@ function tail(frame: Buffer, count: number): Buffer {
 
 export async function runForReview(client: ReviewMonitor, options: RunOptions): Promise<ReviewRun> {
   const { prg, player, symbols } = options;
-  const info = prgEntry(prg);
-  const image: ProgramImage = { address: info.load, bytes: prg.slice(2), entry: info.entry ?? info.load };
+  const { image, entry } = imageOf(prg);
   const metadata = await client.registersAvailable(0);
-  // A BASIC program begins where the interpreter comes to its first statement.
-  const entry = info.entry ?? 0xa7ae;
   const driver = new ViceScenarioDriver(client, {
-    source: { kind: "prg", bytes: prg }, clock: { kind: "address", address: entry, label: "the program's entry point" },
+    source: { kind: "prg", bytes: prg }, clock: { kind: "address", ...awaited(image, entry), label: "the program's entry point" },
     bootToBasic: options.bootToBasic, captureDirectory: async () => { throw new Error("The check writes no files."); },
-    addressSymbols: symbols, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
+    addressSymbols: symbols, firstFrameTimeoutMs: LOOK_MS, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
   });
   const filter = await client.resourceGet(FILTER).then(({ value }) => Number(value), () => undefined);
   let depth: number | undefined;
@@ -134,9 +134,10 @@ export async function runForReview(client: ReviewMonitor, options: RunOptions): 
     if (filter) await client.resourceSet(FILTER, 0);
     depth = await startFreshHistory(client);
     await driver.start({ name: "check", backends: ["vice"], steps: [], lastFrame: Number.MAX_SAFE_INTEGER } as unknown as ScenarioPlan);
-    await driver.waitForFrame(0);
+    const noStart = await start(client, () => driver.waitForFrame(0), image, entry, metadata);
     await driver.disarmClock();
-    return await new Runner(client, driver, metadata, image, options).run();
+    const runner = new Runner(client, driver, metadata, image, options);
+    return noStart ? await runner.standing(noStart) : await runner.run();
   } finally {
     try { await driver.finish(); } finally {
       if (filter) await client.resourceSet(FILTER, filter);
@@ -171,6 +172,13 @@ class Runner {
     private readonly client: ReviewMonitor, private readonly driver: ViceScenarioDriver, private readonly metadata: readonly ViceRegisterMetadata[],
     private readonly image: ProgramImage, private readonly options: RunOptions,
   ) {}
+
+  /** What there is of a program that did not start: the state of the machine and its picture. */
+  async standing(noStart: NoStart): Promise<ReviewRun> {
+    this.replay = await this.startReplay();
+    await this.keepPicture("end");
+    return { replay: this.replay, pictures: this.pictures, diagnoses: [], inputs: [], image: this.image, late: false, faults: [], missed: [], noStart };
+  }
 
   async run(): Promise<ReviewRun> {
     const { options, driver } = this;
@@ -430,8 +438,12 @@ class Runner {
       const ahead = ((from + (to - from) / 2 - line + lines) % lines) * cyclesPerLine;
       await this.step(Math.max(1, Math.floor(ahead / this.cyclesPerInstruction)));
     }
+    await this.keepPicture(label, asked);
+  }
+
+  private async keepPicture(label: string, asked?: true): Promise<void> {
     const display = await this.client.displayGet();
     if (display.bitsPerPixel !== 8 || display.pixels.length < display.debugWidth * display.debugHeight || display.pixels.length === 0) return;
-    this.pictures.push({ frame: replay.completed, label, ...(asked ? { asked } : {}), picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
+    this.pictures.push({ frame: this.replay.completed, label, ...(asked ? { asked } : {}), picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
   }
 }

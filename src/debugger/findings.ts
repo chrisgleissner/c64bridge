@@ -4,7 +4,7 @@
  */
 import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
-import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, codePlace, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -205,17 +205,17 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   const index = flow.steps.findIndex((step) => step.op === 0x00 || wildPlace(step.pc));
   if (index < 0) return [];
   const step = flow.steps[index]!;
-  const what = step.op === 0 ? `Execution ran into a $00 byte (BRK) at ${place(step.pc, symbols)}` : `Execution left the program and runs at ${place(step.pc, symbols)}`;
+  const what = step.op === 0 ? `Execution ran into a $00 byte (BRK) at ${codePlace(step.pc, symbols)}` : `Execution left the program and runs at ${codePlace(step.pc, symbols)}`;
   const transfer = lastTransfer(flow, index);
   const parts = [what];
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
     const before = flow.steps[index - 1]!;
     const interrupt = flow.frames.find((frame) => frame.entry === transfer.index + 1 && isInterrupt(frame));
-    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${place(start, symbols)} through its vector.` }];
+    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${codePlace(start, symbols)} through its vector.` }];
     // Several instructions in a row from a labelled place: the code itself is right and lacks its end.
     if (symbols.has(start) && index - transfer.index > 3) parts.push(`the program ran straight on from ${at(before, symbols)}: an RTS or JMP is missing there`);
-    else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
+    else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${codePlace(start, symbols)}`);
     const writers = Array.from({ length: transfer.step.size }, (_, offset) => lastWriter(flow, transfer.step.pc + offset, transfer.index)).filter((writer): writer is Executed => writer !== undefined);
     if (writers.length) parts.push(`that instruction was modified by ${writers.map((writer) => `${at(writer, symbols)}${writer.value === undefined ? "" : ` (=$${hex2(writer.value)})`}`).join(" and ")}`);
   }

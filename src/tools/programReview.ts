@@ -10,7 +10,9 @@ import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProj
 import { MANIFEST_FILE } from "../project/manifest.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
-import { reportRun, reportText, type RunReport } from "../testing/review/report.js";
+import { STANDS_STILL } from "../testing/review/pace.js";
+import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
+import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
@@ -20,6 +22,7 @@ import { withRunFolder } from "../testing/review/runFolder.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
 import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
+import { times } from "../testing/review/verdict.js";
 import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assembleWithTass } from "../testing/lint/tass.js";
@@ -28,7 +31,7 @@ import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./pr
 import { textResult } from "./responses.js";
 import { assembleWithDiagnostics, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
-import { parseSymbolFile, setProgramImage, setProgramSegments, setViceSymbols, type ProgramSegment } from "./translation/symbolRegistry.js";
+import { namesByAddress, parseSymbolFile, setProgramImage, setProgramSegments, setViceSymbols, type ProgramSegment } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 
 export interface CheckArgs {
@@ -166,9 +169,33 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   const plain = (text: string) => text.replace(/\$?[\d.,]+/g, "#").replace(/^Frame #: /, "");
   const known = new Set(first.faults.map(plain));
   const own = second.faults.filter((fault) => !known.has(plain(fault)));
-  const end = second.summary.startsWith("Checked") ? "" : ` ${second.summary}`;
-  if (own.length === 0) return [`${name}:${end || " no other fault"}.`.replace("..", ".")];
-  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => (fault.length > 240 ? `${fault.slice(0, 237)}...` : fault)).join(" ")}`];
+  const end = second.summary.startsWith("Checked") && !second.incomplete ? "" : ` ${second.summary}`;
+  const slower = lessActive(first, second, name);
+  if (own.length === 0) return slower ? [`${name}:${end} ${slower}`] : [`${name}:${end || " no other fault"}.`.replace("..", ".")];
+  const more = own.length - 2 + (second.more ?? 0);
+  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => shorten(fault, 240)).join(" ")}${more > 0 ? ` And ${times(more, "more fault")}.` : ""}${slower ? ` ${slower}` : ""}`];
+}
+
+/** So much less often, per frame, a loop or an interrupt must come round on one standard. */
+const LESS = 0.25;
+const ENOUGH = 20;
+
+/** What hardly ran on one of the standards although it did on the other: the program stands still there, or waits for something else. */
+function lessActive({ activity: first }: RunReport, { activity: second, faults }: RunReport, name: string): string | undefined {
+  if (!first || !second || first.frames === 0 || second.frames === 0 || faults.some((fault) => fault.startsWith(STANDS_STILL))) return undefined;
+  const other = name === "PAL" ? "NTSC" : "PAL";
+  for (const [kind, what] of [["loop", "The main loop, which waits at"], ["handler", "The interrupt handler"]] as const) {
+    const [here, there] = [second[kind]?.passes ?? 0, first[kind]?.passes ?? 0];
+    const [rate, rateThere] = [here / second.frames, there / first.frames];
+    const least = Math.min(rate, rateThere);
+    if (Math.max(here, there) < ENOUGH || least > Math.max(rate, rateThere) * LESS) continue;
+    const run = rate < rateThere ? second : first;
+    const { place } = (run === second ? first : second)[kind]!;
+    const stands = run.waits ? ` There the main program waits at ${run.waits.place} since frame ${run.waits.since}.` : "";
+    const often = (activity: typeof first) => `${times(activity[kind]?.passes ?? 0, "time")} on ${activity === second ? name : other}`;
+    return `${what} ${place}, came round ${often(run)}, but ${often(run === second ? first : second)}.${stands}`;
+  }
+  return undefined;
 }
 
 /** What the rules and the watched values show differently on the other standard. */
@@ -200,7 +227,7 @@ interface Checked { readonly result: ReviewRun; readonly report: RunReport; read
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
-  const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
+  const names = namesByAddress(built.symbols);
   if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
   const drive = await readDisk(args.disk, "$.disk");
   if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
@@ -293,6 +320,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const extra = [
     ...(built.note === undefined ? [] : [built.note]),
     ...(first.pilot ? [first.pilot.summary()] : []),
+    ...([...rules.map(({ when }) => when), ...watched].some((expression) => expression?.besideLabel) ? ["frame is the number of the frame here; the label of the program is @frame."] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
     ...(first.early.length > 0 ? [`${DID_NOT_WAIT}: script step ${first.early.join(", ")}.`] : []),
     ...(first.changes === undefined ? [] : [`Disk: ${first.changes}.`]),
@@ -302,7 +330,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(same.length > 0 ? [`Not shown, because the next picture is the same: ${same.join(", ")}.`] : []),
     ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
   ];
-  const text = reportText(first.report, extra, { known: knownFaults(args.path ?? "") });
+  const text = reportText(first.report, extra, { known: args.path === undefined ? new Set() : knownFaults(args.path) });
   const result = textResult(text);
   if (pictures.length === 0) return result;
   return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
@@ -345,7 +373,7 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
   const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
     ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
   })), {
-    prg: built.prg, patience: CASE_PATIENCE, place, size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    prg: built.prg, patience: CASE_PATIENCE, place, symbols: names, lineOf: (address) => built.lines.get(address), size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
     onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
   });
   const shots = results.flatMap((result) => result.shots);
@@ -354,7 +382,7 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
   return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.slice(0, MOST_SHOTS).map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
-/** The faults that earlier calls have explained, by the path of the program. */
+/** The faults that earlier calls have explained, by the path of the program. Two sources given as text may be two programs. */
 const explained = new Map<string, Set<string>>();
 function knownFaults(program: string): Set<string> {
   const known = explained.get(program) ?? new Set<string>();
@@ -379,8 +407,19 @@ export async function savePictures(pictures: ReviewRun["pictures"]): Promise<str
   return `Pictures (${names.length > MOST_SHOTS ? `the first ${MOST_SHOTS} are ` : ""}shown in this order; files in ${directory}): ${names.join(", ")}.`;
 }
 
-function judge({ replay, diagnoses, pictures, late, faults }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
+/** Why the program did not start, if so. RUN takes machine code at $0801 for a BASIC line and executes none of it. */
+function startFault({ replay, image, noStart }: ReviewRun, symbols: ReadonlyMap<number, string>): string | undefined {
+  if (noStart) return noStartText(noStart, image, symbols);
+  const { address, bytes } = image;
+  const unstarted = replay.completed > 0 && lacksLine(image) && !replay.ran(address, address + bytes.length);
+  return unstarted ? noLineText(image, symbols) : undefined;
+}
+
+export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
+  const { replay, diagnoses, pictures, late, image, faults } = run;
+  const [noStart, loads] = [startFault(run, symbols), loadsOver(image)];
   return reportRun({
+    ...(noStart === undefined ? {} : { noStart }), ...(loads === undefined ? {} : { loads }),
     replay, diagnoses, pictures, symbols, failures: [...faults, ...player.failures], expectations: player.expectations + faults.length, remaining: player.remaining,
     ...(late ? { cut: `not ${frames.toLocaleString("en-US")}, because the call took ${MOST_MS / 1000} s` } : {}),
     ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),

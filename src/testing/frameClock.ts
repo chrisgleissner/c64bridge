@@ -14,7 +14,8 @@ import { resolveAddress, UnknownLabelError } from "./assertions.js";
 import { ScenarioValidationError, type FrameClockSpec } from "./scenario.js";
 
 export type ResolvedFrameClock =
-  | { readonly kind: "address"; readonly address: number; readonly label: string; readonly counter?: { readonly address: number; readonly label: string } }
+  /** `end`: the last address of a range of which any instruction counts. */
+  | { readonly kind: "address"; readonly address: number; readonly end?: number; readonly label: string; readonly counter?: { readonly address: number; readonly label: string } }
   | { readonly kind: "raster"; readonly line: number };
 
 /** Highest raster line of a PAL frame (312 lines); an NTSC frame ends at 262. */

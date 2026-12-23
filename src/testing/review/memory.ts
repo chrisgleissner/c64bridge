@@ -23,7 +23,8 @@ export function judgeMemory(replay: Replay, symbols: Symbols): Judgement {
   const faults: Finding[] = [];
   const notes: Finding[] = [];
   const own = (pc: number) => !inSystem(pc, 7);
-  for (const { pc, address, value, cycle } of [...replay.strays.values()].filter((store) => own(store.pc)).slice(0, 2)) {
+  const strays = [...replay.strays.values()].filter((store) => own(store.pc));
+  for (const { pc, address, value, cycle } of strays.slice(0, 2)) {
     faults.push({ rank: RANK.memory, text: `The store at ${at(pc, symbols)} runs over its data into code: it wrote $${hex2(value)} to ${at(address, symbols)}, which was executed afterwards (frame ${frameAt(replay, cycle)}).` });
   }
   for (const { address, stored, changed, loaded, cycle } of [...replay.shared.values()].slice(0, 2)) {
@@ -39,5 +40,6 @@ export function judgeMemory(replay: Replay, symbols: Symbols): Judgement {
   for (const { pc, base, highest } of [...replay.overruns.values()].slice(0, 1)) {
     notes.push({ rank: RANK.memory, text: `The indexed store at ${at(pc, symbols)} begins at ${at(base, symbols)} in the program and writes behind its end, up to $${hex4(highest)}.` });
   }
-  return { faults, notes, measured: "no store into code, stack level" };
+  const more = Math.max(0, strays.length - 2) + Math.max(0, replay.shared.size - 2);
+  return { faults, notes, more, measured: "no store into code, stack level" };
 }

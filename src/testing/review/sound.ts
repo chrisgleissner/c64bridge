@@ -1,13 +1,16 @@
 /** Sound, from what the program writes to the SID: which voices play, notes beside the scale, gates, silence. */
 import { START } from "./pace.js";
-import type { Replay } from "./replay.js";
+import { inSystem, type Replay } from "./replay.js";
 import { at, median, percentile, RANK, times, type Finding, type Judgement, type Symbols } from "./verdict.js";
 import { hex2, hex4 } from "../../debugger/flow.js";
 
 /** A frequency that a voice held with its gate open. */
-interface Note { readonly voice: number; readonly frequency: number; readonly from: number; readonly frames: number; readonly pc: number; readonly wave: number }
+interface Note { readonly voice: number; readonly frequency: number; readonly from: number; readonly frames: number; readonly pc: number; readonly wave: number; readonly envelope: number }
 
 interface Voice { frequency: number; control: number; attack: number; sustain: number; pulse: number; since: number; pc: number; onsets: number; audible: boolean; heard: boolean; last: number; }
+
+/** Notes whose frequencies one piece of a player writes, low and high byte, are this close to each other. */
+const SAME_PLAYER = 16;
 
 /** The CPU clock drives the SID. */
 const CLOCK = { pal: 985_248, ntsc: 1_022_727 };
@@ -29,7 +32,7 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
     const voice = voices[index]!;
     const frames = (cycle - voice.since) / frameCycles;
     const wave = voice.control >> 4;
-    if ((voice.control & 9) === 1 && voice.frequency > 0 && wave > 0 && wave < 8 && frames >= HELD) notes.push({ voice: index, frequency: voice.frequency, from: voice.since, frames, pc: voice.pc, wave });
+    if ((voice.control & 9) === 1 && voice.frequency > 0 && wave > 0 && wave < 8 && frames >= HELD) notes.push({ voice: index, frequency: voice.frequency, from: voice.since, frames, pc: voice.pc, wave, envelope: voice.attack << 8 | voice.sustain });
   };
   for (let entry = 0; entry < sid.count; entry += 1) {
     const register = sid.register[entry]!;
@@ -71,24 +74,40 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
   return { notes, voices, volume: Math.max(volume, sid.count === 0 ? io[0x418]! & 15 : 0) };
 }
 
-/** Notes beside the scale that all other notes agree on, whatever the pitch of the whole tune is. */
-function wrongNotes(notes: readonly Note[], clock: number): Array<{ note: Note; cents: number; count: number }> {
-  if (notes.length < 8) return [];
-  const beside = notes.map((note) => (pitch(note.frequency, clock) * 100) % 100);
-  const angle = beside.map((cents) => (cents / 100) * 2 * Math.PI);
+interface Tuning {
+  /** Notes beside the scale that all other notes agree on, whatever the pitch of the whole tune is. */
+  readonly wrong: Array<{ note: Note; cents: number; count: number; voices: ReadonlySet<number> }>;
+  /** Voices, from 0, with held notes that were not compared with a scale. */
+  readonly open: readonly number[];
+}
+
+/**
+ * The scale comes from the different notes and not from how often each is played, so one wrong entry of a table is found
+ * also when the tune uses it all the time. A note counts as wrong only among right ones of the same instrument in its
+ * voice, written at the same place: a sound effect has a pitch of its own.
+ */
+function judgeTuning(notes: readonly Note[], clock: number): Tuning {
+  const voices = [...new Set(notes.map(({ voice }) => voice))].sort();
+  const pitches = [...new Set(notes.map(({ frequency }) => frequency))];
+  const beside = new Map(pitches.map((frequency) => [frequency, (pitch(frequency, clock) * 100) % 100]));
   // A few wrong notes must not move the scale: the direction with most notes within a sixth of a semitone.
-  const near = (left: number, right: number) => Math.abs((((left - right + 50) % 100) + 100) % 100 - 50);
-  const tuning = beside.map((cents) => ({ cents, agree: beside.filter((other) => near(other, cents) <= 15).length })).sort((left, right) => right.agree - left.agree)[0]!;
-  if (angle.length === 0 || tuning.agree < notes.length * 0.75 || new Set(notes.map(({ frequency }) => frequency)).size < 4) return [];
-  const centre = median(beside.filter((cents) => near(cents, tuning.cents) <= 15).map((cents) => tuning.cents + ((((cents - tuning.cents + 50) % 100) + 100) % 100) - 50));
-  const wrong = new Map<number, { note: Note; cents: number; count: number }>();
-  notes.forEach((note, index) => {
-    const cents = (((beside[index]! - centre + 50) % 100) + 100) % 100 - 50;
-    if (Math.abs(cents) < WRONG) return;
+  const apart = (left: number, right: number) => (((left - right + 50) % 100) + 100) % 100 - 50;
+  const near = (cents: number) => [...beside.values()].filter((other) => Math.abs(apart(other, cents)) <= 15);
+  const agreed = [...beside.values()].map(near).reduce((left, right) => (right.length > left.length ? right : left), []);
+  if (notes.length < 8 || agreed.length < 4 || agreed.length < pitches.length * 0.75) return { wrong: [], open: voices };
+  const centre = agreed[0]! + median(agreed.map((cents) => apart(cents, agreed[0]!)));
+  const right = notes.filter(({ frequency }) => Math.abs(apart(beside.get(frequency)!, centre)) < WRONG);
+  const wrong = new Map<number, { note: Note; cents: number; count: number; voices: Set<number> }>();
+  const open = new Set<number>();
+  for (const note of notes) {
+    const cents = apart(beside.get(note.frequency)!, centre);
+    if (Math.abs(cents) < WRONG) continue;
+    const alike = right.filter((other) => other.voice === note.voice && other.wave === note.wave && other.envelope === note.envelope && Math.abs(other.pc - note.pc) <= SAME_PLAYER);
+    if (new Set(alike.map(({ frequency }) => frequency)).size < 3) { open.add(note.voice); continue; }
     const known = wrong.get(note.frequency);
-    if (known) known.count += 1; else wrong.set(note.frequency, { note, cents, count: 1 });
-  });
-  return [...wrong.values()].filter(({ note, count }) => count > 1 || note.frames >= 8);
+    if (known) { known.count += 1; known.voices.add(note.voice); } else wrong.set(note.frequency, { note, cents, count: 1, voices: new Set([note.voice]) });
+  }
+  return { wrong: [...wrong.values()].filter(({ note, count }) => count > 1 || note.frames >= 8), open: [...open].sort() };
 }
 
 /** Interrupts, by their handler, and -1 for the main program, that write to the SID in most frames: they play the music. */
@@ -124,6 +143,30 @@ function unevenCalls(replay: Replay): { first: number; from: number; to: number 
   return to < 3 && median(intervals) > 0.3 && to - from > 0.3 && intervals.filter((interval) => Math.abs(interval - Math.round(interval)) > 0.12).length > intervals.length * 0.3 ? { first: calls[0]!, from, to } : undefined;
 }
 
+/**
+ * Notes that a main program without any clock starts at intervals which differ although one instruction starts them. That
+ * can be a tune with an uneven tempo, or effects that come when something happens.
+ */
+function unclocked(replay: Replay): { pc: number; notes: number; from: number; to: number } | undefined {
+  const { sid, frameCycles, waits, handlers } = replay;
+  if (replay.clockReads > 10 || [...waits.values()].some(({ left }) => left.length > 2) || [...handlers.keys()].some((pc) => !inSystem(pc, 7))) return undefined;
+  const starts = new Map<number, number[]>();
+  for (let index = 0; index < sid.count; index += 1) {
+    if (sid.register[index]! % 7 !== 4 || sid.register[index]! > 18 || (sid.value[index]! & 1) === 0 || (sid.old[index]! & 1) !== 0) continue;
+    const pc = sid.pc[index]!;
+    if (sid.interrupt[index]! < 0 && !inSystem(pc, 7)) starts.set(pc, [...starts.get(pc) ?? [], sid.cycle[index]!]);
+  }
+  for (const [pc, cycles] of starts) {
+    const intervals = cycles.slice(1).map((cycle, index) => (cycle - cycles[index]!) / frameCycles);
+    if (intervals.length < 16) continue;
+    const [from, to] = [percentile(intervals, 0.1), percentile(intervals, 0.9)];
+    // Longer notes are a whole number of shorter ones; without a clock the lengths lie anywhere between.
+    const other = intervals.filter((interval) => { const units = interval / from; return Math.abs(units - Math.round(units)) > 0.06; });
+    if (to - from > 0.3 && other.length > intervals.length * 0.4) return { pc, notes: cycles.length, from, to };
+  }
+  return undefined;
+}
+
 export function judgeSound(replay: Replay, symbols: Symbols): Judgement {
   const faults: Finding[] = [];
   const notes: Finding[] = [];
@@ -147,11 +190,15 @@ export function judgeSound(replay: Replay, symbols: Symbols): Judgement {
       notes.push({ rank: RANK.sound, text: `${name} sounds without a change since frame ${replay.frameOf(voice.last)}: its gate is still open.` });
     }
   }
-  for (const { note, cents, count } of wrongNotes(played, clock).slice(0, 2)) {
+  const { wrong, open } = judgeTuning(played, clock);
+  for (const { note, cents, count, voices: on } of wrong.slice(0, 2)) {
     const nearest = Math.round(pitch(note.frequency, clock) - cents / 100);
-    fault(`Voice ${note.voice + 1} is out of tune: frequency $${hex4(note.frequency)} is ${Math.abs(Math.round(cents))} cents ${cents > 0 ? "above" : "below"} ${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12)}, ${times(count, "time")}, first in frame ${replay.frameOf(note.from)} (written at ${at(note.pc, symbols)}). The other notes agree with each other.`);
+    fault(`Voice ${note.voice + 1} is out of tune: frequency $${hex4(note.frequency)} is ${Math.abs(Math.round(cents))} cents ${cents > 0 ? "above" : "below"} ${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12)}, ${times(count, "time")}${on.size > 1 ? ` on voice ${[...on].map((voice) => voice + 1).sort().join(", ")}` : ""}, first in frame ${replay.frameOf(note.from)} (written at ${at(note.pc, symbols)}). The other notes agree with each other.`);
   }
   const uneven = unevenCalls(replay);
   if (uneven) fault(`The tempo varies: the main program writes to the SID at intervals from ${uneven.from.toFixed(1)} to ${uneven.to.toFixed(1)} frames. Call the player once per frame, from a raster interrupt or behind a wait for one line.`);
-  return { faults, notes, measured: `sound on voice ${sounding.map(({ index }) => index + 1).join(", ")} (${times(played.length, "held note")})` };
+  const tempo = uneven ? undefined : unclocked(replay);
+  if (tempo) notes.push({ rank: RANK.sound, text: `Tempo not judged: the main program starts notes ${tempo.from.toFixed(1)} to ${tempo.to.toFixed(1)} frames apart (${times(tempo.notes, "note")}, at ${at(tempo.pc, symbols)}) and looks at no raster line, interrupt or timer. A tune played like this is uneven: call its player from a raster interrupt or once per frame.` });
+  const tuning = played.length === 0 ? "" : open.length > 0 ? `, tuning of voice ${open.map((voice) => voice + 1).join(", ")} not judged` : wrong.length > 0 ? "" : ", in tune";
+  return { faults, notes, more: Math.max(0, wrong.length - 2), measured: `sound on voice ${sounding.map(({ index }) => index + 1).join(", ")} (${times(played.length, "held note")}${tuning})` };
 }

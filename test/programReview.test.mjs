@@ -24,17 +24,18 @@ for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   });
 }
 
-test("a sprite that repeats every sixth picture is a fault on PAL, and the speed of PAL on NTSC", () => {
+test("a sprite that repeats every sixth picture is a remark on PAL, and has the speed of PAL on NTSC", () => {
   // It moves in five of six frames. The model runs with the frame of PAL; the report gets the timing of each standard.
   const { bad } = CHECKED.uneven_sprite;
-  const sixth = bad.replace(" inc tick\n lda tick\n and #15\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
+  const sixth = bad.replace(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
   assert.notEqual(sixth, bad);
   const texts = (source, timing) => {
     const { replay, input } = judged(source);
     const report = reportRun({ replay: Object.create(replay, { timing: { value: timing } }), diagnoses: [], pictures: [], symbols: input.symbols });
-    return report.faults.join("\n");
+    return [...report.faults, ...report.notes].join("\n");
   };
-  assert.match(texts(sixth, PAL), /the motion is uneven/);
+  assert.match(texts(sixth, PAL), /rests once in 6 frames: a wanted rhythm, or an uneven motion/);
+  assert.match(texts(sixth, NTSC), /the speed of a PAL one/);
   assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
   assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
 });
@@ -85,9 +86,13 @@ test("a loop that waits for the drive has missed no frame", () => {
   // Every third frame, but three passes take five frames more; `serial` has the frames in which the KERNAL used the bus.
   const left = [];
   for (let frame = 30, pass = 0; pass < 40; pass += 1) { left.push(frame * 100 + 5); frame += pass % 12 === 11 ? 8 : 3; }
-  const replay = (serial) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left }]]), frameOf: (cycle) => Math.floor(cycle / 100), serial: new Set(serial) });
+  const replay = (serial, polled = []) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left, came: left }]]), frameOf: (cycle) => Math.floor(cycle / 100), readsOf: () => new Set(), keysTaken: [], serial: new Set(serial), polled: new Map(polled), screen: { off: [], drawn: new Map() } });
   assert.equal(frameLoops(replay([]))[0].late.length, 3);
   assert.equal(frameLoops(replay(left.map((cycle) => Math.floor(cycle / 100) + 1)))[0].late.length, 0);
+  // A loader of the program's own that reads $DD00 for a good part of the pass, and one that only looks at it now and then.
+  const polled = (cycles) => frameLoops(replay([], left.map((cycle) => [Math.floor(cycle / 100) + 1, cycles])))[0].late.length;
+  assert.equal(polled(90 * 3), 0);
+  assert.equal(polled(20), 3);
 });
 
 test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {

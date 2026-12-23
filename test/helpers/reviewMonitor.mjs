@@ -42,12 +42,14 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   let checkpoints = 0;
   /** The CPU stops at these addresses in a batch. */
   const places = new Map();
+  /** The checkpoint that stops the CPU at each BRK. */
+  let brk;
   let known = 0;
   let started = false;
   const { history } = machine;
   const io = () => machine.read().io;
   const frameNumber = () => Math.floor(machine.cpu.cycles / 19656);
-  const toNextFrame = () => { const frame = frameNumber(); do machine.step(); while (frameNumber() === frame && !machine.cpu.jammed && !places.has(machine.cpu.pc)); };
+  const toNextFrame = () => { const frame = frameNumber(); do machine.step(); while (frameNumber() === frame && !machine.cpu.jammed && !places.has(machine.cpu.pc) && !(brk !== undefined && machine.next() === 0)); };
   let batches = 0;
   let inBatch = false;
   const monitor = {
@@ -68,8 +70,8 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     batch(fn) { inBatch = true; batches += 1; try { return fn(); } finally { inBatch = false; } },
     banksAvailable: async () => [{ id: 0, name: "cpu" }, { id: 0, name: "default" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }],
     checkpointCreate: async ({ start }) => { checkpoints += 1; places.set(start, checkpoints); log.push(`checkpoint ${start.toString(16)}`); return { id: checkpoints }; },
-    checkpointDelete: async (id) => { log.push(`delete ${id}`); for (const [start, known] of places) if (known === id) places.delete(start); },
-    checkpointSetCondition: async () => {},
+    checkpointDelete: async (id) => { log.push(`delete ${id}`); for (const [start, known] of places) if (known === id) places.delete(start); if (id === brk) brk = undefined; },
+    checkpointSetCondition: async (id, condition) => { if (condition === "@cpu:(PC) == $00") { brk = id; places.delete(0); } },
     // The program is typed in and runs to its first instruction, where the model stands already.
     async exitMonitor() {
       // Before the start the machine stands at the BASIC prompt.
