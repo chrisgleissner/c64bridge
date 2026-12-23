@@ -5,16 +5,11 @@ import {
   type OperationHandlerMap,
   type OperationMap,
 } from "../types.js";
-import { booleanSchema, literalSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
+import { booleanSchema, literalSchema, objectSchema, optionalSchema, stringSchema, type Schema, listed } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { buildProject, detectTools, initProject, resolveProjectDir } from "../../project/build.js";
 import { readLedger } from "../../project/ledger.js";
-
-/** Publishes a short JSON schema in tools/list and keeps the full validation of `schema`. */
-function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, path) => schema.parse(value, path) };
-}
 
 const dirSchema = listed(stringSchema({ minLength: 1, maxLength: 4096 }), { type: "string" });
 

@@ -24,6 +24,20 @@ function createSchema<T>(jsonSchema: JsonSchema, parser: Parser<T>): Schema<T> {
   };
 }
 
+/** The complete schemas of those that tools/list shows shortened. */
+const completeSchemas = new WeakMap<JsonSchema, JsonSchema>();
+
+/** The schema with all types and limits, for the help. */
+export const completeSchema = (schema: JsonSchema): JsonSchema => completeSchemas.get(schema) ?? schema;
+
+/** Shows a short schema in tools/list, and keeps the validation of `schema` and its types for the help. */
+export function listed<T>(schema: Schema<T>, jsonSchema: JsonSchema, complete = completeSchema(schema.jsonSchema)): Schema<T> {
+  // A copy, because several arguments can share one short schema.
+  const shown = { ...jsonSchema };
+  completeSchemas.set(shown, complete);
+  return { jsonSchema: shown, parse: (value, path) => schema.parse(value, path) };
+}
+
 function ensureType(
   condition: boolean,
   message: string,
@@ -356,6 +370,10 @@ export function optionalSchema<T>(schema: Schema<T>, defaultValue?: T): Schema<T
     ...(optionalType ? { type: optionalType } : {}),
     ...(resolvedDefault !== undefined ? { default: resolvedDefault } : {}),
   };
+
+  if (completeSchemas.has(baseSchema)) {
+    completeSchemas.set(jsonSchema, { ...completeSchema(baseSchema), ...(resolvedDefault !== undefined ? { default: resolvedDefault } : {}) });
+  }
 
   return createSchema<T | undefined>(jsonSchema, (value, path) => {
     if (value === undefined || value === null) {

@@ -26,3 +26,18 @@ export function different<T extends { readonly picture: BorderFrame }>(pictures:
     return !next || next.width !== picture.width || next.height !== picture.height || !Buffer.from(next.pixels.buffer, next.pixels.byteOffset, next.pixels.length).equals(Buffer.from(picture.pixels.buffer, picture.pixels.byteOffset, picture.pixels.length));
   });
 }
+
+const WIDEST = 760;
+
+/** The part `[left, top, width, height]` of a picture, each pixel as a square of the largest size that fits. */
+export function enlarge({ width, height, pixels }: BorderFrame, [left = 0, top = 0, wide = width, high = height]: readonly number[]): BorderFrame {
+  const x = Math.min(left, width - 1), y = Math.min(top, height - 1);
+  const w = Math.max(1, Math.min(wide, width - x)), h = Math.max(1, Math.min(high, height - y));
+  const scale = Math.max(1, Math.min(8, Math.floor(WIDEST / w), Math.floor(WIDEST / h)));
+  const out = new Uint8Array(w * h * scale * scale);
+  for (let row = 0; row < h * scale; row += 1) {
+    const from = (y + Math.floor(row / scale)) * width + x;
+    for (let column = 0; column < w * scale; column += 1) out[row * w * scale + column] = pixels[from + Math.floor(column / scale)]!;
+  }
+  return { width: w * scale, height: h * scale, pixels: out };
+}

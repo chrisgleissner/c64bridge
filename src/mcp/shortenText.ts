@@ -14,7 +14,9 @@ export interface ShortenedText {
 
 const cutLine = (line: string, limit: number): string => {
   if (line.length <= limit) return line;
-  const keep = Math.max(1, limit - 24);
+  const most = Math.max(1, limit - 24);
+  // An emoji takes two units: a cut between them leaves two unreadable ones.
+  const keep = most - (/[\uD800-\uDBFF]/.test(line[most - 1]!) ? 1 : 0);
   return `${line.slice(0, keep)}... (+${line.length - keep} characters)`;
 };
 

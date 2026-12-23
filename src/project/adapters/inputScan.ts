@@ -53,43 +53,75 @@ function resolveInclude(projectDir: string, fromDir: string, requested: string):
   }
 }
 
+export interface InputUse {
+  readonly name: string;
+  readonly rest: string;
+  /** A function call: the file stands in parentheses. */
+  readonly call?: boolean;
+}
+
+export interface CheckInputsOptions {
+  /** Whether a file outside the project directory may be read as well; `real` has no symbolic links. Default: none may. */
+  readonly permits?: (real: string) => boolean;
+  /** Directories in which the assembler looks for a file that is not beside the including one, in this order. */
+  readonly search?: readonly string[];
+  /** The name of a file for messages. Default: the path in the project directory. */
+  readonly nameOf?: (file: string) => string;
+  /** A line that ends in a backslash goes on in the next one. */
+  readonly continued?: boolean;
+}
+
 export interface InputDirective {
-  /**
-   * Matches one source line. Group 1 is the directive name without the dot, group 2 the rest of the line
-   * (starting with the file argument).
-   */
-  pattern: RegExp;
+  /** What a source line reads: the directive or function name without a dot, and the text behind it, which begins with the file argument. */
+  uses(line: string): Iterable<InputUse>;
   /** Lower-case names of directives that read binary data; their files are checked but not scanned further. */
   binary: ReadonlySet<string>;
+}
+
+/** The lines with their numbers; with `continued` a line and those that continue it are one, with the number of the first. */
+function* sourceLines(text: string, continued: boolean): Generator<{ number: number; text: string }> {
+  const lines = text.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const number = index + 1;
+    let line = lines[index]!;
+    while (continued && line.endsWith("\\") && index + 1 < lines.length) line = line.slice(0, -1) + lines[index += 1]!;
+    yield { number, text: line };
+  }
 }
 
 /**
  * Refuses sources that read files outside the project directory, for assemblers that resolve `.include` and
  * binary-include directives themselves (64tass, ca65). Every directive in the `roots` and in the files they
  * include must take a plain string literal as its first argument; the file it names (relative to the including
- * file) must exist inside the project directory after links are resolved. Limitation: the scan is textual. A path
+ * file, else to a directory of `search`) must lie inside the project directory after links are resolved. The result
+ * tells whether every named file was found. Limitation: the scan is textual. A path
  * built by an expression, a macro parameter or a symbol is refused because it cannot be checked, and a directive
  * in a skipped conditional branch is checked as well.
  */
-export function checkProjectInputs(projectDir: string, roots: readonly string[], directive: InputDirective): void {
+export function checkProjectInputs(projectDir: string, roots: readonly string[], directive: InputDirective, options: CheckInputsOptions = {}): { complete: boolean } {
+  const permits = (real: string) => isWithin(projectDir, real) || options.permits?.(real) === true;
   const seen = new Set<string>();
+  let complete = true;
   const visit = (file: string, depth: number): void => {
     if (seen.has(file)) return;
     seen.add(file);
     if (seen.size > MAX_SCANNED_FILES || depth > MAX_INCLUDE_DEPTH) throw new ToolValidationError("The sources include too many files or nest includes too deeply.", { path: "$.sources" });
-    const rel = path.relative(projectDir, file);
-    for (const [index, line] of fs.readFileSync(file, "utf8").split(/\r?\n/).entries()) {
-      const m = directive.pattern.exec(line);
-      if (!m) continue;
-      const name = m[1]!.toLowerCase();
-      const where = `${rel}:${index + 1}`;
-      const literal = /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:,|;|$)/.exec(m[2]!);
-      if (!literal) throw new ToolValidationError(`${where}: .${name} must name its file with a plain string literal; an expression cannot be checked.`, { path: where });
-      const requested = literal[1] ?? literal[2]!;
-      const real = resolveInclude(projectDir, path.dirname(file), requested);
-      if (real === undefined) continue;
-      if (!isWithin(projectDir, real.path)) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
-      if (real.exists && !directive.binary.has(name) && fs.statSync(real.path).isFile()) visit(real.path, depth + 1);
+    const rel = options.nameOf?.(file) ?? path.relative(projectDir, file);
+    for (const { number, text } of sourceLines(fs.readFileSync(file, "utf8"), options.continued === true)) {
+      for (const { name, rest, call } of directive.uses(text)) {
+        const where = `${rel}:${number}`;
+        const literal = (call ? /^\s*(?:"([^"]*)"|'([^']*)')\s*[,)]/ : /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:,|;|$)/).exec(rest);
+        if (!literal) throw new ToolValidationError(`${where}: ${call ? `${name}()` : `.${name}`} must name its file with a plain string literal; an expression cannot be checked.`, { path: where });
+        const requested = literal[1] ?? literal[2]!;
+        // The assembler reads the first file that exists. Without one, no directory may lead to a place outside.
+        const places = [path.dirname(file), ...(options.search ?? [])].map((directory) => resolveInclude(projectDir, directory, requested));
+        const found = places.find((place) => place?.exists);
+        for (const place of found ? [found] : places) {
+          if (place && !permits(place.path)) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
+        }
+        if (!found) complete = false;
+        else if (!directive.binary.has(name) && fs.statSync(found.path).isFile()) visit(found.path, depth + 1);
+      }
     }
   };
   for (const root of roots) {
@@ -97,4 +129,5 @@ export function checkProjectInputs(projectDir: string, roots: readonly string[],
     if (!isWithin(projectDir, real)) throw new ToolValidationError(`${root} is outside the project directory.`, { path: "$.sources" });
     visit(real, 0);
   }
+  return { complete };
 }

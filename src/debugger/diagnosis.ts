@@ -7,7 +7,7 @@ import { summarizeWrites } from "./writes.js";
 import { readBasic, type BasicReport } from "./basic.js";
 import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isPossibleOnly, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
-import { cyclesPerFrame, PAL } from "./timeline.js";
+import { cyclesPerFrame, NTSC, PAL } from "./timeline.js";
 import { findHints } from "./hints.js";
 import { describeVic } from "./vic.js";
 import { interruptSources, pendingInterrupts, type ChipState } from "./chips.js";
@@ -111,8 +111,9 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     const silent = sources?.irq.length === 0 && sources.nmi.length === 0 ? " No interrupt source is enabled in the VIC or the CIAs." : "";
     faults.unshift({ kind: "hang", text: loop.hang + silent });
   }
-  if (input.chips && input.chips.vicMask & 1 && input.chips.rasterLine > 311) {
-    faults.push({ kind: "raster_line_unreachable", text: `The raster interrupt waits for line ${input.chips.rasterLine}, which does not exist ($D012 and bit 7 of $D011): it never comes.` });
+  const { lines } = frameCycles === cyclesPerFrame(NTSC) ? NTSC : PAL;
+  if (input.chips && input.chips.vicMask & 1 && input.chips.rasterLine >= lines) {
+    faults.push({ kind: "raster_line_unreachable", text: `The raster interrupt waits for line ${input.chips.rasterLine}, which does not exist${lines === NTSC.lines ? " on NTSC" : ""} ($D012 and bit 7 of $D011): it never comes.` });
   }
   const nmiPending = input.chips !== undefined && (input.chips.cia2.mask & input.chips.cia2.pending) !== 0 && !flow.frames.some((frame) => frame.kind === "nmi");
   const vector = memory[1]! & 2 ? 0x0318 : 0xfffa;

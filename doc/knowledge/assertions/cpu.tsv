@@ -37,6 +37,7 @@ CPU-031	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03
 CPU-032	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-033	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-034	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	ds also accepted
+CPU-034b	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-22	the bytes are compared with 64tass in test/assemblerSourceSyntax.test.mjs
 CPU-035	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-036	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler's own PETSCII rule
 CPU-037	test	bridge,c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	

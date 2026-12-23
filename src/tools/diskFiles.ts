@@ -23,7 +23,7 @@ const MAX_ROM_BYTES = 0x20002;
 /** Bytes of a file that a result without outputPath shows. */
 const SHOWN_BYTES = 1024;
 
-type SourceFile = { path: string; name?: string; type?: string };
+export type SourceFile = { path: string; name?: string; type?: string };
 
 export const buildImageArgsSchema = objectSchema<{ path: string; files: readonly SourceFile[]; diskname: string; overwrite: boolean }>({
   description: "Write a D64, CRT or PRG on this host.",
@@ -78,7 +78,7 @@ async function writeOutput(output: string, bytes: Uint8Array, overwrite: boolean
   return target;
 }
 
-function valid<T>(argument: string, read: () => T): T {
+export function valid<T>(argument: string, read: () => T): T {
   try {
     return read();
   } catch (error) {
@@ -86,7 +86,7 @@ function valid<T>(argument: string, read: () => T): T {
   }
 }
 
-async function readInput(file: string, maxBytes: number, argument: string): Promise<Buffer> {
+export async function readInput(file: string, maxBytes: number, argument: string): Promise<Buffer> {
   try {
     return await readHostFile(file, { maxBytes });
   } catch (error) {
@@ -104,7 +104,7 @@ async function buildCartridgeImage(args: ReturnType<typeof buildImageArgsSchema.
   for (const [index, { path: source, name, type }] of (args.files ?? []).entries()) {
     if (name !== undefined || type !== undefined) throw new ToolValidationError("A cartridge has no file names or types: give the path only", { path: `$.files[${index}]` });
     const bytes = await readInput(source, MAX_ROM_BYTES, `$.files[${index}].path`);
-    const compiled = await compileSource(source, bytes);
+    const compiled = await compileSource(source, bytes, ctx.signal);
     if (!compiled && sourceAdvice(source, bytes)) throw new ToolValidationError(`${path.basename(source)} is source text, not a ROM image; assembly sources end in .asm.`, { path: `$.files[${index}].path` });
     if (compiled) warnings.push(...compiled.warnings);
     files.push(compiled ? { name: path.basename(source), bytes: compiled.prg, prg: true } : { name: path.basename(source), bytes });
@@ -123,10 +123,10 @@ async function buildCartridgeImage(args: ReturnType<typeof buildImageArgsSchema.
 const hex4 = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** One source as a PRG file. */
-async function buildPrg(args: ReturnType<typeof buildImageArgsSchema.parse>): Promise<ToolRunResult> {
+async function buildPrg(args: ReturnType<typeof buildImageArgsSchema.parse>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const [source, ...others] = args.files ?? [];
   const compiled = source && others.length === 0 && source.name === undefined && source.type === undefined
-    ? await compileSource(source.path, await readInput(source.path, MAX_SOURCE_BYTES, "$.files[0].path")) : undefined;
+    ? await compileSource(source.path, await readInput(source.path, MAX_SOURCE_BYTES, "$.files[0].path"), ctx.signal) : undefined;
   if (!compiled) throw new ToolValidationError("A .prg file is written from one BASIC or assembly source: files: [{path}] with a text file that ends in .bas or .asm. c64_project builds C, other assemblers and several files.", { path: "$.files" });
   const { prg, entry, warnings } = compiled;
   const load = prg.readUInt16LE(0);
@@ -141,24 +141,9 @@ async function buildPrg(args: ReturnType<typeof buildImageArgsSchema.parse>): Pr
 export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const args = buildImageArgsSchema.parse(rawArgs);
   if (/\.crt$/i.test(args.path)) return buildCartridgeImage(args, ctx);
-  if (/\.prg$/i.test(args.path)) return buildPrg(args);
+  if (/\.prg$/i.test(args.path)) return buildPrg(args, ctx);
   if (!/\.d64$/i.test(args.path)) throw new ToolValidationError("build_image writes D64, CRT and PRG files; give a path that ends in .d64, .crt or .prg", { path: "$.path" });
-  const files: NewDiskFile[] = [];
-  const warnings: string[] = [];
-  const start: Record<string, string> = {};
-  for (const [index, { path: source, name, type }] of (args.files ?? []).entries()) {
-    const extension = path.extname(source).toLowerCase();
-    const bytes = await readInput(source, MAX_SOURCE_BYTES, `$.files[${index}].path`);
-    const compiled: CompiledSource | undefined = type === undefined || type === "prg" ? await compileSource(source, bytes) : undefined;
-    const file = {
-      name: name ?? path.basename(source, path.extname(source)),
-      type: (type ?? (compiled || extension === ".prg" || extension === ".bas" ? "prg" : extension === ".usr" ? "usr" : "seq")).toUpperCase() as NewDiskFile["type"],
-      bytes: compiled?.prg ?? bytes,
-    };
-    files.push(file);
-    if (compiled) warnings.push(...compiled.warnings);
-    if (compiled?.sys !== undefined) start[file.name.toUpperCase()] = `LOAD"${file.name.toUpperCase()}",8,1 then SYS ${compiled.sys}`;
-  }
+  const { files, warnings, start } = await readSourceFiles(args.files ?? [], "$.files", ctx.signal);
   valid("$.diskname", () => buildD64({ title: args.diskname, files: [] }));
   const image = valid("$.files", () => buildD64({ title: args.diskname, files }));
   const target = await writeOutput(args.path, image, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path));
@@ -173,6 +158,27 @@ export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExec
     ...(attached ? { note: "Drive 8 still works on the image that this file replaced: mount it again." }
       : ctx.platform.id === "vice" ? {} : { note: "Mount it with location: \"host\"." }),
   }, { success: true });
+}
+
+/** The files of this host as files of a disk; a BASIC or assembly source is compiled. */
+export async function readSourceFiles(sources: readonly SourceFile[], argument: string, signal?: AbortSignal): Promise<{ files: NewDiskFile[]; warnings: string[]; start: Record<string, string> }> {
+  const files: NewDiskFile[] = [];
+  const warnings: string[] = [];
+  const start: Record<string, string> = {};
+  for (const [index, { path: source, name, type }] of sources.entries()) {
+    const extension = path.extname(source).toLowerCase();
+    const bytes = await readInput(source, MAX_SOURCE_BYTES, `${argument}[${index}].path`);
+    const compiled: CompiledSource | undefined = type === undefined || type === "prg" ? await compileSource(source, bytes, signal) : undefined;
+    const file = {
+      name: name ?? path.basename(source, path.extname(source)),
+      type: (type ?? (compiled || extension === ".prg" || extension === ".bas" ? "prg" : extension === ".usr" ? "usr" : "seq")).toUpperCase() as NewDiskFile["type"],
+      bytes: compiled?.prg ?? bytes,
+    };
+    files.push(file);
+    if (compiled) warnings.push(...compiled.warnings);
+    if (compiled?.sys !== undefined) start[file.name.toUpperCase()] = `LOAD"${file.name.toUpperCase()}",8,1 then SYS ${compiled.sys}`;
+  }
+  return { files, warnings, start };
 }
 
 export async function readImage(rawArgs: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> {

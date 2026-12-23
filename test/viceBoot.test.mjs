@@ -221,6 +221,14 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, display: process.env.DISPLAY ?? null }) + "\\n");
 if (${crashInConsole} && args.includes("-console")) process.kill(process.pid, "SIGABRT");
 else net.createServer((s) => s.on("data", () => {})).listen(Number(args[args.indexOf("-binarymonitoraddress") + 1].split(":")[1]), "127.0.0.1");
+// The text monitor notes its lines and answers a print.
+const text = args.indexOf("-remotemonitoraddress");
+if (text > 0) net.createServer((s) => s.on("data", (data) => {
+  for (const line of data.toString().split("\\n").filter(Boolean)) {
+    if (line.startsWith("print $")) s.write("\\t" + parseInt(line.slice(7), 16) + "\\n(C:$e5cf) ");
+    else fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ line }) + "\\n");
+  }
+})).listen(Number(args[text + 1].split(":").at(-1)), "127.0.0.1");
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "package.json"), "{\"type\":\"module\"}");
   const names = ["FORCE_XVFB", "DISABLE_XVFB", "VICE_HEADLESS", "DISPLAY", "WAYLAND_DISPLAY"];
@@ -255,6 +263,18 @@ test("a VICE that nobody sees starts without a window, and a visible one with it
   assert.equal(shown.args[0], "-default");
   assert.ok(!shown.args.includes("-console") && !shown.args.includes("+refreshonbreak"));
   assert.equal(shown.display, ":0");
+});
+
+test("a VICE that a signal ends after the monitor was asked to end it does not change the next start", linux, async (t) => {
+  const { startViceProcess } = await import("../src/vice/process.js");
+  const { binary, starts } = fakeEmulator(t);
+  const start = async () => await startViceProcess({ binary, host: "127.0.0.1", port: await freePort(), warp: false });
+  const first = await start();
+  first.expectExit();
+  first.process.kill("SIGSEGV");
+  await new Promise((resolve) => first.process.once("exit", resolve));
+  await (await start()).stop();
+  assert.deepEqual(starts().map(({ args }) => args[0]), ["-console", "-console"]);
 });
 
 test("the boot without the test of the RAM leaves the same memory as the whole boot (real VICE)", { skip: !realVice }, async () => {
@@ -350,13 +370,19 @@ test("a second VICE runs beside the first with its settings and ends after the c
   const withNewClient = ViceBackend.prototype.withNewClient;
   t.after(() => { Object.assign(ViceBackend.prototype, { waitForBootedMachine, withNewClient }); });
   ViceBackend.prototype.waitForBootedMachine = async () => {};
-  ViceBackend.prototype.withNewClient = async function (fn) { await this.ensureProcess(); return fn({ port: this.port }); };
+  ViceBackend.prototype.withNewClient = async function (fn) { await this.ensureProcess(); return fn({ port: this.port, info: async () => {} }); };
   const inside = await backend.withSecondEmulator({ args: ["-ntsc"] }, async (client) => ({ port: client.port, processes: processes() }));
   assert.notEqual(inside.port, backend.port);
   assert.deepEqual(inside.processes.filter((key) => !before.includes(key)), [`127.0.0.1:${inside.port}`]);
   assert.deepEqual(processes(), before);
   assert.ok(starts()[0].args.includes("-ntsc"));
   await assert.rejects(() => backend.withSecondEmulator({}, async () => { throw new Error("no"); }), /no/);
+  assert.equal(await backend.withSecondEmulator({}, async (_client, tools) => tools.attachDisk), undefined);
+  // One that changes disks has a text monitor on a port of its own.
+  const attached = await backend.withSecondEmulator({ changesDisks: true }, async (_client, tools) => { await tools.attachDisk("/tmp/a.d64"); await tools.attachDisk(""); return "done"; });
+  assert.equal(attached, "done");
+  assert.deepEqual(starts().flatMap(({ line }) => line ?? []), ['attach "/tmp/a.d64" 8', "detach 8"]);
+  assert.match(starts().filter(({ args }) => args).at(-1).args.join(" "), /-remotemonitor -remotemonitoraddress ip4:\/\/127\.0\.0\.1:\d+/);
   assert.deepEqual(processes(), before);
   process.env.VICE_TEST_TARGET = "mock";
   await assert.rejects(() => new ViceBackend({ host: "127.0.0.1", port: 6502 }).withSecondEmulator({}, async () => {}), /only be started where this server starts VICE/);

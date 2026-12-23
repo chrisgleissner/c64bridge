@@ -26,6 +26,16 @@ test("an expression reads labels, words and arrays, and calculates with the prec
   ]) assert.equal(value(source, bytes, 43), expected, source);
 });
 
+test("the words of an expression come before labels with the same name, and @ reads the label", () => {
+  const symbols = new Map([["frame", 0x50], ["word", 0x51], ["abs", 0x52], ["score", 0x20]]);
+  const read = (source) => parseExpression(source, symbols, "$");
+  const now = machine({ 0x50: 7, 0x51: 8, 0x20: 1, 0x21: 1 }, 430);
+  assert.deepEqual(["frame > 400", "frame", "@frame", "word(score)", "word", "abs(0-3)"].map((source) => read(source).value(now)), [1, 430, 7, 257, 8, 3]);
+  assert.equal(read("frame > 400").besideLabel, true);
+  assert.equal(read("@frame > 4").besideLabel, undefined);
+  assert.equal(parseExpression("frame > 400", SYMBOLS, "$").besideLabel, undefined);
+});
+
 test("an expression names what it cannot read, with its place", () => {
   const refused = (source, message) => assert.throws(() => parseExpression(source, SYMBOLS, "$.pilot[2].if"), (error) => error instanceof ScenarioValidationError && error.path === "$.pilot[2].if" && message.test(error.message), source);
   refused("beeX < 3", /"beeX" is no label/);
@@ -65,6 +75,15 @@ test("the first rule that holds decides for each joystick port, and only changes
   assert.equal(player.summary(), "Pilot, frames or times that each rule was used: 2, 3, 1.");
 });
 
+test("a rule without an action releases the joysticks in its case", () => {
+  const player = pilot([{ if: "beex == 10" }, { if: "beex < 20", joy2: "right" }, { joy1: "up" }]);
+  const joy = (beex) => player.frame(machine({ 0x10: beex }), true).joy;
+  assert.deepEqual(joy(5), [{ port: 2, mask: 0xf7 }, { port: 1, mask: 0xfe }]);
+  assert.deepEqual(joy(10), [{ port: 2, mask: 0xff }, { port: 1, mask: 0xff }]);
+  assert.deepEqual(joy(12), [{ port: 2, mask: 0xf7 }, { port: 1, mask: 0xfe }]);
+  assert.equal(player.summary(), "Pilot, frames or times that each rule was used: 1, 2, 2.");
+});
+
 test("keys, pictures, writes and the end follow a condition that becomes true", () => {
   const player = pilot([
     { if: "state == 1", key: " " }, { if: "state == 1", shot: "level 1" }, { if: "state == 1", set: { "game.lives": 1, score: 1000, table: [1, "$02"] } }, { set: { state: 0 } },
@@ -77,13 +96,13 @@ test("keys, pictures, writes and the end follow a condition that becomes true", 
   turn(0);
   // A picture is taken once, a key is typed each time, but not while the script plays.
   assert.deepEqual([turn(1).keys, turn(0).keys, turn(1, false).keys], [[" "], [], []]);
-  assert.match(player.summary(), /: 2, 3, 3, 1, 0, 0, 0; never: 5 "state == 9" \(end\), 6 "state == 8" \(shot boss\), 7 "state == 7 && .{40,50}\.\.\."\.$/);
+  assert.match(player.summary(), /: 2, 3, 3, 1, 0, 0, 0; never: 5 \(end\), 6 \(shot boss\), 7\.$/);
   assert.equal(turn(9).end, true);
 });
 
 test("a rule names its mistake", () => {
   const refused = (rule, message) => assert.throws(() => pilot([{ joy2: "up" }, rule]), message);
-  refused({ if: "state == 1" }, /pilot\[1\]: has nothing to do/);
+  refused({}, /pilot\[1\]: needs `if` or something to do/);
   refused({ joy2: "jump" }, /pilot\[1\]\.joy2/);
   refused({ if: "nolabel", joy2: "up" }, /pilot\[1\]\.if.*"nolabel"/);
   refused({ set: { nolabel: 1 } }, /nolabel/);
@@ -144,7 +163,7 @@ test("the script plays first, then the pilot; keys go into the buffer of the KER
   assert.match(joystick[0], /^joy2 ef at 1[0-2]$/);
   assert.match(joystick[1], /^joy2 ff at 1[5-8]$/);
   assert.match(joystick[2], /^joy2 fe at 1[5-9]$/);
-  assert.ok(monitor.log.includes("write 277 61") && monitor.log.includes("write c6 01"), monitor.log.join("\n"));
+  assert.ok(monitor.log.includes("write 277 41") && monitor.log.includes("write c6 01"), monitor.log.join("\n"));
   assert.deepEqual(result.inputs.map(({ label }) => label), ["fire"]);
 });
 

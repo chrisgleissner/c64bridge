@@ -1,25 +1,37 @@
 /** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports everything that is wrong with it. */
 import fs from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
+import { encodeIndexedPng } from "../assets/framePng.js";
+import { createDefaultRunDirectory } from "../runArtifacts.js";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
 import { MANIFEST_FILE } from "../project/manifest.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
-import { reportRun, reportText, type RunReport } from "../testing/review/report.js";
-import { KEYS_AT_ONCE, runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { STANDS_STILL } from "../testing/review/pace.js";
+import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
+import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
+import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
-import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
-import { different, sheet } from "../testing/review/sheet.js";
+import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
+import { problemOf, runCases, type CasePlan } from "../testing/review/cases.js";
+import { withRunFolder } from "../testing/review/runFolder.js";
+import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
+import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
+import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
+import { times } from "../testing/review/verdict.js";
+import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
+import { assembleWithTass } from "../testing/lint/tass.js";
+import { assembleSource, doubts } from "./sourceAssembly.js";
 import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
 import { textResult } from "./responses.js";
 import { assembleWithDiagnostics, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
-import { parseSymbolFile, setProgramImage, setProgramSegments, setViceSymbols, type ProgramSegment } from "./translation/symbolRegistry.js";
+import { namesByAddress, parseSymbolFile, setProgramImage, setProgramSegments, setViceSymbols, type ProgramSegment } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 
 export interface CheckArgs {
@@ -27,16 +39,26 @@ export interface CheckArgs {
   readonly path?: string;
   readonly symbolsFile?: string;
   readonly frames?: number;
-  readonly script?: readonly ScriptStep[];
+  readonly script?: readonly StepSpec[];
+  readonly disk?: DiskSpec;
+  readonly cases?: readonly CaseSpec[];
   readonly pilot?: readonly PilotRule[];
   readonly watch?: readonly string[];
   readonly bothStandards?: boolean;
+  /** Left, top, width and height of the part of the pictures that the answer shows enlarged. */
+  readonly zoom?: readonly number[];
 }
 
 export const CHECK_FRAMES = 500;
-export const MOST_CHECK_FRAMES = 5000;
+export const MOST_CHECK_FRAMES = 20_000;
+/** A call answers after this time with what it has checked. */
+const MOST_MS = 300_000;
 /** Frames that a waitFor may take. */
 const PATIENCE = 500;
+/** In a case, where a disk may have to be read first: about half a minute on the screen. */
+const CASE_PATIENCE = 1500;
+/** Pictures of all cases that the answer shows. */
+const MOST_SHOTS = 12;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MOST_PRG_BYTES = 0x10002;
 
@@ -45,6 +67,8 @@ interface Built {
   readonly symbols: ReadonlyMap<string, number>;
   readonly segments: readonly ProgramSegment[];
   readonly lines: ReadonlyMap<number, string>;
+  /** Which assembler was used, when it was not the built-in one. */
+  readonly note?: string;
 }
 
 /** Source line by address. The file is named only when the program has more than one. */
@@ -58,10 +82,25 @@ export function sourceLines(listing: readonly ListingEntry[], root?: string): Ma
   return lines;
 }
 
-function assemble(text: string, fileName?: string): Built {
-  const result = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
+/** Warnings of the assembler in the report; lint has all of them. */
+const MOST_WARNINGS = 3;
+
+/** Warnings that can mean another program than the author wants, in the report. */
+function noteOf(note: string | undefined, warnings: ReadonlyArray<{ readonly place: string; readonly message: string }>): { note?: string } {
+  const notes = [
+    ...(note ? [note] : []), ...warnings.slice(0, MOST_WARNINGS).map(({ place, message }) => `${place}: ${message.replace(/\.$/, "")}.`),
+    ...(warnings.length > MOST_WARNINGS ? [`${warnings.length - MOST_WARNINGS} more warnings: see lint.`] : []),
+  ];
+  return notes.length > 0 ? { note: notes.join(" ") } : {};
+}
+
+async function assemble(text: string, fileName: string | undefined, signal: AbortSignal | undefined): Promise<Built> {
+  const result = await assembleSource(text, { ...(fileName ? { fileName } : {}), ...(signal ? { signal } : {}) });
   if (!result.ok || !result.prg) throw assemblyFailure(result);
-  return { prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)) };
+  return {
+    prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)),
+    ...noteOf(result.note, doubts(result).map(({ line, message }) => ({ place: `Line ${line}`, message }))),
+  };
 }
 
 const basic = (text: string): Built => ({ prg: Uint8Array.from(basicToPrgDetailed(text).prg), symbols: new Map(), segments: [], lines: new Map() });
@@ -81,19 +120,29 @@ async function buildFromProject(directory: string, signal: AbortSignal | undefin
   }
   const manifest = await loadManifest(root);
   const symbols = result.labelsPath ? parseSymbolFile(await readFile(result.labelsPath, "utf8")) : new Map<string, number>();
-  return { prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest) };
+  const warnings = doubts({ diagnostics: result.diagnostics.map((diagnostic) => ({ ...diagnostic, text: "" })), assembler: result.diagnostics.some(({ tool }) => tool === "64tass") ? "64tass" : "builtin" });
+  return {
+    prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest, signal),
+    ...noteOf(undefined, warnings.map(({ file, line, message }) => ({ place: line > 0 ? `${file}:${line}` : file, message }))),
+  };
 }
 
-/** Only the built-in assembler gives the address of each source line; without it the report has labels. */
-async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>): Promise<Map<number, string>> {
-  if (manifest.toolchain.kind !== "builtin") return new Map();
+/** The built-in assembler and 64tass give the address of each source line; without it the report has labels. */
+async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>, signal: AbortSignal | undefined): Promise<Map<number, string>> {
   const file = path.join(root, manifest.entry);
+  if (manifest.toolchain.kind === "64tass") {
+    const result = await assembleWithTass({ file, project: { dir: root, manifest } }, tmpdir(), signal);
+    return result?.ok ? sourceLines(result.listing, root) : new Map();
+  }
+  if (manifest.toolchain.kind !== "builtin") return new Map();
   const loadAddress = manifest.toolchain.options?.loadAddress;
-  const result = assembleWithDiagnostics(await readFile(file, "utf8"), {
+  const text = await readFile(file, "utf8");
+  const result = assembleWithDiagnostics(text, {
     ...assemblerHostResolvers, fileName: file, ...(typeof loadAddress === "number" ? { loadAddress } : {}),
     ...(manifest.segments.length > 0 ? { segments: Object.fromEntries(manifest.segments.map(({ name, start, end }) => [name, { start, end }])) } : {}),
   });
-  return result.ok ? sourceLines(result.listing, root) : new Map();
+  // The project was built, so another assembler took over a source that the built-in one rejects.
+  return sourceLines((result.ok ? result : await assembleSource(text, { fileName: file, ...(signal ? { signal } : {}) })).listing, root);
 }
 
 /** Builds what `program` or `path` holds: a project directory, a PRG, a BASIC listing or assembly source. */
@@ -112,7 +161,7 @@ export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Prom
     }
   }
   const { text, fileName } = await readProgramSource({ ...(args.program === undefined ? {} : { program: args.program }), ...(args.path === undefined ? {} : { path: args.path }) });
-  return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : assemble(text, fileName);
+  return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : await assemble(text, fileName, signal);
 }
 
 /** What a run on the other video standard shows besides the faults that are known. */
@@ -120,9 +169,33 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   const plain = (text: string) => text.replace(/\$?[\d.,]+/g, "#").replace(/^Frame #: /, "");
   const known = new Set(first.faults.map(plain));
   const own = second.faults.filter((fault) => !known.has(plain(fault)));
-  const end = second.summary.startsWith("Checked") ? "" : ` ${second.summary}`;
-  if (own.length === 0) return [`${name}:${end || " no other fault"}.`.replace("..", ".")];
-  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => (fault.length > 240 ? `${fault.slice(0, 237)}...` : fault)).join(" ")}`];
+  const end = second.summary.startsWith("Checked") && !second.incomplete ? "" : ` ${second.summary}`;
+  const slower = lessActive(first, second, name);
+  if (own.length === 0) return slower ? [`${name}:${end} ${slower}`] : [`${name}:${end || " no other fault"}.`.replace("..", ".")];
+  const more = own.length - 2 + (second.more ?? 0);
+  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => shorten(fault, 240)).join(" ")}${more > 0 ? ` And ${times(more, "more fault")}.` : ""}${slower ? ` ${slower}` : ""}`];
+}
+
+/** So much less often, per frame, a loop or an interrupt must come round on one standard. */
+const LESS = 0.25;
+const ENOUGH = 20;
+
+/** What hardly ran on one of the standards although it did on the other: the program stands still there, or waits for something else. */
+function lessActive({ activity: first }: RunReport, { activity: second, faults }: RunReport, name: string): string | undefined {
+  if (!first || !second || first.frames === 0 || second.frames === 0 || faults.some((fault) => fault.startsWith(STANDS_STILL))) return undefined;
+  const other = name === "PAL" ? "NTSC" : "PAL";
+  for (const [kind, what] of [["loop", "The main loop, which waits at"], ["handler", "The interrupt handler"]] as const) {
+    const [here, there] = [second[kind]?.passes ?? 0, first[kind]?.passes ?? 0];
+    const [rate, rateThere] = [here / second.frames, there / first.frames];
+    const least = Math.min(rate, rateThere);
+    if (Math.max(here, there) < ENOUGH || least > Math.max(rate, rateThere) * LESS) continue;
+    const run = rate < rateThere ? second : first;
+    const { place } = (run === second ? first : second)[kind]!;
+    const stands = run.waits ? ` There the main program waits at ${run.waits.place} since frame ${run.waits.since}.` : "";
+    const often = (activity: typeof first) => `${times(activity[kind]?.passes ?? 0, "time")} on ${activity === second ? name : other}`;
+    return `${what} ${place}, came round ${often(run)}, but ${often(run === second ? first : second)}.${stands}`;
+  }
+  return undefined;
 }
 
 /** What the rules and the watched values show differently on the other standard. */
@@ -150,12 +223,16 @@ const STANDARD = "MachineVideoStandard";
 /** With fewer processors two emulators at once take longer than one after the other. */
 const CORES_FOR_TWO = 4;
 
-interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch }
+interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch; readonly changes?: string; readonly early: readonly number[] }
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
-  const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
-  const steps = parseScript(args.script ?? [], built.symbols);
+  const names = namesByAddress(built.symbols);
+  if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
+  const drive = await readDisk(args.disk, "$.disk");
+  if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
+  const steps = parseScript(await readSteps(args.script ?? [], "$.script", drive), built.symbols);
+  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
   const rules = parsePilot(args.pilot ?? [], built.symbols);
   const watched = (args.watch ?? []).map((source, index) => parseExpression(source, built.symbols, `$.watch[${index}]`));
   const frames = args.frames ?? CHECK_FRAMES;
@@ -165,62 +242,186 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   // After a short boot VICE does not type yet, and the keys must fit into the buffer of the KERNAL.
   const shortBoot = [...args.script ?? [], ...args.pilot ?? []].every(({ key = "" }) => key.length <= KEYS_AT_ONCE);
   const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0, reuse = true } = {}): Promise<Checked> => {
-    const bootToBasic = () => tools.bootToBasic({ shortBoot, reuse });
+    if (withDisk) return await onDisk(client, tools, async (disk) => {
+      await disk.start(drive.disk, drive.state);
+      // The drive is another one now.
+      return await play(client, tools, { index, reuse: false, changeDisk: (action) => disk.change(action) });
+    });
+    return await play(client, tools, { index, reuse });
+  };
+  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, reuse, changeDisk }: { readonly index: number; readonly reuse: boolean; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
+    const boot = () => tools.bootToBasic({ shortBoot, reuse });
+    const bootToBasic = withDisk ? bootWithDisk(boot, client) : boot;
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
     const watch = watched.length > 0 ? new Watch(watched) : undefined;
     const result = await runForReview(client, {
-      prg: built.prg, frames, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
-      ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
+      prg: built.prg, frames, mostMs: MOST_MS, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
+      ...(changeDisk ? { changeDisk } : {}), ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
+    }).catch((error: unknown) => {
+      const text = problemOf(error, "run");
+      throw error instanceof Error && error.message === text ? error : new ToolExecutionError(text, { cause: error });
     });
     progress[index] = frames;
-    return { result, report: judge(result, player, names, built.lines), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
+    return { result, early: player.early, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
-  const { first, second, missing } = await ctx.client.viceExclusiveMonitor(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
-    setViceSymbols(built.symbols.entries());
-    setProgramSegments(built.segments);
-    if (!args.bothStandards) return { first: await run(client, tools), second: undefined };
+  // The disk of the caller's own machine stays where it is.
+  const open = <T>(fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>) => withDisk ? ctx.client.viceSecondEmulator({ changesDisks: true }, fn) : ctx.client.viceExclusiveMonitor(fn);
+  const reason = (error: unknown) => `not checked: ${error instanceof Error ? error.message : String(error)}`;
+  type Both = { readonly first: Checked; readonly second?: Checked & { readonly name: string }; readonly missing?: string; readonly other?: number };
+  /** The other standard in an emulator of its own. */
+  const beside = (other: number) => ctx.client.viceSecondEmulator({ ...(withDisk ? { changesDisks: true } : {}), args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
+  const both = await open(async (client, tools): Promise<Both> => {
+    if (!withDisk) {
+      setViceSymbols(built.symbols.entries());
+      setProgramSegments(built.segments);
+    }
+    if (!args.bothStandards) return { first: await run(client, tools) };
     const standard = Number((await client.resourceGet(STANDARD)).value);
     const other = standard === 2 ? 1 : 2;
     const name = other === 2 ? "NTSC" : "PAL";
     if (parallel) {
-      const beside = ctx.client.viceSecondEmulator({ args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
-      const [first, second] = await Promise.allSettled([run(client, tools), beside]);
+      const [first, second] = await Promise.allSettled([run(client, tools), beside(other)]);
       if (first.status === "rejected") throw first.reason;
       ctx.signal?.throwIfAborted();
-      if (second.status === "rejected") return { first: first.value, second: undefined, missing: `${name}: not checked: ${second.reason instanceof Error ? second.reason.message : String(second.reason)}` };
+      if (second.status === "rejected") return { first: first.value, missing: `${name}: ${reason(second.reason)}` };
       return { first: first.value, second: { ...second.value, name } };
     }
+    // An emulator for one disk run is stopped after it; the other standard gets the next one.
+    if (withDisk) return { first: await run(client, tools), other };
     // The other standard comes first, so that the program goes on in the machine that was set up.
-    let second;
+    let second: Checked | undefined;
+    let missing: string | undefined;
     try {
       await client.resourceSet(STANDARD, other);
-      second = { ...await run(client, tools, { index: 1, reuse: false }), name };
+      second = await run(client, tools, { index: 1, reuse: false });
+    } catch (error) {
+      ctx.signal?.throwIfAborted();
+      missing = `${name}: ${reason(error)}`;
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
-    return { first: await run(client, tools, { reuse: false }), second };
+    return { first: await run(client, tools, { reuse: false }), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
   });
-  setProgramImage(first.result.image);
+  const { first } = both;
+  let { second, missing } = both;
+  if (both.other !== undefined) {
+    const name = both.other === 2 ? "NTSC" : "PAL";
+    try { second = { ...await beside(both.other), name }; } catch (error) {
+      ctx.signal?.throwIfAborted();
+      missing = `${name}: ${reason(error)}`;
+    }
+  }
+  if (!withDisk) setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
+  const same = first.result.pictures.filter((picture) => picture.asked && !pictures.includes(picture)).map(({ label }) => label);
   const extra = [
+    ...(built.note === undefined ? [] : [built.note]),
     ...(first.pilot ? [first.pilot.summary()] : []),
+    ...([...rules.map(({ when }) => when), ...watched].some((expression) => expression?.besideLabel) ? ["frame is the number of the frame here; the label of the program is @frame."] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
+    ...(first.early.length > 0 ? [`${DID_NOT_WAIT}: script step ${first.early.join(", ")}.`] : []),
+    ...(first.changes === undefined ? [] : [`Disk: ${first.changes}.`]),
     ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
-    ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
+    ...(first.result.missed.length > 0 ? [`Pictures not taken, because a run takes at most ${MOST_SHOTS_OF_RUN}: ${first.result.missed.join(", ")}.`] : []),
+    ...(same.length > 0 ? [`Not shown, because the next picture is the same: ${same.join(", ")}.`] : []),
+    ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
   ];
-  const text = reportText(first.report, extra);
+  const text = reportText(first.report, extra, { known: args.path === undefined ? new Set() : knownFaults(args.path) });
   const result = textResult(text);
   if (pictures.length === 0) return result;
-  return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => picture))] };
+  return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
-function judge({ replay, diagnoses, pictures }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>): RunReport {
+/** Runs `fn` with a drive of its own and reads afterwards what the program has written. */
+const onDisk = (client: ViceClient, tools: ExclusiveMonitorTools, fn: (disk: CaseDisk) => Promise<Checked>): Promise<Checked> => withRunFolder(async (directory) => {
+  const drive: DriveControl = { resourceGet: (name) => client.resourceGet(name), resourceSet: (name, value) => client.resourceSet(name, value), attachDisk: tools.attachDisk! };
+  const disk = new CaseDisk(drive, directory);
+  let checked: Checked;
+  try {
+    checked = await fn(disk);
+  } catch (error) {
+    // The connection may be gone; what ended the run is the message.
+    await disk.finish().catch(() => {});
+    throw error;
+  }
+  // A 1541 turns its motor until about a second after the last access.
+  const works = disk.has1541 && ((await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0]! & 4) !== 0;
+  await disk.finish();
+  const changes = disk.changes();
+  return { ...checked, ...(changes === undefined ? {} : { changes: `${changes}${works ? "; the drive was still at work when the run ended" : ""}` }) };
+});
+
+/** More emulators at once do not make a call faster on a busy computer. */
+const MOST_EMULATORS = 8;
+
+async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Built, names: ReadonlyMap<number, string>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  for (const name of ["script", "pilot", "watch", "frames"] as const) {
+    if (args[name] !== undefined) throw new ToolValidationError(`${name} belongs into a call without cases${name === "script" ? ", or into each case" : ""}`, { path: `$.${name}` });
+  }
+  const plans: CasePlan[] = await planCases(cases, { disk: args.disk, symbols: built.symbols, standards: args.bothStandards ? [1, 2] : [1] });
+  const emulators = Math.min(plans.length, availableParallelism(), MOST_EMULATORS);
+  const began = Date.now();
+  const place = (address: number) => {
+    const name = nearestSymbol(address, names);
+    const line = built.lines.get(address);
+    return [name, name === undefined ? formatWord(address) : `(${formatWord(address)}${line === undefined ? "" : `, line ${line}`})`].filter((part) => part !== undefined).join(" ");
+  };
+  const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
+    ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
+  })), {
+    prg: built.prg, patience: CASE_PATIENCE, place, symbols: names, lineOf: (address) => built.lines.get(address), size: emulators, mostMs: MOST_MS, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
+  });
+  const shots = results.flatMap((result) => result.shots);
+  const text = [casesReport(results, { emulators, seconds: Math.round((Date.now() - began) / 1000) }), ...(built.note === undefined ? [] : [built.note]), ...(shots.length > 0 ? [await savePictures(shots)] : [])].join("\n");
+  const result = textResult(text);
+  return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.slice(0, MOST_SHOTS).map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
+}
+
+/** The faults that earlier calls have explained, by the path of the program. Two sources given as text may be two programs. */
+const explained = new Map<string, Set<string>>();
+function knownFaults(program: string): Set<string> {
+  const known = explained.get(program) ?? new Set<string>();
+  explained.delete(program);
+  explained.set(program, known);
+  if (explained.size > 50) explained.delete(explained.keys().next().value!);
+  return known;
+}
+
+/** Writes each picture at full size; the names of the files have the frame and what is shown. */
+async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
+  const directory = await createDefaultRunDirectory("check");
+  const taken = new Set<string>();
+  const names = await Promise.all(pictures.map(async ({ frame, label, picture: { width, height, pixels } }) => {
+    const base = `${frame}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "picture"}`;
+    let name = `${base}.png`;
+    for (let number = 2; taken.has(name); number += 1) name = `${base}-${number}.png`;
+    taken.add(name);
+    await writeFile(path.join(directory, name), await encodeIndexedPng(width, height, pixels));
+    return name;
+  }));
+  return `Pictures (${names.length > MOST_SHOTS ? `the first ${MOST_SHOTS} are ` : ""}shown in this order; files in ${directory}): ${names.join(", ")}.`;
+}
+
+/** Why the program did not start, if so. RUN takes machine code at $0801 for a BASIC line and executes none of it. */
+function startFault({ replay, image, noStart }: ReviewRun, symbols: ReadonlyMap<number, string>): string | undefined {
+  if (noStart) return noStartText(noStart, image, symbols);
+  const { address, bytes } = image;
+  const unstarted = replay.completed > 0 && lacksLine(image) && !replay.ran(address, address + bytes.length);
+  return unstarted ? noLineText(image, symbols) : undefined;
+}
+
+export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
+  const { replay, diagnoses, pictures, late, image, faults } = run;
+  const [noStart, loads] = [startFault(run, symbols), loadsOver(image)];
   return reportRun({
-    replay, diagnoses, pictures, symbols, failures: player.failures, expectations: player.expectations, remaining: player.remaining,
+    ...(noStart === undefined ? {} : { noStart }), ...(loads === undefined ? {} : { loads }),
+    replay, diagnoses, pictures, symbols, failures: [...faults, ...player.failures], expectations: player.expectations + faults.length, remaining: player.remaining,
+    ...(late ? { cut: `not ${frames.toLocaleString("en-US")}, because the call took ${MOST_MS / 1000} s` } : {}),
     ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),
   });
 }

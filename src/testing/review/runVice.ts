@@ -12,11 +12,13 @@ import { readViceBank } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
-import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
+import { ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
-import { inSystem, Replay } from "./replay.js";
+import { inSystem, KEY_COUNT, Replay } from "./replay.js";
+import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
+import { awaited, imageOf, LOOK_MS, start, type NoStart } from "./start.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
-import type { Input, ScriptPlayer } from "./script.js";
+import type { DiskAction, Input, ScriptPlayer } from "./script.js";
 import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
 
 /** The Binary Monitor commands of a checked run; ViceClient has them, tests pass a fake. */
@@ -26,6 +28,8 @@ export interface ReviewMonitor extends ViceScenarioMonitor {
   registersGet(memspace?: 0): Promise<Array<{ readonly id: number; readonly size: number; readonly value: number }>>;
   stepInstructions(count?: number, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean>;
   cpuHistoryFrame(count: number, memspace?: 0): Promise<Buffer>;
+  /** `memspace` 1 is the memory of drive 8. */
+  memGetBank(start: number, end: number, bankId: number, memspace?: 0 | 1): Promise<Buffer>;
 }
 
 export interface RunOptions {
@@ -43,9 +47,13 @@ export interface RunOptions {
   readonly segments?: CrashInput["segments"];
   readonly signal?: AbortSignal;
   readonly onProgress?: (frame: number) => void;
+  readonly changeDisk?: (action: DiskAction) => Promise<void>;
+  /** The run ends after this time, with what it has checked by then. */
+  readonly mostMs?: number;
 }
 
-export interface Picture { readonly frame: number; readonly label: string; readonly picture: BorderFrame }
+/** `asked`: the caller wants this picture. */
+export interface Picture { readonly frame: number; readonly label: string; readonly picture: BorderFrame; readonly asked?: true }
 
 export interface ReviewRun {
   readonly replay: Replay;
@@ -54,6 +62,14 @@ export interface ReviewRun {
   readonly diagnoses: ReadonlyArray<{ readonly frame: number; readonly diagnosis: Diagnosis }>;
   readonly inputs: ReadonlyArray<{ readonly frame: number; readonly label: string }>;
   readonly image: ProgramImage;
+  /** The time was over before the wanted number of frames. */
+  readonly late: boolean;
+  /** The CPU never came to the program; the replay is empty then. */
+  readonly noStart?: NoStart;
+  /** Faults that only the inputs show. */
+  readonly faults: readonly string[];
+  /** Pictures that the script or the rules asked for and that were not taken. */
+  readonly missed: readonly string[];
 }
 
 const STRETCH = 60_000;
@@ -62,7 +78,7 @@ const WATCH = 9_000;
 const STEP_TIMEOUT_MS = 6_000;
 const MOST_PICTURES = 6;
 /** Pictures that the rules ask for come in addition. */
-const MOST_SHOTS = 6;
+export const MOST_SHOTS = 6;
 const MOST_DIAGNOSES = 3;
 /** Instructions that a diagnosis reads, as c64_debug diagnose does: one frame or two. */
 const DIAGNOSED = 8192;
@@ -78,18 +94,19 @@ const FILTER = "VICIIFilter";
 
 /** The buffer of the KERNAL for keys, and its length. */
 const KEY_BUFFER = 0x0277;
-const KEY_COUNT = 0x00c6;
 export const KEYS_AT_ONCE = 10;
 
 /**
  * Puts keys where the KERNAL keeps them until the program asks. VICE does the same, but only from the clock of a complete
  * boot on, so it is asked only for what does not fit.
  */
-async function typeInto(client: ReviewMonitor, text: string): Promise<void> {
+export async function typeInto(client: ReviewMonitor, text: string, replay?: Replay): Promise<void> {
   const waiting = (await client.memGet(KEY_COUNT, KEY_COUNT))[0]!;
   if (waiting + text.length > KEYS_AT_ONCE) return await client.keyboardFeed(text);
-  await client.memSet(KEY_BUFFER + waiting, Buffer.from(text, "ascii"));
-  await client.memSet(KEY_COUNT, Buffer.of(waiting + text.length));
+  for (const [address, bytes] of [[KEY_BUFFER + waiting, Buffer.from(text, "latin1")], [KEY_COUNT, Buffer.of(waiting + text.length)]] as const) {
+    await client.memSet(address, bytes);
+    replay?.poke(address, [...bytes]);
+  }
 }
 
 /** The last `count` entries of a history answer, as an answer of their own. */
@@ -104,15 +121,12 @@ function tail(frame: Buffer, count: number): Buffer {
 
 export async function runForReview(client: ReviewMonitor, options: RunOptions): Promise<ReviewRun> {
   const { prg, player, symbols } = options;
-  const info = prgEntry(prg);
-  const image: ProgramImage = { address: info.load, bytes: prg.slice(2), entry: info.entry ?? info.load };
+  const { image, entry } = imageOf(prg);
   const metadata = await client.registersAvailable(0);
-  // A BASIC program begins where the interpreter comes to its first statement.
-  const entry = info.entry ?? 0xa7ae;
   const driver = new ViceScenarioDriver(client, {
-    source: { kind: "prg", bytes: prg }, clock: { kind: "address", address: entry, label: "the program's entry point" },
+    source: { kind: "prg", bytes: prg }, clock: { kind: "address", ...awaited(image, entry), label: "the program's entry point" },
     bootToBasic: options.bootToBasic, captureDirectory: async () => { throw new Error("The check writes no files."); },
-    addressSymbols: symbols, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
+    addressSymbols: symbols, firstFrameTimeoutMs: LOOK_MS, typeKeys: (text) => typeInto(client, text), ...(options.signal ? { signal: options.signal } : {}),
   });
   const filter = await client.resourceGet(FILTER).then(({ value }) => Number(value), () => undefined);
   let depth: number | undefined;
@@ -120,9 +134,10 @@ export async function runForReview(client: ReviewMonitor, options: RunOptions): 
     if (filter) await client.resourceSet(FILTER, 0);
     depth = await startFreshHistory(client);
     await driver.start({ name: "check", backends: ["vice"], steps: [], lastFrame: Number.MAX_SAFE_INTEGER } as unknown as ScenarioPlan);
-    await driver.waitForFrame(0);
+    const noStart = await start(client, () => driver.waitForFrame(0), image, entry, metadata);
     await driver.disarmClock();
-    return await new Runner(client, driver, metadata, image, options).run();
+    const runner = new Runner(client, driver, metadata, image, options);
+    return noStart ? await runner.standing(noStart) : await runner.run();
   } finally {
     try { await driver.finish(); } finally {
       if (filter) await client.resourceSet(FILTER, filter);
@@ -137,8 +152,11 @@ class Runner {
   private readonly diagnoses: Array<{ frame: number; diagnosis: Diagnosis }> = [];
   private readonly inputs: Array<{ frame: number; label: string }> = [];
   private readonly releases: Array<{ frame: number; port: 1 | 2 }> = [];
-  private wanted: Array<{ frame: number; label: string }> = [];
+  private wanted: Array<{ frame: number; label: string; asked?: true }> = [];
   private shots = 0;
+  private readonly missed: string[] = [];
+  private readonly keyboard = new KeyboardWatch();
+  private keyScans = 0;
   /** The rules have ended the run. */
   private ended = false;
   /** Instructions of the last frame, and those that VICE has executed since the history was emptied. */
@@ -155,23 +173,38 @@ class Runner {
     private readonly image: ProgramImage, private readonly options: RunOptions,
   ) {}
 
+  /** What there is of a program that did not start: the state of the machine and its picture. */
+  async standing(noStart: NoStart): Promise<ReviewRun> {
+    this.replay = await this.startReplay();
+    await this.keepPicture("end");
+    return { replay: this.replay, pictures: this.pictures, diagnoses: [], inputs: [], image: this.image, late: false, faults: [], missed: [], noStart };
+  }
+
   async run(): Promise<ReviewRun> {
     const { options, driver } = this;
     const { player } = options;
     this.replay = await this.startReplay();
     const { replay } = this;
-    const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]! };
-    replay.onFrame = (frame) => { player.frame(frame, view); options.onFrame?.(frame, view.byte); };
+    const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
+    replay.onFrame = (frame) => {
+      this.keyboard.frame(replay.keyScans > this.keyScans, replay.ram[KEY_COUNT] !== 0);
+      this.keyScans = replay.keyScans;
+      player.frame(frame, view);
+      options.onFrame?.(frame, view.byte);
+    };
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
+    const last = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
+    let late = false;
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
       if (this.over(frame) || this.ended) break;
+      if (Date.now() > last) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
-        if (this.wanted.length > 0) await this.takePicture();
+        if (this.wanted.length > 0 && !player.inputs[0]!.quiet) await this.takePicture();
         for (const input of player.inputs.splice(0)) await this.apply(input);
         // What the input leads to is watched for a second at least.
         end = Math.max(end, replay.completed + 60);
@@ -188,7 +221,7 @@ class Runner {
       else await this.advance(target, player.waiting ? WATCH : STRETCH);
     }
     await this.finish();
-    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image };
+    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image, late, faults: this.keyboard.dead ? [`${DEAD_KEYBOARD}.`] : [], missed: this.missed };
   }
 
   /** Whether nothing of the program is left to run. */
@@ -259,14 +292,14 @@ class Runner {
 
   /** What the rules want while the machine stands still. */
   private async obey({ joy, keys, shots, stores, end }: PilotTurn, frame: number): Promise<void> {
-    const { client, driver, replay } = this;
+    const { client, replay } = this;
     for (const { port, mask } of joy) await client.joyportSet(port, mask);
     for (const { address, bytes } of stores) {
       await client.memSet(address, Buffer.from(bytes));
       replay.poke(address, bytes);
     }
-    for (const key of keys) await driver.typeKeys(key);
-    for (const label of shots) if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label }); }
+    for (const key of keys) await this.type(key);
+    for (const label of shots) this.shoot(frame, label);
     if (!end) return;
     this.ended = true;
     // Over the start of the next frame, so that the values at the end of this one are seen.
@@ -371,14 +404,29 @@ class Runner {
       if (mask !== 0xff) this.releases.push({ frame: frame + input.hold, port });
     }
     this.releases.sort((left, right) => left.frame - right.frame);
-    if (input.key !== undefined) await driver.typeKeys(input.key);
+    if (input.key !== undefined) await this.type(input.key);
+    if (input.disk !== undefined) await this.options.changeDisk!(input.disk);
+    if (input.quiet) return;
     this.inputs.push({ frame, label: input.label });
-    if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
+    if (input.shot !== undefined) this.shoot(frame, input.shot);
+    else if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
+  }
+
+  private async type(text: string): Promise<void> {
+    await typeInto(this.client, text, this.replay);
+    this.keyboard.key();
+  }
+
+  /** A picture that somebody asked for. */
+  private shoot(frame: number, label: string): void {
+    if (this.shots >= MOST_SHOTS) { this.missed.push(label); return; }
+    this.shots += 1;
+    this.wanted.unshift({ frame, label, asked: true });
   }
 
   /** Runs to the lines between two pictures, where VICE has drawn the whole last one, and reads it. */
   private async takePicture(): Promise<void> {
-    const { label } = this.wanted.shift()!;
+    const { label, asked } = this.wanted.shift()!;
     const { replay } = this;
     const { lines, cyclesPerLine } = replay.timing;
     const ntsc = lines < 300;
@@ -390,8 +438,12 @@ class Runner {
       const ahead = ((from + (to - from) / 2 - line + lines) % lines) * cyclesPerLine;
       await this.step(Math.max(1, Math.floor(ahead / this.cyclesPerInstruction)));
     }
+    await this.keepPicture(label, asked);
+  }
+
+  private async keepPicture(label: string, asked?: true): Promise<void> {
     const display = await this.client.displayGet();
     if (display.bitsPerPixel !== 8 || display.pixels.length < display.debugWidth * display.debugHeight || display.pixels.length === 0) return;
-    this.pictures.push({ frame: replay.completed, label, picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
+    this.pictures.push({ frame: this.replay.completed, label, ...(asked ? { asked } : {}), picture: visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) }) });
   }
 }

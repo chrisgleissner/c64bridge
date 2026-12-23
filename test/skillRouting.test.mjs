@@ -4,6 +4,7 @@ import assert from "#test/assert";
 import { listSkillResources, readSkillResource } from "../src/mcp/skills.js";
 import { createPromptRegistry } from "../src/prompts/registry.js";
 import { listKnowledgeResources } from "../src/rag/knowledgeIndex.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
 
 // mcp-server.ts starts a live server on import, which probes the configured device, unless this opt-out is set.
 const previousSkipAutoStart = process.env.C64BRIDGE_SKIP_AUTO_START;
@@ -40,7 +41,8 @@ test("the skill list and the server instructions send every kind of program to t
       assert.ok(known.has(uri), `${uri} is served`);
     }
   }
-  for (const uri of text.match(/c64:\/\/[a-z0-9/-]*[a-z0-9]/g)) assert.ok(known.has(uri) || uri.startsWith("c64://skills/") || uri === "c64://ultimate", uri);
+  const tools = toolRegistry.list().map((tool) => `c64://help/${tool.name}`);
+  for (const uri of text.match(/c64:\/\/[a-z0-9_/-]*[a-z0-9]/g)) assert.ok(known.has(uri) || tools.includes(uri) || uri.startsWith("c64://skills/") || uri === "c64://ultimate", uri);
   assert.match(text, /`c64_project`[^\n]*`op: "init"`[^\n]*`op: "build"`/);
 });
 

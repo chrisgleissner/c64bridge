@@ -16,6 +16,8 @@ export interface Judgement {
   readonly notes: readonly Finding[];
   /** What was measured, in a few words, for the line that says what is in order. */
   readonly measured?: string;
+  /** Faults that are only counted, because the first ones of their kind are in the list. */
+  readonly more?: number;
 }
 
 /** The order of the faults in the report. */

@@ -1,7 +1,8 @@
 /** The picture: raster splits that jitter, torn and flickering objects, uneven motion of sprites and scrollers. */
 import { inSystem, type Replay } from "./replay.js";
+import { SCREEN_ROWS, type Step } from "./screen.js";
 import { START } from "./pace.js";
-import { at, count, groups, percentile, RANK, times, type Finding, type Judgement, type Symbols } from "./verdict.js";
+import { at, count, groups, median, percentile, RANK, times, type Finding, type Judgement, type Symbols } from "./verdict.js";
 import { hex2 } from "../../debugger/flow.js";
 
 /**
@@ -51,7 +52,7 @@ function splits(replay: Replay): Split[] {
   return [...found.values()];
 }
 
-function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; notes: Finding[]; steady: number } {
+function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; notes: Finding[]; steady: number; more: number } {
   const { cyclesPerLine, lines } = replay.timing;
   const faults: Array<Finding & { width: number }> = [];
   const shaky: Array<Finding & { width: number }> = [];
@@ -81,7 +82,14 @@ function judgeSplits(replay: Replay, symbols: Symbols): { faults: Finding[]; not
     }
   }
   // Several writes behind one interrupt jitter together: the first ones are enough.
-  return { faults: faults.sort((left, right) => right.width - left.width).slice(0, 2), notes: [...shaky.slice(0, 1), ...notes.slice(0, 1)], steady };
+  return { faults: faults.sort((left, right) => right.width - left.width).slice(0, 2), notes: [...shaky.slice(0, 1), ...notes.slice(0, 1)], steady, more: Math.max(0, faults.length - 2) };
+}
+
+/** The number of frames from one rest to the next when it is the same all the time; a few rests can be missing or late. */
+function restsEvery(stops: readonly number[]): number | undefined {
+  const gaps = stops.slice(1).map((stop, index) => stop - stops[index]!);
+  const usual = median(gaps);
+  return gaps.filter((gap) => gap % usual !== 0).length <= gaps.length * 0.2 ? usual : undefined;
 }
 
 function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { faults: Finding[]; notes: Finding[] } {
@@ -125,6 +133,13 @@ function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { 
         paced = true;
         break;
       }
+      const rests = restsEvery(stops);
+      if (rests !== undefined) {
+        // A step of a walk, or a slower speed: nothing tells it from a mistake.
+        if (!paced) notes.push({ rank: RANK.picture, text: `Sprite ${sprite} moves ${speed} pixels per frame ${axis === "x" ? "sideways" : "vertically"} and rests once in ${rests} frames: a wanted rhythm, or an uneven motion.` });
+        paced = true;
+        break;
+      }
       faults.push({ rank: RANK.picture, text: `Sprite ${sprite} moves ${speed} pixels per frame ${axis === "x" ? "sideways" : "vertically"}, but stands still for one frame ${times(stops.length, "time")}, first in frame ${stops[0]}: the motion is uneven.` });
       break;
     }
@@ -132,39 +147,179 @@ function judgeSprites(replay: Replay, symbols: Symbols, lateFrames: boolean): { 
   return { faults, notes };
 }
 
-function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; notes: Finding[] } {
+function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; notes: Finding[]; unjudged: string[] } {
   const faults: Finding[] = [];
   const notes: Finding[] = [];
-  const { screen, vic } = replay;
+  const { screen } = replay;
   const flicker = [...screen.flicker.values()].filter(({ pc }) => !inSystem(pc, 7)).sort((left, right) => right.frames.size - left.frames.size)[0];
   if (flicker && flicker.frames.size >= 5) {
     // One or two characters are the counter or the cursor of a loop that does not wait.
     (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers or is missing: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${times(Math.round(flicker.cells / flicker.frames.size), "character")} each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
   }
-  const steps = screen.steps.filter(({ frame, rows }) => frame >= START && (rows & screen.scrolling) !== 0);
-  const byMove = new Map<string, number>();
-  for (const { dx, dy } of steps) byMove.set(`${dx},${dy}`, (byMove.get(`${dx},${dy}`) ?? 0) + 1);
-  const [move, often] = [...byMove].reduce((left, right) => (right[1] > left[1] ? right : left), ["", 0]);
-  if (often < 20) return { faults, notes };
-  const [dx, dy] = move.split(",").map(Number) as [number, number];
-  const jumps = steps.filter((step) => Math.abs(step.dx - dx) >= 3 || Math.abs(step.dy - dy) >= 3);
-  if (new Set(jumps.map(({ frame }) => frame)).size >= 2 && jumps.length < often) {
-    const [first] = jumps;
-    const register = dy === 0 ? 0x16 : 0x11;
-    let writer = -1;
-    for (let index = 0; index < vic.count && replay.frameOf(vic.cycle[index]!) <= first!.frame; index += 1) if (vic.register[index] === register) writer = vic.pc[index]!;
-    const along = (step: { dx: number; dy: number }) => Math.abs(dy === 0 ? step.dx : step.dy);
-    faults.push({ rank: RANK.picture, text: `The scroller jumps: it moves ${times(along({ dx, dy }), "pixel")} per frame, but in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} from row ${31 - Math.clz32((first!.rows & screen.scrolling) & -(first!.rows & screen.scrolling))} on ${count(along(first!))} pixels (first in frame ${first!.frame}). The beam reads the row between the change of $D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`} and the move of the characters. Do both below the picture, or above the first row.` });
-  }
-  return { faults, notes };
+  const scrollers = judgeScrollers(replay, symbols);
+  return { faults: [...faults, ...scrollers.faults], notes: [...notes, ...scrollers.notes], unjudged: scrollers.unjudged };
 }
+
+/** Frames in which a row jumps, or in which its characters change in a way that is no movement, before something is said. */
+const JUMPS = 3;
+const CHANGES = 20;
+/** Frames without a movement after which a scroller begins anew. */
+const REST = 12;
+
+interface Move extends Step { readonly frame: number; /** All steps that the characters allow. */ readonly options: readonly Step[] }
+interface Jump { readonly row: number; readonly frame: number; readonly dx: number; readonly dy: number; readonly usual: Step }
+
+const alike = (left: Step, right: Step) => Math.abs(left.dx - right.dx) <= 1 && Math.abs(left.dy - right.dy) <= 1;
+/** Fine scroll and characters that do not belong together are 8 pixels apart, or a multiple of it. */
+const apart = (step: Step, usual: Step) => {
+  const by = ([one, other]: readonly [number, number]) => Math.round((one - other) / 8) * 8;
+  const [x, y] = [by([step.dx, usual.dx]), by([step.dy, usual.dy])];
+  return (x !== 0 || y !== 0) && alike({ dx: step.dx - x, dy: step.dy - y }, usual);
+};
+
+/** The movements of one row, in stretches without a frame about which nothing is known. */
+function movesOf(replay: Replay, row: number): { stretches: Move[][]; shifted: boolean; changed: number } {
+  const { screen } = replay;
+  const stretches: Move[][] = [];
+  let stretch: Move[] = [];
+  let shifted = false;
+  let changed = 0;
+  let usual: Step | undefined;
+  screen.compared.forEach((frame, index) => {
+    if (frame < START) return;
+    const steps = screen.step(index, row);
+    const last = stretch[stretch.length - 1];
+    if (typeof steps === "string" || (last && frame - last.frame > REST)) {
+      if (steps === "changed") changed += 1;
+      if (stretch.length > 0) stretches.push(stretch);
+      stretch = [];
+      if (typeof steps === "string") return;
+    }
+    shifted ||= screen.shifted(index, row);
+    if (steps.some(({ dx, dy }) => dx === 0 && dy === 0)) return;
+    // Of the steps that a repeated pattern allows, the one that goes on as before.
+    const distance = ({ dx, dy }: Step) => Math.abs(dx - (usual?.dx ?? 0)) + Math.abs(dy - (usual?.dy ?? 0));
+    const step = steps.reduce((left, right) => (distance(right) < distance(left) ? right : left));
+    if (!last || alike(step, last)) usual = step;
+    stretch.push({ frame, dx: step.dx, dy: step.dy, options: steps });
+  });
+  if (stretch.length > 0) stretches.push(stretch);
+  return { stretches, shifted, changed };
+}
+
+/**
+ * One or two steps that differ by 8 pixels from the equal ones before and after them: the characters and the fine scroll of
+ * two different moments were shown together. A program that turns round, gets faster or rests has no such step.
+ */
+function jumpsOf(row: number, stretch: readonly Move[]): Jump[] {
+  const jumps: Jump[] = [];
+  // At four pixels per frame every second step is wrong: forward and back in turn, and forward on the whole.
+  for (let index = 0; index < stretch.length - 3; index += 2) {
+    const [one, two, three, four] = [stretch[index]!, stretch[index + 1]!, stretch[index + 2]!, stretch[index + 3]!];
+    const usual = { dx: (one.dx + two.dx) / 2, dy: (one.dy + two.dy) / 2 };
+    if ((usual.dx === 0 && usual.dy === 0) || !alike(one, three) || !alike(two, four) || !apart(one, usual) || !apart(two, usual)) continue;
+    const back = Math.abs(one.dx + one.dy) < Math.abs(two.dx + two.dy) ? one : two;
+    jumps.push({ row, frame: back.frame, dx: back.dx, dy: back.dy, usual });
+  }
+  for (let index = 2; index < stretch.length - 2; index += 1) {
+    const usual = stretch[index - 1]!;
+    if (!alike(usual, stretch[index - 2]!) || !apart(stretch[index]!, usual)) continue;
+    const [step, next, third] = [stretch[index]!, stretch[index + 1]!, stretch[index + 2]!];
+    const single = alike(next, usual) && alike(third, usual);
+    // Characters that come a picture late: the two steps together are as long as two usual ones.
+    const pair = apart(next, usual) && alike(third, usual) && next.options.some(({ dx, dy }) => Math.abs(step.dx + dx - 2 * usual.dx) <= 2 && Math.abs(step.dy + dy - 2 * usual.dy) <= 2);
+    if (!pair && !(single && Math.max(Math.abs(usual.dx), Math.abs(usual.dy)) < 4)) continue;
+    jumps.push({ row, frame: step.frame, dx: step.dx, dy: step.dy, usual });
+    index += pair ? 2 : 1;
+  }
+  return jumps;
+}
+
+const rowsText = (rows: readonly number[]) => {
+  const parts: string[] = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const first = index;
+    while (rows[index + 1] === rows[index]! + 1) index += 1;
+    parts.push(index === first ? `${rows[first]}` : `${rows[first]} to ${rows[index]}`);
+  }
+  return `row${rows.length > 1 ? "s" : ""} ${parts.length > 3 ? `${parts.slice(0, 3).join(", ")} and others` : parts.join(", ")}`;
+};
+
+function judgeScrollers(replay: Replay, symbols: Symbols): { faults: Finding[]; notes: Finding[]; unjudged: string[] } {
+  const { screen, vic } = replay;
+  const faults: Finding[] = [];
+  const notes: Finding[] = [];
+  const jumps: Jump[] = [];
+  const unclear: number[] = [];
+  const uneven: number[] = [];
+  const smooth = new Set<number>();
+  const moves = Array.from({ length: SCREEN_ROWS }, (_, row) => movesOf(replay, row));
+  const found = moves.map(({ stretches, shifted }, row) => (shifted ? stretches.flatMap((stretch) => jumpsOf(row, stretch)) : []));
+  // Up and down, characters from outside the moving area come into its first row, and nothing tells where they were before.
+  const alone = ({ row, frame, usual }: Jump) => usual.dy !== 0 && ![row - 1, row + 1].some((other) => found[other]?.some((jump) => jump.frame === frame));
+  moves.forEach(({ stretches, shifted, changed }, row) => {
+    if (changed >= CHANGES) unclear.push(row);
+    const pixels = stretches.reduce((sum, stretch) => sum + stretch.filter(({ dx, dy }) => dx % 8 !== 0 || dy % 8 !== 0).length, 0);
+    if (pixels >= CHANGES) smooth.add(row);
+    const sure = found[row]!.filter((jump) => !alone(jump));
+    if (sure.length >= JUMPS) jumps.push(...sure);
+    // Without equal steps before and after it a wrong one cannot be told from a wanted one.
+    else if (shifted && pixels >= CHANGES && stretches.reduce((sum, stretch) => sum + stretch.filter((step, index) => index > 0 && alike(step, stretch[index - 1]!)).length, 0) < pixels * 0.5) uneven.push(row);
+  });
+  const torn = [...screen.torn.values()].filter(({ pc, frames }) => !inSystem(pc, 7) && [...frames].filter((frame) => frame >= START).length >= JUMPS).sort((left, right) => right.frames.size - left.frames.size);
+  if (torn.length > 0) {
+    const [{ pc, line, frames }] = torn as [(typeof torn)[number]];
+    const rows = [...new Set(torn.map(({ row }) => row))].sort((left, right) => left - right);
+    // Lines of text that move up once are hardly seen for a picture; in a scroller the seam comes again and again.
+    (rows.some((row) => smooth.has(row)) ? faults : notes).push({ rank: RANK.picture, text: `The scroller is torn: in ${times(frames.size, "frame")} the beam reads ${rowsText(rows)} while ${at(pc, symbols)} copies the characters (line ${line}, first in frame ${Math.min(...frames)}), so a part of the row has moved and the rest has not. Copy a row when the beam has passed it, or below the picture.` });
+  }
+  if (jumps.length > 0) {
+    const first = jumps.reduce((left, right) => (right.frame < left.frame ? right : left));
+    const rows = [...new Set(jumps.map(({ row }) => row))];
+    const down = first.usual.dy !== 0;
+    const along = ({ dx, dy }: Step) => Math.abs(down ? dy : dx);
+    const register = down ? 0x11 : 0x16;
+    let writer = -1;
+    for (let index = 0; index < vic.count && replay.frameOf(vic.cycle[index]!) <= first.frame; index += 1) if (vic.register[index] === register) writer = vic.pc[index]!;
+    faults.push({ rank: RANK.picture, text: `The scroller jumps: it moves ${times(along(first.usual), "pixel")} per frame, but in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} from row ${rows[0]} on ${count(along(first))} pixels (first in frame ${first.frame}). When the beam reads the row, the fine scroll ($D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`}) and the characters (at ${at(screen.writers[first.row]!, symbols)}) belong to different positions: change both between the same two pictures.` });
+  }
+  const tornRows = new Set(torn.map(({ row }) => row));
+  const open = unclear.filter((row) => !tornRows.has(row));
+  return {
+    faults, notes, unjudged: [
+      ...(open.length > 0 ? [`the characters of ${rowsText(open)}, which change but do not scroll`] : []),
+      ...(uneven.length > 0 ? [`the scrolling of ${rowsText(uneven)}, whose speed changes all the time`] : []),
+    ],
+  };
+}
+
+/** Parts of the picture about which the judges say nothing. */
+function unjudged(replay: Replay): string[] {
+  const { screen, frames } = replay;
+  const shown = Math.max(1, replay.completed - START);
+  const often = (list: readonly number[]) => list.filter((frame) => frame >= START).length;
+  return [
+    ...(often(screen.bitmap) > shown * 0.1 ? ["the bitmap"] : []),
+    ...(frames.slice(START).filter(({ reused }) => reused !== 0).length > shown * 0.1 ? ["the motion of sprites that are used more than once in a frame"] : []),
+  ];
+}
+
+/** A shorter run says nothing about motion. */
+const ENOUGH = START + 20;
 
 export function judgePicture(replay: Replay, symbols: Symbols, lateFrames: boolean): Judgement {
   const split = judgeSplits(replay, symbols);
   const sprites = judgeSprites(replay, symbols, lateFrames);
   const screen = judgeScreen(replay, symbols);
+  const faults = [...split.faults, ...sprites.faults, ...screen.faults];
+  const open = [...unjudged(replay), ...screen.unjudged];
+  const off = replay.screen.off.filter((frame) => frame >= START).length;
+  const fine = replay.completed < ENOUGH ? "too few frames to judge the picture"
+    : off > (replay.completed - START) * 0.9 ? "display off, picture not judged"
+      : split.steady > 0 && split.faults.length === 0 ? `${times(split.steady, "raster colour change")} steady` : "no flicker, tearing or uneven motion";
   return {
-    faults: [...split.faults, ...sprites.faults, ...screen.faults], notes: [...split.notes, ...sprites.notes, ...screen.notes],
-    measured: split.steady > 0 && split.faults.length === 0 ? `${times(split.steady, "raster colour change")} steady` : "no flicker, tearing or uneven motion",
+    faults, notes: [...split.notes, ...sprites.notes, ...screen.notes], more: split.more,
+    // With a fault in the list the values that are in order are left out, but not what was not judged.
+    measured: [...(faults.length > 0 ? [] : [fine]), ...(open.length > 0 && replay.completed >= ENOUGH ? [`not judged: ${open.join(", ")}`] : [])].join("; ") || undefined,
   };
 }

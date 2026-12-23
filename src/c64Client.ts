@@ -815,7 +815,7 @@ export class C64Client {
   }
 
   /** Runs `fn` on a VICE of its own that is stopped afterwards; see ViceBackend.withSecondEmulator. */
-  async viceSecondEmulator<T>(options: { readonly args?: readonly string[] }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
+  async viceSecondEmulator<T>(options: { readonly args?: readonly string[]; readonly changesDisks?: boolean }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
     return (await this.requireViceBackend()).withSecondEmulator(options, fn);
   }
 

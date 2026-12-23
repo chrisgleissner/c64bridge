@@ -25,6 +25,7 @@ import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.j
 import { repairSnapshotFile } from "./vice/snapshotFile.js";
 import { restoreSerialBus } from "./vice/drive1581.js";
 import { TrialDisks, type TrialDiskOutcome } from "./vice/trialDisks.js";
+import { TextMonitor } from "./vice/textMonitor.js";
 import { jamAt, readJam } from "./testing/crashDiagnosis.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { atFullSpeed } from "./vice/speed.js";
@@ -123,6 +124,8 @@ async function whenAnswered<T>(timeoutMs: number, fn: (answered: () => void) => 
 
 /** What withExclusiveMonitor offers besides the monitor connection. */
 export interface ExclusiveMonitorTools {
+  /** Puts a disk image into drive 8, or takes the disk out (""); only in a second emulator that changes disks. */
+  readonly attachDisk?: (file: string) => Promise<void>;
   /**
    * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine. With `reuse` a
    * machine that has just booted, because this operation has started VICE, is not reset; ask for it only before the first use.
@@ -1751,19 +1754,28 @@ export class ViceBackend implements C64Facade {
    * Starts a second emulator with the settings of this one, in warp mode and without a window, and stops it after `fn`.
    * Two runs that do not depend on each other then take the time of one.
    */
-  async withSecondEmulator<T>(options: { readonly args?: readonly string[] }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
+  async withSecondEmulator<T>(options: { readonly args?: readonly string[]; readonly changesDisks?: boolean }, fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>): Promise<T> {
     if (!this.manageProcess) throw new Error("A second VICE can only be started where this server starts VICE itself.");
     const second = new ViceBackend({});
+    const textPort = options.changesDisks ? await freeLocalPort() : undefined;
     Object.assign(second, {
       exe: this.exe, binaryProblem: this.binaryProblem, directory: this.directory, host: DEFAULT_VICE_HOST, port: await freeLocalPort(),
-      warp: true, visible: false, extraArgs: [...this.extraArgs, ...options.args ?? []],
+      warp: true, visible: false, extraArgs: [...this.extraArgs, ...options.args ?? [], ...(textPort === undefined ? [] : ["-remotemonitor", "-remotemonitoraddress", `ip4://${DEFAULT_VICE_HOST}:${textPort}`])],
     });
     try {
-      return await second.withExclusiveMonitor(fn);
+      return await second.withExclusiveMonitor(async (client, tools) => {
+        if (textPort === undefined) return await fn(client, tools);
+        const text = await TextMonitor.connect(textPort, () => client.info());
+        try {
+          return await fn(client, { ...tools, attachDisk: (file) => text.attach(file) });
+        } finally {
+          text.close();
+        }
+      });
     } finally {
       ViceBackend.instances.delete(second);
       const handle = ViceBackend.supervisors.get(second.supervisorKey());
-      // It has no disk to write back.
+      // Its disks are copies of its own, which the caller has taken out.
       if (handle) await ViceBackend.stopSupervisor(second.supervisorKey(), handle, 0);
     }
   }
@@ -2363,6 +2375,7 @@ export class ViceBackend implements C64Facade {
     try {
       await this.withClient(async (client) => {
         await this.settleAttachedImage(client);
+        managedHandle?.expectExit?.();
         try {
           await client.quit();
         } catch {

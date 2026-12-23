@@ -60,14 +60,17 @@
       "items": {
         "type": "object"
       },
-      "description": "{at|after|waitFor, joy2: \"fire\", key, expect: {text, lives: 2}}"
+      "description": "{waitFor,joy2,type,expect:{hp: 2}}"
+    },
+    "cases": {
+      "type": "array"
     },
     "pilot": {
       "type": "array",
       "items": {
         "type": "object"
       },
-      "description": "Per frame: {if: \"x < flowerx\", joy2: \"right\"}"
+      "description": "{if: \"x<9\", joy2: \"up\"}"
     }
   },
   "required": [

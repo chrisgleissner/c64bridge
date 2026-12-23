@@ -4,7 +4,7 @@
  */
 import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
-import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, codePlace, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -205,17 +205,17 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   const index = flow.steps.findIndex((step) => step.op === 0x00 || wildPlace(step.pc));
   if (index < 0) return [];
   const step = flow.steps[index]!;
-  const what = step.op === 0 ? `Execution ran into a $00 byte (BRK) at ${place(step.pc, symbols)}` : `Execution left the program and runs at ${place(step.pc, symbols)}`;
+  const what = step.op === 0 ? `Execution ran into a $00 byte (BRK) at ${codePlace(step.pc, symbols)}` : `Execution left the program and runs at ${codePlace(step.pc, symbols)}`;
   const transfer = lastTransfer(flow, index);
   const parts = [what];
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
     const before = flow.steps[index - 1]!;
     const interrupt = flow.frames.find((frame) => frame.entry === transfer.index + 1 && isInterrupt(frame));
-    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${place(start, symbols)} through its vector.` }];
+    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${codePlace(start, symbols)} through its vector.` }];
     // Several instructions in a row from a labelled place: the code itself is right and lacks its end.
     if (symbols.has(start) && index - transfer.index > 3) parts.push(`the program ran straight on from ${at(before, symbols)}: an RTS or JMP is missing there`);
-    else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
+    else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${codePlace(start, symbols)}`);
     const writers = Array.from({ length: transfer.step.size }, (_, offset) => lastWriter(flow, transfer.step.pc + offset, transfer.index)).filter((writer): writer is Executed => writer !== undefined);
     if (writers.length) parts.push(`that instruction was modified by ${writers.map((writer) => `${at(writer, symbols)}${writer.value === undefined ? "" : ` (=$${hex2(writer.value)})`}`).join(" and ")}`);
   }
@@ -249,10 +249,20 @@ function sameScreen(from: number, to: number, io: Uint8Array | undefined): boole
   return screens.some((start) => from >= start && to < start + 0x400);
 }
 
-function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined): Finding[] {
-  const groups = new Map<number, { step: Executed; label: string; other: string; start: number; maximum: number; low: number }>();
-  const sorted = [...symbols.keys()].sort((x, y) => x - y);
-  for (const step of flow.steps) {
+/**
+ * A name for a number, such as `IMG_SHARK = $8E`, is no place in memory and ends no table: a label counts when it lies in
+ * the program, or when an instruction uses its address as memory.
+ */
+function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined, image: ProgramImage | undefined): Finding[] {
+  const groups = new Map<number, { index: number; step: Executed; label: string; other: string; start: number; maximum: number; low: number }>();
+  const used = new Set(flow.steps.filter(({ access, mode }) => access !== undefined && mode !== "immediate").map(({ operand }) => operand));
+  const sorted = [...symbols.keys()].filter((address) => !image || (address >= image.address && address < image.address + image.bytes.length) || used.has(address)).sort((x, y) => x - y);
+  /** Whether the bytes up to `maximum` are whole tables: the one at `low` and at least two more. */
+  const wholeTables = (low: number, maximum: number) => sorted.filter((address) => address > low && address <= maximum).length >= 2 && (symbols.has(maximum + 1) || sorted[sorted.length - 1]! <= maximum);
+  /** A copy: just before, the same element was read from another table. */
+  const copies = (step: Executed, index: number) => flow.steps.slice(Math.max(0, index - 3), index)
+    .some((load) => load.access === "load" && load.ea !== undefined && load.mode === step.mode && load.ea - load.operand === step.ea! - step.operand);
+  for (const [index, step] of flow.steps.entries()) {
     if ((step.mode !== "absoluteX" && step.mode !== "absoluteY") || step.ea === undefined || step.ea <= step.operand) continue;
     const label = symbols.get(step.operand);
     if (!label) continue;
@@ -260,16 +270,24 @@ function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined)
     if (next === undefined || next > step.ea || sameScreen(step.operand, step.ea, io)) continue;
     const seen = groups.get(step.pc);
     if (!seen || seen.maximum < step.ea) {
-      groups.set(step.pc, { step, label, other: symbols.get(next)!, start: next, maximum: step.ea, low: step.operand });
+      groups.set(step.pc, { index, step, label, other: symbols.get(next)!, start: next, maximum: step.ea, low: step.operand });
     }
   }
   return [...groups.values()]
     // A label close behind the first one usually names an element of the same table (`bullet1 = active+1`).
     .filter(({ step, start, maximum, low }) => maximum - start < start - low || (step.access !== "load" && start - low >= 4))
     .sort((x, y) => Number(x.step.access === "load") - Number(y.step.access === "load"))
+    .flatMap((group) => {
+      const { step, index, low, maximum } = group;
+      if (step.access === "load") return [{ ...group, kind: "reads_past_label" }];
+      const [whole, copy] = [wholeTables(low, maximum), copies(step, index)];
+      // One loop for several tables that lie one behind the other is usual.
+      if (whole && copy) return [];
+      return [{ ...group, kind: whole || copy ? "possible_overrun" : "writes_past_label" }];
+    })
     .slice(0, 3)
-    .map(({ step, label, other, start, maximum, low }) => ({
-      kind: step.access === "load" ? "reads_past_label" : "writes_past_label",
+    .map(({ kind, step, label, other, start, maximum, low }) => ({
+      kind,
       text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} up to ${label}+${maximum - low}, but ${other} ($${hex4(start)}) starts at ${label}+${start - low}: the index goes ${maximum - start + 1} byte(s) too far, unless ${other} is part of ${label}.`,
     }));
 }
@@ -479,10 +497,10 @@ export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Sy
 }
 
 /** What can go wrong but did not in the history. */
-export const isPossibleOnly = ({ kind }: Finding) => kind === "possible_race";
+export const isPossibleOnly = ({ kind }: Finding) => kind === "possible_race" || kind === "possible_overrun";
 
 /** All faults in the order in which they usually matter; see isPossibleOnly for those that are only possible. */
-export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState } = {}): Finding[] {
+export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState; readonly image?: ProgramImage | undefined } = {}): Finding[] {
   return [
     ...oddReturns(flow, symbols),
     ...wildExecution(flow, symbols),
@@ -491,7 +509,7 @@ export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, ha
     ...stackDrift(flow, symbols),
     ...banking(flow, symbols),
     ...inheritedDecimal(flow, symbols, memory),
-    ...indexOverruns(flow, symbols, hardware.io),
+    ...indexOverruns(flow, symbols, hardware.io, hardware.image),
     ...races(flow, symbols),
   ];
 }

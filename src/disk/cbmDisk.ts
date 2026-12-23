@@ -88,6 +88,34 @@ function sectorReader(image: Buffer, imagePath: string): { read: SectorReader; k
   };
 }
 
+/** Sizes of the images with sectors, without and with one byte for each sector that names its error. */
+const SIZES: Readonly<Record<string, readonly number[]>> = {
+  d64: [683, 768, 802].flatMap((sectors) => [sectors * SECTOR, sectors * (SECTOR + 1)]), d71: [1366 * SECTOR, 1366 * (SECTOR + 1)], d81: [3200 * SECTOR, 3200 * (SECTOR + 1)],
+};
+const SIGNATURES: Readonly<Record<string, string>> = { g64: "GCR-1541", g71: "GCR-1571" };
+
+/** Why a file cannot be an image of the kind that its name says, or undefined. */
+export function imageProblem(image: Buffer, imagePath: string): string | undefined {
+  const kind = /\.(\w+)$/.exec(imagePath)?.[1]?.toLowerCase() ?? "";
+  const signature = SIGNATURES[kind];
+  if (signature !== undefined) return image.toString("latin1", 0, 8) === signature ? undefined : `it does not begin with ${signature}`;
+  const sizes = SIZES[kind];
+  return !sizes || sizes.includes(image.length) ? undefined : `it has ${image.length} bytes, but a ${kind.toUpperCase()} has ${sizes.filter((_, index) => index % 2 === 0).join(", ").replace(/, (\d+)$/, " or $1")}`;
+}
+
+/** Track and sector of each sector whose content differs; a sector that one of the images lacks is left out. */
+export function changedSectors(before: Buffer, after: Buffer, imagePath: string): Array<readonly [track: number, sector: number]> {
+  const [old, now] = [sectorReader(before, imagePath), sectorReader(after, imagePath)];
+  const changed: Array<readonly [number, number]> = [];
+  for (let track = 1; track <= 80; track += 1) {
+    for (let sector = 0; sector < 40; sector += 1) {
+      const [left, right] = [old.read(track, sector), now.read(track, sector)];
+      if (left && right && !left.equals(right)) changed.push([track, sector]);
+    }
+  }
+  return changed;
+}
+
 /** The sectors of a chain; `complete` is false when a link leaves the disk or returns to a sector of the chain. */
 function chain(read: SectorReader, track: number, sector: number): { sectors: Buffer[]; complete: boolean } {
   const sectors: Buffer[] = [];
@@ -234,4 +262,74 @@ export function buildD64(options: { readonly title: string; readonly id?: string
   bam.write((options.id ?? "01").toUpperCase(), 0xa2, 2, "latin1");
   bam.write("2A", 0xa5, "latin1");
   return image;
+}
+
+const isD64 = (image: Uint8Array) => image.length === 174848 || image.length === 175531;
+const sectorAt = (image: Buffer, track: number, number: number): Buffer => {
+  let start = number * SECTOR;
+  for (let before = 1; before < track; before += 1) start += sectorsOf(before) * SECTOR;
+  return image.subarray(start, start + SECTOR);
+};
+
+/** Takes sectors of a D64 until `left` blocks are free, without a file for them: what a program meets on a full disk. */
+export function leaveBlocks(image: Buffer, left: number): void {
+  if (!isD64(image)) throw new Error("Only a D64 of 35 tracks can be filled.");
+  const bam = sectorAt(image, DIRECTORY_TRACK, 0);
+  for (let track = 1; track <= D64_TRACKS; track += 1) {
+    if (track === DIRECTORY_TRACK) continue;
+    for (let number = 0; number < sectorsOf(track); number += 1) {
+      const place = track * 4 + 1 + (number >> 3);
+      if ((bam[place]! & (1 << (number & 7))) === 0) continue;
+      if (left > 0) { left -= 1; continue; }
+      bam[place]! &= ~(1 << (number & 7));
+      bam[track * 4]! -= 1;
+    }
+  }
+}
+
+/** Fills the directory of a D64 with small files, so that no other one gets a place in it. */
+export function fillDirectory(image: Buffer): void {
+  if (!isD64(image)) throw new Error("Only a D64 of 35 tracks can be filled.");
+  const bam = sectorAt(image, DIRECTORY_TRACK, 0);
+  const take = (track: number): number | undefined => {
+    for (let number = 0; number < sectorsOf(track); number += 1) {
+      const place = track * 4 + 1 + (number >> 3);
+      if ((bam[place]! & (1 << (number & 7))) === 0) continue;
+      bam[place]! &= ~(1 << (number & 7));
+      bam[track * 4]! -= 1;
+      return number;
+    }
+    return undefined;
+  };
+  let block: [number, number] = [1, 0];
+  let count = 0;
+  const seen = new Set<number>();
+  for (let number = 1; !seen.has(number);) {
+    seen.add(number);
+    const data = sectorAt(image, DIRECTORY_TRACK, number);
+    for (let slot = 0; slot < 8; slot += 1) {
+      if (data[slot * 32 + 2] !== 0) continue;
+      for (let track = 1; track <= D64_TRACKS; track += 1) {
+        const free = track === DIRECTORY_TRACK ? undefined : take(track);
+        if (free === undefined) continue;
+        block = [track, free];
+        break;
+      }
+      const content = sectorAt(image, ...block);
+      content.fill(0);
+      content.set([0, 2, 0x2a]);
+      const entry = Buffer.alloc(30);
+      entry[0] = 0x80 | TYPES.indexOf("SEQ");
+      entry.set(block, 1);
+      entry.fill(0xa0, 3, 19);
+      entry.write(`FILE ${String(count += 1).padStart(3, "0")}`, 3, "latin1");
+      entry[28] = 1;
+      data.set(entry, slot * 32 + 2);
+    }
+    const next = data[0] === 0 ? take(DIRECTORY_TRACK) : data[1]!;
+    if (next === undefined) return;
+    if (data[0] === 0) sectorAt(image, DIRECTORY_TRACK, next).fill(0).set([0, 0xff]);
+    data.set([DIRECTORY_TRACK, next]);
+    number = next;
+  }
 }

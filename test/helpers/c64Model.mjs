@@ -18,7 +18,8 @@ const KERNAL = [
   "*=$ea31\n inc $a2\n bne scan\n inc $a1\n bne scan\n inc $a0\nscan: ldy #0\n sty $c0\n lda #$40\n sta $cb\n lda #0\n sta $028d\n lda #$81\n sta $f5\n lda #$eb\n sta $f6\n lda $dc01\n jmp $ea7e",
   "*=$ea7e\n lda $dc0d\n pla\n tay\n pla\n tax\n pla\n rti",
   "*=$fe43\n sei\n jmp ($0318)\n pha\n txa\n pha\n tya\n pha\n lda #$7f\n sta $dd0d\n ldy $dd0d\n pla\n tay\n pla\n tax\n pla\n rti",
-  "*=$fe66\n jmp $e5cd",
+  "*=$fd15\n rts",
+  "*=$fe66\n jsr $fd15\n jmp $e5cd",
   "*=$ff48\n pha\n txa\n pha\n tya\n pha\n tsx\n lda $0104,x\n and #$10\n beq irq\n jmp ($0316)\nirq: jmp ($0314)",
   "*=$ffba\n clc\n rts",
   "*=$ffbd\n clc\n rts",
@@ -192,7 +193,7 @@ export function createC64(source, { instructions = 8192 } = {}) {
   };
   /** A write from outside, as a monitor does it. */
   const poke = (address, bytes) => { ram.set(bytes, address); if (visible(address) === "ram") mem.set(bytes, address); };
-  return Object.assign(machine, { cpu, step, read, poke, history, prg, symbols, executed: () => executed, beam: () => ({ line: rasterLine, cycle: cpu.cycles % PER_LINE }) });
+  return Object.assign(machine, { cpu, step, read, poke, history, prg, symbols, executed: () => executed, next: () => mem[cpu.pc], beam: () => ({ line: rasterLine, cycle: cpu.cycles % PER_LINE }) });
 }
 
 /**

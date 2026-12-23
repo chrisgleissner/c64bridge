@@ -16,17 +16,17 @@ import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
 /** Calls the operation as the server does; the machine is the model with `source` in it. */
-async function check(source, args, { platform = "vice", second } = {}) {
+async function check(source, args, { platform = "vice", second, here = second !== undefined, boot = () => {}, attachDisk } = {}) {
   const monitors = [];
   const client = {
-    viceRunsHere: async () => second !== undefined,
-    ...(second ? { viceSecondEmulator: (options, fn) => second(options, (monitor) => { monitors.push(monitor); return fn(monitor, { bootToBasic: async () => ({ promptOk: true }) }); }) } : {}),
+    viceRunsHere: async () => here,
+    ...(second ? { viceSecondEmulator: (options, fn) => second(options, (monitor) => { monitors.push(monitor); return fn(monitor, { ...(attachDisk ? { attachDisk } : {}), bootToBasic: async () => ({ promptOk: true }) }); }) } : {}),
     viceBreakpoints: async () => [],
     async viceExclusiveMonitor(fn) {
       const monitor = reviewMonitor(source);
       monitors.push(monitor);
       // A second run needs a machine at the start of the program again.
-      return await fn(monitor, { bootToBasic: async () => { if (monitor.machine.executed() > 0) Object.assign(monitor, { ...reviewMonitor(source), values: monitor.values, resourceGet: monitor.resourceGet, resourceSet: monitor.resourceSet }); return { promptOk: true }; } });
+      return await fn(monitor, { bootToBasic: async () => { boot(monitor); if (monitor.machine.executed() > 0) Object.assign(monitor, { ...reviewMonitor(source), values: monitor.values, resourceGet: monitor.resourceGet, resourceSet: monitor.resourceSet }); return { promptOk: true }; } });
     },
   };
   const ctx = { client, rag: {}, logger: quiet, platform: { id: platform, features: [], limitedFeatures: [] }, setPlatform() {} };
@@ -37,8 +37,8 @@ async function check(source, args, { platform = "vice", second } = {}) {
 test("a model finds run_and_check in the tool list, with its parameters", () => {
   const tool = programModule.describeTools().find(({ name }) => name === "c64_program");
   assert.ok(tool.inputSchema.properties.op.enum.includes("run_and_check"));
-  for (const name of ["program", "path", "frames", "script", "pilot", "watch", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
-  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*\).*each fault/);
+  for (const name of ["program", "path", "frames", "script", "cases", "disk", "pilot", "watch", "zoom", "bothStandards"]) assert.ok(tool.inputSchema.properties[name], name);
+  assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*cases\?.*\).*type: faults by line.*Disk faults, many cases, PAL\+NTSC/);
 });
 
 test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
@@ -51,6 +51,18 @@ test("[A:TOOL-960r] run_and_check answers with one short text and one image, and
   assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.ok(text.length <= 1600, `${text.length} characters`);
   assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
+  const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
+  for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
+  // A report on source text explains its faults, whatever the call before was about: it may be another program.
+  const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
+  assert.match(again.text, /\n1\. Sprite 0 is torn/);
+  assert.doesNotMatch(again.text, /As before/);
+  // The second report on the same file names the fault and its place, and does not explain it again.
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-again-")), "torn.asm");
+  fs.writeFileSync(file, bad);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n1\. Sprite 0 is torn/);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\nAs before: Sprite 0 is torn .*mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
+  assert.equal(Buffer.from(again.result.content[1].data, "base64").subarray(1, 4).toString(), "PNG", "a zoom without a height shows one line");
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);
   assert.equal(getProgramImage().address, 0xc000);
@@ -62,6 +74,45 @@ test("run_and_check compares both video standards and leaves the machine as it w
   assert.equal(result.isError ?? false, false, text);
   assert.match(text, /NTSC/);
   assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
+});
+
+test("with few processors the result of one standard is not lost when the other fails", async () => {
+  const { good } = CHECKED.late_loop;
+  const { text, monitors } = await check(good, { program: good, frames: 50, bothStandards: true }, { boot: (monitor) => { if (monitor.values.get("MachineVideoStandard") === 2) throw new Error("VICE does not answer"); } });
+  assert.match(text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(text, /\nNTSC: not checked: VICE does not answer\n/);
+  assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
+});
+
+test("with a disk and few processors each standard gets an emulator of its own, one after the other", async () => {
+  const { good } = CHECKED.late_loop;
+  const started = [];
+  let open = 0;
+  const second = (broken) => async (options, run) => {
+    started.push(options.args);
+    assert.equal(open, 0, "the emulator before was stopped");
+    if (broken && options.args) throw new Error("no answer");
+    const monitor = reviewMonitor(good, { resources: { MachineVideoStandard: options.args ? 2 : 1, Drive8Type: 1541, AttachDevice8d0Readonly: 0 } });
+    const set = monitor.resourceSet;
+    monitor.resourceSet = async (name, value) => { assert.notEqual(name, "MachineVideoStandard", "VICE hangs when the drive is set after the standard"); await set(name, value); };
+    monitor.memGetBank = ((read) => async (from, to, bank, memspace) => memspace === 1 ? Buffer.of(0) : await read(from, to, bank))(monitor.memGetBank);
+    open += 1;
+    try { return await run(monitor); } finally { open -= 1; }
+  };
+  const args = { program: good, frames: 50, bothStandards: true, disk: { files: [] } };
+  const both = await check(good, args, { second: second(false), here: false, attachDisk: async () => {} });
+  assert.match(both.text, /^Checked 50 frames \(PAL\): no fault.*\nDisk: disk unchanged\.\nNTSC: /s);
+  assert.deepEqual(started, [undefined, ["-ntsc"]]);
+  const one = await check(good, args, { second: second(true), here: false, attachDisk: async () => {} });
+  assert.match(one.text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(one.text, /\nNTSC: not checked: no answer\n/);
+});
+
+test("pictures that were asked for and are not there are named", async () => {
+  const { good } = CHECKED.late_loop;
+  const { text } = await check(good, { program: good, frames: 50, script: Array.from({ length: 8 }, (_, index) => ({ at: 10 + index, shot: `s${index + 1}` })) });
+  assert.match(text, /\nPictures not taken, because a run takes at most 6: s7, s8\.\n/);
+  assert.match(text, /\nNot shown, because the next picture is the same: s1, .*s6\.\n/);
 });
 
 const twoAtOnce = { skip: os.availableParallelism() < 4 };
@@ -79,6 +130,21 @@ test("two emulators check both video standards at once, and the machine of the u
   const alone = await check(good, { program: good, frames: 50, bothStandards: true }, { second: async () => { throw new Error("VICE did not start"); } });
   assert.match(alone.text, /^Checked 50 frames \(PAL\): no fault/);
   assert.match(alone.text, /NTSC: not checked: VICE did not start/);
+});
+
+test("a label with the name frame does not hide the number of the frame, and the report says so", async () => {
+  const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc frame\nw2: cmp $d012\n beq w2\n jmp main\nframe: !byte 200";
+  const { text } = await check(program, { program, frames: 60, watch: ["frame > 40", "@frame"] });
+  assert.match(text, /\nframe is the number of the frame here; the label of the program is @frame\.\n/);
+  assert.match(text, /Watched: frame > 40 1 \(0 to 1\)/);
+  assert.doesNotMatch((await check(program, { program, frames: 60, watch: ["@frame"] })).text, /is the number of the frame/);
+});
+
+test("a constant is no name of a place in the code", async () => {
+  const program = "SPEED = $c002\n*=$c000\nstart: ldx #SPEED & 255\n nop\n nop\n nop\nbad: .byte $02";
+  const { text } = await check(program, { program, frames: 60 });
+  assert.match(text, /JAM.* bad \(\$C005, line 7\)/);
+  assert.doesNotMatch(text, /SPEED/);
 });
 
 test("the values and rules that differ on the other standard are named", () => {

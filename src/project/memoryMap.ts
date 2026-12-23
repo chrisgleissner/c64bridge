@@ -16,6 +16,9 @@ export interface WrittenStatement {
   /** A CPU instruction, not data. */
   instruction: boolean;
   text: string;
+  /** Position in the source, where the tool tells it. */
+  file?: string;
+  line?: number;
 }
 
 export interface SegmentUsage {
@@ -110,7 +113,7 @@ const quoted = (statement: WrittenStatement): string => `"${statement.text.repla
  * Output that a later statement replaced. A lost instruction is an error. Lost data is a warning, because a source may
  * patch a file that it included on purpose.
  */
-function overwrittenOutput(written: readonly WrittenStatement[]): Finding[] {
+export function overwrittenOutput(written: readonly WrittenStatement[]): Array<Finding & { readonly by: WrittenStatement }> {
   const owner = new Map<number, WrittenStatement>();
   const losses: Array<{ start: number; end: number; lost: WrittenStatement; by: WrittenStatement; instruction: boolean }> = [];
   for (const statement of written) {
@@ -125,9 +128,10 @@ function overwrittenOutput(written: readonly WrittenStatement[]): Finding[] {
       } else losses.push({ start: address, end: address, lost, by: statement, instruction: lost.instruction });
     }
   }
-  return losses.slice(0, MAX_WRITE_FINDINGS).map(({ start, end, lost, by, instruction }): Finding => ({
-    severity: instruction ? "error" : "warning", code: "overwritten", address: hex(start),
-    message: `Output at ${range(start, end)} was written twice: ${quoted(by)} replaced ${quoted(lost)}. ${instruction ? "The program loses these instructions; move one of the two blocks." : "If this is no intended patch, move one of the two blocks."}`,
+  return losses.slice(0, MAX_WRITE_FINDINGS).map(({ start, end, lost, by, instruction }) => ({
+    by,
+    severity: instruction ? "error" as const : "warning" as const, code: "overwritten" as const, address: hex(start),
+    message: `Output at ${range(start, end)} was written twice: ${quoted(by)} replaced ${quoted(lost)}${lost.line === undefined ? "" : ` of line ${lost.line}`}. ${instruction ? "The program loses these instructions; move one of the two blocks." : "If this is no intended patch, move one of the two blocks."}`,
   }));
 }
 
@@ -205,7 +209,7 @@ export function buildMemoryMap(input: MemoryMapInput): MemoryMap {
     }
   }
   if (input.written) {
-    findings.push(...overwrittenOutput(input.written));
+    findings.push(...overwrittenOutput(input.written).map(({ by: _, ...finding }) => finding));
     // Output in named segments is checked against their ranges above.
     const unnamed = input.placed.filter((p) => p.name === undefined);
     findings.push(...spilledCode(input.written.filter((s) => unnamed.some((p) => s.start >= p.start && s.end <= p.end)), input.segments));

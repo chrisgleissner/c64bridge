@@ -81,7 +81,7 @@ const limits = [
   ]],
   [["TOOL-577"], "unit total budget 200,000,000 cycles", [[TOTAL_CYCLE_BUDGET, 200000000]]],  // A:TOOL-577
   [["TOOL-581"], "project manifest limits", [[MAX_MANIFEST_BYTES, 256 * 1024], [MAX_SOURCES, 256], [MAX_SEGMENTS, 64]]],  // A:TOOL-581
-  [["TOOL-585"], "external tool: 60 s, 8 MiB output", [[srcNumber("project/toolchain.ts", "TOOL_TIMEOUT_MS"), 60000], [srcNumber("project/toolchain.ts", "TOOL_MAX_BUFFER"), 8 * MiB]]],  // A:TOOL-585
+  [["TOOL-585b"], "external tool: 60 s and 8 s, 8 MiB output", [[srcNumber("project/toolchain.ts", "TOOL_TIMEOUT_MS"), 60000], [srcNumber("project/adapters/tassAttempts.ts", "SOURCE_TIMEOUT_MS"), 8000], [srcNumber("project/toolchain.ts", "TOOL_MAX_BUFFER"), 8 * MiB]]],  // A:TOOL-585b
   [["TOOL-589", "TOOL-590"], "scenario bounds", [  // A:TOOL-589 A:TOOL-590
     [MAX_FRAMES_LIMIT, 200000], [MAX_ASSERTS_PER_STEP, 64], [MAX_WINDOW_FRAMES, 600], [MAX_KEY_LENGTH, 80], [MAX_CAPTURES, 64],
     [srcHas("tools/registry/test.ts", /arraySchema\(objectSchema\(\{ properties: \{\}, additionalProperties: true \}\), \{ maxItems: 10_000 \}\)/), true],

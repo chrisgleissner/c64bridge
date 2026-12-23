@@ -4,10 +4,13 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { PAL, NTSC } from "../src/debugger/timeline.js";
 import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
+import { parseExpression } from "../src/testing/review/expression.js";
+import { frameLoops } from "../src/testing/review/pace.js";
 import { isSeen } from "../src/testing/review/picture.js";
+import { parsePilot } from "../src/testing/review/pilot.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
-import { different, sheet } from "../src/testing/review/sheet.js";
+import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
 import { groups } from "../src/testing/review/verdict.js";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { judged } from "./helpers/replayModel.mjs";
@@ -21,19 +24,75 @@ for (const [name, { good, bad, named }] of Object.entries(CHECKED)) {
   });
 }
 
-test("a sprite that repeats every sixth picture is a fault on PAL, and the speed of PAL on NTSC", () => {
+test("a sprite that repeats every sixth picture is a remark on PAL, and has the speed of PAL on NTSC", () => {
   // It moves in five of six frames. The model runs with the frame of PAL; the report gets the timing of each standard.
   const { bad } = CHECKED.uneven_sprite;
-  const sixth = bad.replace(" inc tick\n lda tick\n and #15\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
+  const sixth = bad.replace(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n", " inc tick\n lda tick\n cmp #6\n bne move\n lda #0\n sta tick\n beq w2\nmove:\n");
   assert.notEqual(sixth, bad);
   const texts = (source, timing) => {
     const { replay, input } = judged(source);
     const report = reportRun({ replay: Object.create(replay, { timing: { value: timing } }), diagnoses: [], pictures: [], symbols: input.symbols });
-    return report.faults.join("\n");
+    return [...report.faults, ...report.notes].join("\n");
   };
-  assert.match(texts(sixth, PAL), /the motion is uneven/);
+  assert.match(texts(sixth, PAL), /rests once in 6 frames: a wanted rhythm, or an uneven motion/);
+  assert.match(texts(sixth, NTSC), /the speed of a PAL one/);
   assert.doesNotMatch(texts(sixth, NTSC), /uneven/);
   assert.match(texts(bad, NTSC), /the motion is uneven/, "another rhythm stays a fault on NTSC");
+});
+
+test("an interrupt during a wait does not end it", () => {
+  // Interrupts at two lines of each frame; only one of them sets the flag that the main program waits for.
+  const source = `*=$c000
+  sei
+  lda #$7f
+  sta $dc0d
+  lda #<irq
+  sta $0314
+  lda #>irq
+  sta $0315
+  lda #$1b
+  sta $d011
+  lda #100
+  sta $d012
+  lda #1
+  sta $d01a
+  cli
+main: lda flag
+  beq main
+  dec flag
+  jmp main
+irq: inc $d019
+  ldx line
+  bne low
+  inc flag
+low: txa
+  eor #1
+  sta line
+  tax
+  lda lines,x
+  sta $d012
+  jmp $ea81
+flag: !byte 0
+line: !byte 0
+lines: !byte 100, 103`;
+  const { replay, input } = judged(source, 60);
+  const main = [...replay.waits.values()].find(({ start }) => input.symbols.get(start) === "main");
+  const frames = main.left.map((cycle) => replay.frameOf(cycle));
+  assert.equal(new Set(frames).size, frames.length, frames.join(" "));
+  assert.ok(frames.length > 50, `${frames.length}`);
+});
+
+test("a loop that waits for the drive has missed no frame", () => {
+  // Every third frame, but three passes take five frames more; `serial` has the frames in which the KERNAL used the bus.
+  const left = [];
+  for (let frame = 30, pass = 0; pass < 40; pass += 1) { left.push(frame * 100 + 5); frame += pass % 12 === 11 ? 8 : 3; }
+  const replay = (serial, polled = []) => ({ frameCycles: 100, waits: new Map([[1, { start: 1, left, came: left }]]), frameOf: (cycle) => Math.floor(cycle / 100), readsOf: () => new Set(), keysTaken: [], serial: new Set(serial), polled: new Map(polled), screen: { off: [], drawn: new Map() } });
+  assert.equal(frameLoops(replay([]))[0].late.length, 3);
+  assert.equal(frameLoops(replay(left.map((cycle) => Math.floor(cycle / 100) + 1)))[0].late.length, 0);
+  // A loader of the program's own that reads $DD00 for a good part of the pass, and one that only looks at it now and then.
+  const polled = (cycles) => frameLoops(replay([], left.map((cycle) => [Math.floor(cycle / 100) + 1, cycles])))[0].late.length;
+  assert.equal(polled(90 * 3), 0);
+  assert.equal(polled(20), 3);
 });
 
 test("a program that follows neither the beam nor an interrupt has no split that could jitter", () => {
@@ -91,6 +150,12 @@ test("the runner holds an input for its frames, takes pictures around it and put
   assert.ok(progress.length > 3);
 });
 
+test("a run that takes too long ends with what it has checked", async () => {
+  const { result, player } = await run(GAME, { frames: 5000, mostMs: 30 });
+  assert.equal(result.late, true);
+  assert.match(reportRun({ ...result, symbols: new Map(), failures: player.failures, cut: "not 5,000" }).summary, /^Checked \d+ frames \(PAL\), not 5,000: no fault\.$/);
+});
+
 test("a long run is stepped in stretches without a gap in the history", async () => {
   const { result } = await run(GAME, { frames: 150 });
   assert.equal(result.replay.gap, false);
@@ -105,6 +170,51 @@ test("a missed text and a wrong value are reported with what the machine shows",
   assert.match(report.faults.join("\n"), /shots \(\$C0[0-9A-F]{2}\) is \$00, expected \$02/);
   assert.match(report.faults.join("\n"), /the text "WON" is not on the screen/);
   assert.match(report.faults.join("\n"), /\$0400 is \$20, expected < \$03/);
+});
+
+/** Takes a key, works for some frames, empties the buffer, as after a long command, and shows the key. */
+const SLOW_READER = `*=$c000
+  lda #0
+  sta $c6
+  lda #$17
+  sta $d018
+main:
+  lda $c6
+  beq main
+  lda $0277
+  ldy #0
+  sty $c6
+place: ldx #0
+  sta typed,x
+  inc place+1
+  ldx #60
+busy: dey
+  bne busy
+  dex
+  bne busy
+  stx $c6
+  jmp main
+typed: !fill 20, 0`;
+
+test("[A:TOOL-108] a text is typed key by key when the program asks, so none is lost while it works", async () => {
+  const { player, monitor, result } = await run(SLOW_READER, { frames: 20, script: [{ at: 5, type: "Bach{RETURN}17" }, { after: 6, expect: { typed: [0xc2, 0x41, 0x43, 0x48, 13, 0x31, 0x37, 0] } }] });
+  assert.deepEqual(player.failures, []);
+  assert.equal(player.remaining, 0);
+  assert.ok(result.replay.completed > 25, `${result.replay.completed} frames`);
+  // After the line that starts the program there is one key in the buffer at a time.
+  assert.ok(monitor.log.filter((line) => line.startsWith("write c6 ")).slice(1).every((line) => line === "write c6 01"));
+});
+
+test("a program that takes no key from the buffer is named, and the script goes on", async () => {
+  const { player } = await run("*=$c000\nmain: lda $dc01\n jmp main", { frames: 20, patience: 10, script: [{ type: "ab" }, { after: 1 }] });
+  assert.match(player.failures.join("\n"), /did not take key 1 of 2 \(a\) from the KERNAL's buffer within 1\d frames; keys cannot reach a program that reads \$DC01/);
+  assert.equal(player.remaining, 0);
+});
+
+test("a picture that the script asks for is taken after many inputs, too", async () => {
+  const inputs = Array.from({ length: 8 }, () => ({ after: 12, joy2: "fire" }));
+  const { result } = await run(GAME, { frames: 150, script: [...inputs, { after: 5, shot: "asked for" }] });
+  assert.ok(result.pictures.some(({ label }) => label === "asked for"), result.pictures.map(({ label }) => label).join());
 });
 
 test("a crash and a halted CPU end the run at once", async () => {
@@ -135,12 +245,14 @@ test("a cancelled run stops and puts the machine back", async () => {
 test("a script names its mistakes with their place", () => {
   const symbols = new Map([["lives", 0xc010]]);
   const refused = (step, message) => assert.throws(() => parseScript([step], symbols), message);
-  refused({ at: 5, after: 3 }, /script\[0\]: use one of at, after and waitFor/);
+  refused({ at: 5, after: 3 }, /script\[0\]: use at alone, or after, waitFor or both/);
   refused({ joy2: "jump" }, /script\[0\]\.joy2: "jump" is not up, down, left, right or fire/);
   refused({ expect: { nolabel: 1 } }, /nolabel/);
   refused({ expect: { lives: "many" } }, /"many" is not a number/);
   refused({ expect: { lives: [300] } }, /each byte must be at most 255/);
   refused({ expect: { text: 5 } }, /expect\.text: must be a string/);
+  refused({ key: "a", type: "b" }, /script\[0\]: use one of key and type/);
+  refused({ type: "{NOKEY}" }, /Unknown token \{NOKEY\}/);
   assert.throws(() => parseScript([{ at: 50 }, { at: 20 }], symbols), /frame 20 comes before frame 50/);
   assert.equal(parseScript([{ joy1: ["up", "fire"], joy2: "left, fire" }], symbols)[0].label, "up+fire, left, fire");
 });
@@ -156,14 +268,87 @@ test("relations and words in an expectation", () => {
   for (const missed of ["<5", ">5", "<=4", ">=6", "!=5", "=4", 4, 0x205]) assert.equal(failures(missed), 1, String(missed));
 });
 
+/** The failures of one expectation on a machine whose memory is `bytes`. */
+const unmet = (expect, bytes, labels = { score: 0x20 }, text = "") => {
+  const player = new ScriptPlayer(parseScript([{ expect }], new Map(Object.entries(labels))), 10, false);
+  player.frame(0, { text: () => text, byte: (address) => bytes[address] ?? 0 });
+  return player.failures;
+};
+
+test("a relation to a number above 255 compares a word, and word(label) is a value as in a pilot", () => {
+  const score = { 0x20: 0x2c, 0x21: 0x05 }; // 1324
+  for (const met of [{ score: ">= 1000" }, { score: "> 1323" }, { score: "!= 1000" }, { score: 1324 }, { "word(score)": 1324 }, { "word(score)": "> 200" }, { "score[1]": 5 }, { score: "< 45" }]) assert.deepEqual(unmet(met, score), [], JSON.stringify(met));
+  assert.deepEqual(unmet({ score: "<= 1000" }, score), ["Frame 0: score ($0020) is $052C, expected <= $03E8."]);
+  assert.deepEqual(unmet({ score: "< 1000" }, score).length, 1);
+  assert.deepEqual(unmet({ "word(score)": 5 }, score), ["Frame 0: word(score) is $052C, expected $05."]);
+  assert.throws(() => unmet({ "word(score)": [1, 2] }, score), /a list of bytes needs a label or an address/);
+});
+
+test("the bits that a register does not have count in no expectation, pilot or watch", () => {
+  const io = { 0xd020: 0xfb, 0xd021: 0xf6, 0xd016: 0xc8, 0xd018: 0x15, 0xd019: 0x71, 0xd01a: 0xf1, 0xd800: 0xf1, 0xd012: 0xfb, 0xc000: 0xfb };
+  for (const met of [{ $d020: 11 }, { $d020: "= 11" }, { $d021: "< 7" }, { $d016: 8 }, { $d016: 0xc8 }, { $d018: 0x14 }, { $d018: 0x15 }, { $d019: 1 }, { $d01a: 1 }, { $d800: 1 }, { $d012: 0xfb }, { $c000: 0xfb }, { "@$d020": 11 }]) assert.deepEqual(unmet(met, io), [], JSON.stringify(met));
+  for (const missed of [{ $d020: 12 }, { $d016: 0x18 }, { $d012: 11 }, { $c000: 11 }]) assert.equal(unmet(missed, io).length, 1, JSON.stringify(missed));
+  const machine = { frame: 0, byte: (address) => io[address] ?? 0 };
+  for (const [source, value] of [["@$D020", 11], ["@$D020 == 11", 1], ["@$D016 == $C8", 1], ["@$D016 != $C8", 0], ["@$D016 == 8", 1], ["@$D021", 6], ["word($D020)", 0x60b], ["@$C000", 0xfb]]) assert.equal(parseExpression(source, new Map(), "$").value(machine), value, source);
+});
+
+test("a wrong label is named with its place and the most similar one", () => {
+  const symbols = new Map([["px", 0x20], ["lives", 0x21]]);
+  assert.throws(() => parseScript([{}, { expect: { Px: 1 } }], symbols), /\$\.script\[1\]\.expect\.Px: "Px" is no label of the program; did you mean "px"\?/);
+  assert.throws(() => parseScript([{ expect: { livs: 1 } }], symbols), /did you mean "lives"\?/);
+  assert.throws(() => parseScript([{ expect: { other: 1 } }], symbols), /"other" is no label of the program\.$/);
+  assert.throws(() => parseScript([{ expect: { zz: 1 } }], new Map()), /the program has no labels, use an address/);
+  assert.throws(() => parsePilot([{ if: "lifes == 0", end: true }], symbols), /"lifes" is no label of the program; did you mean "lives"\?/);
+  assert.throws(() => parsePilot([{ set: { Lives: 3 } }], symbols), /pilot\[0\]\.set\.Lives: .*did you mean "lives"\?/);
+});
+
+test("a text that goes on in the next row is found, with and without a blank", () => {
+  const row = (text) => text.padEnd(40);
+  const screen = [row("THE LONG TEXT OF THIS ROOM ENDS WITH A D").slice(0, 40), row("OOR TO THE NORTH"), row("AND A"), row("KEY")].join("\n");
+  assert.deepEqual(unmet({ text: ["a door", "door to", "and a key"] }, {}, {}, screen), []);
+  assert.equal(unmet({ noText: "a door" }, {}, {}, screen).length, 1);
+  assert.equal(unmet({ text: "northand" }, {}, {}, screen).length, 1);
+});
+
+test("a step without a time waits for the end of the input before, and after: 0 does not", () => {
+  const symbols = new Map([["n", 0x20]]);
+  /** Frame and label of each input; `keys(frame)` is the count in the buffer of the KERNAL. */
+  const played = (steps, keys = () => 0) => {
+    const player = new ScriptPlayer(parseScript(steps, symbols), 100, false);
+    const seen = [];
+    for (let frame = 0; frame < 200; frame += 1) {
+      player.frame(frame, { text: () => "", byte: (address) => (address === 0xc6 ? keys(frame) : frame), asksForKey: () => true, lowerCase: () => false });
+      for (const { label } of player.inputs.splice(0)) seen.push(`${frame} ${label}`);
+    }
+    return { seen, player };
+  };
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { joy2: "left", hold: 20 }, { shot: "end" }]).seen, ["0 right", "22 left", "42 end"]);
+  assert.deepEqual(played([{ joy2: "fire" }, { joy2: "fire" }, { after: 0, joy1: "up" }]).seen, ["0 fire", "8 fire", "8 up"]);
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { after: 5, shot: "on the way" }]).seen, ["0 right", "5 on the way"]);
+  // The expectation is unmet when the hold is over: the byte is the number of the frame.
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { expect: { n: 20 } }]).player.failures, []);
+  assert.deepEqual(played([{ key: "a" }, { shot: "taken" }], (frame) => (frame >= 1 && frame < 9 ? 1 : 0)).seen, ['0 key "a"', "9 taken"]);
+  // A program that reads the keyboard itself leaves the key in the buffer.
+  assert.deepEqual(played([{ key: "a" }, { shot: "left" }], () => 1).seen, ['0 key "a"', "50 left"]);
+});
+
 test("the report names the source line once, and stays below its limit", () => {
   assert.equal(addLines("a ($C000) b ($C000) c ($E000)", (address) => (address === 0xc000 ? "12" : undefined)), "a ($C000, line 12) b ($C000) c ($E000)");
   const many = { summary: "S.", faults: Array.from({ length: 12 }, (_, index) => `fault ${index} ${"word ".repeat(80)}`), notes: ["note"], measured: "m ".repeat(400) };
   const text = reportText(many, ["Pictures: end."]);
-  assert.ok(text.length <= 1500, `${text.length} characters`);
+  assert.ok(text.length <= 2000, `${text.length} characters`);
   assert.match(text, /^S\.\n1\. fault 0 .*\.\.\.\n/);
-  assert.match(text, /\d+ more faults not shown\./);
+  assert.match(text, /\nIn short: fault \d /);
+  for (let index = 0; index < 12; index += 1) assert.ok(text.includes(`fault ${index} `), `fault ${index} is counted and named`);
   assert.match(text, /Pictures: end\.$/);
+});
+
+test("a fault that an earlier report has explained is only named", () => {
+  const known = new Set();
+  const report = (faults, notes = []) => reportText({ summary: "S.", faults, notes, measured: "" }, [], { known });
+  const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) runs every frame, but was late ${count} times, first in frame ${count}0; ${"and so on ".repeat(10)}`;
+  assert.match(report([late(3), "Voice 1 is out of tune: 5."], ["Look here 1."]), /^S\.\n1\. The main loop .*\n2\. Voice 1 .*\nLook at: Look here 1\.$/);
+  assert.match(report([late(5), "Voice 2 is out of tune: 5."], ["Look here 2."]), /^S\.\n1\. Voice 2 is out of tune: 5\.\nAs before: The main loop \(wait at w .{20,70}\.\nLook at, as before: Look here 2\.$/);
 });
 
 test("the horizontal blank hides a colour change, and the window hides the border", () => {
@@ -182,5 +367,9 @@ test("the pictures of a run form one image, without repeated ones", () => {
   const picture = (colour) => ({ picture: { width: 4, height: 2, pixels: new Uint8Array(8).fill(colour) } });
   assert.deepEqual(different([picture(1), picture(1), picture(2), picture(1)]).map(({ picture: { pixels } }) => pixels[0]), [1, 2, 1]);
   const size = (count) => { const { width, height } = sheet(Array.from({ length: count }, () => picture(1).picture)); return [width, height]; };
+  const cut = enlarge({ width: 4, height: 3, pixels: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) }, [2, 1, 9, 1]);
+  const line = enlarge({ width: 4, height: 3, pixels: new Uint8Array(12) }, [0, 0, 4, 0]);
+  assert.deepEqual([line.width, line.height, line.pixels.length], [32, 8, 256], "a height of 0 shows one line");
+  assert.deepEqual([cut.width, cut.height, cut.pixels[0], cut.pixels[7], cut.pixels[8], cut.pixels[127]], [16, 8, 6, 6, 7, 7]);
   assert.deepEqual([size(1), size(2), size(4), size(5)], [[4, 2], [10, 2], [10, 6], [16, 6]]);
 });

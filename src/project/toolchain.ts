@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { homeDirectory } from "../hostPaths.js";
 import { ToolExecutionError, ToolValidationError } from "../tools/errors.js";
 import { CONSTANTS_HEADING, LABELS_HEADING } from "../tools/translation/symbolRegistry.js";
 import type { ManifestSegment, ProjectManifest } from "./manifest.js";
@@ -31,6 +32,8 @@ export interface BuildRequest {
   /** Absolute path of the directory for tool outputs (inside the project directory). */
   outDir: string;
   listing: boolean;
+  /** Time limit of the tool. Default: TOOL_TIMEOUT_MS. */
+  timeoutMs?: number;
   signal?: AbortSignal;
 }
 
@@ -114,8 +117,11 @@ function isExecutable(file: string): boolean {
   }
 }
 
+/** Where users install tools. A client that is started from a desktop often gives the server a PATH without them. */
+const usualToolDirectories = () => [path.join(homeDirectory(), ".local", "bin"), path.join(homeDirectory(), "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/opt/local/bin"];
+
 function findOnPath(executable: string): string | undefined {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of [...(process.env.PATH ?? "").split(path.delimiter), ...usualToolDirectories()]) {
     if (!dir) continue;
     const candidate = path.join(dir, executable);
     if (isExecutable(candidate)) return candidate;
@@ -124,7 +130,7 @@ function findOnPath(executable: string): string | undefined {
 }
 
 /**
- * Resolves a launcher. An executable is the operator variable (absolute path) or the fixed name on PATH.
+ * Resolves a launcher. An executable is the operator variable (absolute path) or the fixed name on PATH or in a usual directory.
  * A Java tool needs the operator variable with the absolute path of the jar, and `java` on PATH or in `javaEnv`.
  */
 export function resolveLauncher(spec: ToolSpec): ResolvedTool | undefined {
@@ -146,9 +152,13 @@ export interface RunResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  /** The signal that ended the program, when it was not the time limit. */
+  signal?: string;
 }
 
-const TOOL_TIMEOUT_MS = 60_000;
+export const TOOL_TIMEOUT_MS = 60_000;
+/** A program that is asked to end at the time limit can still say where it was; after this time it is killed. */
+const END_GRACE_MS = 1_000;
 const TOOL_MAX_BUFFER = 8 * 1024 * 1024;
 
 /** Removes the work directory of a build. A process that the tool started itself may still write into it for a moment. */
@@ -159,10 +169,14 @@ export function removeWorkDirectory(directory: string): void {
 /** Starts a program with an argument list and no shell. It has ended when the promise settles, also after a cancellation. */
 export function runProgram(tool: ResolvedTool, args: readonly string[], options: { cwd: string; signal?: AbortSignal; timeoutMs?: number }): Promise<RunResult> {
   return new Promise((resolve, reject) => {
+    const limit = options.timeoutMs ?? TOOL_TIMEOUT_MS;
+    let timedOut = false;
+    const timers: NodeJS.Timeout[] = [];
     const child = execFile(
       tool.command, [...tool.prefixArgs, ...args],
-      { cwd: options.cwd, timeout: options.timeoutMs ?? TOOL_TIMEOUT_MS, maxBuffer: TOOL_MAX_BUFFER, killSignal: "SIGKILL", shell: false, windowsHide: true, ...(options.signal ? { signal: options.signal } : {}) },
+      { cwd: options.cwd, maxBuffer: TOOL_MAX_BUFFER, killSignal: "SIGKILL", shell: false, windowsHide: true, ...(options.signal ? { signal: options.signal } : {}) },
       (error, stdout, stderr) => {
+        timers.forEach(clearTimeout);
         if (error && (error as { name?: string }).name === "AbortError") {
           // Node reports the cancellation at once and only asks the process to end, which may still write its files.
           if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return reject(error);
@@ -170,11 +184,13 @@ export function runProgram(tool: ResolvedTool, args: readonly string[], options:
           child.kill("SIGKILL");
           return;
         }
-        const e = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;
+        const e = error as (NodeJS.ErrnoException & { signal?: string | null }) | null;
         if (e && (typeof e.code === "string")) return reject(new ToolExecutionError(`${tool.name} could not run: ${e.message}`, { details: { code: e.code } }));
-        resolve({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout: String(stdout), stderr: String(stderr), timedOut: !!e?.killed });
+        resolve({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout: String(stdout), stderr: String(stderr), timedOut, ...(e?.signal && !timedOut ? { signal: e.signal } : {}) });
       },
     );
+    // The time limit of execFile closes the output before it ends the program, and the last message would be lost.
+    timers.push(setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, limit), setTimeout(() => child.kill("SIGKILL"), limit + END_GRACE_MS));
   });
 }
 
