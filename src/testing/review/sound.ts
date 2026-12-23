@@ -201,6 +201,6 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
   const compared = [...new Set(notes.map(({ voice }) => voice))].filter((voice) => !open.includes(voice));
   return {
     seen, looked: ["voices", ...(compared.length > 0 ? [`tuning of voice ${ranges(compared.map((voice) => voice + 1))}`] : [])],
-    values: [`${times(notes.length, "held note")} on voice ${ranges(sounding.map(({ index }) => index + 1))}`],
+    values: [`sound on voice ${ranges(sounding.map(({ index }) => index + 1))}${notes.length > 0 ? ` (${times(notes.length, "held note")})` : ""}`],
   };
 }
