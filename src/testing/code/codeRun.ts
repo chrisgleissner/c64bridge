@@ -225,7 +225,8 @@ class CodeRun {
     const spans: Array<{ page: number; count: number }> = [];
     for (const page of [...pages].sort((left, right) => left - right)) {
       const before = spans[spans.length - 1];
-      if (before && page === before.page + before.count && page !== FIRST_IO) before.count += 1;
+      // Two commands cost more than a few pages that nobody needs.
+      if (before && page <= before.page + before.count + 3 && (page < FIRST_IO) === (before.page < FIRST_IO)) before.count = page - before.page + 1;
       else spans.push({ page, count: 1 });
     }
     return Promise.all(spans.map(async ({ page, count }) => {

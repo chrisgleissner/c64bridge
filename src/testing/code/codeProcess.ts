@@ -86,6 +86,10 @@ export class CodeProcess {
   private ended: string | undefined;
   private errors = "";
   private tooMuch = false;
+  /** Since when the server waits for a message, and whether it has asked the code to stop. */
+  private waiting: number | undefined;
+  private interrupted = false;
+  private readonly watch: NodeJS.Timeout;
   /** The code has begun: from now on it has to come back in time. */
   private started = false;
 
@@ -95,6 +99,7 @@ export class CodeProcess {
     this.child = spawn(binary, [
       ...isolation(inspector), `--input-type=module${TYPESCRIPT ? "-typescript" : ""}`, "--eval", source,
     ], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, cwd: path.parse(binary).root, env: process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {} });
+    this.watch = setInterval(() => this.check(), 200);
     this.child.stdout!.on("data", (chunk: Buffer) => this.receive(chunk));
     this.child.stderr!.on("data", (chunk: Buffer) => { this.errors = (this.errors + chunk.toString("utf8")).slice(-4_000); });
     // The end of the process is what counts; a message to one that is gone must not end the server.
@@ -127,26 +132,38 @@ export class CodeProcess {
   }
 
   private async wait(signal: AbortSignal | undefined): Promise<void> {
-    const timers = this.started ? [
-      setTimeout(() => this.child.kill("SIGINT"), this.longestThoughtMs),
-      setTimeout(() => { this.finish(this.endless()); this.child.kill("SIGKILL"); }, this.longestThoughtMs + GRACE_MS),
-    ] : [setTimeout(() => { this.finish("the process for the test code did not start in time"); this.child.kill("SIGKILL"); }, LONGEST_START_MS)];
-    const watch = process.platform === "linux" ? setInterval(() => this.weigh(), 250) : undefined;
+    this.waiting = Date.now();
+    this.interrupted = false;
     await new Promise<void>((resolve) => {
-      this.wake = resolve;
-      signal?.addEventListener("abort", () => resolve(), { once: true });
-      if (signal?.aborted) resolve();
+      this.wake = () => { signal?.removeEventListener("abort", this.wake!); resolve(); };
+      signal?.addEventListener("abort", this.wake);
+      if (signal?.aborted) this.wake();
     });
     this.wake = undefined;
-    timers.forEach(clearTimeout);
-    clearInterval(watch);
+    this.waiting = undefined;
+  }
+
+  /** Looks at the process from time to time while the server waits for it. */
+  private check(): void {
+    if (this.waiting === undefined) return;
+    const waited = Date.now() - this.waiting;
+    if (process.platform === "linux") this.weigh();
+    if (!this.started) {
+      if (waited > LONGEST_START_MS) { this.finish("the process for the test code did not start in time"); this.child.kill("SIGKILL"); }
+    } else if (waited > this.longestThoughtMs + GRACE_MS) {
+      this.finish(this.endless());
+      this.child.kill("SIGKILL");
+    } else if (waited > this.longestThoughtMs && !this.interrupted) {
+      this.interrupted = true;
+      this.child.kill("SIGINT");
+    }
   }
 
   /** The limit of the heap does not count arrays of bytes. */
   private weigh(): void {
     try {
-      const pages = Number(readFileSync(`/proc/${this.child.pid}/statm`, "utf8").split(" ")[1]);
-      if (pages * 4096 <= MOST_BYTES) return;
+      const kilobytes = Number(/^VmRSS:\s*(\d+)/m.exec(readFileSync(`/proc/${this.child.pid}/status`, "utf8"))?.[1]);
+      if (!(kilobytes * 1024 > MOST_BYTES)) return;
       this.tooMuch = true;
       this.child.kill("SIGKILL");
     } catch { /* the process is gone */ }
@@ -154,6 +171,7 @@ export class CodeProcess {
 
   private finish(reason: string): void {
     this.ended ??= reason;
+    clearInterval(this.watch);
     this.wake?.();
   }
 
