@@ -270,7 +270,7 @@ test("a file that was not closed is lost, and a disk that a step inserts keeps i
   const plans = await planCases([{ script: [{ disk: { files: [], state: "write protected" } }] }], { symbols: new Map(), standards: [1] });
   assert.equal(plans[0].steps[0].disk.protected, true);
   const { text } = await check({ cases: [{ name: "a", expectFiles: { SCORES: true } }, { name: "b", expectFiles: { SCORES: "1" } }, { name: "c", expectFiles: { SCORES: false } }] }, { disks: (file) => fs.writeFileSync(file, open) });
-  assert.match(text, /: 1 passed, 2 failed\.\nok c: .*not closed\)\nFAILED a, the file "SCORES" was never closed, so its content is lost on a C64.*\n(.*\n)*FAILED b, the file "SCORES" was never closed/);
+  assert.match(text, /: 1 passed, 2 failed\.\nok c: .*not closed\)\nFAILED a, the file "SCORES" was never closed, so its content is lost on a C64\. Disk: .*\n(.*\n)*FAILED b, the file "SCORES" was never closed/);
 });
 
 /** Waits for a key, prints two rows and ends in BASIC, which waits for a line in $A560. */

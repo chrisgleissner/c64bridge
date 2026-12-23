@@ -169,7 +169,7 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     passed.set(text, twin ? [passed.get(text), standardName(result.plan.standard)].filter((name) => name !== undefined).join(", ") : "");
   }
   const lines = [...passed].map(([text, names]) => `${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
-  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
+  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ").replace(/[^.]$/, "$&.")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
   let room = LONGEST_REPORT - head.length - lines.join("\n").length - reasons.reduce((sum, reason) => sum + Math.min(reason.length, 420) + 2, 0);
   const details = failed.map((result, index) => {
     const screen = rows(result.screen ?? "");
