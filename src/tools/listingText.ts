@@ -47,7 +47,7 @@ const CODE_HELP = `The code runs from top to bottom and starts at the program's 
   - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
   - at("label", fn): fn(cpu) each time the CPU comes to this address, before the instruction; line and cycle are those of the raster beam. at("label") ends it.
   - pixel(x, y): colour 0-15. row(y), column(x): runs [[start, colour], ...]. picture(): {x, y, width, height, pixels}. x as for sprites (text begins at 24), y is the raster line (text begins at 51), on PAL and NTSC; the border is part of it.
-  - shot("name"): the answer shows the picture. log(...values): one line with the frame. return value: the result. throw ends the run.
+  - shot("name"): the answer shows the picture. log(...values): one line with the frame. return value: the result. A throw, a BRK or a JAM ends the run.
   - disk("remove" | "insert" | "protect" | "unprotect" | "off" | "on"). reset(): off and on, the program starts again; variables stay.
   Files, network and timers do not exist here. At most 5 minutes, and 10 s between two runs`;
 
