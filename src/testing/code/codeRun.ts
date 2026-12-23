@@ -315,13 +315,16 @@ class CodeRun {
     }
   }
 
-  /** For what is not at hand: the inputs of the code since the stop are not in VICE yet, so they go into it first. */
+  /**
+   * For what is not at hand: the inputs of the code since the stop are not in VICE yet, so they go into it first. Of the RAM the whole
+   * page is read, because the code often goes on with the bytes beside; the next stops read only what it has used.
+   */
   private async need(parts: readonly Part[]): Promise<void> {
     this.note({ pages: parts });
     const missing: Part[] = [];
     for (const [page] of parts) {
       const [wanted, have] = [this.read.get(page)?.part, this.here.get(page)];
-      if (wanted && (!have || wanted[1] < have[1] || wanted[2] > have[2])) missing.push(wanted);
+      if (wanted && (!have || wanted[1] < have[1] || wanted[2] > have[2])) missing.push(page < CHIPS ? [page, 0, 255] : wanted);
     }
     if (missing.length === 0) return;
     await this.flush();

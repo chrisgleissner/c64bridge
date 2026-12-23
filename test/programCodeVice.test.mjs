@@ -41,7 +41,8 @@ async function call(vice, args, cancelAfter) {
 
 const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
   const vice = gateVice(t);
-  if (vice) await fn((args, cancelAfter) => call(vice, args, cancelAfter), vice);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-vice-"));
+  try { if (vice) await fn((args, cancelAfter) => call(vice, args, cancelAfter), vice, directory); } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
 /** Counts frames, shows a red band from line 100 on, and a white sprite at the first place of the text. */
@@ -281,8 +282,7 @@ function pngPixels(png) {
   return { width, height, colours: Array.from({ length: width * height }, (_, index) => out.toString("hex", index * bytes, index * bytes + bytes)) };
 }
 
-vicetest("open borders, sprites in them and scrolled text are pixel by pixel those of a picture that VICE saves itself", async (run, vice) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-open-"));
+vicetest("open borders, sprites in them and scrolled text are pixel by pixel those of a picture that VICE saves itself", async (run, vice, directory) => {
   for (const [standard, d011, d016] of [["-pal", 0x1e, 0xcd], ["-ntsc", 0x18, 0xc3]]) {
     const [prg, png, commands] = ["p.prg", "p.png", "m.mon"].map((name) => path.join(directory, `${standard}-${name}`));
     fs.writeFileSync(prg, assemblyToPrg(OPEN(d011, d016)));

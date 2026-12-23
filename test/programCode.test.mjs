@@ -411,3 +411,23 @@ test("frames in which the code reads nothing are counted as well", async () => {
     log(peek("count") - before, frame);`);
   assert.deepEqual(log, ["158: 155 158"], text);
 });
+
+test("an error of the code at the end keeps what the run has logged and shown", async () => {
+  const { result, text } = await run(`run(5); shot("early"); log("one"); run(9, () => { log("each", frame); }); shot("late"); log("two"); row(311);`);
+  assert.equal(result.isError, true);
+  assert.match(text, /Stopped in frame 14, line 1 of the code: RangeError: y 311 is outside of the picture/);
+  assert.match(text, /\n5: one\n6: each 6\n(.*\n)*14: each 14\n14: two\nPictures \(.*5-early\.png, 14-late\.png\./, text);
+  assert.equal(result.content.filter(({ type }) => type === "image").length, 1);
+});
+
+test("a stop at an address costs one exchange, for all that its function and the others read", async () => {
+  const { state, log, text } = await run(`
+    run(1); let stops = 0;
+    at("tick", () => { stops++; peek("count"); word("wide"); peek("$D020"); peek(0xc100); });
+    run(100, () => { for (let a = 0xc200; a < 0xc228; a++) peek(a); joy2(frame & 8 ? "left" : ""); });
+    log(stops);`);
+  const stops = Number(log[0]?.split(" ")[1]);
+  assert.ok(stops >= 100, text);
+  const alone = state.monitors[0].reads.filter((read) => read.alone).length;
+  assert.ok(alone < 12, `${alone} reads alone for ${stops} stops`);
+});
