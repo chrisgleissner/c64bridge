@@ -131,7 +131,7 @@ text: !pet "what now", 0
 turns: !byte 0`;
 vicetest("a program that reads lines with CHRIN goes on", async (run) => {
   const text = await run({ program: ASKS, frames: 400, script: [{ waitFor: "WHAT NOW" }, { type: "north{RETURN}" }, { type: "south{RETURN}" }, { after: 40 }], watch: ["turns"] });
-  assert.match(text, /^400 frames \(\w+\): the program waits at .*\.\n(?!Fault)/, text);
+  assert.match(text, /^400 frames \(\w+\): the program waits for a key in the KERNAL\.\n(?!Fault)/, text);
   assert.match(text, /Watched: turns 2 /);
 });
 

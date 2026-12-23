@@ -184,7 +184,7 @@ export const CHECKED = {
     bad: SCROLLER(DELAY(12)),
   },
   stray_store: {
-    fault: /BRK at work .*The instruction at work \(\$[0-9A-F]{4}\) had been overwritten by c1\+?\d* .*\(\$[0-9A-F]{2} -> \$00\)/,
+    fault: /BRK\)? at work .*The instruction at work \(\$[0-9A-F]{4}\) had been overwritten by c1\+?\d* .*\(\$[0-9A-F]{2} -> \$00\)/,
     good: LOOP(` jsr work\n ldx #0\n lda #0\nc1: sta buffer,x\n inx\n cpx #8\n bne c1`) + "buffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
     bad: LOOP(` jsr work\n lda tick\n bne w2\n ldx #0\n lda #$00\nc1: sta buffer,x\n inx\n cpx #9\n bne c1\n inc tick`) + "tick: !byte 0\nbuffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
   },
@@ -205,7 +205,7 @@ export const CHECKED = {
     bad: LOOP(" lda #1\n pha"),
   },
   crash: {
-    fault: /BRK at w1\+13/,
+    fault: /BRK\)? at w1\+13/,
     good: LOOP(" inc $fb"),
     bad: LOOP(" inc $fb\n lda $fb\n cmp #40\n bne w2\n brk"),
   },
