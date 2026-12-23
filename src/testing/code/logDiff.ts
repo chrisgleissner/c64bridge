@@ -7,10 +7,22 @@ export interface Difference { readonly left: readonly number[]; readonly right: 
 /** Longest part that is compared line by line for insertions; the rest is compared place by place. */
 const MOST_CELLS = 4_000_000;
 
-/** The differences of the texts, in order; a text that comes in another frame is the same text. */
+/**
+ * The differences of the texts, in order; a text that comes in another frame is the same text. Logs with the same frames
+ * are compared line by line, because values of one frame belong together; but when that finds twice as much, one of them
+ * only lags behind.
+ */
 export function differences(left: readonly LogLine[], right: readonly LogLine[]): Difference[] {
-  // The same frames mean the same steps of the code: the lines belong together one by one.
-  if (left.length === right.length && left.every(({ frame }, index) => frame === right[index]!.frame)) return hunks(placeByPlace(left, right, 0, left.length), 0, left.length, left.length);
+  const inserted = byText(left, right);
+  if (left.length !== right.length || left.some(({ frame }, index) => frame !== right[index]!.frame)) return inserted;
+  const same = placeByPlace(left, right, 0, left.length);
+  return size(inserted) * 2 <= left.length - same.length ? inserted : hunks(same, 0, left.length, left.length);
+}
+
+/** Lines that differ. */
+export const size = (found: readonly Difference[]) => found.reduce((sum, { left, right }) => sum + Math.max(left.length, right.length), 0);
+
+function byText(left: readonly LogLine[], right: readonly LogLine[]): Difference[] {
   let from = 0;
   while (from < left.length && from < right.length && left[from]!.text === right[from]!.text) from += 1;
   let ends = 0;

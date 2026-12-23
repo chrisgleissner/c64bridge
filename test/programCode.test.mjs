@@ -8,6 +8,7 @@ import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
 import { publishedToolDescription } from "../src/tools/types.js";
+import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 
 /** Counts the frames in `count`; the joystick moves `x`; each key is shown at the top left; X leads to a BRK, Z to a JAM. */
@@ -44,7 +45,7 @@ wide: !word $0201`;
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
-/** Emulators that run the program of the call; `programs` are the sources of a call that names files. With `together` the first one waits for the second. */
+/** Emulators that run the program of the call; `programs` are the sources of a call with two versions, and the one that is loaded runs. With `together` the first one waits for the second. */
 function machines({ programs = [], fail = () => false, monitors = [], lost = false, together = false } = {}) {
   let both;
   const met = new Promise((resolve) => { both = resolve; });
@@ -60,11 +61,16 @@ function machines({ programs = [], fail = () => false, monitors = [], lost = fal
     const values = new Map([["MonitorChisLines", 8192], ["MachineVideoStandard", options.args?.[0] === "-ntsc" ? 2 : 1], ["JoyPort1Device", 1], ["JoyPort2Device", 1], ["Drive8Type", 1542], ["AttachDevice8d0Readonly", 0]]);
     const monitor = {};
     let handler = () => {};
-    const fresh = () => {
-      const machine = reviewMonitor(programs[number] ?? source, { hits: true });
+    const fresh = (program = programs[0] ?? source) => {
+      const machine = reviewMonitor(program, { hits: true });
       machine.setUnsolicitedHandler((...event) => handler(...event));
       Object.assign(monitor, machine, {
         setUnsolicitedHandler: (next) => { handler = next; },
+        memSet: async (address, bytes) => {
+          const loaded = programs.find((one) => one !== program && address === 0xc000 && Buffer.compare(assemblyToPrg(one).subarray(2), bytes) === 0);
+          if (loaded) fresh(loaded);
+          await (loaded ? monitor : machine).memSet(address, bytes);
+        },
         resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
         resourceSet: async (name, value) => { values.set(name, value); if (name === "MonitorChisLines") await machine.resourceSet(name, value); },
         ...(lost ? { batch: async () => { throw new Error("VICE binary monitor connection closed"); } } : {}),
@@ -181,7 +187,7 @@ test("the same code runs on two versions of a program at once, and the answer sh
   const { text, state } = await run(code, files, { programs: [changed, DEMO], together: os.availableParallelism() >= 4 });
   assert.equal(state.most, os.availableParallelism() >= 4 ? 2 : 1);
   assert.match(text, /^Ran new\.asm and old\.asm: 3 frames each, \d+\.\d s\.\nnew\.asm: Result: 4\nold\.asm: Result: 2\nThe logs differ in 2 of 5 lines \(- new\.asm, \+ old\.asm; frame: text\):\n/);
-  assert.match(text, /\n- 2: x 2\n- 3: x 4\n\+ 2: x 1\n\+ 3: x 2\n/);
+  assert.match(text, /\n- 2: x 2\n\+ 2: x 1\n- 3: x 4\n\+ 3: x 2\n/);
   const [, first, second] = /\nThe logs: (.*), (.*)$/.exec(text);
   assert.match(fs.readFileSync(first, "utf8"), /^0: start\n1: x 0\n2: x 2\n/);
   assert.match(fs.readFileSync(second, "utf8"), /^0: start\n1: x 0\n2: x 1\n/);

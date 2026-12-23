@@ -240,6 +240,9 @@ test("the difference of two logs is what one has and the other has not, whatever
   // Values of the same frames belong together, also when a later one has the value of an earlier one.
   assert.deepEqual(differences(lines("0", "2", "4"), lines("0", "1", "2")), [{ left: [1, 2], right: [1, 2] }]);
   assert.deepEqual(differences(lines("0", "2", "4"), lines("0", "1", [3, "2"])), [{ left: [], right: [1] }, { left: [2], right: [] }]);
+  // One log is behind by one line: that is the difference, not every line.
+  const steps = Array.from({ length: 20 }, (_, index) => `step ${index}`);
+  assert.deepEqual(differences(lines("late", ...steps.slice(0, -1)), lines(...steps)), [{ left: [0], right: [] }, { left: [], right: [19] }]);
   assert.deepEqual(differences(lines(), lines("a")), [{ left: [], right: [0] }]);
   // Too many lines for the exact way: place by place.
   const many = (offset) => lines(...Array.from({ length: 3000 }, (_, index) => (index % 2 === 0 ? `${index}` : `${index + offset}`)));

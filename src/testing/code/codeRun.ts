@@ -148,7 +148,7 @@ class CodeRun {
     for (;;) {
       const request = await this.code.next(options.signal);
       if (request.op === "failed") return this.failed(request.message, request.line);
-      this.note(request.pages);
+      this.note(request);
       this.apply(request.actions);
       await this.setHooks(request.actions);
       if (request.op === "done") {
@@ -291,7 +291,11 @@ class CodeRun {
   }
 
   /** The pages that the code has read come with the next stops as well. */
-  private note(pages: readonly number[] = []): void { for (const page of pages) if (Number.isInteger(page) && page >= 0 && page < PAGES) this.read.set(page, this.frames); }
+  private note({ pages = [], looked = {} }: Pick<CodeRequest, "pages" | "looked">): void {
+    for (const page of pages) if (Number.isInteger(page) && page >= 0 && page < PAGES) this.read.set(page, this.frames);
+    if (looked.text) this.wants.text = true;
+    if (looked.picture) this.wants.picture = true;
+  }
 
   private text: string | undefined;
 
@@ -342,8 +346,8 @@ class CodeRun {
     // To put the joystick on a port takes an answer of VICE.
     if ([...this.joystick.keys()].some((port) => !this.attached.has(port))) await this.flush();
     const text = this.wants.text;
-    if (text) this.note(this.textPages());
-    if (this.history) this.note([0, FIRST_IO]);
+    if (text) this.note({ pages: this.textPages() });
+    if (this.history) this.note({ pages: [0, FIRST_IO] });
     this.hit = undefined;
     this.strays = 0;
     const inputs = this.inputs.splice(0);
@@ -407,7 +411,7 @@ class CodeRun {
       for (;;) {
         const request = await this.code.next(this.options.signal);
         if (request.op === "failed") throw new CodeFailed(request.message, request.line);
-        this.note(request.pages);
+        this.note(request);
         this.apply(request.actions);
         await this.setHooks(request.actions);
         if (request.op === "go") { if (request.stop) return true; break; }
@@ -434,11 +438,9 @@ class CodeRun {
         return this.send({});
       case "screen":
         this.text = await this.screen();
-        this.wants.text = true;
         return this.send({ text: this.text }, false);
       case "picture":
         if (!this.image) this.see(await client.displayGet());
-        this.wants.picture = true;
         return this.send({});
       case "shot": {
         if (this.shots.length >= MOST_SHOTS) this.missed.push(request.name);

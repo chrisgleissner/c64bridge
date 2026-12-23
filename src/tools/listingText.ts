@@ -43,7 +43,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 const CODE_HELP = `The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
   - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
   - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips; a SID register gives what was last written.
-  - screen(): the text, 25 rows of 40 characters with "\\n" between them. cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
+  - screen(): the text, 25 rows of 40 characters with "\\n" between them (reversed characters look like plain ones; codes: bytes(0x400, 1000)). cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
   - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
   - at("label", fn): fn(cpu) each time the CPU comes to this address, before the instruction; line and cycle are those of the raster beam. at("label") ends it.
   - pixel(x, y): colour 0-15. row(y), column(x): runs [[start, colour], ...]. picture(): {x, y, width, height, pixels}. x as for sprites (text begins at 24), y is the raster line (text begins at 51), on PAL and NTSC; the border is part of it.
@@ -59,23 +59,23 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       load_prg: "Load a PRG without running it.",
       run_prg: "Run a PRG.",
       run_crt: "Run a cartridge image.",
-      upload_run_basic: "Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.",
+      upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       batch_run: "Run PRG and CRT files in turn, with checks.",
       bundle_run: "Save screen and memory to a folder.",
-      cross_platform_greeting: "Show a greeting; without platforms on each backend.",
+      cross_platform_greeting: "Show a greeting on each backend.",
       run_and_check: "Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.",
-      run_js: "Run on VICE with your JavaScript as the test driver: read labels, screen and pixels each frame, joystick, keys, stop at a label, compare two versions.",
+      run_js: "Run on VICE, driven by your JavaScript in every frame; compare versions.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
-      path: "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg).",
+      path: "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate.",
       location: "host: upload a host file to the Ultimate.",
       symbolsFile: "Label file; its labels then work as addresses.",
       verify: "Watch the screen for output, end or error; else nothing is observed.",
-      machine: "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}.",
+      machine: "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}",
       program: "Source text.",
-      listing: { type: "string", description: "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing." },
+      listing: { type: "string", description: "Address, bytes, cycles of parts: label, line, line-line or $C020, with commas; true: files with PRG, labels, listing." },
       script: {
         type: "array", items: { type: "object" },
         description: '{waitFor,joy2,type,expect:{hp: 2}}',
@@ -85,10 +85,10 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         description: '{if: "x<9", joy2: "up"}',
       },
       ...bare("source", "cycles", "cases", "compare"),
-      code: "Or a .js file.",
+      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))). Or a .js file.',
     },
     unlisted: [
-      "platforms", "messageTemplate", "watch", "bothStandards", "frames", "disk", "zoom", "run_and_check.symbolsFile",
+      "platforms", "messageTemplate", "watch", "bothStandards", "frames", "disk", "zoom", "run_and_check.symbolsFile", "run_js.symbolsFile",
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
@@ -121,15 +121,15 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       read: "Up to 4096 bytes.",
       write: "Write hex bytes.",
       read_screen: "The 40x25 text screen.",
-      wait_for_text: "Wait for text on the screen.",
+      wait_for_text: "",
       wait_until: "Wait for a condition on memory, screen or a VICE checkpoint. A timeout is no error: met false.",
       list_basic: "The BASIC program in memory.",
       disassemble: "6510 code with loaded labels.",
       fill_memory: "Repeat a byte pattern.",
       search_memory: "Find a byte pattern.",
       compare_memory: "Differences of two regions.",
-      save_memory: "Save to a host file, as PRG.",
-      find_variable: "Find where a program keeps a value: start, change it, then narrow down round by round.",
+      save_memory: "To a host PRG.",
+      find_variable: "Find where a value is kept: start, change it, narrow down round by round.",
       copy_memory: "",
     },
     params: {
@@ -192,7 +192,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "Record a GIF (max 30 s).",
-      capture_frame: "Screenshot: format png returns up to 4 images, without it only frame data.",
+      capture_frame: "Screenshot: format png returns up to 4 images, else only frame data.",
       render_petscii_art: "Draw PETSCII art from a prompt, text or bitmap.",
       render_petscii_text: "Show text.",
       render_sprite: "Show a sprite of 63 bytes.",
@@ -449,7 +449,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       ...bare("list_checkpoints", "get_checkpoint", "toggle_checkpoint", "set_condition", "list_registers", "get_registers", "step"),
       set_registers: "writes: [{name, value}].",
       delete_checkpoint: "id 0: all.",
-      create_checkpoint: "Breakpoint, or watchpoint with operations.",
+      create_checkpoint: "Break- or, with operations, watchpoint.",
       step_return: "Run until the routine returns.",
       get_monitor_state: "",
       wait_for_state: "Wait until the CPU stops at a checkpoint.",
@@ -457,8 +457,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       continue_execution: "Run on after a stop.",
       profile_border: "Raster lines per $D020 colour; markers: [{name, color}].",
       profile_frame: "Raster timeline; with frameClock cycles of routines and mainLoop.",
-      diagnose: "Name a program's fault; on hardware from crashRecord.",
-      trace: "Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.",
+      diagnose: "Name the fault; on hardware from crashRecord.",
+      trace: "Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle.",
       try_run: "Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
     },
     params: {

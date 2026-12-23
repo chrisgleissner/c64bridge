@@ -75,6 +75,8 @@ let image, text;
 /** The pages of the memory that came with this stop, and those that the code has read: they come with the next one. */
 let here = new Uint8Array(0x110);
 let used = new Set();
+/** The code has looked at the text or at the picture of this stop. */
+let looked = {};
 const fail = (message, kind = "TypeError") => { throw new ERRORS[kind](message); };
 const show = (value) => {
   if (typeof value === "string") return value;
@@ -87,8 +89,9 @@ const show = (value) => {
 /** Sends what the code has done since the last message, and gives the answer. The code called at() for is served on the way. */
 const request = (message) => {
   const talk = (words) => {
-    const answer = parse(ask(stringify({ ...words, actions, pages: [...used] })));
+    const answer = parse(ask(stringify({ ...words, actions, pages: [...used], looked })));
     actions = [];
+    looked = {};
     used.clear();
     if (answer.state) { state = answer.state; image = answer.image; text = answer.text; here.fill(0); }
     for (const page of answer.pages ?? []) here[page] = 1;
@@ -151,6 +154,7 @@ let pixels, pixelsOf;
 /** The bytes of the picture come after those of the memory, so they are taken once for each picture. */
 const drawn = () => {
   const { x, y, width, height, id } = picture();
+  looked.picture = true;
   if (pixelsOf !== id) { pixels = new Uint8Array(width * height); slot(pixels); pixelsOf = id; }
   return { x, y, width, height, pixels };
 };
@@ -186,7 +190,7 @@ const api = {
     list.forEach((byte, index) => { const place = placeOf(at + index); memory[place] = byte; if (place > 0xffff || place < 2) here[place >> 8] = 0; });
     text = undefined;
   },
-  screen: () => text ??= request({ op: "screen" }).text,
+  screen() { text ??= request({ op: "screen" }).text; looked.text = true; return text; },
   cpu,
   joy1: joystick(1), joy2: joystick(2),
   type(keys) { outside("type"); request({ op: "type", text: typeof keys === "string" ? keys : fail("type: the text must be a string, but it is " + show(keys)) }); },

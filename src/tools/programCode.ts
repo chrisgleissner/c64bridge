@@ -5,7 +5,7 @@ import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
 import { CodeProcess, type LogLine } from "../testing/code/codeProcess.js";
 import { readCode, runCode, type CodeRunResult } from "../testing/code/codeRun.js";
-import { differences } from "../testing/code/logDiff.js";
+import { differences, size, type Difference } from "../testing/code/logDiff.js";
 import type { CaseTools } from "../testing/review/cases.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import type { ViceClient } from "../vice/viceClient.js";
@@ -29,7 +29,8 @@ const MOST_MS = 300_000;
 const MOST_CODE_BYTES = 256 * 1024;
 /** Characters of the log in the answer; the file has all of it. */
 const LONGEST_LOG = 3_000;
-const MOST_DIFFERENCES = 12;
+/** Lines of the logs that a comparison shows. */
+const MOST_DIFFERENT = 24;
 const LONGEST_RESULT = 1_500;
 
 type Built = Awaited<ReturnType<typeof buildForCheck>>;
@@ -164,14 +165,15 @@ function compared(first: Outcome, second: Outcome): string[] {
     const text = `The logs have the same ${first.log.length === 1 ? "line" : `${first.log.length} lines`}`;
     return [moved < 0 ? `${text}, in the same frames.` : `${text}, but in other frames${moved > 0 ? ` from line ${moved + 1} on` : ""}: "${clip(first.log[moved]!.text, 80)}" in frame ${first.log[moved]!.frame} and ${second.log[moved]!.frame}.`];
   }
-  const count = found.reduce((sum, { left, right }) => sum + Math.max(left.length, right.length), 0);
-  const lines = [`The logs differ in ${count} of ${Math.max(first.log.length, second.log.length)} lines (- ${first.side.name}, + ${second.side.name}; frame: text):`];
-  let shown = 0;
-  for (const { left, right } of found) {
-    if (shown >= MOST_DIFFERENCES) { lines.push("..."); break; }
-    const some = (log: readonly LogLine[], indexes: readonly number[], sign: string) => [...indexes.slice(0, 4).map((index) => `${sign} ${clip(lineText(log[index]!), 200)}`), ...(indexes.length > 4 ? [`${sign} ... ${indexes.length - 4} more`] : [])];
-    lines.push(...some(first.log, left, "-"), ...some(second.log, right, "+"));
-    shown += 1;
-  }
+  const lines = [`The logs differ in ${size(found)} of ${Math.max(first.log.length, second.log.length)} lines (- ${first.side.name}, + ${second.side.name}; frame: text):`];
+  const all = found.flatMap((one) => sideBySide(one, first.log, second.log));
+  lines.push(...all.slice(0, MOST_DIFFERENT));
+  if (all.length > MOST_DIFFERENT) lines.push(`... ${all.length - MOST_DIFFERENT} more`);
   return lines;
+}
+
+/** Lines that belong together stand together. */
+function sideBySide({ left, right }: Difference, first: readonly LogLine[], second: readonly LogLine[]): string[] {
+  const minus = left.map((index) => `- ${clip(lineText(first[index]!), 200)}`), plus = right.map((index) => `+ ${clip(lineText(second[index]!), 200)}`);
+  return minus.length === plus.length ? minus.flatMap((line, index) => [line, plus[index]!]) : [...minus, ...plus];
 }

@@ -13,7 +13,8 @@
         "bundle_run",
         "cross_platform_greeting",
         "lint",
-        "run_and_check"
+        "run_and_check",
+        "run_js"
       ]
     },
     "path": {
@@ -71,6 +72,13 @@
         "type": "object"
       },
       "description": "{if: \"x<9\", joy2: \"up\"}"
+    },
+    "code": {
+      "type": "string",
+      "description": "Or a .js file."
+    },
+    "compare": {
+      "type": "string"
     }
   },
   "required": [

@@ -12,8 +12,8 @@ export interface CodeState {
 /** What the code did since its last message. */
 export type CodeAction = { readonly joy: 1 | 2; readonly mask: number } | { readonly poke: number; readonly bytes: readonly number[] } | { readonly at: number; readonly on: boolean };
 
-/** `pages`: the pages of the memory that the code has read since then; the chips at $D000 are the pages from 256 on. */
-export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly number[] } & (
+/** `pages`: the pages of the memory that the code has read since then; the chips at $D000 are the pages from 256 on. `looked`: it has used these. */
+export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly number[]; readonly looked?: { readonly text?: boolean; readonly picture?: boolean } } & (
   | { readonly op: "ready" | "memory" | "screen" | "picture" | "reset" }
   | { readonly op: "run"; readonly count: number }
   /** The function of an address is done; `stop` ends the run that led there. */
