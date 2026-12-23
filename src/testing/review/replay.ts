@@ -321,6 +321,8 @@ export class Replay {
   private readonly inside: Array<{ sp: number; start: number; kernal: number; record?: HandlerRecord; turn?: number }> = [];
   /** Per backward jump: 1 = not a wait loop, else the start of the loop + 2. */
   private readonly loops = new Int32Array(0x10000);
+  /** The main program is back at its wait within a raster line. */
+  private soon = false;
   private waitStart = -1; private waitEnd = -1; private waitsForKey = false;
   private wait: WaitRecord | undefined;
   private unitFrom = Number.NaN;
@@ -821,7 +823,10 @@ export class Replay {
     }
     if (this.waitStart >= 0) this.leaveWait(this.last);
     const known = this.waits.get(pc);
-    if (known && known.left.length > 0 && known.again.length < 10_000 && this.last - known.left[known.left.length - 1]! < this.timing.cyclesPerLine) known.again.push(this.last);
+    if (known) {
+      this.soon = known.left.length > 0 && known.again.length < 10_000 && this.last - known.left[known.left.length - 1]! < this.timing.cyclesPerLine;
+      if (this.soon) known.again.push(this.last);
+    }
     if (!Number.isNaN(this.unitFrom)) {
       if (this.spent[pc] === 0) this.touched.push(pc);
       this.spent[pc]! += elapsed;
@@ -852,7 +857,8 @@ export class Replay {
     let wait = this.waits.get(start);
     if (!wait) { wait = { start, end: 0, since: 0, left: [], came: [], sp: [], again: [] }; this.waits.set(start, wait); }
     // This time it waits, so the awaited moment was over when the program came back.
-    if (wait.again.length > 0 && wait.again[wait.again.length - 1]! > (wait.left[wait.left.length - 1] ?? 0)) wait.again.pop();
+    if (this.soon) wait.again.pop();
+    this.soon = false;
     // `BIT $D011, BPL w, LDA $D012, CMP #44, BNE w` is one wait with two jumps to its start.
     wait.end = this.waitEnd = Math.max(wait.end, pc + SIZE[this.op]! - 1);
     wait.since = this.last;

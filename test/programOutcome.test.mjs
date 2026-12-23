@@ -220,6 +220,9 @@ test("a main loop that runs more than once in the awaited line is counted with e
   const passes = Number(/ ran (\d+) times, to the end\.$/.exec(report.summary)?.[1]);
   assert.ok(passes > 100, report.summary);
   assert.match(report.seen.join("\n"), /^The main loop runs more than once in \d+ frames, first in frame 25: it is back at its wait w \(\$C007\) while the awaited line still goes by\.$/m);
+  // The second pass comes back in the same line, the third one later: two passes in each frame.
+  const twice = judged("*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc $c100\n bit $ea\n bit $ea\n bit $ea\n jmp main", 60).report;
+  assert.ok(Number(/ ran (\d+) times, to the end\.$/.exec(twice.summary)?.[1]) > 110, twice.summary);
   // A pass that is shorter than a raster line, and waits then.
   assert.match(outcome(FRAME(""), 60).summary, /the main loop at w \(\$C0[0-9A-F]{2}\) ran (?:59|60) times, once per frame, to the end\.$/);
 });
