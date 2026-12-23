@@ -71,7 +71,7 @@ export const isKernalInput = (address: number) => (address >= 0x91 && address <=
  * True when an interrupt handler may still write `address`, although the history shows no such store: it is part of
  * the handler's code, or the KERNAL's interrupt keeps its clock or keyboard state there.
  */
-export function handlerMayChange(flow: Flow, code: ProgramCode, memory: Uint8Array, address: number, interruptsDisabled: boolean): boolean {
+export function handlerMayChange(flow: Pick<Flow, "port">, code: Pick<ProgramCode, "handlers">, memory: Uint8Array, address: number, interruptsDisabled: boolean): boolean {
   const word = (vector: number) => memory[vector]! | (memory[vector + 1]! << 8);
   const kernal = (memory[1]! & 2) !== 0;
   const nmi = walkCode(memory, [word(kernal ? 0x0318 : 0xfffa)], flow.port);

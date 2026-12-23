@@ -221,6 +221,8 @@ export class ScriptPlayer {
     const what = step?.waitFor === undefined ? step?.label ?? "" : `waitFor ${JSON.stringify(step.waitFor)}`;
     return `step ${Math.min(this.index + 1, this.steps.length)}${what === "" ? "" : ` (${what.length > 50 ? `${what.slice(0, 47)}...` : what})`}`;
   }
+  /** The script still waits for a part of `text`, or asks for it on the screen. */
+  awaits(text: string): boolean { return this.steps.slice(this.index).some(({ waitFor, texts }) => [...waitFor === undefined ? [] : [waitFor], ...texts].some((wanted) => shows(text, wanted))); }
   /** The present step, counted from 1. */
   get step(): number { return this.index + 1; }
   get done(): boolean { return this.index >= this.steps.length; }

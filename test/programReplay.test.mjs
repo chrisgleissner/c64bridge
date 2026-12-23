@@ -4,7 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { CORRECT } from "./fixtures/debugCorpus.mjs";
 import { PAL } from "../src/debugger/timeline.js";
-import { judgeMemory } from "../src/testing/review/memory.js";
+import { lookAtMemory } from "../src/testing/review/memory.js";
 import { Replay } from "../src/testing/review/replay.js";
 import { judged } from "./helpers/replayModel.mjs";
 
@@ -45,5 +45,5 @@ test("a pointer in $F5 that the keyboard scan can change is named, also while no
   assert.equal(replay.keyed.size, 0);
   play(trace(true));
   assert.deepEqual(replay.keyed.get(0xf5), { address: 0xf5, stored: 0xc000, loaded: 0xc004 });
-  assert.match(judgeMemory(replay, new Map([[0xc000, "main"]])).notes.map(({ text }) => text).join(), /store at main \(\$C000\) and the read at main\+4 \(\$C004\) of \$F5: it changes \$F5 and \$F6 whenever a key is down/);
+  assert.match(lookAtMemory(replay, new Map([[0xc000, "main"]])).seen.map(({ text }) => text).join("\n"), /^The keyboard scan of the KERNAL, which changes \$F6 while a key is down, runs between the store at main\+2 \(\$C002\) and the read at main\+4 \(\$C004\)\./m);
 });

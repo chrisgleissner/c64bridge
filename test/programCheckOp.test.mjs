@@ -41,7 +41,7 @@ test("a model finds run_and_check in the tool list, with its parameters", () => 
   assert.match(publishedToolDescription(tool), /- run_and_check\(.*script\?.*cases\?.*\).*type: faults by line.*Disk faults, many cases, PAL\+NTSC/);
 });
 
-test("[A:TOOL-960r] run_and_check answers with one short text and one image, and registers the labels", async () => {
+test("[A:TOOL-110] run_and_check answers with one short text and one image, and registers the labels", async () => {
   const { bad } = CHECKED.torn_sprite;
   const { result, text } = await check(bad, { program: bad, frames: 60 });
   assert.equal(result.isError ?? false, false, text);

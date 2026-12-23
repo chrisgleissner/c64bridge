@@ -13,6 +13,7 @@ import { cyclesPerFrame } from "../../debugger/timeline.js";
 import { screenLayoutFromRegisters } from "../../device.js";
 import { screenCodesToAscii } from "../../petscii.js";
 import { ScreenWatch } from "./screen.js";
+import { Standstill } from "./standstill.js";
 
 export interface ReplayStart {
   /** 64 KB of RAM without ROM and chips, at the first instruction. */
@@ -41,10 +42,12 @@ export class WriteLog {
   pc = new Uint16Array(4096);
   /** Start cycle of the interrupt that the store runs in, or -1 for the main program. */
   interrupt = new Float64Array(4096);
+  /** 1 for a store of the ROM. The address alone does not tell: a program can switch the ROM off and lie there. */
+  system = new Uint8Array(4096);
 
   constructor(private readonly limit: number) {}
 
-  add(cycle: number, register: number, value: number, old: number, pc: number, interrupt: number): void {
+  add(cycle: number, register: number, value: number, old: number, pc: number, interrupt: number, system: boolean): void {
     if (this.count >= this.limit) { this.full = true; return; }
     if (this.count === this.cycle.length) this.grow();
     const index = this.count;
@@ -55,6 +58,7 @@ export class WriteLog {
     this.old[index] = old;
     this.pc[index] = pc;
     this.interrupt[index] = interrupt;
+    this.system[index] = system ? 1 : 0;
   }
 
   private grow(): void {
@@ -69,12 +73,15 @@ export class WriteLog {
     this.old = larger(this.old);
     this.pc = larger(this.pc);
     this.interrupt = larger(this.interrupt);
+    this.system = larger(this.system);
   }
 }
 
 /** One interrupt handler, by the first instruction that is the program's own (or the KERNAL's, when it has none). */
 export interface HandlerRecord {
   readonly pc: number;
+  /** It is the one of the KERNAL alone. */
+  readonly system: boolean;
   readonly starts: number[];
   /** When the handler gave the CPU back, by start; missing for one that is still at work. */
   readonly ends: number[];
@@ -94,6 +101,8 @@ export interface WaitRecord {
   readonly left: number[];
   readonly came: number[];
   readonly sp: number[];
+  /** Cycles at which the main program came back within the raster line in which it had left, so that it did not wait. */
+  readonly again: number[];
 }
 
 export interface WorkUnit {
@@ -135,10 +144,11 @@ export interface FrameRecord {
 }
 
 /** A sprite that was moved sideways while the beam was drawing it. */
-export interface TornSprite { readonly sprite: number; readonly pc: number; readonly cycle: number; readonly line: number; readonly from: number; readonly to: number }
+export interface TornSprite { readonly sprite: number; readonly pc: number; readonly system: boolean; readonly cycle: number; readonly line: number; readonly from: number; readonly to: number }
 
 export interface RunEnd {
-  readonly kind: "brk" | "jam";
+  /** `reset`: the CPU came to the start of the KERNAL, from the instruction at `pc`. */
+  readonly kind: "brk" | "jam" | "reset";
   readonly pc: number;
   readonly cycle: number;
   /** The program's own interrupt handler that served the BRK like an interrupt, and went on behind it. */
@@ -157,7 +167,8 @@ const MODE_CODE: Readonly<Record<string, number>> = {
   [Mode.Zp]: M_ZP, [Mode.ZpX]: M_ZPX, [Mode.ZpY]: M_ZPY, [Mode.Abs]: M_ABS, [Mode.AbsX]: M_ABSX, [Mode.AbsY]: M_ABSY, [Mode.IndX]: M_INDX, [Mode.IndY]: M_INDY,
 };
 export const RTI = 0x40;
-const JSR = 0x20, RTS = 0x60, BRK = 0x00, JMP = 0x4c, TXS = 0x9a, PHA = 0x48, PHP = 0x08;
+export const TXS = 0x9a;
+const JSR = 0x20, RTS = 0x60, BRK = 0x00, JMP = 0x4c, PHA = 0x48, PHP = 0x08;
 
 const SIZE = Uint8Array.from(OPCODES_BY_BYTE, (entry) => opcodeSize(entry.mode));
 const MODE = Uint8Array.from(OPCODES_BY_BYTE, (entry) => (entry.opcode === JSR || entry.opcode === JMP ? M_NONE : MODE_CODE[entry.mode] ?? M_NONE));
@@ -173,18 +184,19 @@ const MNEMONIC = OPCODES_BY_BYTE.map((entry) => entry.mnemonic);
 export const STACK = new Int8Array(256);
 STACK[JSR] = -2; STACK[RTS] = 2; STACK[RTI] = 3; STACK[BRK] = -3; STACK[PHA] = -1; STACK[PHP] = -1; STACK[0x68] = 1; STACK[0x28] = 1;
 
-/** One instruction, with the stack pointer behind it. */
-export interface Executed { readonly op: number; readonly p1: number; readonly p2: number; readonly x: number; readonly y: number; readonly after: number }
+/** One instruction, with the stack pointer before and behind it. */
+export interface Executed { readonly op: number; readonly p1: number; readonly p2: number; readonly x: number; readonly y: number; readonly sp: number; readonly after: number }
 
 /**
  * Whether an instruction of an interrupt handler tells a BRK from an interrupt: it reads the status at the address `status`
- * of the stack. One that sets the stack pointer switches between tasks.
+ * of the stack. One that sets the stack pointer to another stack switches between tasks; back into its own frame it goes
+ * after a second interrupt, which gives a stable raster.
  */
-export function tellsBrk({ op, p1, p2, x, y, after }: Executed, status: number): boolean {
+export function tellsBrk({ op, p1, p2, x, y, sp, after }: Executed, status: number): boolean {
   const mode = MODE[op]!;
   const absolute = p1 | (p2 << 8);
   const read = op === 0x68 || op === 0x28 ? 0x100 | after : ACCESS[op] !== LOAD ? -1 : mode === M_ABSX ? absolute + x : mode === M_ABSY ? absolute + y : mode === M_ABS ? absolute : -1;
-  return read === status || op === TXS;
+  return read === status || (op === TXS && !(after > sp && after < status - 0x100));
 }
 
 /** Instructions that a loop can hold and still only wait. */
@@ -192,8 +204,6 @@ const PASSIVE = new Set(["LDA", "LDX", "LDY", "CMP", "CPX", "CPY", "BIT", "AND",
 /** KERNAL calls that read the keyboard: a loop around them waits for a key. */
 const KEY_CALLS = new Set([0xffe4, 0xff9f, 0xf13e, 0xea87]);
 const LONGEST_WAIT = 24;
-/** Reads of a port for the drive that follow each other sooner than this, in cycles, are a loader at work. */
-const POLLED = 400;
 const LONG_UNITS = 200;
 /** One instruction takes at most some 60 cycles, with an interrupt and the cycles that the VIC takes. */
 const LONGEST_INSTRUCTION = 100;
@@ -216,6 +226,19 @@ for (const [from, to] of [[0x00, 0x01], [0x03, 0x2a], [0x2b, 0x72], [0x73, 0x8f]
 const VIC_LOG = 400_000;
 const SID_LOG = 400_000;
 const FRAME_RECORDS = 20_000;
+
+/** The reset routine of the KERNAL. */
+const RESET = 0xfce2;
+/** Where BASIC waits for a line in direct mode: the calls at $A483 and $A562 have not returned. */
+const DIRECT_MODE = [0x64, 0xa5, 0x85, 0xa4] as const;
+export function waitsForLine(memory: Uint8Array, sp: number): boolean {
+  for (let address = 0x101 + sp; address <= 0x1fc; address += 1) if (DIRECT_MODE.every((byte, index) => memory[address + index] === byte)) return true;
+  return false;
+}
+/** An interrupt that is older than this, in frames, does not come back: what runs in it is the main program. */
+const NO_INTERRUPT = 25;
+/** After so many frames without a wait the main program may be in a loop that has no end. */
+const ALONE = 3;
 
 /** Whether `pc` is BASIC or KERNAL code: the same rule as isSystemCode of the debugger, without a call for each instruction. */
 export const inSystem = (pc: number, port: number) =>
@@ -245,11 +268,26 @@ export class Replay {
   /** Work of the main program between two waits: the longest one, and those that fill a frame, the first ones of them. */
   worst: WorkUnit | undefined;
   readonly long: WorkUnit[] = [];
-  /** Cycles at which the program took a key out of the buffer of the KERNAL. */
-  readonly keysTaken: number[] = [];
   end: RunEnd | undefined;
-  /** Cycle at which the program had come back to the BASIC prompt; an interrupt handler of its own may go on. */
-  returned: number | undefined;
+  /** When the program had come back to the BASIC prompt, and its last own instruction; an interrupt handler of its own may go on. */
+  returned: { readonly cycle: number; readonly from: number } | undefined;
+  /** The search for a loop without an end, while the main program waits for nothing. */
+  standstill: Standstill | undefined;
+  /** When the main program executed each of its instructions last. */
+  readonly lastRun = new Float64Array(0x10000).fill(Number.NEGATIVE_INFINITY);
+  /** Memory that an interrupt has changed. */
+  readonly byInterrupt = new Uint8Array(0x10000);
+  /** The store that wrote each byte last, plus 1, and the memory as it was at the start. */
+  readonly writer = new Uint32Array(0x10000);
+  readonly initial: Uint8Array;
+  /** The last instructions of the program itself, in a ring. */
+  private readonly path = new Uint16Array(32);
+  private steps = 0;
+  /** The stack pointer went over the end of its page by a push, in a program that never sets it: when, and from where. */
+  overflow: { readonly pc: number; readonly cycle: number } | undefined;
+  private setsStack = false;
+  /** So many of the interrupts in progress never came back. */
+  private base = 0;
   /** Instructions replayed, and those of them whose address had not been executed before the current call of `feed`. */
   instructions = 0;
   fresh = 0;
@@ -270,16 +308,12 @@ export class Replay {
 
   /** Frames in which the KERNAL talked to a drive or a printer. */
   readonly serial = new Set<number>();
-  /** Cycles by frame that a loader of the program's own spent with reads of the serial or user port or of a cartridge. */
-  readonly polled = new Map<number, number>();
-  private pollAt = Number.NEGATIVE_INFINITY;
-  /** Instructions that the program changed itself, and whether a loop did it that writes only there: that one copies them on purpose. */
-  readonly patched = new Map<number, boolean>();
+  /** The program reads the oscillator or the envelope of voice 3: for random numbers, and not to be heard. */
+  readsVoice3 = false;
   /** How often the program read something that shows the time: the beam, a timer or the clock of the KERNAL. */
   clockReads = 0;
   /** The main program is outside the memory that was loaded, since this instruction. `unknown`: nothing ever wrote where it went. */
   left: { readonly pc: number; readonly to: number; readonly cycle: number; readonly unknown: boolean } | undefined;
-  private readonly written = new Uint8Array(0x10000);
   private readonly runs = new Map<number, StoreRun>();
   private brk: OwnBrk | undefined;
 
@@ -301,7 +335,7 @@ export class Replay {
   /** Bytes of instructions that a stray store has changed, until one of them is executed. */
   private readonly marked = new Map<number, StrayStore>();
   private readonly strayCount = new Map<number, number>();
-  private readonly image: { readonly start: number; readonly end: number } | undefined;
+  readonly image: { readonly start: number; readonly end: number } | undefined;
   private spTop = 0;
   /** By zero page address: the program's last store there, and the ROM's store after it; address of the instruction + 1. */
   private readonly owner = new Uint32Array(256);
@@ -312,6 +346,7 @@ export class Replay {
 
   constructor(start: ReplayStart) {
     this.ram = Uint8Array.from(start.ram);
+    this.initial = start.ram;
     this.io = Uint8Array.from(start.io);
     this.rom = start.rom;
     this.timing = start.timing;
@@ -331,9 +366,18 @@ export class Replay {
   private position(cycle: number): number { const at = (cycle - this.top) % this.frameCycles; return at < 0 ? at + this.frameCycles : at; }
   /** The address of the last instruction, or where the main program goes on when that is in an interrupt. */
   get at(): number {
-    const [first] = this.inside;
+    const first = this.inside[this.base];
     return first ? this.ram[0x100 | ((first.sp + 2) & 0xff)]! | (this.ram[0x100 | ((first.sp + 3) & 0xff)]! << 8) : this.pc;
   }
+  /** The interrupt handler in which the program stays since then, if so. */
+  get stays(): { readonly pc: number; readonly cycle: number } | undefined {
+    const last = this.inside[this.base - 1];
+    return last && { pc: last.record?.pc ?? last.kernal, cycle: last.start };
+  }
+  /** The last instructions of the program, the latest first. */
+  *recent(): Generator<number> { for (let index = this.steps - 1; index >= Math.max(0, this.steps - this.path.length); index -= 1) yield this.path[index % this.path.length]!; }
+  /** Interrupts are disabled. */
+  get masked(): boolean { return (this.flags & 4) !== 0; }
   /** Frames that are complete. */
   get completed(): number { return this.frame; }
   /** Cycles from `last` to the start of frame `frame`. */
@@ -430,7 +474,8 @@ export class Replay {
       const store = this.marked.get(pc + offset);
       if (!store) continue;
       this.marked.delete(pc + offset);
-      if (this.executed[store.run.lowest] !== 0) { this.patched.set(pc + offset, true); continue; }
+      // A loop that writes only there copies code on purpose.
+      if (this.executed[store.run.lowest] !== 0) continue;
       if (!this.strays.has(store.pc)) this.strays.set(store.pc, store);
     }
   }
@@ -446,6 +491,15 @@ export class Replay {
     const elapsed = nextCycle - this.last;
     const { port } = this;
     const system = inSystem(pc, port);
+    const main = this.inside.length === this.base;
+    if (!system) {
+      this.path[this.steps++ % this.path.length] = pc;
+      if (main) this.lastRun[pc] = this.last;
+    }
+    if (main) this.standstill?.next(pc, this.a, this.x, this.y, sp, this.flags, this.last, system);
+    if (nextPc === RESET && inSystem(nextPc, port) && pc !== RESET) { this.end = { kind: "reset", pc, cycle: this.last }; return; }
+    if (op === TXS && !system && this.x < 0xf0) this.setsStack = true;
+    if (STACK[op]! < 0 && after > sp && !this.setsStack && !system) this.overflow ??= { pc, cycle: this.last };
 
     // Pushes.
     if (op === JSR) { ram[0x100 | sp] = (pc + 2) >> 8; ram[0x100 | ((sp - 1) & 0xff)] = (pc + 2) & 0xff; }
@@ -460,9 +514,10 @@ export class Replay {
     if (pc === KEY_SCAN || (this.p1 === 0x01 && this.p2 === 0xdc && MODE[op] === M_ABS && kind < STORE)) this.keyScans += 1;
     if (this.p1 === KEY_COUNT && (MODE[op] === M_ZP || (MODE[op] === M_ABS && this.p2 === 0))) this.asked = kind < STORE;
     if (kind >= STORE) this.write(kind, nextFlags, nextCycle - (interrupted ? 8 : 1), system, port);
+    if (main && this.standstill && kind !== NONE && kind !== STORE) this.reads(this.standstill, port);
     if (!system) {
       const mode = MODE[op]!;
-      if (kind === LOAD && mode === M_ABS && (this.p2 === 0xdd ? this.p1 < 2 : this.p2 === 0xde || this.p2 === 0xdf) && port & 4) this.polls();
+      if (kind === LOAD && this.p2 === 0xd4 && (this.p1 === 0x1b || this.p1 === 0x1c) && mode >= M_ABS && mode <= M_ABSY) this.readsVoice3 = true;
       if (kind === LOAD && (mode === M_ZP ? this.p1 >= 0xa0 && this.p1 <= 0xa2 : mode === M_ABS && isClock(this.p1 | (this.p2 << 8)))) this.clockReads += 1;
       if (mode === M_INDY) { this.readsShared(this.p1); this.readsShared((this.p1 + 1) & 0xff); }
       else if (kind === LOAD && mode === M_ZP) this.readsShared(this.p1);
@@ -470,7 +525,7 @@ export class Replay {
     while (nextCycle > this.screen.next) this.screen.read(this.frame);
 
     this.account(elapsed, nextPc, nextCycle, system, interrupted);
-    if (this.image && !interrupted && this.inside.length === 0) this.crosses(this.image, nextPc);
+    if (this.image && !interrupted && main) this.crosses(this.image, nextPc);
 
     // Interrupts: left with RTI, or because the handler gave up its place on the stack.
     const { inside } = this;
@@ -478,11 +533,12 @@ export class Replay {
       const top = inside[inside.length - 1]!;
       if ((op === RTI && sp === top.sp) || (after > top.sp + 2 && STACK[op]! >= 0)) {
         inside.pop();
+        if (inside.length < this.base) this.comesTo(inside.length);
         const { record } = top;
-        if (record) {
+        if (record && top.turn !== undefined) {
           const took = nextCycle - (interrupted ? 7 : 0) - top.start;
           record.cycles += took;
-          if (top.turn !== undefined) record.ends[top.turn] = top.start + took;
+          record.ends[top.turn] = top.start + took;
           if (took > record.longest) { record.longest = took; record.longestAt = top.start; }
         }
       }
@@ -503,11 +559,34 @@ export class Replay {
     if (nextCycle >= this.nextFrame) this.closeFrames(nextCycle);
   }
 
+  /** The main program is another one from here on: an interrupt handler that never ended, or the program that it had stopped. */
+  private comesTo(base: number): void {
+    this.base = base;
+    this.waitStart = this.waitEnd = -1;
+    this.waitsForKey = false;
+    this.unitFrom = Number.NaN;
+    this.clearSpent();
+  }
+
+  /** What the present instruction reads, for the search for a loop without an end. */
+  private reads(standstill: Standstill, port: number): void {
+    const { p1, p2, x, y, ram } = this;
+    const mode = MODE[this.op]!;
+    const absolute = p1 | (p2 << 8);
+    const zero = (address: number) => ram[address & 0xff]! | (ram[(address + 1) & 0xff]! << 8);
+    const address = (mode === M_ZP ? p1 : mode === M_ZPX ? (p1 + x) & 0xff : mode === M_ZPY ? (p1 + y) & 0xff : mode === M_ABS ? absolute : mode === M_ABSX ? absolute + x
+      : mode === M_ABSY ? absolute + y : mode === M_INDX ? zero(p1 + x) : zero(p1) + y) & 0xffff;
+    if (address >= 0xd000 && address < 0xe000 && (port & 4) !== 0 && (port & 3) !== 0) {
+      // Colours, positions and the like stay as they were written.
+      if (address >= 0xd400 || (address & 0x3f) === 0x11 || (address & 0x3f) === 0x12 || (address & 0x3f) === 0x19 || (address & 0x3e) === 0x1e) standstill.spoil();
+    } else standstill.reads.add(address);
+  }
+
   /** Notes where the main program leaves the memory that was loaded; a return makes it forgotten. */
   private crosses({ start, end }: { readonly start: number; readonly end: number }, nextPc: number): void {
     if (nextPc >= start && nextPc < end) this.left = undefined;
     // A BRK leads into the KERNAL; the program did not choose that way.
-    else if (this.op !== BRK && this.pc >= start && this.pc < end) this.left = { pc: this.pc, to: nextPc, cycle: this.last, unknown: !inSystem(nextPc, this.port) && this.written[nextPc] === 0 };
+    else if (this.op !== BRK && this.pc >= start && this.pc < end) this.left = { pc: this.pc, to: nextPc, cycle: this.last, unknown: !inSystem(nextPc, this.port) && this.writer[nextPc] === 0 };
   }
 
   private executedBrk(nextPc: number): void {
@@ -528,19 +607,12 @@ export class Replay {
     // It did not come back: a handler that starts the program again, for example.
     if (this.last - brk.cycle > 2 * this.frameCycles) { this.brk = undefined; return; }
     const { p1, p2, x, y } = this;
-    if (tellsBrk({ op, p1, p2, x, y, after }, brk.status)) brk.tested = true;
+    if (tellsBrk({ op, p1, p2, x, y, sp: this.sp, after }, brk.status)) brk.tested = true;
     if (op !== RTI || 0x101 + this.sp !== brk.status) return;
     if (brk.tested) this.brk = undefined;
     else if (this.handlers.has(brk.handler)) this.end = { kind: "brk", pc: brk.pc, cycle: brk.cycle, handler: brk.handler };
     // Whether interrupts use the handler is seen later.
     else this.brk = { ...brk, status: -1 };
-  }
-
-  /** The program reads a port over which data come: the time between two reads that follow each other closely is spent for loading. */
-  private polls(): void {
-    const since = this.last - this.pollAt;
-    this.pollAt = this.last;
-    if (since < POLLED) this.polled.set(this.frame, (this.polled.get(this.frame) ?? 0) + since);
   }
 
   // ------------------------------------------------------------------------------------- memory
@@ -568,18 +640,26 @@ export class Replay {
       value = name === "STA" ? a : name === "STX" ? x : name === "STY" ? y : name === "SAX" ? a & x : name === "SHY" ? y & ((base >> 8) + 1) : name === "SHX" ? x & ((base >> 8) + 1) : a & x & ((base >> 8) + 1);
     } else value = this.modified(before, nextFlags);
     if (chips) {
-      this.chip(ea - 0xd000, value, before, cycle);
+      if (this.standstill && this.inside.length === this.base && value !== before) this.standstill.spoil();
+      this.chip(ea - 0xd000, value, before, cycle, system);
       return;
+    }
+    if (value !== before) {
+      if (this.inside.length > this.base) {
+        this.byInterrupt[ea] = 1;
+        if (this.standstill?.reads.has(ea)) this.standstill.spoil();
+      } else if (this.standstill) {
+        if (ea < 0x200) this.standstill.changed(ea, value - before); else this.standstill.spoil();
+      }
     }
     if (!system && ea >= 0x200) {
       const run = mode === M_ABS ? undefined : this.runOf(ea, cycle);
       if (value !== before && this.executed[ea] !== 0) this.hitsCode(mode, base, ea, value, cycle, run);
     }
-    if (ea === KEY_COUNT && value < before && this.keysTaken.length < 100_000) this.keysTaken.push(cycle);
     if (ea < 0x100) this.zeroPage(ea, kind, value !== before, system);
     else {
       const { screen, image } = this;
-      if (ea >= screen.base && ea < screen.base + 1000) screen.write(ea, before, value, cycle, this.frame, this.pc);
+      if (ea >= screen.base && ea < screen.base + 1000) screen.write(ea, before, value, cycle, this.frame, system ? -1 : this.pc);
       if (image && !system && ea >= image.end && base >= image.start && base < image.end && (mode === M_ABSX || mode === M_ABSY)) {
         const known = this.overruns.get(this.pc);
         if (!known) this.overruns.set(this.pc, { pc: this.pc, base, highest: ea });
@@ -587,7 +667,7 @@ export class Replay {
       }
     }
     ram[ea] = value;
-    this.written[ea] = 1;
+    this.writer[ea] = this.pc + 1;
   }
 
   private zeroPage(address: number, kind: number, changed: boolean, system: boolean): void {
@@ -631,10 +711,7 @@ export class Replay {
    */
   private hitsCode(mode: number, base: number, ea: number, value: number, cycle: number, run: StoreRun | undefined): void {
     const { pc, executed } = this;
-    if (!run || (mode !== M_ABSX && mode !== M_ABSY && mode !== M_INDY) || executed[base] !== 0 || (mode !== M_INDY && this.insideCode(base))) {
-      if (!this.patched.has(ea)) this.patched.set(ea, false);
-      return;
-    }
+    if (!run || (mode !== M_ABSX && mode !== M_ABSY && mode !== M_INDY) || executed[base] !== 0 || (mode !== M_INDY && this.insideCode(base))) return;
     if (mode === M_INDY && (executed[ea]! & 1) === 0) return;
     const count = (this.strayCount.get(pc) ?? 0) + 1;
     this.strayCount.set(pc, count);
@@ -664,7 +741,7 @@ export class Replay {
     return run;
   }
 
-  private chip(offset: number, value: number, before: number, cycle: number): void {
+  private chip(offset: number, value: number, before: number, cycle: number, system: boolean): void {
     const { io, pc } = this;
     const interrupt = this.inside.length > 0 ? this.inside[this.inside.length - 1]!.start : -1;
     if (offset < 0x400) {
@@ -674,8 +751,8 @@ export class Replay {
       const old = colour ? io[register]! & MASK_COLOURS : io[register]!;
       const now = colour ? value & MASK_COLOURS : value;
       if (old !== now && register !== 0x12 && register !== 0x19) {
-        if (register < 0x11) this.moveSprite(register, now, cycle);
-        this.vic.add(cycle, register, now, old, pc, interrupt);
+        if (register < 0x11) this.moveSprite(register, now, cycle, system);
+        this.vic.add(cycle, register, now, old, pc, interrupt, system);
       }
       // $D019 is cleared by writing, and $D011/$D012 read back the beam: the shadow holds what was written.
       if (register !== 0x19) io[register] = value;
@@ -685,7 +762,7 @@ export class Replay {
     if (offset < 0x800) {
       const register = offset & 0x1f;
       // Every store counts: a player that writes the same value again keeps its time.
-      if (offset < 0x420 && register < 0x19) this.sid.add(cycle, register, value, io[0x400 + register]!, pc, interrupt);
+      if (offset < 0x420 && register < 0x19) this.sid.add(cycle, register, value, io[0x400 + register]!, pc, interrupt, system);
       io[offset] = value;
       return;
     }
@@ -697,7 +774,7 @@ export class Replay {
 
   private spriteX(sprite: number): number { return this.io[sprite * 2]! | ((this.io[0x10]! >> sprite) & 1) << 8; }
 
-  private moveSprite(register: number, value: number, cycle: number): void {
+  private moveSprite(register: number, value: number, cycle: number, system: boolean): void {
     const { io } = this;
     if (register < 0x10 && register & 1) { this.yChanges[register >> 1]! += 1; return; }
     if ((io[0x11]! & 0x10) === 0 || this.torn.length >= 2000) return;
@@ -712,7 +789,7 @@ export class Replay {
       const to = register === 0x10 ? from ^ 0x100 : (from & 0x100) | value;
       if ((from === 0 || from >= 344) && (to === 0 || to >= 344)) continue;
       if (line < 51 || line > 249 || !this.spriteHasRows(sprite, row) || !this.spriteHasRows(sprite, 0, row + 1)) continue;
-      this.torn.push({ sprite, pc: this.pc, cycle, line, from, to });
+      this.torn.push({ sprite, pc: this.pc, system, cycle, line, from, to });
     }
   }
 
@@ -730,22 +807,21 @@ export class Replay {
 
   private account(elapsed: number, nextPc: number, nextCycle: number, system: boolean, interrupted: boolean): void {
     const { pc, op, inside } = this;
-    if (inside.length > 0) {
+    if (inside.length > this.base) {
       const top = inside[inside.length - 1]!;
       if (!top.record && (!system || op === RTI)) {
         const handler = system ? top.kernal : pc;
         let record = this.handlers.get(handler);
-        if (!record) { record = { pc: handler, starts: [], ends: [], cycles: 0, longest: 0, longestAt: 0 }; this.handlers.set(handler, record); }
+        if (!record) { record = { pc: handler, system, starts: [], ends: [], cycles: 0, longest: 0, longestAt: 0 }; this.handlers.set(handler, record); }
         if (record.starts.length < 100_000) { top.turn = record.starts.length; record.starts.push(top.start); }
         top.record = record;
       }
       return;
     }
     if (pc >= 0xe5cd && pc <= 0xe5d6 && system) {
-      // The KERNAL waits for a key: at the prompt in direct mode the program has ended.
-      // A program that SYS started in direct mode can wait here as well, in CHRIN: then its call is on the stack.
+      // The KERNAL waits for a key: at the prompt in direct mode the program has ended. A program can wait here as well, in CHRIN.
       this.idle += elapsed;
-      if (this.returned === undefined && this.ram[0x3a] === 0xff && !this.calledByProgram()) this.returned = this.last;
+      if (this.returned === undefined && waitsForLine(this.ram, this.sp)) this.returned = { cycle: this.last, from: this.path[(this.steps - 1) % this.path.length] ?? 0 };
       return;
     }
     const waiting = pc >= this.waitStart && pc <= this.waitEnd;
@@ -756,6 +832,8 @@ export class Replay {
       return;
     }
     if (this.waitStart >= 0) this.leaveWait(this.last);
+    const known = this.waits.get(pc);
+    if (known && known.left.length > 0 && known.again.length < 10_000 && this.last - known.left[known.left.length - 1]! < this.timing.cyclesPerLine) known.again.push(this.last);
     if (!Number.isNaN(this.unitFrom)) {
       if (this.spent[pc] === 0) this.touched.push(pc);
       this.spent[pc]! += elapsed;
@@ -766,16 +844,6 @@ export class Replay {
   /** Whether an instruction from `start` to before `end` was executed. */
   ran(start: number, end: number): boolean {
     return this.executed.subarray(start, end).some((mark) => (mark & 1) !== 0);
-  }
-
-  /** Whether a JSR of the program is still open: its return address is on the stack. */
-  private calledByProgram(): boolean {
-    const { ram, port } = this;
-    for (let address = 0x101 + this.sp; address < 0x1ff; address += 1) {
-      const call = ((ram[address]! | (ram[address + 1]! << 8)) - 2) & 0xffff;
-      if (call >= 0x200 && !inSystem(call, port) && ram[call] === JSR) return true;
-    }
-    return false;
   }
 
   /** Where a branch or a JMP goes; a branch that is not taken goes on behind it, which is never backward. */
@@ -794,7 +862,7 @@ export class Replay {
     this.waitStart = start;
     this.waitsForKey = this.ram[start] === JSR;
     let wait = this.waits.get(start);
-    if (!wait) { wait = { start, end: 0, since: 0, left: [], came: [], sp: [] }; this.waits.set(start, wait); }
+    if (!wait) { wait = { start, end: 0, since: 0, left: [], came: [], sp: [], again: [] }; this.waits.set(start, wait); }
     // `BIT $D011, BPL w, LDA $D012, CMP #44, BNE w` is one wait with two jumps to its start.
     wait.end = this.waitEnd = Math.max(wait.end, pc + SIZE[this.op]! - 1);
     wait.since = this.last;
@@ -879,6 +947,9 @@ export class Replay {
       }
       this.yChanges.fill(0);
       this.idle = 0;
+      while (this.inside.length > this.base && cycle - this.inside[this.base]!.start > NO_INTERRUPT * this.frameCycles) this.comesTo(this.base + 1);
+      const left = this.wait && this.wait.left[this.wait.left.length - 1];
+      if (this.frame >= ALONE && (left === undefined || cycle - left > ALONE * this.frameCycles)) this.standstill ??= new Standstill(); else this.standstill = undefined;
       this.spTop = 0;
       this.onFrame?.(this.frame);
       this.frame += 1;

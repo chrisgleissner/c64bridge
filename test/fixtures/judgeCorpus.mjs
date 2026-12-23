@@ -619,36 +619,37 @@ text: !scr "score 001200   lives 3   level 7 bonus 9"
 export const WRONG = {
   "lanes that move the characters from the old position": {
     source: lanes({ fits: false }),
-    named: /^The scroller jumps: it moves 1 pixel per frame, but in \d+ frames from row 5 on 7 pixels .*\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) belong to different positions/m,
+    seen: /^Row 5: 1 pixel per frame, but 7 pixels in \d+ frames \(first in frame \d+\): the fine scroll \(\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) did not change between the same two pictures\.$/m,
   },
   "a road whose rows move a picture late": {
     source: road({ late: true }),
-    named: /^The scroller jumps: it moves 1 pixel per frame, but in \d+ frames from row 1[23] on 7 pixels .*\$D011 at .*\) and the characters/m,
+    seen: /^Row 12 to 19: 1 pixel per frame, but 7 pixels in \d+ frames .*\$D011 at .*\) and the characters/m,
   },
   ...Object.fromEntries([1, 2, 3, 4].map((pixels) => [`a scroller of ${pixels} pixels whose characters come a picture late`, {
     source: scroller({ move: FORWARD(pixels), column: LATE, data: "old: !byte 0" }),
-    named: new RegExp(`^The scroller jumps: it moves ${pixels} pixels? per frame, but in \\d+ frames from row 10 on ${8 - pixels} pixels`, "m"),
+    seen: new RegExp(`^Row 10 to 11: ${pixels} pixels? per frame, but ${8 - pixels} pixels in \\d+ frames`, "m"),
   }])),
   "a scroller that is copied under the beam": {
     source: scroller({ move: FORWARD(2), line: 122 }),
-    named: /^The scroller is torn: in \d+ frames the beam reads rows? 10.* while cp\+\d \(\$C0[0-9A-F]{2}\) copies the characters \(line 131, first in frame \d+\)/m,
+    seen: /^In \d+ frames the beam reads row 10.* while cp\+\d \(\$C0[0-9A-F]{2}\) moves the characters \(line 131, first in frame \d+\)/m,
   },
   "one wrong note that the tune plays all the time": {
     source: music({ notes: ONE_WRONG }), frames: 300,
-    named: /^Voice 1 is out of tune: frequency \$1550 is 4\d cents below E-4, \d+ times on voice 1, 2, .*written at play\+\d+/m,
+    seen: /^Voice 1 to 2: frequency \$1550 \d+ times, first in frame \d+ \(written at play\+\d+ .*\)\. It is 4\d cents below E-4 of the scale/m,
   },
   "a BRK that the interrupt handler takes for an interrupt": {
     source: NO_KERNAL("bad: ldx #3\n stx $d021\n brk\n brk\n brk\n jmp bad"),
-    summary: /^The program crashed with BRK in frame 39: 1 fault\.$/,
-    named: /^(?!.*JAM).*BRK.* bad\+5 \(\$C0[0-9A-F]{2}\).* The interrupt handler irq \(\$C0[0-9A-F]{2}\) took it for an interrupt, because it does not test the B flag\.$/,
+    first: /^The program crashed with BRK in frame 39 \(PAL\)\.$/,
+    fault: /^(?!.*JAM).*BRK.* bad\+5 \(\$C0[0-9A-F]{2}\).* The interrupt handler irq \(\$C0[0-9A-F]{2}\) took it for an interrupt, because it does not test the B flag\.$/,
   },
   "a wait for a raster line that does not exist": {
     source: `*=$c000\nstart: sei\n lda #$1b\n sta $d011\n lda #0\n sta n\nmain: bit $d011\n bpl main\n lda $d012\n cmp #$40\n bne main\nw2: bit $d011\n bmi w2\n inc n\n jmp main\nn: !byte 0`,
-    named: /^The program stands still: since frame \d its main program waits at main \(\$C0[0-9A-F]{2}\) for the raster beam, and no line lets it go on\. PAL has lines 0 to 311\.$/m,
+    first: /^\d+ frames \(PAL\): the program hangs since frame \d/,
+    fault: /^The wait at main \(\$C0[0-9A-F]{2}\) for the raster beam never ends: no line fulfils it\. PAL has lines 0 to 311\.$/m,
   },
   "a raster line that an interrupt hides": {
     source: `*=$c000\nstart: sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n lda #$1b\n sta $d011\n cli\nmain: lda #251\nw: cmp $d012\n bne w\n inc $0400\nw2: cmp $d012\n beq w2\n jmp main\nirq: ldx #100\nd: dex\n bne d\n jmp $ea31`,
-    named: /^The main loop misses raster line 251 \d+ times, first in frame \d+, and comes a frame later: the interrupt at irq \(\$C0[0-9A-F]{2}\) runs while the wait at w \(\$C0[0-9A-F]{2}\) should see the line\. Its own work is not the cause: wait for a range of lines\.$/m,
+    seen: /^\d+ passes of the main loop came a frame later, first in frame \d+: the interrupt at irq \(\$C0[0-9A-F]{2}\) ran while line 251 went by, for which the wait at w \(\$C0[0-9A-F]{2}\) looks\.$/m,
   },
 };
 

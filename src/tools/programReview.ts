@@ -1,4 +1,4 @@
-/** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports everything that is wrong with it. */
+/** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports what became of it and what was measured. */
 import fs from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
@@ -10,9 +10,8 @@ import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProj
 import { MANIFEST_FILE } from "../project/manifest.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
-import { STANDS_STILL } from "../testing/review/pace.js";
 import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
-import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
+import { reportRun, reportText, sameText, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
@@ -22,7 +21,7 @@ import { withRunFolder } from "../testing/review/runFolder.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
 import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
-import { times } from "../testing/review/verdict.js";
+import { count } from "../testing/review/verdict.js";
 import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assembleWithTass } from "../testing/lint/tass.js";
@@ -164,38 +163,37 @@ export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Prom
   return /\.bas$/i.test(fileName ?? "") || looksLikeBasic(text) ? basic(text) : await assemble(text, fileName, signal);
 }
 
-/** What a run on the other video standard shows besides the faults that are known. */
+/** So much more often, per frame, a loop or an interrupt must come round on one standard before it is named. */
+const DIFFERENT = 1.1;
+const ENOUGH = 20;
+const MOST_ONLY = 2;
+
+/** What became of the program on the other video standard, and what was measured differently there. */
 export function otherStandard(first: RunReport, second: RunReport, name: string): string[] {
-  const plain = (text: string) => text.replace(/\$?[\d.,]+/g, "#").replace(/^Frame #: /, "");
-  const known = new Set(first.faults.map(plain));
-  const own = second.faults.filter((fault) => !known.has(plain(fault)));
-  const end = second.summary.startsWith("Checked") && !second.incomplete ? "" : ` ${second.summary}`;
-  const slower = lessActive(first, second, name);
-  if (own.length === 0) return slower ? [`${name}:${end} ${slower}`] : [`${name}:${end || " no other fault"}.`.replace("..", ".")];
-  const more = own.length - 2 + (second.more ?? 0);
-  return [`Only on ${name}:${end} ${own.slice(0, 2).map((fault) => shorten(fault, 240)).join(" ")}${more > 0 ? ` And ${times(more, "more fault")}.` : ""}${slower ? ` ${slower}` : ""}`];
+  const other = name === "PAL" ? "NTSC" : "PAL";
+  const known = new Set([...first.faults, ...first.seen].map(sameText));
+  const only = (texts: readonly string[]) => texts.filter((text) => !known.has(sameText(text)));
+  const [faults, seen] = [only(second.faults), only(second.seen)];
+  const more = faults.length + seen.length - Math.min(MOST_ONLY, faults.length) - Math.min(MOST_ONLY, seen.length);
+  return [
+    second.summary, ...faults.slice(0, MOST_ONLY).map((text) => `Fault on ${name}: ${shorten(text, 240)}`), ...rates(first, second, name, other),
+    ...seen.slice(0, MOST_ONLY).map((text) => `Measured only on ${name}: ${shorten(text, 240)}`), ...(more > 0 ? [`And ${more} more only on ${name}.`] : []),
+  ];
 }
 
-/** So much less often, per frame, a loop or an interrupt must come round on one standard. */
-const LESS = 0.25;
-const ENOUGH = 20;
-
-/** What hardly ran on one of the standards although it did on the other: the program stands still there, or waits for something else. */
-function lessActive({ activity: first }: RunReport, { activity: second, faults }: RunReport, name: string): string | undefined {
-  if (!first || !second || first.frames === 0 || second.frames === 0 || faults.some((fault) => fault.startsWith(STANDS_STILL))) return undefined;
-  const other = name === "PAL" ? "NTSC" : "PAL";
-  for (const [kind, what] of [["loop", "The main loop, which waits at"], ["handler", "The interrupt handler"]] as const) {
+/** Loops and interrupts that come round more often on one of the standards. */
+function rates({ activity: first }: RunReport, { activity: second }: RunReport, name: string, other: string): string[] {
+  if (!first || !second || first.frames === 0 || second.frames === 0) return [];
+  for (const [kind, what] of [["loop", "The main loop"], ["handler", "The interrupt handler"]] as const) {
     const [here, there] = [second[kind]?.passes ?? 0, first[kind]?.passes ?? 0];
     const [rate, rateThere] = [here / second.frames, there / first.frames];
-    const least = Math.min(rate, rateThere);
-    if (Math.max(here, there) < ENOUGH || least > Math.max(rate, rateThere) * LESS) continue;
-    const run = rate < rateThere ? second : first;
-    const { place } = (run === second ? first : second)[kind]!;
-    const stands = run.waits ? ` There the main program waits at ${run.waits.place} since frame ${run.waits.since}.` : "";
-    const often = (activity: typeof first) => `${times(activity[kind]?.passes ?? 0, "time")} on ${activity === second ? name : other}`;
-    return `${what} ${place}, came round ${often(run)}, but ${often(run === second ? first : second)}.${stands}`;
+    const place = (first[kind] ?? second[kind])?.place;
+    if (Math.max(here, there) < ENOUGH || Math.max(rate, rateThere) < Math.min(rate, rateThere) * DIFFERENT) continue;
+    const often = (value: number, on: string) => `${value === 0 ? "not at all" : value < 0.1 ? `${on === name ? here : there} times` : `${value.toFixed(1)} times per frame`} on ${on}`;
+    const work = first.loop && second.loop && kind === "loop" ? ` Its usual pass takes ${count(first.loop.work)} cycles on ${other} and ${count(second.loop.work)} on ${name}; a frame has ${count(first.frameCycles)} and ${count(second.frameCycles)}.` : "";
+    return [`${what} at ${place} came round ${often(rateThere, other)}, but ${often(rate, name)}.${work}`];
   }
-  return undefined;
+  return [];
 }
 
 /** What the rules and the watched values show differently on the other standard. */
@@ -330,7 +328,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(same.length > 0 ? [`Not shown, because the next picture is the same: ${same.join(", ")}.`] : []),
     ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
   ];
-  const text = reportText(first.report, extra, { known: args.path === undefined ? new Set() : knownFaults(args.path) });
+  const text = reportText(first.report, extra, args.path === undefined ? new Set() : knownTexts(args.path));
   const result = textResult(text);
   if (pictures.length === 0) return result;
   return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
@@ -382,9 +380,9 @@ async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Bu
   return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.slice(0, MOST_SHOTS).map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
-/** The faults that earlier calls have explained, by the path of the program. Two sources given as text may be two programs. */
+/** What earlier calls have explained, by the path of the program. Two sources given as text may be two programs. */
 const explained = new Map<string, Set<string>>();
-function knownFaults(program: string): Set<string> {
+function knownTexts(program: string): Set<string> {
   const known = explained.get(program) ?? new Set<string>();
   explained.delete(program);
   explained.set(program, known);
@@ -416,11 +414,11 @@ function startFault({ replay, image, noStart }: ReviewRun, symbols: ReadonlyMap<
 }
 
 export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
-  const { replay, diagnoses, pictures, late, image, faults } = run;
+  const { replay, diagnoses, pictures, late, image, faults, played } = run;
   const [noStart, loads] = [startFault(run, symbols), loadsOver(image)];
   return reportRun({
     ...(noStart === undefined ? {} : { noStart }), ...(loads === undefined ? {} : { loads }),
-    replay, diagnoses, pictures, symbols, failures: [...faults, ...player.failures], expectations: player.expectations + faults.length, remaining: player.remaining,
+    ...(played === undefined ? {} : { played }), replay, diagnoses, pictures, symbols, failures: [...faults, ...player.failures], expectations: player.expectations + faults.length, remaining: player.remaining,
     ...(late ? { cut: `not ${frames.toLocaleString("en-US")}, because the call took ${MOST_MS / 1000} s` } : {}),
     ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),
   });
