@@ -34,7 +34,7 @@ function program(input: Input, song: number | undefined, last: boolean): Replica
   };
 }
 
-export async function compareByEar(args: Args, ctx: ToolExecutionContext) {
+export async function compareAudible(args: Args, ctx: ToolExecutionContext) {
   if (args.ladder) throw new ToolValidationError("ladder does not apply with audible", { path: "$.ladder" });
   const original = program(await readInput(args), args.song, false);
   const replica = program(await readFileInput(args.comparePath!), args.song, true);

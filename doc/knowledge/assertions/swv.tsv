@@ -196,5 +196,5 @@ SWV-304	test	bridge	test:test/sidwaveSampleScores.test.mjs	2026-12-23	`play` of 
 SWV-305	test	bridge	test:test/sidwaveAudible.test.mjs	2026-12-23	a score with known kick samples compiled to an RSID: the recovered score has samples and sidwave 1.8; 30 s of three example tunes took 11 to 49 s (5 to 20 s of CPU time), against 7 to 29 s without audible, on a loaded 8-core computer (2026-12-23)
 SWV-306	test	bridge	test:test/sidwaveAudible.test.mjs	2026-12-23	the original against itself is identical, against its recovery transparent, against a score with one changed note audible at that note; the library calls the score a calculation from hearing thresholds, not checked with listeners
 SWV-307	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1378-1392	2026-12-23	specification of sidwave 0.14.0; the display is off while the player runs
-SWV-308	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1329-1333 ; src:SIDWAVE:data/sound/sidwave.md:881	2026-12-23	specification of sidwave 0.14.0
+SWV-308	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1329-1333	2026-12-23	specification of sidwave 0.14.0
 SWV-309	test	bridge	test:test/sidwavePlaybackConfig.test.mjs	2026-12-23	in-memory device: both methods enter their interrupts through $FFFA and $FFFE with the KERNAL off, so $0314 and $0318 do not reach them

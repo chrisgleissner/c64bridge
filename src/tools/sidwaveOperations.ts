@@ -39,7 +39,7 @@ import {
 } from "./sidwaveShared.js";
 import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
 import { shownAnalysis, shownChange, shownContract, shownReport } from "./sidwaveText.js";
-import { compareByEar, RECOVERY_MARGIN_SECONDS } from "./sidwaveReplica.js";
+import { compareAudible, RECOVERY_MARGIN_SECONDS } from "./sidwaveReplica.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -136,7 +136,7 @@ const definitions: Definition[] = [
       const output = planOutput(args, input.stem, target.extensions[0]!, [input.reads, driver?.reads]);
       const notices: string[] = [];
       const result = await convertOnGrid(input.bytes, detectInput(input, args.from).format.id, {
-        grid: args.grid, inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
+        grid: args.grid, inputName: input.name, to: target.id, from: args.from ?? (input.file === undefined ? "sidwave" : undefined), song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
         model: args.model, seconds: args.durationSeconds, verify: args.verify === true, readOptions: input.read,
         createEngine: engineFactory(ctx), signal: ctx.signal, notice: (message) => notices.push(message),
         ...(driver ? { driver: driver.bytes } : {}),
@@ -148,7 +148,7 @@ const definitions: Definition[] = [
         written: !strictFailed,
         ...(artifact ?? { note: "strict: content would be lost, so nothing was written" }),
         from: result.from, to: result.to, chain: result.chain, ...approximation(result.from),
-        detectedBy: result.detected.viaFrom ? "from" : result.detected.by,
+        detectedBy: input.file === undefined ? "inline score" : result.detected.viaFrom ? "from" : result.detected.by,
         severity: result.severity, losses: losses.losses, ...(losses.omitted ? { lossesOmitted: losses.omitted } : {}),
         ...(result.metrics ? { metrics: result.metrics } : {}),
         voices: result.plan.voices, droppedVoices: result.plan.dropped,
@@ -356,8 +356,8 @@ const definitions: Definition[] = [
         },
         unsupported: unsupported.items, ...(unsupported.omitted ? { unsupportedOmitted: unsupported.omitted } : {}),
         ...("trace" in result ? { trace: result.trace } : {}),
-        ...(args.audible ? {
-          audible: true,
+        ...(args.audible ? { audible: true } : {}),
+        ...(args.audible && report.compile?.ok !== false ? {
           // A recovered score starts again at the end of what was read, so its last moments cannot be compared.
           next: {
             op: "compare", inputPath: input.file, comparePath: artifact.outputPath, audible: true, ...(args.song === undefined ? {} : { song: args.song }),
@@ -391,7 +391,7 @@ const definitions: Definition[] = [
     op: "compare", effect: "read", description: "Compare two scores or SIDs: register differences and verification level. audible: true rates how much of comparePath sounds different from the original in inputPath, and where (level T0: registers only, faster).",
     required: ["comparePath"], optional: [...SCORE, "song", "durationSeconds", "level", "ladder", "audible"],
     run: async (args, ctx) => {
-      if (args.audible) return compareByEar(args, ctx);
+      if (args.audible) return compareAudible(args, ctx);
       const side = (input: Input) => isSid(input.bytes)
         ? { kind: "sid" as const, bytes: input.bytes, source: input.name }
         : { kind: "score" as const, text: scoreText(input), source: input.name, read: input.read };

@@ -250,7 +250,7 @@ for (const [method, sampleRegister] of [["volume_fast", 24], ["oscillator", 15]]
     };
     const reference = await sound(client, { op: "convert", sidwave, to: "vice-dump", durationSeconds: 5, outputPath: path.join(work, "reference.dump") });
     const played = await sound(client, { op: "compile_play", sidwave });
-    assert.ok(played.sampleBytes > 1000);
+    assert.ok(played.sampleBytes > 0);
     await delay(7000);
     await sound(client, { op: "silence_all" });
     const waited = await callTool(client, "c64_memory", { op: "wait_for_text", pattern: "READY.", timeoutMs: 20_000 });

@@ -1,5 +1,5 @@
-// Recovery of the sound of a tune (`reconstruct` with `audible`) and the comparison of two tunes by ear (`compare` with
-// `audible`). The original is compiled from a score with samples, so its notes, SIDs and samples are known.
+// Recovery of the sound of a tune (`reconstruct` with `audible`) and the comparison of two tunes by hearing thresholds
+// (`compare` with `audible`). The original is compiled from a score with samples, so its notes, SIDs and samples are known.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";

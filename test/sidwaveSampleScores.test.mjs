@@ -4,7 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import YAML from "yaml";
-import { parseSidFile } from "sidwave";
+import { parseSidFile, parseSidwave } from "sidwave";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
@@ -106,4 +106,10 @@ for (const [version, pattern] of [
 test("a sample of the volume_fast method is auditioned at its full rate", async () => {
   const { data } = await ok("c64_sidwave", { op: "sample_render", definition: { kit: "kick" }, rate: 10000, outputDir: at("samples") });
   assert.equal(fs.readFileSync(data.outputPath).readUInt32LE(24), 10000);
+});
+
+test("convert reads an inline score given as an object, like the other operations", async () => {
+  const { data } = await ok("c64_sidwave", { op: "convert", sidwave: digi("volume"), to: "sidwave", outputPath: at("inline.yaml") });
+  assert.equal(data.from, "sidwave");
+  assert.equal(parseSidwave(fs.readFileSync(data.outputPath, "utf8")).song.title, "Digi");
 });
