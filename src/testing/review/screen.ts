@@ -48,10 +48,8 @@ export class ScreenWatch {
   /** Frames that were compared with the one before, and for each of them the values of all rows. */
   readonly compared: number[] = [];
   private log = new Int8Array(ROWS * FIELDS * 64);
-  /** The instruction that wrote the characters of each row last. */
-  readonly writers = new Uint16Array(ROWS);
-  /** Characters that were changed, by frame. */
-  readonly drawn = new Map<number, number>();
+  /** The instruction that wrote the characters of each row last, or -1 for the ROM. */
+  readonly writers = new Int32Array(ROWS);
   /** Frames in which a bitmap was shown, and those with the display switched off. */
   readonly bitmap: number[] = [];
   readonly off: number[] = [];
@@ -66,7 +64,7 @@ export class ScreenWatch {
   private top = 0;
   private readonly since = new Float64Array(1000).fill(-1);
   private readonly old = new Uint8Array(1000);
-  private readonly by = new Uint16Array(1000);
+  private readonly by = new Int32Array(1000);
   private seen = new Uint8Array(1000);
   private before = new Uint8Array(1000);
   private fine = new Int8Array(ROWS * 2);
@@ -99,18 +97,17 @@ export class ScreenWatch {
     if (!this.text) return;
     const row = Math.floor(cell / COLUMNS);
     const last = this.lastCycle[row]!;
-    if (last < this.top + this.readAt(row) && pc === this.lastPc[row] && Math.abs(cell - this.lastCell[row]!) === 1 && cycle - last < COPYING) this.copies(cell, this.lastCell[row]!, last, cycle, frame, pc);
+    if (pc >= 0 && last < this.top + this.readAt(row) && pc === this.lastPc[row] && Math.abs(cell - this.lastCell[row]!) === 1 && cycle - last < COPYING) this.copies(cell, this.lastCell[row]!, last, cycle, frame, pc);
     this.lastCell[row] = cell; this.lastCycle[row] = cycle; this.lastPc[row] = pc;
     if (before === value) return;
     this.writers[row] = pc;
-    this.drawn.set(frame, (this.drawn.get(frame) ?? 0) + 1);
     const since = this.since[cell]!;
     if (since >= 0 && value === this.old[cell] && cycle - since < LONGEST_GAP * this.frameCycles) {
       const passed = cycle - this.top - this.readAt(Math.floor(cell / COLUMNS));
       if ((passed < 0 ? passed + this.frameCycles : passed) < cycle - since) {
         const by = this.by[cell]!;
         let record = this.flicker.get(by);
-        if (!record) { record = { pc: by, frames: new Set(), cells: 0 }; this.flicker.set(by, record); }
+        if (!record) { record = { pc: by, frames: new Set(), cells: 0 }; if (by >= 0) this.flicker.set(by, record); }
         record.frames.add(frame);
         record.cells += 1;
       }

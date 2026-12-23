@@ -68,7 +68,14 @@ export interface Diagnosis extends Partial<StopReport> {
 /** The KERNAL loop that waits for a key at the BASIC prompt or in INPUT. */
 const isInputLoop = (pc: number) => pc >= 0xe5cd && pc <= 0xe5d6;
 
+/** What diagnose() finds, with the kind of each finding, for a caller that weighs them itself. */
+export interface Findings { readonly faults: readonly Finding[]; readonly remarks: readonly Finding[] }
+
 export function diagnose(input: DiagnosisInput): Diagnosis {
+  return investigate(input).diagnosis;
+}
+
+export function investigate(input: DiagnosisInput): { readonly diagnosis: Diagnosis; readonly found: Findings } {
   const { view, symbols, ram } = input;
   const { memory, registers } = view;
   const frameCycles = input.frameCycles ?? cyclesPerFrame(PAL);
@@ -151,6 +158,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(lockedOut ? ["An NMI of CIA2 stays pending and its handler is only RTI: RESTORE has no effect, which many programs do on purpose."] : []),
     ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),
   ];
+  const remarks = [...hints.remarks, ...logic.remarks, ...found.filter(isPossibleOnly)];
   const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
   // The ROM's own steps say nothing about a BASIC program or an idle machine.
   const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, registers.port ?? flow.port);
@@ -159,7 +167,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const repeats = !input.showLast && loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;
   const writes = faults.length ? [] : summarizeWrites(flow, symbols, { now: memory, loops: 3, chips: 6, single: 5 }).lines;
   const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
-  return {
+  const diagnosis: Diagnosis = {
     verdict,
     ...(faults.length ? { faults: faults.slice(0, 5).map((fault) => fault.text) } : {}),
     ...(notes.length ? { notes } : {}),
@@ -175,6 +183,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run" + (entry ? ` and address "${entry}".` : ".")
       : `Checked the last ${flow.steps.length} instructions (${(cycles / frameCycles).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
   };
+  return { diagnosis, found: { faults, remarks } };
 }
 
 /** After a BRK only the program's side is of interest, not the KERNAL's way to the BRK vector. */

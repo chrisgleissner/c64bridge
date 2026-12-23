@@ -130,7 +130,7 @@ const programOperations = operationsOf(toolRegistry.list().find(({ name }) => na
 
 /** The first lines: what saves the client work, and the first call of the usual jobs. */
 const FIRST_CALLS = [
-  "c64bridge controls a Commodore 64. One call builds the source, plays it with your inputs and returns the faults by source line and an image, so you need no driver for VICE of your own. First call by job:",
+  "c64bridge controls a Commodore 64. One call builds the source, plays it with your inputs and returns crashes, hangs and measurements by source line and an image, so you need no driver for VICE of your own. First call by job:",
   "- Check a program that you wrote: c64_program run_and_check (vice) with `path` and `script` (inputs), `pilot` (rules per frame) or `cases` (typing, disk faults).",
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),

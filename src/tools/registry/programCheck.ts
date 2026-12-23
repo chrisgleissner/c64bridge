@@ -76,7 +76,7 @@ const cases = optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 })
 const rules = optionalSchema(arraySchema(rule, { maxItems: 60 }));
 
 const schema = objectSchema({
-  description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}) in warp and reports each fault with label and line, plus one image.`,
+  description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}), reports what became of it, faults and measurements by line, plus an image.`,
   properties: {
     op: literalSchema("run_and_check"),
     program: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),

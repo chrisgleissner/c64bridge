@@ -1,5 +1,5 @@
 // Programs for the check of a whole run (c64_program run_and_check), each with one planted fault, and each beside the same
-// program without it. `named` is what the report must say. They run in the model of the C64 (test/helpers/c64Model.mjs)
+// program without it. `fault` or `seen` is what the report must say: a fault in every program, or a thing that was measured. They run in the model of the C64 (test/helpers/c64Model.mjs)
 // and on VICE.
 
 /** A raster interrupt at line 251 that calls `body` once per frame, and a main program that does nothing. */
@@ -148,84 +148,84 @@ ${TEXT_ROW}`;
 
 export const CHECKED = {
   late_loop: {
-    named: /The main loop \(wait at w1 .*\) runs every frame, but was late \d+ times, first in frame \d+; .* cycles of it in d2/,
+    seen: /Main loop: \d+ passes took longer than a frame, up to \d\.\d \(frame \d+\), first in frame \d+, \d+% of it in d2/,
     good: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(10)}`) + "tick: !byte 0",
     bad: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(17)}`) + "tick: !byte 0",
   },
   late_interrupt: {
-    named: /Interrupt handler irq .* missed interrupts \d+ times.* up to 2\.\d frames instead of 1\.0/,
+    seen: /Interrupt irq .*: came late \d+ times, first in frame \d+, up to 2\.\d frames after the one before instead of 1\.0/,
     good: IRQ(" inc $0400", { main: `main: inc $fb\n bne main\n inc $fc\n lda $fc\n and #127\n bne main\n${DELAY(17)}\n jmp main` }),
     bad: IRQ(" inc $0400", { main: `main: inc $fb\n bne main\n inc $fc\n lda $fc\n and #127\n bne main\n sei\n${DELAY(17)}\n cli\n jmp main` }),
   },
   jitter: {
-    named: /The split at line 10\d jitters: \S+ \(\$[0-9A-F]{4}\) writes the background colour \(\$D021\) at a cycle that differs by \d+ cycles/,
+    seen: /\$D021 in line 10\d \(\S+ \(\$[0-9A-F]{4}\), \d+ frames\).*: written while the line is drawn, at a cycle that differs by up to \d+ \(\d+ pixels\) from frame to frame/,
     good: IRQ(` ldx #6\nd1: dex\n bne d1\n lda #2\n sta $d021\n lda #6\n ldx #100\nd2: dex\n bne d2\n sta $d020`, { line: 250 }),
     // The main program executes instructions of 2 to 7 cycles in loops of another length each time, so the interrupt comes at another cycle in each frame.
     bad: IRQ(` lda #2\n sta $d021\n ldx #100\nd2: dex\n bne d2\n lda #6\n sta $d021`, { line: 100, main: "main: inc $fb\n ldx $fb\nm1: inc $c100,x\n dex\n bne m1\n jmp main" }),
   },
   torn_sprite: {
-    named: /Sprite 0 is torn in \d+ frames: mv\S* .* moves it sideways while the beam draws it/,
+    seen: /Sprite 0: mv\S* .* moves it sideways while the beam draws it, in \d+ frames/,
     good: LOOP(" inc $d000\n inc $d000", { setup: SPRITE }),
     bad: LOOP("mv: inc $d000\n inc $d000", { setup: SPRITE, line: 110 }),
   },
   uneven_sprite: {
-    named: /Sprite 0 moves 2 pixels per frame sideways, but stands still for one frame \d+ times/,
+    seen: /Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
     good: LOOP(" inc $d000\n inc $d000", { setup: SPRITE }),
     bad: LOOP(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n inc $d000\n inc $d000", { setup: SPRITE }) + "tick: !byte 0",
   },
   flicker: {
-    named: /The text flickers or is missing: in \d+ frames the characters that \S+ \(\$[0-9A-F]{4}\) overwrites are drawn again only after the beam has passed them/,
+    seen: /Text: \S+ \(\$[0-9A-F]{4}\) erases \d+ characters, which are drawn again only after the beam has passed them, in \d+ frames/,
     good: LOOP(` ldx #15\n lda #$20\nc1: sta $0400,x\n dex\n bpl c1\n ldx #15\nc2: lda msg,x\n sta $0400,x\n dex\n bpl c2`, { setup: " lda #$1b\n sta $d011" }) + "msg: !scr \"score 0000 lives\"",
     bad: LOOP(` ldx #15\n lda #$20\nc1: sta $0400,x\n dex\n bpl c1\n${DELAY(6)}\n ldx #15\nc2: lda msg,x\n sta $0400,x\n dex\n bpl c2`, { setup: " lda #$1b\n sta $d011" }) + "msg: !scr \"score 0000 lives\"",
   },
   scroller: {
-    named: /The scroller jumps: it moves 1 pixel per frame, but in \d+ frames from row 12 on \d+ pixels .*\$D016 at set/,
+    seen: /Row 12: 1 pixel per frame, but 7 pixels back in \d+ frames .*\$D016 at set/,
     good: SCROLLER(""),
     bad: SCROLLER(DELAY(12)),
   },
   stray_store: {
-    named: /The store at c1\+?\d* .* runs over its data into code: it wrote \$00 to work/,
+    fault: /BRK at work .*The instruction at work \(\$[0-9A-F]{4}\) had been overwritten by c1\+?\d* .*\(\$[0-9A-F]{2} -> \$00\)/,
     good: LOOP(` jsr work\n ldx #0\n lda #0\nc1: sta buffer,x\n inx\n cpx #8\n bne c1`) + "buffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
     bad: LOOP(` jsr work\n lda tick\n bne w2\n ldx #0\n lda #$00\nc1: sta buffer,x\n inx\n cpx #9\n bne c1\n inc tick`) + "tick: !byte 0\nbuffer: !fill 8,1\nwork: nop\n inc $fb\n rts",
   },
   // The interrupt of the KERNAL clears $C0, the switch of the cassette motor, every time.
   kernal_zero_page: {
-    named: /KERNAL.*\$?(00)?C0/,
+    seen: /\$C0 was changed by the ROM/,
     good: `*=$c000\nstart: lda #5\n sta $fb\nmain: ldx #0\nl1: inx\n bne l1\n lda $fb\n sta $0400\n lda #5\n sta $fb\n jmp main`,
     bad: `*=$c000\nstart: lda #5\n sta $c0\nmain: ldx #0\nl1: inx\n bne l1\n lda $c0\n sta $0400\n lda #5\n sta $c0\n jmp main`,
   },
   long_interrupt: {
-    named: /Interrupt handler irq .* takes \d\.\d frames on average/,
+    seen: /Interrupt irq .*: takes \d\.\d frames on average/,
     good: IRQ(" ldx #0\nd1: dex\n bne d1"),
     bad: IRQ(" ldy #20\nd2: ldx #0\nd1: dex\n bne d1\n dey\n bne d2"),
   },
   stack: {
-    named: /stack grows/i,
+    seen: /The stack grows/,
     good: LOOP(" lda #1\n pha\n pla"),
     bad: LOOP(" lda #1\n pha"),
   },
   crash: {
-    named: /The program crashed with BRK in frame \d+/,
+    fault: /BRK at w1\+13/,
     good: LOOP(" inc $fb"),
     bad: LOOP(" inc $fb\n lda $fb\n cmp #40\n bne w2\n brk"),
   },
   out_of_tune: {
-    named: /Voice 1 is out of tune: frequency \$1910 is \d+ cents below \S+, \d+ times?, .*written at \S+ \(\$[0-9A-F]{4}\)/,
+    seen: /Voice 1: frequency \$1910 \d+ times?, .*written at \S+ \(\$[0-9A-F]{4}\)\)\. That is \d+ cents below /,
     good: IRQ(PLAYER()) + PLAYER_DATA(),
     bad: IRQ(PLAYER()) + PLAYER_DATA(NOTES.map((note, index) => (index === 4 ? 0x1910 : note))),
   },
   no_volume: {
-    named: /Voice 1 plays, but the volume in \$D418 is 0|volume in \$D418 stays 0/,
+    seen: /Voice 1 is started, but the volume in \$D418 stays 0/,
     good: IRQ(PLAYER()) + PLAYER_DATA(),
     bad: IRQ(PLAYER({ volume: 0 })) + PLAYER_DATA(),
   },
   gate_open: {
-    named: /Voice 1 plays \d+ notes, but its gate .* is opened once and never closed.* With sustain 0 the others are silent/,
+    seen: /Voice 1 plays \d+ notes, but its gate .* is opened once and never closed.*with sustain 0 the others are silent/,
     good: IRQ(PLAYER({ sustain: "$00" })) + PLAYER_DATA(),
     bad: IRQ(PLAYER({ sustain: "$00", gate: false })) + PLAYER_DATA(),
   },
   tempo: {
-    named: /The tempo varies: the main program writes to the SID at intervals from \d\.\d to \d\.\d frames/,
+    seen: /The main program writes to the SID at intervals from \d\.\d to \d\.\d frames/,
     good: LOOP(" lda #15\n sta $d418\n sta $d401\n sta $d405\n lda #$11\n sta $d404"),
     bad: `*=$c000\nstart: sei\nmain: lda #15\n sta $d418\n sta $d401\n sta $d405\n lda #$11\n sta $d404\n inc tick\n lda tick\n and #15\n clc\n adc #10\n tax\nd1: ldy #0\nd2: dey\n bne d2\n dex\n bne d1\n jmp main\ntick: !byte 0`,
   },

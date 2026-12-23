@@ -15,10 +15,11 @@ import { BATCH_TIMEOUT_MS } from "../viceRunAhead.js";
 import { AT_BRK, brkText, fateOfBrk, OPEN_FRAMES } from "./brk.js";
 import { bootWithDisk, CaseDisk, contentText, type DiskState, type DriveControl } from "./caseDisk.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
-import { inSystem, itemLayout, KEY_COUNT, KEY_SCAN, screenTextOf } from "./replay.js";
+import { inSystem, waitsForLine, itemLayout, KEY_COUNT, KEY_SCAN, screenTextOf } from "./replay.js";
+import { outcomeOf } from "./outcome.js";
 import { addLines } from "./report.js";
 import { withRunFolder } from "./runFolder.js";
-import { typeInto, type Picture, type ReviewMonitor } from "./runVice.js";
+import { replayFrom, typeInto, type Picture, type ReviewMonitor } from "./runVice.js";
 import { ScriptPlayer, type DiskImage, type parseScript } from "./script.js";
 import { awaited, imageOf, lacksLine, LOOK_MS, noLineText, noStartText, start } from "./start.js";
 
@@ -90,6 +91,8 @@ const KEEP_HISTORY = 25;
 /** Instructions of one frame at most; the entries of a frame before do no harm. */
 const FRAME_INSTRUCTIONS = 9_900;
 const LONGEST_CASE_MS = 120_000;
+/** Frames in which a program that hangs shows it: a wait for a raster line that never comes needs 10. */
+const HANGS = 12;
 
 /**
  * Follows the reads and writes of the count of waiting keys: the program asks for a key when it has read the count since
@@ -168,12 +171,6 @@ async function playCase(client: ReviewMonitor, tools: CaseTools, plan: CasePlan,
 
 /** The case checks something of the program besides that it does not crash. */
 export const expects = ({ steps, files }: CasePlan): boolean => files.length > 0 || steps.some(({ waitFor, texts, noTexts, tests }) => waitFor !== undefined || texts.length + noTexts.length + tests.length > 0);
-
-/** BASIC waits for a line in direct mode: the calls at $A483 and $A562 have not returned. */
-function waitsForLine(low: Uint8Array, sp: number): boolean {
-  return Buffer.from(low.buffer, low.byteOffset, low.length).indexOf(DIRECT_MODE, 0x101 + sp) >= 0;
-}
-const DIRECT_MODE = Buffer.of(0x64, 0xa5, 0x85, 0xa4);
 
 /** The message above the last READY: `?SYNTAX ERROR IN 30`. */
 function basicError(screen: string): string | undefined {
@@ -272,14 +269,18 @@ class CaseRun {
       if (this.crash === undefined) player.frame(this.frame, view);
       const failures = this.crash === undefined ? player.failures : [this.crash];
       if (failures.length > 0) {
-        return { frames: this.frame, failures: failures.slice(0, 3).map((failure, index) => index === 0 ? `${player.failedAt ?? place}: ${failure.replace(/\.$/, "")}${this.where()}` : failure), screen: view.text(), shots: this.shots };
+        const hangs = this.crash === undefined ? await this.hangs() : undefined;
+        return { frames: this.frame, failures: failures.slice(0, 3).map((failure, index) => index === 0 ? `${player.failedAt ?? place}: ${failure.replace(/\.$/, "")}${hangs ? `; ${hangs}` : this.where()}` : failure), screen: view.text(), shots: this.shots };
       }
       await this.apply();
       if (player.done && this.releases.size === 0) {
         done ??= this.frame;
         rest ??= this.frame + (this.disk.image ? REST_WITH_DISK : REST);
         if (this.frame >= rest && !this.keyboard.open) {
-          if (this.frame > done + LONGEST_REST || !await this.driveWorks()) return { frames: this.frame, failures: [], shots: this.shots };
+          if (this.frame > done + LONGEST_REST || !await this.driveWorks()) {
+            const hangs = await this.hangs();
+            return { frames: this.frame, failures: hangs ? [`after the last step ${hangs}`] : [], shots: this.shots };
+          }
           rest = this.frame + STRIDE;
         }
       }
@@ -351,7 +352,8 @@ class CaseRun {
     if (this.returned === undefined && !this.crash && waitsForLine(low, this.sp)) {
       this.returned = `in frame ${this.frame}${player.done ? "" : ` during step ${player.step}`}`;
       const error = basicError(this.screen());
-      if (error) this.crash = `the program ended with "${error}"`;
+      // BASIC cannot catch every error, so a case can only ask for its message.
+      if (error && !player.awaits(error)) this.crash = `the program ended with "${error}"`;
     }
     if (!history) return this.keyboard.skip();
     this.keys.feed(history, this.metadata);
@@ -379,6 +381,19 @@ class CaseRun {
       await client.batch(() => Promise.all([client.exitMonitor(), client.registersGet(0)]), BATCH_TIMEOUT_MS);
       this.frame += 1;
     }
+  }
+
+  /** The program is in a loop that nothing can end. */
+  private async hangs(): Promise<string | undefined> {
+    const { client, image, metadata, options } = this;
+    if (this.returned !== undefined) return undefined;
+    const replay = await replayFrom(client, image, metadata);
+    for (let frame = 0; frame < HANGS; frame += 1) {
+      await client.batch(() => Promise.all([client.exitMonitor(), client.registersGet(0)]), BATCH_TIMEOUT_MS);
+      replay.feed(await client.cpuHistoryFrame(FRAME_INSTRUCTIONS), metadata);
+    }
+    const { fault } = outcomeOf(replay, options.symbols);
+    return fault && `the program hangs: ${addLines(`${fault[0]!.toLowerCase()}${fault.slice(1)}`, options.lineOf)}`;
   }
 
   private async driveWorks(): Promise<boolean> {

@@ -51,7 +51,8 @@ function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   const groups = new Map<string, { count: number; text: string }>();
   let handled = 0;
   for (const frame of flow.frames) {
-    if (!isInterrupt(frame) || frame.exit === undefined || flow.steps[frame.exit]!.op !== RTI) continue;
+    // A second interrupt can end the first one with it, for a stable raster: its RTI is then the one of the first.
+    if (!isInterrupt(frame) || frame.exit === undefined || flow.steps[frame.exit]!.op !== RTI || flow.steps[frame.exit]!.sp !== frame.sp) continue;
     const before = flow.steps[frame.entry];
     const after = flow.steps[frame.exit + 1];
     if (!before || !after) continue;
