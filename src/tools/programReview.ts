@@ -13,11 +13,12 @@ import type { ViceClient } from "../vice/viceClient.js";
 import { STANDS_STILL } from "../testing/review/pace.js";
 import { hasBasicLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
 import { reportRun, reportText, shorten, type RunReport } from "../testing/review/report.js";
-import { KEYS_AT_ONCE, runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
-import { runCases, type CasePlan } from "../testing/review/cases.js";
+import { problemOf, runCases, type CasePlan } from "../testing/review/cases.js";
+import { withRunFolder } from "../testing/review/runFolder.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
 import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
@@ -84,17 +85,21 @@ export function sourceLines(listing: readonly ListingEntry[], root?: string): Ma
 /** Warnings of the assembler in the report; lint has all of them. */
 const MOST_WARNINGS = 3;
 
+/** Warnings that can mean another program than the author wants, in the report. */
+function noteOf(note: string | undefined, warnings: ReadonlyArray<{ readonly place: string; readonly message: string }>): { note?: string } {
+  const notes = [
+    ...(note ? [note] : []), ...warnings.slice(0, MOST_WARNINGS).map(({ place, message }) => `${place}: ${message.replace(/\.$/, "")}.`),
+    ...(warnings.length > MOST_WARNINGS ? [`${warnings.length - MOST_WARNINGS} more warnings: see lint.`] : []),
+  ];
+  return notes.length > 0 ? { note: notes.join(" ") } : {};
+}
+
 async function assemble(text: string, fileName: string | undefined, signal: AbortSignal | undefined): Promise<Built> {
   const result = await assembleSource(text, { ...(fileName ? { fileName } : {}), ...(signal ? { signal } : {}) });
   if (!result.ok || !result.prg) throw assemblyFailure(result);
-  const warnings = doubts(result);
-  const notes = [
-    ...(result.note ? [result.note] : []), ...warnings.slice(0, MOST_WARNINGS).map(({ line, message }) => `Line ${line}: ${message}.`),
-    ...(warnings.length > MOST_WARNINGS ? [`${warnings.length - MOST_WARNINGS} more warnings: see lint.`] : []),
-  ];
   return {
     prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)),
-    ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+    ...noteOf(result.note, doubts(result).map(({ line, message }) => ({ place: `Line ${line}`, message }))),
   };
 }
 
@@ -115,7 +120,11 @@ async function buildFromProject(directory: string, signal: AbortSignal | undefin
   }
   const manifest = await loadManifest(root);
   const symbols = result.labelsPath ? parseSymbolFile(await readFile(result.labelsPath, "utf8")) : new Map<string, number>();
-  return { prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest, signal) };
+  const warnings = doubts({ diagnostics: result.diagnostics.map((diagnostic) => ({ ...diagnostic, text: "" })), assembler: result.diagnostics.some(({ tool }) => tool === "64tass") ? "64tass" : "builtin" });
+  return {
+    prg: await readFile(result.prgPath), symbols, segments: manifestSegments(manifest), lines: await projectLines(root, manifest, signal),
+    ...noteOf(undefined, warnings.map(({ file, line, message }) => ({ place: line > 0 ? `${file}:${line}` : file, message }))),
+  };
 }
 
 /** The built-in assembler and 64tass give the address of each source line; without it the report has labels. */
@@ -220,10 +229,10 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const built = await buildForCheck(args, ctx.signal);
   const names = namesByAddress(built.symbols);
   if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
-  const steps = parseScript(await readSteps(args.script ?? [], "$.script"), built.symbols);
-  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
   const drive = await readDisk(args.disk, "$.disk");
   if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
+  const steps = parseScript(await readSteps(args.script ?? [], "$.script", drive), built.symbols);
+  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
   const rules = parsePilot(args.pilot ?? [], built.symbols);
   const watched = (args.watch ?? []).map((source, index) => parseExpression(source, built.symbols, `$.watch[${index}]`));
   const frames = args.frames ?? CHECK_FRAMES;
@@ -250,6 +259,9 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
       prg: built.prg, frames, mostMs: MOST_MS, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
       ...(changeDisk ? { changeDisk } : {}), ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
+    }).catch((error: unknown) => {
+      const text = problemOf(error, "run");
+      throw error instanceof Error && error.message === text ? error : new ToolExecutionError(text, { cause: error });
     });
     progress[index] = frames;
     return { result, early: player.early, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
@@ -257,35 +269,54 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
   // The disk of the caller's own machine stays where it is.
   const open = <T>(fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>) => withDisk ? ctx.client.viceSecondEmulator({ changesDisks: true }, fn) : ctx.client.viceExclusiveMonitor(fn);
-  const { first, second, missing } = await open(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
+  const reason = (error: unknown) => `not checked: ${error instanceof Error ? error.message : String(error)}`;
+  type Both = { readonly first: Checked; readonly second?: Checked & { readonly name: string }; readonly missing?: string; readonly other?: number };
+  /** The other standard in an emulator of its own. */
+  const beside = (other: number) => ctx.client.viceSecondEmulator({ ...(withDisk ? { changesDisks: true } : {}), args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
+  const both = await open(async (client, tools): Promise<Both> => {
     if (!withDisk) {
       setViceSymbols(built.symbols.entries());
       setProgramSegments(built.segments);
     }
-    if (!args.bothStandards) return { first: await run(client, tools), second: undefined };
+    if (!args.bothStandards) return { first: await run(client, tools) };
     const standard = Number((await client.resourceGet(STANDARD)).value);
     const other = standard === 2 ? 1 : 2;
     const name = other === 2 ? "NTSC" : "PAL";
     if (parallel) {
-      const beside = ctx.client.viceSecondEmulator({ ...(withDisk ? { changesDisks: true } : {}), args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
-      const [first, second] = await Promise.allSettled([run(client, tools), beside]);
+      const [first, second] = await Promise.allSettled([run(client, tools), beside(other)]);
       if (first.status === "rejected") throw first.reason;
       ctx.signal?.throwIfAborted();
-      if (second.status === "rejected") return { first: first.value, second: undefined, missing: `${name}: not checked: ${second.reason instanceof Error ? second.reason.message : String(second.reason)}` };
+      if (second.status === "rejected") return { first: first.value, missing: `${name}: ${reason(second.reason)}` };
       return { first: first.value, second: { ...second.value, name } };
     }
+    // An emulator for one disk run is stopped after it; the other standard gets the next one.
+    if (withDisk) return { first: await run(client, tools), other };
     // The other standard comes first, so that the program goes on in the machine that was set up.
-    let second;
+    let second: Checked | undefined;
+    let missing: string | undefined;
     try {
       await client.resourceSet(STANDARD, other);
-      second = { ...await run(client, tools, { index: 1, reuse: false }), name };
+      second = await run(client, tools, { index: 1, reuse: false });
+    } catch (error) {
+      ctx.signal?.throwIfAborted();
+      missing = `${name}: ${reason(error)}`;
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
-    return { first: await run(client, tools, { reuse: false }), second };
+    return { first: await run(client, tools, { reuse: false }), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
   });
+  const { first } = both;
+  let { second, missing } = both;
+  if (both.other !== undefined) {
+    const name = both.other === 2 ? "NTSC" : "PAL";
+    try { second = { ...await beside(both.other), name }; } catch (error) {
+      ctx.signal?.throwIfAborted();
+      missing = `${name}: ${reason(error)}`;
+    }
+  }
   if (!withDisk) setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
+  const same = first.result.pictures.filter((picture) => picture.asked && !pictures.includes(picture)).map(({ label }) => label);
   const extra = [
     ...(built.note === undefined ? [] : [built.note]),
     ...(first.pilot ? [first.pilot.summary()] : []),
@@ -295,6 +326,8 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(first.changes === undefined ? [] : [`Disk: ${first.changes}.`]),
     ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
+    ...(first.result.missed.length > 0 ? [`Pictures not taken, because a run takes at most ${MOST_SHOTS_OF_RUN}: ${first.result.missed.join(", ")}.`] : []),
+    ...(same.length > 0 ? [`Not shown, because the next picture is the same: ${same.join(", ")}.`] : []),
     ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
   ];
   const text = reportText(first.report, extra, { known: args.path === undefined ? new Set() : knownFaults(args.path) });
@@ -304,28 +337,23 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
 }
 
 /** Runs `fn` with a drive of its own and reads afterwards what the program has written. */
-async function onDisk(client: ViceClient, tools: ExclusiveMonitorTools, fn: (disk: CaseDisk) => Promise<Checked>): Promise<Checked> {
-  const directory = await mkdtemp(path.join(tmpdir(), "c64bridge-disk-"));
+const onDisk = (client: ViceClient, tools: ExclusiveMonitorTools, fn: (disk: CaseDisk) => Promise<Checked>): Promise<Checked> => withRunFolder(async (directory) => {
   const drive: DriveControl = { resourceGet: (name) => client.resourceGet(name), resourceSet: (name, value) => client.resourceSet(name, value), attachDisk: tools.attachDisk! };
   const disk = new CaseDisk(drive, directory);
+  let checked: Checked;
   try {
-    let checked: Checked;
-    try {
-      checked = await fn(disk);
-    } catch (error) {
-      // The connection may be gone; what ended the run is the message.
-      await disk.finish().catch(() => {});
-      throw error;
-    }
-    // A 1541 turns its motor until about a second after the last access.
-    const works = disk.has1541 && ((await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0]! & 4) !== 0;
-    await disk.finish();
-    const changes = disk.changes();
-    return { ...checked, ...(changes === undefined ? {} : { changes: `${changes}${works ? "; the drive was still at work when the run ended" : ""}` }) };
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+    checked = await fn(disk);
+  } catch (error) {
+    // The connection may be gone; what ended the run is the message.
+    await disk.finish().catch(() => {});
+    throw error;
   }
-}
+  // A 1541 turns its motor until about a second after the last access.
+  const works = disk.has1541 && ((await client.memGetBank(0x1c00, 0x1c00, 0, 1))[0]! & 4) !== 0;
+  await disk.finish();
+  const changes = disk.changes();
+  return { ...checked, ...(changes === undefined ? {} : { changes: `${changes}${works ? "; the drive was still at work when the run ended" : ""}` }) };
+});
 
 /** More emulators at once do not make a call faster on a busy computer. */
 const MOST_EMULATORS = 8;
@@ -388,11 +416,11 @@ function startFault({ replay, image, noStart }: ReviewRun, symbols: ReadonlyMap<
 }
 
 export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
-  const { replay, diagnoses, pictures, late, image } = run;
+  const { replay, diagnoses, pictures, late, image, faults } = run;
   const [noStart, loads] = [startFault(run, symbols), loadsOver(image)];
   return reportRun({
     ...(noStart === undefined ? {} : { noStart }), ...(loads === undefined ? {} : { loads }),
-    replay, diagnoses, pictures, symbols, failures: player.failures, expectations: player.expectations, remaining: player.remaining,
+    replay, diagnoses, pictures, symbols, failures: [...faults, ...player.failures], expectations: player.expectations + faults.length, remaining: player.remaining,
     ...(late ? { cut: `not ${frames.toLocaleString("en-US")}, because the call took ${MOST_MS / 1000} s` } : {}),
     ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),
   });

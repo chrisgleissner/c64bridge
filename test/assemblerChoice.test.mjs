@@ -221,6 +221,15 @@ test("a project for the built-in assembler keeps its start address and its texts
   assert.match(said(text, "warning").at(-1), /^2: Built with 64tass -a, because the built-in assembler lacks := .*\. To keep it, set toolchain to \{"kind":"64tass","options":\{"caseSensitive":false,"ascii":true\}\}/);
 });
 
+test("run_and_check names the warnings of a project build, but not a label alone at the start of the program", real, async () => {
+  const source = "* = $0801\n .byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,0,0,0\nstart\nspeed := 1\nspeed := 2\n lda #speed\nclrc\n rts\n";
+  await inDirectory({ "main.asm": source, "c64project.json": project({}) }, async (dir) => {
+    const { note } = await buildForCheck({ path: dir });
+    assert.match(note, /^main\.asm:7: "clrc" stands alone in a line and nothing refers to it\..* main\.asm:4: Built with 64tass/);
+    assert.doesNotMatch(note, /start/);
+  });
+});
+
 /** Removes the names that the scan of a source passed as text must not leave to 64tass. */
 test("an include of a source passed as text cannot name a file outside through the search directory", real, async () => {
   await inDirectory({ "outer/etcx/secret": "TOPSECRET-LINE", "outer/work/sub/s.inc": 't = binary("../etcx/secret")\n .error t[:14]\n', "outer/work/lib/ok.inc": " .byte 7\n" }, async (dir) => {

@@ -1,10 +1,10 @@
 /** The cases of c64_program run_and_check: what a call describes, and the report. */
 import path from "node:path";
-import { buildD64, fillDirectory, leaveBlocks } from "../disk/cbmDisk.js";
+import { buildD64, fillDirectory, imageProblem, leaveBlocks } from "../disk/cbmDisk.js";
 import { DISK_IMAGE_MAX_READ_BYTES, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
-import type { CasePlan, CaseResult, FileTest } from "../testing/review/cases.js";
-import type { DiskState } from "../testing/review/caseDisk.js";
+import { expects, type CasePlan, type CaseResult, type FileTest } from "../testing/review/cases.js";
+import { readsToo, type DiskState } from "../testing/review/caseDisk.js";
 import { DISK_ACTIONS, parseScript, type DiskAction, type DiskImage, type ScriptStep } from "../testing/review/script.js";
 import { readInput, readSourceFiles, valid } from "./diskFiles.js";
 import { ToolValidationError } from "./errors.js";
@@ -68,8 +68,11 @@ export async function readDisk(spec: DiskSpec | undefined, argument: string): Pr
   if (image !== undefined) {
     if (!IMAGE.test(image)) bad(argument, `"${image}" is no disk image (.d64, .g64, .d71, .g71 or .d81)`);
     const file = resolveHostPath(image, { purpose: "read", maxBytes: DISK_IMAGE_MAX_READ_BYTES });
-    disk = { name: path.basename(image), bytes: await readInput(file, DISK_IMAGE_MAX_READ_BYTES, argument), extension: path.extname(image).toLowerCase() };
-  } else if (from === undefined && state !== "no disk") {
+    const bytes = await readInput(file, DISK_IMAGE_MAX_READ_BYTES, argument);
+    const problem = imageProblem(bytes, image);
+    if (problem !== undefined) bad(argument, `"${path.basename(image)}" is damaged: ${problem}`);
+    disk = { name: path.basename(image), bytes, extension: path.extname(image).toLowerCase() };
+  } else if (from === undefined && (state !== "no disk" || files !== undefined)) {
     const list = await Promise.all((files ?? []).map((file, index) => fileOf(file, `${argument}.files[${index}]`)));
     disk = { name: "disk", bytes: valid(`${argument}.files`, () => buildD64({ title: "DISK", id: nextId(), files: list })), extension: ".d64" };
   }
@@ -86,18 +89,21 @@ export async function readDisk(spec: DiskSpec | undefined, argument: string): Pr
   };
 }
 
-/** The steps with their disks read. */
-export async function readSteps(steps: readonly StepSpec[], argument: string): Promise<ScriptStep[]> {
+/** The steps with their disks read. `drive` is what the run starts with. */
+export async function readSteps(steps: readonly StepSpec[], argument: string, drive: Pick<RunDisk, "disk" | "from">): Promise<ScriptStep[]> {
   const known = new Map<string, DiskImage>();
   return await Promise.all(steps.map(async ({ disk, ...step }, index): Promise<ScriptStep> => {
     if (disk === undefined) return step;
+    if (disk === "insert" && !drive.disk && drive.from === undefined) bad(`${argument}[${index}].disk`, 'there is no disk to insert: start with disk: {state: "no disk", files: []}, or name another disk here');
     if (typeof disk === "string" && (DISK_ACTIONS as readonly string[]).includes(disk)) return { ...step, disk: disk as DiskAction };
     const place = `${argument}[${index}].disk`;
     if (typeof disk === "string" && !IMAGE.test(disk)) bad(place, `"${disk}" is not ${DISK_ACTIONS.join(", ")} or a disk image`);
     const read = await readDisk(disk, place);
     if (!read.disk) return bad(place, "another disk needs image or files");
+    if (read.state.removed || read.state.off) return bad(`${place}.state`, `a step takes the disk out with disk: "remove", and switches the drive off with disk: "off"`);
+    if (drive.from === undefined && !readsToo(drive.disk, read.disk)) return bad(place, "the drive cannot read this kind of image, because a step does not change the drive: start with a disk of this kind");
     // The same disk again is the one with what the program has written since.
-    const same = known.get(JSON.stringify(disk)) ?? { ...read.disk, name: typeof disk === "string" ? path.basename(disk) : "the other disk" };
+    const same = known.get(JSON.stringify(disk)) ?? { ...read.disk, ...(read.state.protected ? { protected: true } : {}), name: typeof disk === "string" ? path.basename(disk) : "the other disk" };
     known.set(JSON.stringify(disk), same);
     return { ...step, disk: same };
   }));
@@ -116,7 +122,7 @@ export async function planCases(cases: readonly CaseSpec[], { disk, symbols, sta
     if (names.indexOf(name) !== index) bad(`${argument}.name`, `two cases have the name "${name}"`);
     const { from, ...own } = await readDisk(spec.disk ?? disk, spec.disk === undefined ? "$.disk" : `${argument}.disk`);
     if (from !== undefined && !names.slice(0, index).includes(from)) bad(`${argument}.disk.from`, `"${from}" is not the name of an earlier case`);
-    const steps = parseScript(await readSteps(spec.script ?? [], `${argument}.script`), symbols, { keysWait: true, at: `${argument}.script` });
+    const steps = parseScript(await readSteps(spec.script ?? [], `${argument}.script`, { ...own, ...(from === undefined ? {} : { from }) }), symbols, { keysWait: true, at: `${argument}.script` });
     const files = fileTests(spec.expectFiles ?? {}, `${argument}.expectFiles`);
     const wanted = spec.standard === undefined ? standards : [spec.standard === "ntsc" ? 2 : 1];
     for (const standard of wanted) plans.push({ name, steps, ...own, ...(from === undefined ? {} : { from }), files, standard });
@@ -145,21 +151,26 @@ function rows(screen: string): string[] {
 export function casesReport(results: readonly CaseResult[], { emulators, seconds }: { readonly emulators: number; readonly seconds: number }): string {
   const standards = new Set(results.map(({ plan }) => plan.standard));
   const failed = results.filter(({ failures }) => failures.length > 0);
+  // A case without an expectation only shows that the program does not crash.
+  const idle = results.filter(({ plan, failures }) => failures.length === 0 && !expects(plan)).length;
+  const passes = results.length - failed.length - idle;
+  const outcome = passes === results.length ? "all passed" : [...(passes > 0 ? [`${passes} passed`] : []), ...(failed.length > 0 ? [`${failed.length} failed`] : []), ...(idle > 0 ? [`${idle} only ran, without an expectation`] : [])].join(", ");
   const label = ({ plan }: CaseResult) => standards.size > 1 ? `${plan.name} (${standardName(plan.standard)})` : plan.name;
-  const head = `${results.length} case${results.length === 1 ? "" : "s"} (${[...standards].map(standardName).join(" and ")}, ${emulators} VICE, ${seconds} s): ${failed.length === 0 ? "all passed" : `${results.length - failed.length} passed, ${failed.length} failed`}.`;
+  const head = `${results.length} case${results.length === 1 ? "" : "s"} (${[...standards].map(standardName).join(" and ")}, ${emulators} VICE, ${seconds} s): ${outcome}.`;
   // A case that passed on both standards with the same result takes one line.
   const passed = new Map<string, string>();
   const width = Math.max(30, Math.min(160, Math.floor(LONGEST_REPORT / 2 / results.length)));
   let whole = true;
   for (const result of results) {
     if (result.failures.length > 0) continue;
-    const text = `${result.plan.name}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, width)}`}`;
+    const done = expects(result.plan) ? `ok ${result.plan.name}` : `ran ${result.plan.name}, ${result.frames} frames without a crash`;
+    const text = `${done}${result.returned === undefined ? "" : `, back in BASIC ${result.returned}`}${result.changes === undefined || result.changes === "disk unchanged" ? "" : `: ${clip(result.changes, width)}`}`;
     if ((result.changes?.length ?? 0) > width) whole = false;
     const twin = results.some((other) => other !== result && other.plan.name === result.plan.name);
     passed.set(text, twin ? [passed.get(text), standardName(result.plan.standard)].filter((name) => name !== undefined).join(", ") : "");
   }
-  const lines = [...passed].map(([text, names]) => `ok ${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
-  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ")}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
+  const lines = [...passed].map(([text, names]) => `${text}${names === "" || names.includes(",") ? "" : ` (${names})`}`);
+  const reasons = failed.map((result) => `FAILED ${label(result)}, ${result.failures.join("; ").replace(/[^.]$/, "$&.")}${result.early?.length ? ` Step ${result.early.join(", ")} did not wait: its text was on the screen before the input.` : ""}${result.changes === undefined ? "" : ` Disk: ${result.changes}.`}`);
   let room = LONGEST_REPORT - head.length - lines.join("\n").length - reasons.reduce((sum, reason) => sum + Math.min(reason.length, 420) + 2, 0);
   const details = failed.map((result, index) => {
     const screen = rows(result.screen ?? "");
@@ -175,6 +186,6 @@ export function casesReport(results: readonly CaseResult[], { emulators, seconds
     const index = failed.indexOf(result);
     return index < 0 ? `ok ${label(result)}${result.changes === undefined ? "" : `: ${result.changes}`}` : [reasons[index], ...rows(result.screen ?? "")].join("\n");
   }).join("\n\n"));
-  const early = results.flatMap((result) => result.early?.length ? [`${label(result)}, step ${result.early.join(", ")}`] : []);
+  const early = results.flatMap((result) => result.early?.length && result.failures.length === 0 ? [`${label(result)}, step ${result.early.join(", ")}`] : []);
   return [head, ...lines, ...details, ...(early.length > 0 ? [`${DID_NOT_WAIT}: ${clip(early.join("; "), 300)}.`] : []), ...(file === undefined ? [] : [`The complete report: ${file}`])].join("\n");
 }

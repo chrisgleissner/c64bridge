@@ -16,17 +16,17 @@ import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
 /** Calls the operation as the server does; the machine is the model with `source` in it. */
-async function check(source, args, { platform = "vice", second } = {}) {
+async function check(source, args, { platform = "vice", second, here = second !== undefined, boot = () => {}, attachDisk } = {}) {
   const monitors = [];
   const client = {
-    viceRunsHere: async () => second !== undefined,
-    ...(second ? { viceSecondEmulator: (options, fn) => second(options, (monitor) => { monitors.push(monitor); return fn(monitor, { bootToBasic: async () => ({ promptOk: true }) }); }) } : {}),
+    viceRunsHere: async () => here,
+    ...(second ? { viceSecondEmulator: (options, fn) => second(options, (monitor) => { monitors.push(monitor); return fn(monitor, { ...(attachDisk ? { attachDisk } : {}), bootToBasic: async () => ({ promptOk: true }) }); }) } : {}),
     viceBreakpoints: async () => [],
     async viceExclusiveMonitor(fn) {
       const monitor = reviewMonitor(source);
       monitors.push(monitor);
       // A second run needs a machine at the start of the program again.
-      return await fn(monitor, { bootToBasic: async () => { if (monitor.machine.executed() > 0) Object.assign(monitor, { ...reviewMonitor(source), values: monitor.values, resourceGet: monitor.resourceGet, resourceSet: monitor.resourceSet }); return { promptOk: true }; } });
+      return await fn(monitor, { bootToBasic: async () => { boot(monitor); if (monitor.machine.executed() > 0) Object.assign(monitor, { ...reviewMonitor(source), values: monitor.values, resourceGet: monitor.resourceGet, resourceSet: monitor.resourceSet }); return { promptOk: true }; } });
     },
   };
   const ctx = { client, rag: {}, logger: quiet, platform: { id: platform, features: [], limitedFeatures: [] }, setPlatform() {} };
@@ -74,6 +74,45 @@ test("run_and_check compares both video standards and leaves the machine as it w
   assert.equal(result.isError ?? false, false, text);
   assert.match(text, /NTSC/);
   assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
+});
+
+test("with few processors the result of one standard is not lost when the other fails", async () => {
+  const { good } = CHECKED.late_loop;
+  const { text, monitors } = await check(good, { program: good, frames: 50, bothStandards: true }, { boot: (monitor) => { if (monitor.values.get("MachineVideoStandard") === 2) throw new Error("VICE does not answer"); } });
+  assert.match(text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(text, /\nNTSC: not checked: VICE does not answer\n/);
+  assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
+});
+
+test("with a disk and few processors each standard gets an emulator of its own, one after the other", async () => {
+  const { good } = CHECKED.late_loop;
+  const started = [];
+  let open = 0;
+  const second = (broken) => async (options, run) => {
+    started.push(options.args);
+    assert.equal(open, 0, "the emulator before was stopped");
+    if (broken && options.args) throw new Error("no answer");
+    const monitor = reviewMonitor(good, { resources: { MachineVideoStandard: options.args ? 2 : 1, Drive8Type: 1541, AttachDevice8d0Readonly: 0 } });
+    const set = monitor.resourceSet;
+    monitor.resourceSet = async (name, value) => { assert.notEqual(name, "MachineVideoStandard", "VICE hangs when the drive is set after the standard"); await set(name, value); };
+    monitor.memGetBank = ((read) => async (from, to, bank, memspace) => memspace === 1 ? Buffer.of(0) : await read(from, to, bank))(monitor.memGetBank);
+    open += 1;
+    try { return await run(monitor); } finally { open -= 1; }
+  };
+  const args = { program: good, frames: 50, bothStandards: true, disk: { files: [] } };
+  const both = await check(good, args, { second: second(false), here: false, attachDisk: async () => {} });
+  assert.match(both.text, /^Checked 50 frames \(PAL\): no fault.*\nDisk: disk unchanged\.\nNTSC: /s);
+  assert.deepEqual(started, [undefined, ["-ntsc"]]);
+  const one = await check(good, args, { second: second(true), here: false, attachDisk: async () => {} });
+  assert.match(one.text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(one.text, /\nNTSC: not checked: no answer\n/);
+});
+
+test("pictures that were asked for and are not there are named", async () => {
+  const { good } = CHECKED.late_loop;
+  const { text } = await check(good, { program: good, frames: 50, script: Array.from({ length: 8 }, (_, index) => ({ at: 10 + index, shot: `s${index + 1}` })) });
+  assert.match(text, /\nPictures not taken, because a run takes at most 6: s7, s8\.\n/);
+  assert.match(text, /\nNot shown, because the next picture is the same: s1, .*s6\.\n/);
 });
 
 const twoAtOnce = { skip: os.availableParallelism() < 4 };

@@ -11,8 +11,10 @@ import { programModule } from "../src/tools/registry/program.js";
 import { casesReport, planCases, readDisk } from "../src/tools/programCases.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
-import { CaseDisk, contentText, diskChanges } from "../src/testing/review/caseDisk.js";
-import { KeyWatch, runCases } from "../src/testing/review/cases.js";
+import { CaseDisk, contentText, diskChanges, readsToo } from "../src/testing/review/caseDisk.js";
+import { expects, KeyWatch, runCases } from "../src/testing/review/cases.js";
+import { DEAD_KEYBOARD, KeyboardWatch } from "../src/testing/review/keyboard.js";
+import { sweepRunFolders, withRunFolder } from "../src/testing/review/runFolder.js";
 import { parseScript } from "../src/testing/review/script.js";
 import { TextMonitor } from "../src/vice/textMonitor.js";
 import { historyFrame, METADATA, reviewMonitor } from "./helpers/reviewMonitor.mjs";
@@ -92,7 +94,7 @@ test("the disk of a run is a copy, and its changes are read after it was taken o
   assert.equal(run.changes(), '+ "SAVED" (SEQ, 1 block); on the other disk: + "SAVED" (SEQ, 1 block)');
   assert.deepEqual(list(run.image.bytes), ["A", "SAVED"]);
   assert.deepEqual(list(mine.bytes), ["A"]);
-  assert.equal(run.file("saved").toString(), "SAVED");
+  assert.deepEqual([run.file("saved").bytes.toString(), run.file("saved").closed], ["SAVED", true]);
   assert.equal(run.file("none"), undefined);
 });
 
@@ -100,7 +102,7 @@ test("a run without a disk, with a protected one and with a drive that is off", 
   const empty = fakeDrive();
   const run = new CaseDisk(empty, scratch());
   await run.start(undefined, {});
-  await run.change("insert");
+  await assert.rejects(run.change("insert"), /There is no disk to insert/);
   await run.finish();
   assert.equal(run.changes(), undefined);
   assert.equal(run.file("A"), undefined);
@@ -108,8 +110,42 @@ test("a run without a disk, with a protected one and with a drive that is off", 
   const without = new CaseDisk(off, scratch());
   await without.start({ ...image("disk"), extension: ".d81" }, { off: true, protected: true });
   await without.finish();
-  assert.deepEqual(off.log, ["type 0", "protect 1", "disk0.d81", "out", "protect 0"]);
+  assert.deepEqual(off.log, ["type 0", "protect 1", "protect 0"]);
   assert.equal(without.spent, true);
+});
+
+test("each disk keeps its own write protection, and an action that repeats does no harm", async () => {
+  const drive = fakeDrive();
+  const run = new CaseDisk(drive, scratch());
+  const mine = image("disk", "A"), other = { ...image("the other disk", "B"), protected: true };
+  await run.start(mine, { removed: true });
+  // The disk that was not in the drive can be put in later.
+  for (const [action, commands] of [
+    ["insert", "disk0.d64"], [other, "out protect 1 disk1.d64"], ["insert", "out protect 0 disk0.d64"], ["off", "out type 0"], ["off", ""], ["on", "type 1542 disk0.d64"], ["on", ""], ["off", "out type 0"],
+    // A disk is changed while the drive is off.
+    [other, ""], ["on", "type 1542 protect 1 disk1.d64"], ["off", "out type 0"], ["remove", ""], ["on", "type 1542"], ["protect", ""], ["insert", "disk0.d64"],
+  ]) {
+    drive.log.length = 0;
+    await run.change(action);
+    assert.equal(drive.log.join(" "), commands, String(action.name ?? action));
+  }
+});
+
+test("sectors that a program wrote itself are named", () => {
+  const before = disk("A");
+  const after = Buffer.from(before);
+  after[0] = 1; // track 1, sector 0
+  assert.deepEqual(diskChanges(before, after, "x.d64"), ["no file changed, but sector 1/0 (track/sector)"]);
+  for (let sector = 1; sector < 7; sector += 1) after[sector * 256] = 1;
+  assert.deepEqual(diskChanges(before, after, "x.d64"), ["no file changed, but sectors 1/0, 1/1, 1/2, 1/3 and 3 more (track/sector)"]);
+});
+
+test("an image that is damaged is named with its size", async () => {
+  const folder = scratch();
+  for (const [name, bytes, message] of [["short.d64", 1000, /"short\.d64" is damaged: it has 1000 bytes, but a D64 has 174848, 196608 or 205312/], ["a.g64", 200_000, /"a\.g64" is damaged: it does not begin with GCR-1541/], ["b.d81", 819_201, /a D81 has 819200$/]]) {
+    fs.writeFileSync(path.join(folder, name), Buffer.alloc(bytes));
+    await assert.rejects(readDisk(path.join(folder, name), "$.disk"), message);
+  }
 });
 
 test("the watch of the keyboard buffer knows which instructions read and write its count", () => {
@@ -154,7 +190,7 @@ show: lda text,x
 text: !byte 13, 5, 14, 21, 32, 49`;
 
 /** Emulators that all run `source`; the counters say how many were open at once and in all. */
-function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, motor = 0, gone = false } = {}) {
+function farm(source, { log = [], disks = () => {}, fail = () => false, boot = () => {}, motor = 0, gone = false } = {}) {
   const state = { opened: 0, open: 0, most: 0, monitors: [] };
   const second = async (options, fn) => {
     state.opened += 1;
@@ -171,7 +207,7 @@ function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, m
       Object.assign(monitor, machine, {
       setUnsolicitedHandler: (next) => { handler = next; },
       resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
-      resourceSet: async (name, value) => { values.set(name, value); },
+      resourceSet: async (name, value) => { values.set(name, value); log.push(`${name} ${value}`); },
       // The register of the 1541 that has the motor.
       memGetBank: async (from, to, bank, memspace) => memspace === 1 ? Buffer.of(motor) : await machine.memGetBank(from, to, bank),
       });
@@ -185,7 +221,7 @@ function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, m
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 async function check(args, options) {
-  const emulators = farm(ECHO, options);
+  const emulators = farm(args.program ?? ECHO, options);
   const client = { viceRunsHere: async () => true, viceSecondEmulator: emulators.second };
   const progress = [];
   const result = await programModule.invoke("c64_program", { op: "run_and_check", program: ECHO, ...args }, { client, rag: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {}, reportProgress: (...values) => progress.push(values) });
@@ -228,16 +264,124 @@ test("a case goes on with the disk of an earlier one, and expects files", async 
   assert.deepEqual(seen.sort(), ["", "", "NOTES", "NOTES"]);
 });
 
+test("a file that was not closed is lost, and a disk that a step inserts keeps its state", async () => {
+  const open = buildD64({ title: "T", files: [{ name: "SCORES", type: "SEQ", bytes: bytes("1") }] });
+  open[357 * 256 + 256 + 2] &= 0x7f;
+  const plans = await planCases([{ script: [{ disk: { files: [], state: "write protected" } }] }], { symbols: new Map(), standards: [1] });
+  assert.equal(plans[0].steps[0].disk.protected, true);
+  const { text } = await check({ cases: [{ name: "a", expectFiles: { SCORES: true } }, { name: "b", expectFiles: { SCORES: "1" } }, { name: "c", expectFiles: { SCORES: false } }] }, { disks: (file) => fs.writeFileSync(file, open) });
+  assert.match(text, /: 1 passed, 2 failed\.\nok c: .*not closed\)\nFAILED a, the file "SCORES" was never closed, so its content is lost on a C64\. Disk: .*\n(.*\n)*FAILED b, the file "SCORES" was never closed/);
+});
+
+/** Waits for a key, prints two rows and ends in BASIC, which waits for a line in $A560. */
+const ends = (error) => `*=$c000
+  lda #0
+  sta $c6
+wait: lda $c6
+  beq wait
+  lda #0
+  sta $c6
+  ldx #39
+show: lda text,x
+  sta $0400,x
+  lda ready,x
+  sta $0428,x
+  dex
+  bpl show
+  ldx #$fa
+  txs
+  lda #$a4
+  pha
+  lda #$85
+  pha
+  lda #$a5
+  pha
+  lda #$64
+  pha
+  jmp $e5cd
+text: !scr "${error.padEnd(40)}"
+ready: !scr "ready.                                  "`;
+
+test("a case that ends in BASIC with an error fails, and a plain end is said", async () => {
+  const cases = [{ name: "x", script: [{ type: "a" }] }, { name: "y", script: [{ type: "a" }, { waitFor: "more", within: 9 }] }];
+  const failed = await check({ program: ends("?undef'd statement  error in 30"), cases });
+  assert.match(failed.text, /: 2 failed\.\nFAILED x, step 1 \(type "a"\): the program ended with "\?UNDEF'D STATEMENT ERROR IN 30"\./);
+  const plain = await check({ program: ends("bye"), cases });
+  assert.match(plain.text, /\nran x, \d+ frames without a crash, back in BASIC in frame \d+( during step 1)?\nFAILED y, .* did not appear within 9 frames \(frame \d+\); the program returned to BASIC in frame \d+ during step \d\./);
+});
+
+test("a case without an expectation has not passed", async () => {
+  const { text } = await check({ cases: [{ name: "only" }, { name: "typed", script: [{ type: "a" }] }, { name: "seen", script: [{ type: "a" }, { waitFor: "A" }] }] });
+  assert.match(text, /: 1 passed, 2 only ran, without an expectation\.\nran only, \d\d frames without a crash\nran typed, \d\d frames without a crash\nok seen$/);
+  const { text: none } = await check({ cases: [{}] });
+  assert.match(none, /: 1 only ran, without an expectation\.\nran case 1, /);
+  const plan = async (spec) => expects((await planCases([spec], { symbols: new Map(), standards: [1] }))[0]);
+  for (const spec of [{ expectFiles: { A: false } }, { script: [{ expect: { noText: "X" } }] }, { script: [{ expect: { $c000: 1 } }] }]) assert.equal(await plan(spec), true, JSON.stringify(spec));
+});
+
+test("keys that reach a program although nothing scans the keyboard are a fault", async () => {
+  const dead = ECHO.replace("  lda #0\n", "  sei\n  lda #0\n");
+  const { text } = await check({ program: dead, cases: [{ name: "name", script: [{ type: "a" }, { waitFor: "A" }] }] });
+  assert.match(text, /: 1 failed\.\nFAILED name, step \d.*: The keyboard is dead: .*end with jmp \$EA31\. /);
+  const run = await check({ program: dead, frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
+  assert.match(run.text, /: \d faults?\.\n(.*\n)*\d\. The keyboard is dead: /);
+  const alive = await check({ frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
+  assert.doesNotMatch(alive.text, /keyboard is dead/);
+  // The scan of the program itself counts, a load with the interrupts off does not matter.
+  const reads = ECHO.replace("  lda #0\n", "  sei\n  lda #0\n").replace("main: lda $c6\n", "main: lda $dc01\n  lda $c6\n");
+  assert.match((await check({ program: reads, cases: [{ script: [{ type: "a" }, { waitFor: "A" }] }] })).text, /all passed/);
+  const off = ECHO.replace("  stx $c6\n", "  stx $c6\n  sei\n");
+  assert.match((await check({ program: off, cases: [{ script: [{ type: "a" }, { waitFor: "A" }, { after: 40 }] }] })).text, /all passed/);
+});
+
+test("the watch of the keyboard needs 25 frames without a scan around a key that was taken", () => {
+  const watch = (...events) => {
+    const keyboard = new KeyboardWatch();
+    for (const event of events) if (event === "key") keyboard.key(); else if (event === "skip") keyboard.skip(); else for (let count = Math.abs(event); count > 0; count -= 1) keyboard.frame(event < 0, false);
+    return keyboard.dead;
+  };
+  assert.equal(watch(5, "key", 25), true);
+  assert.equal(watch(5, "key", 10), false);
+  assert.equal(watch(-1, "key", 40), false, "the program turned the interrupts off after the key");
+  assert.equal(watch(5, "key", 10, -1, 30), false);
+  assert.equal(watch(5, "key", 10, "skip", 24), false);
+  assert.match(DEAD_KEYBOARD, /\$FF9F/);
+});
+
+test("a break of the connection says that VICE has ended, and the standard is set after the drive", async () => {
+  const log = [];
+  const { text } = await check({ cases: [{ standard: "ntsc", script: [{ type: "a" }] }] }, { log, boot: () => { throw new Error("read ECONNRESET"); } });
+  assert.match(text, /FAILED case 1, not finished: VICE has ended during the case \(read ECONNRESET\)/);
+  assert.ok(log.indexOf("Drive8Type 1541") >= 0 || log.some((line) => line.startsWith("Drive8Type")), log.join());
+  assert.ok(log.findIndex((line) => line.startsWith("Drive8Type")) < log.indexOf("MachineVideoStandard 2"), log.join());
+});
+
+test("a case reads the registers of the CIAs, not the RAM below them", async () => {
+  const { text } = await check({ program: ECHO.replace("  lda #0\n", "  lda #$5a\n  sta $dc02\n  lda #0\n"), cases: [{ script: [{ after: 3, expect: { $dc02: 0x5a } }] }] });
+  assert.match(text, /all passed/);
+});
+
+test("folders of a server that was killed are removed by the next one", async () => {
+  const root = scratch();
+  const gone = "c64bridge-run-2000000000-abc", mine = `c64bridge-run-${process.pid}-abc`;
+  for (const name of [gone, mine, "c64bridge-run-x", "other-2000000000-a"]) fs.mkdirSync(path.join(root, name));
+  await sweepRunFolders(root);
+  assert.deepEqual(fs.readdirSync(root).sort(), [mine, "c64bridge-run-x", "other-2000000000-a"].sort());
+  let seen;
+  await assert.rejects(withRunFolder(async (directory) => { seen = directory; assert.ok(fs.existsSync(directory)); throw new Error("x"); }), /x/);
+  assert.equal(fs.existsSync(seen), false);
+});
+
 test("another disk, and the first one back", async () => {
   const old = path.join(scratch(), "old.d64");
   fs.writeFileSync(old, disk("OLD"));
   const { text } = await check({ cases: [{ name: "swap", script: [{ type: "a" }, { disk: old }, { disk: "insert" }, { type: "b" }] }] });
-  assert.match(text, /^1 case \(PAL, .*all passed\.\nok swap$/);
+  assert.match(text, /^1 case \(PAL, .*: 1 only ran, without an expectation\.\nran swap, \d+ frames without a crash$/);
 });
 
 test("both video standards, and a case for one of them", async () => {
-  const { text, emulators } = await check({ bothStandards: true, cases: [{ name: "both", script: [{ type: "a" }] }, { name: "ntsc only", standard: "ntsc" }] });
-  assert.match(text, /^3 cases \(PAL and NTSC, .*all passed\.\nok both( \(PAL, NTSC\))?\nok ntsc only/);
+  const { text, emulators } = await check({ bothStandards: true, cases: [{ name: "both", script: [{ type: "a" }, { waitFor: "A" }] }, { name: "ntsc only", standard: "ntsc", expectFiles: { A: false } }] });
+  assert.match(text, /^3 cases \(PAL and NTSC, .*all passed\.\nok both\nok ntsc only/);
   assert.equal(text.split("\n").length, 3, text);
   assert.ok(emulators.opened >= 2);
 });
@@ -250,7 +394,7 @@ test("the states of a disk", async () => {
   const { text } = await check({ disk: { files: [data, { name: "HEX", hex: "$01 02" }, { name: "PRG", type: "prg", text: "a{RETURN}" }] }, cases: [
     { name: "no drive", disk: "drive off" }, { name: "none", disk: "no disk" }, { name: "image", disk: { image: old, free: 1 } }, { name: "directory", disk: { state: "directory full" } }, { name: "files" },
   ] });
-  assert.match(text, /^5 cases \(PAL, .*all passed\./);
+  assert.match(text, /^5 cases \(PAL, .*: 5 only ran, without an expectation\./);
   const read = await readDisk({ files: [data, { name: "PRG", type: "prg", text: "a{RETURN}" }], state: "full" }, "$");
   assert.equal(readDirectory(read.disk.bytes, "x.d64").blocksFree, 0);
   assert.equal(readDiskFile(read.disk.bytes, "x.d64", "PRG").bytes.toString("latin1"), "A\r");
@@ -271,6 +415,8 @@ test("a run with a disk that ends with an error reports it, not that of the clea
   assert.equal(result.isError, true);
   assert.match(text, /no prompt/);
   assert.doesNotMatch(text, /connection lost/);
+  const dead = await check({ frames: 50, disk: { files: [] } }, { boot: () => { throw new Error("VICE monitor socket is not connected"); } });
+  assert.match(dead.text, /VICE has ended during the run \(VICE monitor socket is not connected\)/);
 });
 
 test("pictures of one moment with one title have files of their own", async () => {
@@ -309,11 +455,19 @@ test("mistakes in the cases are named before an emulator starts", async () => {
   await refused({ cases: [{ disk: { files: [{ path: "a", text: "b" }] } }] }, /use one of path, text and hex/);
   await refused({ cases: [{ script: [{ disk: "eject" }] }] }, /"eject" is not remove, insert/);
   await refused({ cases: [{ script: [{ disk: { from: "a" } }] }] }, /another disk needs image or files/);
+  await refused({ cases: [{ script: [{ disk: { files: [], state: "drive off" } }] }] }, /switches the drive off with disk: "off"/);
+  await refused({ cases: [{ disk: "no disk", script: [{ disk: "insert" }] }] }, /there is no disk to insert: start with disk: \{state: "no disk", files: \[\]\}/);
+  await refused({ disk: "no disk", script: [{ disk: "insert" }] }, /there is no disk to insert/);
   await refused({ cases: [{ expectFiles: { A: 5 } }] }, /must be true \(present\), false \(absent\) or a text/);
   await refused({ cases: [{ name: "a", standard: "ntsc" }, { disk: { from: "a" } }] }, /runs on another standard only/);
   await refused({ cases: [{}], script: [] }, /script belongs into a call without cases, or into each case/);
-  await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /Label "nolabel" is not in the program's label file/);
+  await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /cases\[0\]\.script\[0\]\.expect\.nolabel: "nolabel" is no label of the program/);
   await refused({ disk: { from: "a" } }, /from names a case/);
+  const d81 = path.join(scratch(), "big.d81");
+  fs.writeFileSync(d81, Buffer.alloc(819_200));
+  await refused({ cases: [{ script: [{ disk: d81 }] }] }, /the drive cannot read this kind of image, .*start with a disk of this kind/);
+  const kind = (extension) => ({ name: "x", bytes: Buffer.alloc(0), extension });
+  assert.deepEqual([[".d81", ".d64"], [".d71", ".d64"], [".g71", ".d71"], [".d81", ".d81"], [".d64", ".g64"], [".g64", ".d71"]].map(([first, other]) => readsToo(kind(first), kind(other))), [false, true, true, true, true, false]);
 });
 
 test("[A:TOOL-109] the example of cases in the help fits the program that it names", async () => {
@@ -327,9 +481,12 @@ test("[A:TOOL-109] the example of cases in the help fits the program that it nam
   assert.deepEqual(plans.map(({ name, from }) => [name, from]), [["save", undefined], ["load", "save"]]);
 });
 
-test("a disk that a client sends as text is read as the object that it is", async () => {
+test("a disk, cases, a script and a pilot that a client sends as text are read as what they are", async () => {
   const { text } = await check({ disk: JSON.stringify({ files: [{ name: "A", text: "B" }] }), cases: [{ name: "a", expectFiles: { A: "B" } }] });
   assert.match(text, /^1 case \(PAL, 1 VICE, \d+ s\): all passed\./);
+  const script = JSON.stringify([{ type: "a" }, { waitFor: "A" }]);
+  assert.match((await check({ cases: `[{"name": "a", "script": ${script}}]` })).text, /all passed\.\nok a$/);
+  assert.match((await check({ frames: 50, disk: { files: [] }, script, pilot: '[{"if": "frame > 9", "joy2": "up"}]' })).text, /^Checked \d+ frames[^]*\nPilot, /);
   const { result } = await check({ disk: "{files", cases: [{}] });
   assert.equal(result.isError, true);
 });
@@ -368,7 +525,7 @@ test("a cancelled call stops its cases", async () => {
 
 test("a long report keeps to its limit and names a file with the rest", () => {
   const screen = Array.from({ length: 25 }, (_, row) => `ROW ${row} ${"X".repeat(30)}`).join("\n");
-  const result = (name, failures) => ({ plan: { ...plan(name), standard: 1 }, frames: 100, failures, screen, changes: "disk unchanged", shots: [] });
+  const result = (name, failures) => ({ plan: { ...plan(name), standard: 1, files: [["A", true]] }, frames: 100, failures, screen, changes: "disk unchanged", shots: [] });
   const text = casesReport([...Array.from({ length: 8 }, (_, index) => result(`fails ${index}`, [`step 1: ${"why ".repeat(20)}`])), result("fine", [])], { emulators: 4, seconds: 9 });
   assert.ok(text.length < 2700, `${text.length} characters`);
   assert.match(text, /^9 cases \(PAL, 4 VICE, 9 s\): 1 passed, 8 failed\.\nok fine\n/);

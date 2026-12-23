@@ -94,7 +94,7 @@ test("machine code at $0801 without a BASIC line never ran, whatever BASIC made 
   const { replay } = replayProgram("*=$c000\nmain: inc $0400\n jmp main", 10);
   const report = (source) => {
     const { image, names } = build(source);
-    return judge({ replay, image, diagnoses: [{ frame: 9, diagnosis: { faults: ["Corrupt BASIC link at $0801."] } }], pictures: [], inputs: [], late: false }, new ScriptPlayer([], 60), names, new Map([[0x0801, "2"]]), 10);
+    return judge({ replay, image, diagnoses: [{ frame: 9, diagnosis: { faults: ["Corrupt BASIC link at $0801."] } }], pictures: [], inputs: [], late: false, faults: [], missed: [] }, new ScriptPlayer([], 60), names, new Map([[0x0801, "2"]]), 10);
   };
   assert.deepEqual(report(NO_BASIC_LINE).faults, ["The program did not start: RUN looks for a BASIC line at $0801, but the output begins there with start ($0801, line 2). Put a line such as 10 SYS2061 in front of the code."]);
   // A BASIC program is not executed by the CPU either.
