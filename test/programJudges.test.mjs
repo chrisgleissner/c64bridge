@@ -167,3 +167,9 @@ d: dex
   assert.match(report.summary, /the program hangs since frame \d/);
   assert.match(report.faults[0], /^The wait at w \(\$C0[0-9A-F]{2}\) for the raster beam never ends: the interrupt handler irq \(\$C0[0-9A-F]{2}\) runs in every frame while line 10\d goes by\.$/);
 });
+
+test("a voice whose envelope is all zeros clicks and is gone, one without a waveform is silent", () => {
+  const voice = (control) => judged(`*=$c000\nstart: lda #15\n sta $d418\n lda #$20\n sta $d401\n lda #${control}\n sta $d404\nmain: lda #251\nw: cmp $d012\n bne w\nv: cmp $d012\n beq v\n jmp main`, 60).report.seen.join("\n");
+  assert.match(voice(0x21), /^Voice 1 is started 1 time, but fades within 8 ms: attack, decay, sustain and release are all 0 \(\$D405\/\$D406\)\.$/m);
+  assert.match(voice(0x01), /^Voice 1 is started 1 time, but cannot be heard: no waveform is chosen in \$D404\.$/m);
+});

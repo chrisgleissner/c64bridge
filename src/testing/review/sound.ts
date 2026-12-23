@@ -182,7 +182,7 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
     const silent = !voice.audible ? voice.control >> 4 !== 0 && voice.pulse === 0 ? `the pulse width in ${register(index, 2)}/${register(index, 3)} is 0` : `no waveform is chosen in ${register(index, 4)}`
       : !voice.heard ? `attack, decay, sustain and release are all 0 (${register(index, 5)}/${register(index, 6)})`
         : !voice.through ? index === 2 && (replay.io[0x417]! & 4) === 0 ? "bit 7 of $D418 switches it off" : "$D417 sends it through the filter, and $D418 chooses no filter mode (bits 4 to 6)" : undefined;
-    if (silent) see(58, `${name} is started ${times(voice.onsets, "time")}, but cannot be heard: ${silent}.`);
+    if (silent) see(58, `${name} is started ${times(voice.onsets, "time")}, but ${voice.audible && !voice.heard ? "fades within 8 ms" : "cannot be heard"}: ${silent}.`);
     else if (voice.onsets === 1 && own.length >= 8) {
       see(voice.sustain >> 4 === 0 ? 56 : 12, `${name} plays ${own.length} notes, but its gate (bit 0 of ${register(index, 4)}) is opened once and never closed, so only the first one has an envelope${voice.sustain >> 4 === 0 ? ", and with sustain 0 the others are silent" : ""}.`);
     }
