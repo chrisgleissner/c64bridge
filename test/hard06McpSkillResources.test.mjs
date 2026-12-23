@@ -8,6 +8,7 @@ import {
   ReadResourceResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { listSkillResources, rewriteSkillPaths } from "../src/mcp/skills.ts";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { SKILL_TEXT } from "../src/rag/resourceListing.ts";
 import { urisIn } from "./helpers/reachableResources.mjs";
 
@@ -15,7 +16,7 @@ registerHarnessSuite("hard06-mcp-skills");
 
 const PROMPTS = ["hello-world", "basic-program", "assembly-program", "game-development", "graphics-demo", "printer-job", "memory-debug", "drive-manager", "sid-music"];
 
-test("MCP-3 every packaged skill is a c64://skills resource and prompts reference only readable skills", async () => {
+knowledgeTest(["TOOL-133"], "every packaged skill is named by c64://skills and prompts reference only readable skills", async () => {
   const skills = listSkillResources();
   assert.ok(skills.length >= 12);
   assert.equal(skills.some((skill) => skill.uri === "c64://skills/pr-converge"), false, "developer-only skill is not served");

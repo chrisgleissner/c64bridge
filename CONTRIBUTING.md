@@ -97,16 +97,21 @@ tools; new work keeps it that way.
   `src/tools/listingText.ts` holds the shorter text for `tools/list`, which a
   client sends again with every request. It keeps what a model needs to choose
   the operation and to avoid a wrong call or data loss.
-- **Small `tools/list`** (project choice). Full per-operation schemas appear <!-- A:TOOL-871 -->
-  only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the `op` enum and the
-  descriptions alone must be enough to choose the right operation. A new
-  operation may add at most 450 bytes to `tools/list` (description line, `op`
-  enum entry and properties no other operation uses), and the whole listing
-  stays below 96,000 bytes. Names, descriptions and schemas together stay below
-  42,000 bytes, a description below 4,096 characters and a schema below 5,000
+- **Small `tools/list`** (project choice). Full per-operation schemas appear <!-- A:TOOL-135 -->
+  only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the descriptions alone must be
+  enough to choose the right operation. An operation whose name and arguments
+  say what it does gets an empty text and shares the last line of the tool. A new
+  operation may add at most 450 bytes to `tools/list` (its line and the
+  properties no other operation uses), and the whole listing
+  stays below 36,000 bytes. Names, descriptions and schemas together have at most
+  18,000 characters, those of `c64_program`, `c64_memory`, `c64_debug` and
+  `c64_graphics` at most 6,700, a description below 4,096 characters and a schema below 5,000
   bytes (`toolListingText.test.mjs`). Give an argument that most calls do not need
   to `unlisted`, and a rare operation to `rare` in `listingText.ts`: the line then
-  ends with `...`, and `c64://help/<tool>#<op>` states them from the registry. A tool's remainder (shared properties, tool
+  ends with `...`, and `c64://help/<tool>#<op>` states them from the registry. Before you remove a
+  statement, check that the help has it (`help` in `listingText.ts` adds one).
+  `test/fixtures/entry-wishes.json` holds what users ask for, with the call that
+  does it; the listing must name each argument of these calls. A tool's remainder (shared properties, tool
   description, annotations, `_meta`) may grow by at most 450 bytes over its
   baseline; a new tool's remainder is limited to 900 bytes. `mcpServerToolsSuite.mjs` enforces this against
   `test/fixtures/tools-list-operation-bytes.json`; shorten a description

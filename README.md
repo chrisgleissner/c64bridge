@@ -420,7 +420,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 | `C64BRIDGE_STRUCTURED_CONTENT` |  | — | Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result states every fact |
 | `C64BRIDGE_TASK_INLINE_MS` | 1000 | — | Time in ms a task-capable call waits for its result before it moves to the background (0-600000) |
 | `C64BRIDGE_TASK_TTL_MS` | 600000 | — | Time in ms a finished task and its result are kept (0-86400000) |
-| `C64BRIDGE_VERBOSE_SCHEMA` |  | — | Set to 1 to include full per-operation schemas in tools/list |
+| `C64BRIDGE_VERBOSE_SCHEMA` |  | — | Set to 1 to include full per-operation schemas in tools/list and every document in resources/list |
 | `LOG_LEVEL` | info | — | Logger verbosity (debug, info, warn, error) |
 
 #### C64 Ultimate

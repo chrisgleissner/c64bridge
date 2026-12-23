@@ -35,7 +35,7 @@ To try the server by hand: `npm run build`, then `C64_MODE=vice npm start` for V
 ## Binding rules (details in CONTRIBUTING.md)
 
 - Test first: write the test, see it fail without the change, then make it pass. Tests call the production code.
-- Tool descriptions have byte budgets: at most 450 bytes per new operation, 900 bytes for a new tool's remainder, `tools/list` below 96,000 bytes; `mcpServerToolsSuite.mjs` enforces them. Shorten text instead of editing the baseline fixture.
+- Tool descriptions have byte budgets: at most 450 bytes per new operation, 900 bytes for a new tool's remainder, `tools/list` below 36,000 bytes; `mcpServerToolsSuite.mjs` enforces them. Shorten text instead of editing the baseline fixture.
 - A changed technical fact in `data/`, a skill, the README or this file follows [doc/knowledge/conventions.md](doc/knowledge/conventions.md): an `<!-- A:XXX-nnn -->` marker, a registry row with real evidence and, where practical, a test. A removed statement retires its row; IDs are never reused.
 - Merge a pull request that adds `evidence/ledger.jsonl` rows with a merge commit, so the ledger's code blobs stay reachable; other pull requests are squash-merged.
 - Logs go to stderr; stdout is reserved for the MCP protocol.

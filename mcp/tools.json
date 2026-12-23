@@ -348,7 +348,7 @@
     {
       "name": "c64_system",
       "title": "Manages machine state (pause, reset, power), the Ultimate menu, and background tasks.",
-      "description": "Power, reset, Ultimate menu, background tasks. op:\n- poweroff [c64u, vice] [destructive]: VICE: quit. An Ultimate starts again only by its button (or outlet, if set so).\n- start_task(name, operation, arguments?, intervalMs?, maxIterations?): In the background, once or at an interval.\n- pause; resume; reset(waitForReady?, ...); reboot(waitForReady?, ...) [destructive]; power_cycle(waitForReady?, ...) [destructive]; menu [c64u, u2]; read_menu_screen [c64u, u2]; stop_task(name); stop_all_tasks; delete_task(name); list_tasks; task_result(name, waitMs?); performance_report(...)",
+      "description": "Power, reset, Ultimate menu, background tasks. op:\n- poweroff [c64u, vice] [destructive]: VICE: quit. c64bridge cannot switch an Ultimate on again.\n- start_task(name, operation, arguments?, intervalMs?, maxIterations?): In the background, once or at an interval.\n- pause; resume; reset(waitForReady?, ...); reboot(waitForReady?, ...) [destructive]; power_cycle(waitForReady?, ...) [destructive]; menu [c64u, u2]; read_menu_screen [c64u, u2]; stop_task(name); stop_all_tasks; delete_task(name); list_tasks; task_result(name, waitMs?); performance_report(...)",
       "inputSchema": {
         "type": "object",
         "properties": {

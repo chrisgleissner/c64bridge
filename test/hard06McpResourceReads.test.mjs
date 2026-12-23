@@ -10,7 +10,7 @@ import { ListResourcesResultSchema, ListResourceTemplatesResultSchema, ReadResou
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 registerHarnessSuite("hard06-mcp-resource-reads");
 
-test("MCP-14 resources/templates/list names the families that are read by name, and each template gives a readable URI", async () => {
+knowledgeTest(["TOOL-131"], "resources/templates/list names the families that are read by name, and each template gives a readable URI", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const { resourceTemplates } = await client.request({ method: "resources/templates/list", params: {} }, ListResourceTemplatesResultSchema);
     const examples = { "c64://help/{tool}": "c64_memory", "c64://skills/{name}": "sid-music", "c64://sound/examples/{name}": "funk_bass" };
@@ -69,7 +69,7 @@ knowledgeTest(["TOOL-997"], "c64://help/<tool> answers with the arguments of a t
   });
 });
 
-test("the resource list stays below 6,000 characters", async () => {
+knowledgeTest(["TOOL-132"], "the resource list has at most 6,000 characters, with every document only when a client asks for it", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const { resources } = await client.request({ method: "resources/list", params: {} }, ListResourcesResultSchema);
     assert.ok(JSON.stringify(resources).length <= 6_000, `${JSON.stringify(resources).length} characters`);

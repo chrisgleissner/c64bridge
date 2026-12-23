@@ -313,13 +313,13 @@ TOOL-667	design	bridge	src:BRIDGE:src/mcp-server.ts:663 ; see:test/hard06McpProm
 TOOL-668	design	bridge	src:BRIDGE:src/tools/access.ts:139 ; see:test/publishedMeta.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-669	retired	bridge		2026-12-22	replaced by TOOL-669b (a fragment reads a section) and TOOL-669c (template list and unknown URI)
 TOOL-669b	retired	bridge		2026-12-22	replaced by TOOL-669e (#all, line ranges and YAML blocks; a long list of other sections is only counted)
-TOOL-669c	design	bridge	src:BRIDGE:src/mcp-server.ts:360 ; see:test/hard06McpResourceReads.test.mjs	2026-12-22	not tested by ID: the listed test file covers the template list; behaviour read from the cited source
+TOOL-669c	retired	bridge		2026-12-23	replaced by TOOL-131 (the template list names three families)
 TOOL-669d	retired	bridge		2026-12-22	replaced by TOOL-669f (a document above 4,000 characters answers with its opening and its sections)
 TOOL-669e	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:130-212 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-669f	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/documentSections.ts:130-212 ; see:test/documentSections.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
-TOOL-670	design	bridge	src:BRIDGE:src/mcp/skills.ts:17 ; see:test/hard06McpSkillResources.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-670	retired	bridge		2026-12-23	replaced by TOOL-133 (the skills are named by c64://skills instead of resources/list)
 TOOL-671	retired	bridge		2026-12-22	replaced by TOOL-671b (the instructions state the backends and the access mode instead of naming c64://platform/status)
-TOOL-671b	test	bridge	test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/mcp-server.ts:118 ; see:test/hard06McpSkillResources.test.mjs	2026-12-22	implementation under test against the text of the document (not circular)
+TOOL-671b	test	bridge	test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/mcp-server.ts:160-172 ; see:test/hard06McpSkillResources.test.mjs	2026-12-22	implementation under test against the text of the document (not circular)
 TOOL-672	design	bridge	src:BRIDGE:src/tools/errors.ts:37 ; see:test/hard06McpValidationHints.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-673	retired	bridge		2026-12-22	replaced by TOOL-673b (the data is in the text as lines; structuredContent only on request since 2026-12-22)
 TOOL-673b	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/mcp/callToolResult.ts:5 ; see:test/hard06McpWireResult.test.mjs ; see:test/wireResultCompleteness.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
@@ -552,7 +552,7 @@ TOOL-867	design	u64,c64u,u2	src:BRIDGE:scripts/hil/run.mjs:268 ; src:BRIDGE:scri
 TOOL-868	design	u64,c64u	src:BRIDGE:scripts/hil/cases/01-memory.mjs:342 ; src:BRIDGE:scripts/hil/cases/01-memory.mjs:357	2026-12-03	behaviour defined by this repository; no test covers it
 TOOL-869	design	u64,c64u,u2,vice	src:BRIDGE:scripts/hil/run.mjs:169	2026-12-03	holds only without --only: run.mjs:161 skips the restore and the diff when --only is given
 TOOL-870	design	bridge	src:BRIDGE:scripts/hil/gate.mjs:61	2026-12-03	behaviour defined by this repository; no test covers it
-TOOL-871	design	bridge	src:BRIDGE:test/helpers/toolsListBudget.mjs:4 ; see:test/suites/mcpServerToolsSuite.mjs	2026-12-03	new tool remainder limit 900 bytes (toolsListBudget.mjs:8), recorded tools 450 bytes
+TOOL-871	retired	bridge		2026-12-23	replaced by TOOL-135 (lower limits; op has no enum in the listing)
 TOOL-872	design	bridge	src:BRIDGE:src/tools/access.ts:8-11 ; see:test/accessMode.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-873	design	bridge	src:BRIDGE:src/tools/access.ts:8-11 ; see:test/accessMode.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-874	design	bridge	src:BRIDGE:src/tools/access.ts:8-11 ; see:test/accessMode.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
@@ -655,3 +655,9 @@ TOOL-998	test	bridge	test:test/knowledge/contextDocs.test.mjs ; see:test/viceBoo
 TOOL-107	test	bridge	test:test/programPilot.test.mjs ; test:test/programCheckOp.test.mjs	2026-12-22	the pilot plays test/fixtures/pilot/bee.asm in the model of the C64; the example of the help is played by the test
 TOOL-108	test	bridge	test:test/programReview.test.mjs	2026-12-22	the program under test takes a key only after a long loop; the count of waiting keys at $C6 is the oracle
 TOOL-109	test	bridge	test:test/programCases.test.mjs	2026-12-23	the cases run in the model of the C64 with a drive that only notes its commands; the disk faults themselves were seen on x64sc 3.10 with test/fixtures/cases/notes.asm
+TOOL-130	test	bridge	test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/mcp-server.ts:121-138	2026-12-23	rules taken from the document as specification; implementation under test (not circular)
+TOOL-131	test	bridge	test:test/hard06McpResourceReads.test.mjs ; src:BRIDGE:src/rag/resourceListing.ts:78-83	2026-12-23	rules taken from the document as specification; implementation under test (not circular)
+TOOL-132	test	bridge	test:test/hard06McpResourceReads.test.mjs ; test:test/mcpServerPlatformStatusResource.test.mjs ; src:BRIDGE:src/rag/resourceListing.ts:15-101 ; see:test/documentSections.test.mjs	2026-12-23	rules taken from the document as specification; implementation under test (not circular)
+TOOL-133	test	bridge	test:test/hard06McpSkillResources.test.mjs ; src:BRIDGE:src/mcp/skills.ts:17	2026-12-23	rules taken from the document as specification; implementation under test (not circular)
+TOOL-134	test	bridge	test:test/toolListingText.test.mjs ; src:BRIDGE:src/tools/types.ts:312-370 ; see:test/toolHelp.test.mjs	2026-12-23	rules taken from the document as specification; implementation under test (not circular)
+TOOL-135	test	bridge	test:test/toolListingText.test.mjs ; src:BRIDGE:test/helpers/toolsListBudget.mjs:5-10 ; see:test/suites/mcpServerToolsSuite.mjs	2026-12-23	rules taken from the document as specification; implementation under test (not circular)

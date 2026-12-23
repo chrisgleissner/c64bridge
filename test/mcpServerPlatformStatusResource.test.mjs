@@ -3,6 +3,8 @@ import assert from "#test/assert";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { parseCompat } from "../scripts/hil/session.mjs";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "../src/platform.js";
+import { listSkillResources } from "../src/mcp/skills.js";
+import { listKnowledgeResources } from "../src/rag/knowledgeIndex.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { operationsOf } from "../src/tools/toolHelp.js";
 
@@ -15,7 +17,7 @@ import { operationsOf } from "../src/tools/toolHelp.js";
 // auto-start for every server spawned by unrelated test files afterward.
 const previousSkipAutoStart = process.env.C64BRIDGE_SKIP_AUTO_START;
 process.env.C64BRIDGE_SKIP_AUTO_START = "1";
-const { ownTestLine, renderPlatformStatusMarkdown, serverInstructions } = await import("../src/mcp-server.js");
+const { completeResourceList, ownTestLine, renderPlatformStatusMarkdown, serverInstructions } = await import("../src/mcp-server.js");
 if (previousSkipAutoStart === undefined) delete process.env.C64BRIDGE_SKIP_AUTO_START;
 else process.env.C64BRIDGE_SKIP_AUTO_START = previousSkipAutoStart;
 
@@ -129,6 +131,14 @@ knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first 
   } finally {
     if (previous === undefined) delete process.env.C64BRIDGE_ACCESS; else process.env.C64BRIDGE_ACCESS = previous;
   }
+});
+
+knowledgeTest(["TOOL-132"], "the complete resource list has every document and skill with its registry description and type", () => {
+  const list = completeResourceList();
+  const uris = list.map(({ uri }) => uri);
+  const expected = [...listKnowledgeResources(), ...listSkillResources()].map(({ uri }) => uri);
+  assert.deepEqual(uris.toSorted(), [...expected, "c64://platform/status"].sort());
+  for (const entry of list) assert.ok(entry.name && entry.description && entry.mimeType, entry.uri);
 });
 
 test("platform status reports the active access mode", async () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { listedOperations } from "./listingLines.mjs";
 
-export const TOOLS_LIST_TOTAL_LIMIT = 96_000;
+export const TOOLS_LIST_TOTAL_LIMIT = 36_000;
 export const OPERATION_BYTE_LIMIT = 450;
 /** Growth allowed for a tool's remainder over its recorded baseline (one normal shared property). */
 export const REMAINDER_SLACK = 450;

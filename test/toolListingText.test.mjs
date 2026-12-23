@@ -8,6 +8,7 @@ import { LISTING_TEXT } from "../src/tools/listingText.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta } from "../src/tools/types.js";
 import { operationsOf, readUnlistedArguments, toolHelp } from "../src/tools/toolHelp.js";
 import { toCallToolResult } from "../src/mcp/callToolResult.js";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { listedOperations } from "./helpers/listingLines.mjs";
 import { parseTimeline } from "../src/testing/scenario.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
@@ -27,7 +28,7 @@ const tools = toolRegistry.list().map((tool) => ({
 }));
 const typesOf = (schema) => [schema.type ?? []].flat();
 
-test("every tool listing fits the limits of the clients, and all together have at most 18,000 characters", () => {
+knowledgeTest(["TOOL-135"], "every tool listing fits the limits of the clients, and all together have at most 18,000 characters", () => {
   let total = 0;
   const size = ({ tool, description, schema }) => JSON.stringify({ name: tool.name, description, parameters: schema }).length;
   for (const { tool, description, schema } of tools) {
@@ -159,7 +160,7 @@ test("the listing has every argument that the wishes of users need, and their ca
   assert.deepEqual(unseen, []);
 });
 
-test("an argument that the listing leaves out is accepted, also as text, and a wrong call names the correction", async () => {
+knowledgeTest(["TOOL-134"], "an argument that the listing leaves out is accepted, also as text, and a wrong call names the correction", async () => {
   const ctx = { client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
   const answer = async (tool, args) => toCallToolResult(await toolRegistry.invoke(tool, args, ctx).catch((error) => unknownErrorResult(error))).content[0].text;
   let hidden = 0;

@@ -814,7 +814,7 @@ function readSkillIndex(uri: string): { uri: string; mimeType: "text/markdown"; 
 }
 
 /** Every document with its registry description and metadata, for documentation generators and clients that ask for it. */
-function completeResourceList() {
+export function completeResourceList() {
   return [
     ...listKnowledgeResources().map(({ uri, name, description, mimeType, metadata }) => ({ uri, name, description, mimeType, _meta: publishedResourceMeta(metadata) })),
     ...listSkillResources().map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType })),

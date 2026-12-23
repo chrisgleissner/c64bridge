@@ -128,7 +128,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "reset reboot restart, pause resume, power off, Ultimate menu, background task",
     ops: {
       ...bare("pause", "resume", "reset", "reboot", "stop_task", "stop_all_tasks", "delete_task", "list_tasks", "performance_report", "task_result", "power_cycle", "menu", "read_menu_screen"),
-      poweroff: "VICE: quit. An Ultimate starts again only by its button (or outlet, if set so).",
+      poweroff: "VICE: quit. c64bridge cannot switch an Ultimate on again.",
       start_task: "In the background, once or at an interval.",
     },
     params: {
