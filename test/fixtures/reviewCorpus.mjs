@@ -148,33 +148,33 @@ ${TEXT_ROW}`;
 
 export const CHECKED = {
   late_loop: {
-    seen: /The main loop \(wait at w1 .*\) comes round every frame, but \d+ passes took longer, first in frame \d+, up to \d\.\d frames .* of it in d2/,
+    seen: /Main loop \(wait at w1 .*\): \d+ passes took longer than a frame, up to \d\.\d \(frame \d+\), first in frame \d+, \d+% of it in d2/,
     good: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(10)}`) + "tick: !byte 0",
     bad: LOOP(` inc tick\n lda tick\n and #31\n bne w2\n${DELAY(17)}`) + "tick: !byte 0",
   },
   late_interrupt: {
-    seen: /The interrupt handler irq .* came later than its rhythm \d+ times.* up to 2\.\d frames instead of 1\.0/,
+    seen: /Interrupt irq .*: came late \d+ times, first in frame \d+, up to 2\.\d frames after the one before instead of 1\.0/,
     good: IRQ(" inc $0400", { main: `main: inc $fb\n bne main\n inc $fc\n lda $fc\n and #127\n bne main\n${DELAY(17)}\n jmp main` }),
     bad: IRQ(" inc $0400", { main: `main: inc $fb\n bne main\n inc $fc\n lda $fc\n and #127\n bne main\n sei\n${DELAY(17)}\n cli\n jmp main` }),
   },
   jitter: {
-    seen: /\S+ \(\$[0-9A-F]{4}\) changes the background colour \(\$D021\) in the visible part of line 10\d, in \d+ frames, at a cycle that differs by \d+ cycles/,
+    seen: /\$D021 in line 10\d \(\S+ \(\$[0-9A-F]{4}\), \d+ frames\).*: written while the line is drawn, at a cycle that differs by up to \d+ \(\d+ pixels\) from frame to frame/,
     good: IRQ(` ldx #6\nd1: dex\n bne d1\n lda #2\n sta $d021\n lda #6\n ldx #100\nd2: dex\n bne d2\n sta $d020`, { line: 250 }),
     // The main program executes instructions of 2 to 7 cycles in loops of another length each time, so the interrupt comes at another cycle in each frame.
     bad: IRQ(` lda #2\n sta $d021\n ldx #100\nd2: dex\n bne d2\n lda #6\n sta $d021`, { line: 100, main: "main: inc $fb\n ldx $fb\nm1: inc $c100,x\n dex\n bne m1\n jmp main" }),
   },
   torn_sprite: {
-    seen: /Sprite 0: in \d+ frames mv\S* .* moves it sideways while the beam draws it/,
+    seen: /Sprite 0: mv\S* .* moves it sideways while the beam draws it, in \d+ frames/,
     good: LOOP(" inc $d000\n inc $d000", { setup: SPRITE }),
     bad: LOOP("mv: inc $d000\n inc $d000", { setup: SPRITE, line: 110 }),
   },
   uneven_sprite: {
-    seen: /Sprite 0: moves 2 pixels per frame sideways, and stands still for a single frame \d+ times/,
+    seen: /Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
     good: LOOP(" inc $d000\n inc $d000", { setup: SPRITE }),
     bad: LOOP(" inc tick\n lda tick\n and #31\n cmp #7\n beq w2\n cmp #18\n beq w2\n inc $d000\n inc $d000", { setup: SPRITE }) + "tick: !byte 0",
   },
   flicker: {
-    seen: /In \d+ frames the characters that \S+ \(\$[0-9A-F]{4}\) overwrites are drawn again only after the beam has passed them/,
+    seen: /Text: \S+ \(\$[0-9A-F]{4}\) erases \d+ characters, which are drawn again only after the beam has passed them, in \d+ frames/,
     good: LOOP(` ldx #15\n lda #$20\nc1: sta $0400,x\n dex\n bpl c1\n ldx #15\nc2: lda msg,x\n sta $0400,x\n dex\n bpl c2`, { setup: " lda #$1b\n sta $d011" }) + "msg: !scr \"score 0000 lives\"",
     bad: LOOP(` ldx #15\n lda #$20\nc1: sta $0400,x\n dex\n bpl c1\n${DELAY(6)}\n ldx #15\nc2: lda msg,x\n sta $0400,x\n dex\n bpl c2`, { setup: " lda #$1b\n sta $d011" }) + "msg: !scr \"score 0000 lives\"",
   },
@@ -195,7 +195,7 @@ export const CHECKED = {
     bad: `*=$c000\nstart: lda #5\n sta $c0\nmain: ldx #0\nl1: inx\n bne l1\n lda $c0\n sta $0400\n lda #5\n sta $c0\n jmp main`,
   },
   long_interrupt: {
-    seen: /The interrupt handler irq .* takes \d\.\d frames on average/,
+    seen: /Interrupt irq .*: takes \d\.\d frames on average/,
     good: IRQ(" ldx #0\nd1: dex\n bne d1"),
     bad: IRQ(" ldy #20\nd2: ldx #0\nd1: dex\n bne d1\n dey\n bne d2"),
   },
@@ -210,7 +210,7 @@ export const CHECKED = {
     bad: LOOP(" inc $fb\n lda $fb\n cmp #40\n bne w2\n brk"),
   },
   out_of_tune: {
-    seen: /Voice 1: frequency \$1910 \d+ times?, .*written at \S+ \(\$[0-9A-F]{4}\)\)\. It is \d+ cents below /,
+    seen: /Voice 1: frequency \$1910 \d+ times?, .*written at \S+ \(\$[0-9A-F]{4}\)\)\. That is \d+ cents below /,
     good: IRQ(PLAYER()) + PLAYER_DATA(),
     bad: IRQ(PLAYER()) + PLAYER_DATA(NOTES.map((note, index) => (index === 4 ? 0x1910 : note))),
   },

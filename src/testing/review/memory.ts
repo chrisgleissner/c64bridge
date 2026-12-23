@@ -23,7 +23,7 @@ export function lookAtMemory(replay: Replay, symbols: Symbols): Measurement {
   const seen: Observation[] = [];
   const see = (weight: number, text: string) => seen.push({ weight, text });
   for (const { pc, address, value, cycle } of replay.strays.values()) {
-    see(80, `A loop with the store at ${at(pc, symbols)}, which began in data, wrote $${hex2(value)} into the code at ${at(address, symbols)}, and that was executed afterwards (frame ${frameAt(replay, cycle)}).`);
+    see(80, `The store at ${at(pc, symbols)} began in data and went on into code: it wrote $${hex2(value)} to ${at(address, symbols)}, which was executed afterwards (frame ${frameAt(replay, cycle)}).`);
   }
   for (const { address, stored, changed, loaded, cycle } of replay.shared.values()) {
     see(75, `$${hex2(address)} was changed by the ROM (at $${hex4(changed)}) between the program's store at ${at(stored, symbols)} and its read at ${at(loaded, symbols)}, first in frame ${frameAt(replay, cycle)}.`);
@@ -33,10 +33,10 @@ export function lookAtMemory(replay: Replay, symbols: Symbols): Measurement {
   }
   const falling = fall(replay);
   if (falling && !replay.end) {
-    see(95, `The stack grows: its pointer fell from $${hex2(replay.frames[falling.from]!.sp)} in frame ${falling.from} to $${hex2(replay.frames[falling.to]!.sp)} in frame ${falling.to} and never came back, as after a push without a pull or a JSR that is left with JMP.`);
+    see(95, `The stack grows: its pointer fell from $${hex2(replay.frames[falling.from]!.sp)} in frame ${falling.from} to $${hex2(replay.frames[falling.to]!.sp)} in frame ${falling.to} and never came back: a push without a pull, or a JSR that is left with JMP.`);
   }
   for (const { pc, base, highest } of [...replay.overruns.values()].slice(0, 1)) {
     see(10, `The indexed store at ${at(pc, symbols)} begins at ${at(base, symbols)} in the program and writes behind its end, up to $${hex4(highest)}.`);
   }
-  return { seen, looked: ["stores into code", "stack"], values: [] };
+  return { seen, looked: ["stack", "stores into code"], values: [] };
 }

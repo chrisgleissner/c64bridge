@@ -84,7 +84,7 @@ function grouped(title, runs, fn) {
 
 /** The lines of a report that begin with `head`, without it and without the lines of the source. */
 const lines = (text, head) => text.split("\n").filter((line) => line.startsWith(head)).map((line) => line.slice(head.length).replace(/, line [\w.:]+\)/g, ")")).join("\n");
-const GOES_ON = /^\d+ frames \(\w+\): (?:the main loop at .* came round \d+ times|the program waits at .* since frame \d+|since frame \d+ the main program |the main program never waited).*\.\n/;
+const GOES_ON = /^\d+ frames \(\w+\): (?:the main loop at .* ran \d+ times|the program waits at .* since frame \d+|the main program .* since frame \d+|the main program never waited).*\.\n/;
 
 for (const [name, program] of Object.entries(RIGHT)) {
   grouped(`no fault in ${name}`, [{ program, frames: 260 }], (text) => {
@@ -138,14 +138,14 @@ vicetest("a program that reads lines with CHRIN goes on", async (run) => {
 vicetest("a loop that stands still on NTSC is named with its wait", async (run) => {
   const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: bit $d011\n bpl main\n lda $d012\n cmp #$2c\n bne main\nw2: bit $d011\n bmi w2\n inc n\n jmp main\nn: !byte 0";
   const text = await run({ program, frames: 200, bothStandards: true });
-  assert.match(text, /^200 frames \(PAL\): the main loop at .* came round \d+ times, once per frame, to the end\.\n(?!Fault)/, text);
+  assert.match(text, /^200 frames \(PAL\): the main loop at .* ran \d+ times, once per frame, to the end\.\n(?!Fault)/, text);
   assert.match(text, /\n200 frames \(NTSC\): the program hangs since frame \d+.*\nFault on NTSC: The wait at main \(\$C0[0-9A-F]{2}, line 4\) for the raster beam never ends: no line fulfils it\. NTSC has lines 0 to 262\./);
 });
 
 vicetest("a raster line that the interrupt of the KERNAL hides is not blamed on the loop", async (run) => {
   const program = "*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc $0400\nw2: cmp $d012\n beq w2\n jmp main";
   const text = await run({ program, frames: 500 });
-  assert.match(text, /\n- \d+ pass(?:es)? of the main loop came a frame later, .* KERNAL IRQ.* ran while line 251 went by, for which the wait at w \(\$C0[0-9A-F]{2}, line 5\) looks\./, text);
+  assert.match(text, /\n- Main loop: \d+ passes came a frame later, .* KERNAL IRQ.* ran while line 251 went by, which the wait at w \(\$C0[0-9A-F]{2}, line 5\) looks for\./, text);
 });
 
 vicetest("a program that loads over the zero page did not start, and its load range is the cause", async (run) => {
@@ -184,5 +184,5 @@ vicetest("a start-up that does not end is said to have no main loop", async (run
 });
 
 vicetest("a program that starts itself through a vector that it loads over runs, and the range is a fact", async (run) => {
-  assert.match(await run({ program: AUTOSTART, frames: 60 }), /^60 frames \(\w+\): the main program never waited, .*\n(?!Fault).*Values: loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333[;.]/s);
+  assert.match(await run({ program: AUTOSTART, frames: 60 }), /^60 frames \(\w+\): the main program never waited, .*\n(?!Fault).*Loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333[;.]/s);
 });

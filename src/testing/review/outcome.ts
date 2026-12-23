@@ -34,9 +34,9 @@ const RASTER = new Set([0xd011, 0xd012]);
 export const mainLoop = (replay: Replay): WaitRecord | undefined => [...replay.waits.values()].filter(({ left }) => left.length > 0).sort((left, right) => right.left.length - left.left.length)[0];
 
 /** `, every frame` or `, every 2 frames`, when the passes have a rhythm. */
-function rhythm(replay: Replay, { left }: WaitRecord): string {
+function rhythm(replay: Replay, { left, again }: WaitRecord): string {
   const intervals = left.slice(1).map((cycle, index) => (cycle - left[index]!) / replay.frameCycles);
-  if (intervals.length < 20) return "";
+  if (intervals.length < 20 || again.length > left.length / 50) return "";
   const typical = median(intervals);
   const frames = Math.round(typical);
   const usual = intervals.filter((interval) => Math.round(interval) === frames).length / intervals.length;
@@ -127,7 +127,7 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
   if (returned) {
     const frame = frameAt(replay, returned.cycle);
     const goesOn = working(replay)[0];
-    const text = `The program ${error ? `ended with ${error}` : "returned to BASIC"} in frame ${frame} (${name})${error || returned.from === 0 ? "" : `, from ${place(returned.from)}`}${goesOn ? `; its interrupt handler ${at(goesOn.pc, symbols)} goes on` : ""}`;
+    const text = `The program ${error ? `ended with ${error}` : "returned to BASIC"} in frame ${frame} (${name})${error || returned.from === 0 ? "" : `, from ${place(returned.from)}`}${goesOn ? `; its interrupt ${at(goesOn.pc, symbols)} goes on` : ""}`;
     // A loop that nobody told to end, and that was running until then.
     const running = loop && loop.left.length >= RUNNING && returned.cycle - loop.left[loop.left.length - 1]! < 3 * frameCycles && frame - played > GONE;
     return { text, ...(running && !error ? { fault: `The main loop at ${at(loop.start, symbols)} ended after ${count(loop.left.length)} passes without an input: ${place(returned.from)} returned to BASIC.` } : {}) };
@@ -139,7 +139,7 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
   if (beam) return { text: `${frames}: the program hangs since frame ${frameAt(replay, beam.since)}${passes ? `, after ${passes}` : ""}`, fault: `${beam.text[0]!.toUpperCase()}${beam.text.slice(1)}` };
   const loops = repeats(replay);
   const goesOn = working(replay);
-  const interrupts = goesOn.length > 0 ? `; its interrupt handler ${at(goesOn[0]!.pc, symbols)} came ${times(goesOn[0]!.starts.length, "time")}, to the end` : "";
+  const interrupts = goesOn.length > 0 ? `; its interrupt ${at(goesOn[0]!.pc, symbols)} came ${times(goesOn[0]!.starts.length, "time")}, to the end` : "";
   if (loops?.endless) {
     const { stays } = replay;
     const range = `${place(loops.from)}${loops.to > loops.from ? ` to ${place(loops.to)}` : ""}`;
@@ -153,16 +153,16 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
     const lastPass = recent.left[recent.left.length - 1]!;
     // A pass that is longer than every one before may never end.
     const longest = recent.left.reduce((most, cycle, index) => Math.max(most, index > 0 ? cycle - recent.left[index - 1]! : 0), 2 * frameCycles);
-    return { text: `${frames}: the main loop at ${at(recent.start, symbols)} came round ${times(recent.left.length, "time")}${rhythm(replay, recent)}, ${last - lastPass > longest + frameCycles ? `the last time in frame ${frameAt(replay, lastPass)}` : "to the end"}`, turns: true };
+    return { text: `${frames}: the main loop at ${at(recent.start, symbols)} ran ${times(recent.left.length + recent.again.length, "time")}${rhythm(replay, recent)}, ${last - lastPass > longest + frameCycles ? `the last time in frame ${frameAt(replay, lastPass)}` : "to the end"}`, turns: true };
   }
   const before = passes ? `, after ${passes}` : "";
   const access = [...replay.serial].some((frame) => frame >= completed - GONE);
   const { waitsAt: wait } = replay;
   if (wait && last - wait.since > GONE * frameCycles && (replay.ram[wait.start] === JSR || replay.readsOf(wait).size > 0)) return { text: `${frames}: the program waits at ${at(wait.start, symbols)} ${waitsFor(replay, wait, symbols)} since frame ${frameAt(replay, wait.since)}${before}${interrupts}` };
-  if (loops) return { text: `${frames}: since frame ${frameAt(replay, loops.since)} the main program ${loops.from === loops.to ? `rests at ${place(loops.from)}, a jump to itself` : `only repeats the loop from ${place(loops.from)} to ${place(loops.to)} with the same values each time`}${before}${interrupts}` };
+  if (loops) return { text: `${frames}: the main program ${loops.from === loops.to ? `rests at ${place(loops.from)}` : `only repeats the same loop, ${place(loops.from)} to ${place(loops.to)},`} since frame ${frameAt(replay, loops.since)}${before}${interrupts}` };
   const own: number[] = [];
   replay.lastRun.forEach((cycle, pc) => { if (last - cycle < GONE * frameCycles) own.push(pc); });
   if (access) return { text: `${frames}: at the end the KERNAL works on a file for the program${before}` };
   if (own.length === 0) return { text: `${frames}: ${replay.port & 1 && replay.ram[0x3a] !== 0xff ? `BASIC is in line ${basicLine} at the end` : "at the end only the ROM runs"}${interrupts}` };
-  return { text: `${frames}: the main program never waited${loop ? ` since frame ${frameAt(replay, loop.left[loop.left.length - 1]!)}, when its loop at ${at(loop.start, symbols)} came round the last time` : ""}, and ran between ${place(own[0]!)} and ${place(own[own.length - 1]!)} at the end${interrupts}` };
+  return { text: `${frames}: the main program never waited${loop ? ` since frame ${frameAt(replay, loop.left[loop.left.length - 1]!)}, the last time that its loop at ${at(loop.start, symbols)} ran` : ""}, and ran between ${place(own[0]!)} and ${place(own[own.length - 1]!)} at the end${interrupts}` };
 }

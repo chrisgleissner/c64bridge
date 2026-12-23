@@ -13,7 +13,6 @@ const BORDER = [12, 59] as const;
 const WINDOW = [16, 55] as const;
 /** Registers whose change is seen at once. */
 const AT_ONCE = new Set([0x16, 0x18, 0x20, 0x21, 0x22, 0x23, 0x24]);
-const NAMES: Readonly<Record<number, string>> = { 0x16: "the fine scroll ($D016)", 0x18: "the screen or its characters ($D018)", 0x20: "the border colour ($D020)", 0x21: "the background colour ($D021)", 0x22: "$D022", 0x23: "$D023", 0x24: "$D024" };
 const inside = (value: number, [from, to]: readonly [number, number]) => value >= from && value <= to;
 
 /** Whether a write at this place of the frame shows in the picture from the next pixel on. */
@@ -56,7 +55,7 @@ function splits(replay: Replay): Split[] {
 /** Writes that change the picture at a place where the beam draws: how steady that place is. */
 function lookAtSplits(replay: Replay, symbols: Symbols): Observation[] {
   const { cyclesPerLine, lines } = replay.timing;
-  const seen: Array<Observation & { readonly width: number }> = [];
+  const inside: Array<{ readonly place: string; readonly width: number; readonly screen: boolean }> = [];
   for (const { pc, register, positions } of splits(replay)) {
     if (positions.length < 20) continue;
     const from = percentile(positions, 0.05);
@@ -65,14 +64,15 @@ function lookAtSplits(replay: Replay, symbols: Symbols): Observation[] {
     if (to - from >= cyclesPerLine) continue;
     let first = -1;
     for (let position = from; position <= to && first < 0; position += 1) if (isSeen(register, Math.floor(position / cyclesPerLine) % lines, position % cyclesPerLine, lines)) first = position;
-    if (first < 0) continue;
-    const line = Math.floor(first / cyclesPerLine);
-    if (register === 0x18) { seen.push({ weight: 40, width: 0, text: `${at(pc, symbols)} changes ${NAMES[register]} at line ${line} in ${times(positions.length, "frame")}, in the middle of the picture.` }); continue; }
-    const change = `${at(pc, symbols)} changes ${NAMES[register]} in the visible part of line ${line}, in ${times(positions.length, "frame")}`;
-    if (to > from) seen.push({ weight: 50, width: to - from, text: `${change}, at a cycle that differs by ${times(to - from, "cycle")} (${count((to - from) * 8)} pixels) from frame to frame.` });
-    else seen.push({ weight: 5, width: 0, text: `${change}, always at cycle ${first % cyclesPerLine}.` });
+    if (first >= 0) inside.push({ place: `$D0${hex2(register)} in line ${Math.floor(first / cyclesPerLine)} (${at(pc, symbols)}, ${times(positions.length, "frame")})`, width: to - from, screen: register === 0x18 });
   }
-  return seen.sort((left, right) => right.weight - left.weight || right.width - left.width);
+  const see = (weight: number, which: typeof inside, what: string) => (which.length === 0 ? [] : [{ weight, text: `${which.slice(0, 3).map(({ place }) => place).join(", ")}${which.length > 3 ? ` and ${which.length - 3} more` : ""}: ${what}.` }]);
+  const moving = inside.filter(({ width, screen }) => !screen && width > 0).sort((left, right) => right.width - left.width);
+  return [
+    ...see(50, moving, `written while the line is drawn, at a cycle that differs by up to ${moving[0]?.width} (${count((moving[0]?.width ?? 0) * 8)} pixels) from frame to frame`),
+    ...see(40, inside.filter(({ screen }) => screen), "another screen or character set in the middle of the picture"),
+    ...see(5, inside.filter(({ width, screen }) => !screen && width === 0), "written while the line is drawn, always at the same cycle"),
+  ];
 }
 
 function lookAtSprites(replay: Replay, symbols: Symbols): { seen: Observation[]; looked: number[] } {
@@ -82,7 +82,7 @@ function lookAtSprites(replay: Replay, symbols: Symbols): { seen: Observation[];
   const worst = [...byPlace.values()].map((list) => ({ list, frames: new Set(list.map(({ cycle }) => replay.frameOf(cycle))).size })).sort((left, right) => right.frames - left.frames)[0];
   if (worst && worst.frames >= 3) {
     const [first] = worst.list as [(typeof worst.list)[number]];
-    seen.push({ weight: first.system ? 20 : 65, text: `Sprite ${ranges(worst.list.map(({ sprite }) => sprite))}: in ${times(worst.frames, "frame")} ${at(first.pc, symbols)}${first.system ? " in the ROM" : ""} moves it sideways while the beam draws it (line ${first.line}, x ${first.from} to ${first.to}, first in frame ${replay.frameOf(first.cycle)}), so its parts stand at two places.` });
+    seen.push({ weight: first.system ? 20 : 65, text: `Sprite ${ranges(worst.list.map(({ sprite }) => sprite))}: ${at(first.pc, symbols)}${first.system ? " in the ROM" : ""} moves it sideways while the beam draws it, in ${times(worst.frames, "frame")} (first in frame ${replay.frameOf(first.cycle)}: line ${first.line}, x ${first.from} to ${first.to}).` });
   }
   const { frames } = replay;
   const looked: number[] = [];
@@ -108,7 +108,7 @@ function lookAtSprites(replay: Replay, symbols: Symbols): { seen: Observation[];
         if (Math.abs(around[0]!) >= 2 && Math.abs(around[0]!) < 16 && around.every((value) => value === around[0])) stops.push(index);
       }
       if (groups(stops) < 3) continue;
-      see(`moves ${Math.abs(step(stops[0]! + 1, axis))} pixels per frame ${axis === "x" ? "sideways" : "vertically"}, and stands still for a single frame ${times(stops.length, "time")}, first in frame ${stops[0]}.`);
+      see(`moves ${Math.abs(step(stops[0]! + 1, axis))} pixels per frame ${axis === "x" ? "sideways" : "up or down"}, but not at all in ${count(stops.length)} single frames, first in frame ${stops[0]}.`);
       break;
     }
   }
@@ -195,7 +195,7 @@ function lookAtText(replay: Replay, symbols: Symbols): { seen: Observation[]; sc
   if (flicker && flicker.frames.size >= 5) {
     const cells = Math.round(flicker.cells / flicker.frames.size);
     // One or two characters are the counter or the cursor of a loop that does not wait.
-    seen.push({ weight: cells < 4 ? 15 : 62, text: `In ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${times(cells, "character")} each time, first in frame ${Math.min(...flicker.frames)}), so they are missing or flicker.` });
+    seen.push({ weight: cells < 4 ? 15 : 62, text: `Text: ${at(flicker.pc, symbols)} erases ${times(cells, "character")}, which are drawn again only after the beam has passed them, in ${times(flicker.frames.size, "frame")} (first in frame ${Math.min(...flicker.frames)}).` });
   }
   const moves = Array.from({ length: SCREEN_ROWS }, (_, row) => movesOf(replay, row));
   const found = moves.map(({ stretches, shifted }, row) => (shifted ? stretches.flatMap((stretch) => jumpsOf(row, stretch)) : []));
@@ -215,7 +215,7 @@ function lookAtText(replay: Replay, symbols: Symbols): { seen: Observation[]; sc
     const [{ pc, line, frames }] = torn as [(typeof torn)[number]];
     const rows = ranges(torn.map(({ row }) => row));
     // Text that moves up once is hardly seen for a picture; in a scroller the seam comes again and again.
-    seen.push({ weight: torn.some(({ row }) => scrolling.includes(row)) ? 64 : 25, text: `In ${times(frames.size, "frame")} the beam reads row ${rows} while ${at(pc, symbols)} moves the characters (line ${line}, first in frame ${Math.min(...frames)}), so a part has moved and the rest has not.` });
+    seen.push({ weight: torn.some(({ row }) => scrolling.includes(row)) ? 64 : 25, text: `Row ${rows}: ${at(pc, symbols)} moves the characters while the beam reads them, in ${times(frames.size, "frame")} (first in frame ${Math.min(...frames)}: line ${line}).` });
   }
   if (jumps.length > 0) {
     const first = jumps.reduce((left, right) => (right.frame < left.frame ? right : left));
@@ -225,7 +225,7 @@ function lookAtText(replay: Replay, symbols: Symbols): { seen: Observation[]; sc
     let writer = -1;
     for (let index = 0; index < vic.count && replay.frameOf(vic.cycle[index]!) <= first.frame; index += 1) if (vic.register[index] === register) writer = vic.pc[index]!;
     const characters = screen.writers[first.row]!;
-    seen.push({ weight: 66, text: `Row ${ranges(jumps.map(({ row }) => row))}: ${times(along(first.usual), "pixel")} per frame, but ${count(along(first))} pixels in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} (first in frame ${first.frame}): the fine scroll ($D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`}) and the characters${characters < 0 ? "" : ` (at ${at(characters, symbols)})`} did not change between the same two pictures.` });
+    seen.push({ weight: 66, text: `Row ${ranges(jumps.map(({ row }) => row))}: ${times(along(first.usual), "pixel")} per frame, but ${count(along(first))} pixels in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} (first in frame ${first.frame}): the fine scroll ($D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`}) and the characters${characters < 0 ? "" : ` (at ${at(characters, symbols)})`} do not change together.` });
   }
   return { seen, scrolling };
 }
@@ -236,13 +236,12 @@ const ENOUGH = START + 20;
 export function lookAtPicture(replay: Replay, symbols: Symbols): Measurement {
   const { screen, completed } = replay;
   const shown = Math.max(1, completed - START);
-  const often = (list: readonly number[]) => list.filter((frame) => frame >= START).length / shown;
-  const off: Observation[] = often(screen.off) > 0.9 ? [{ weight: 85, text: "The display is off (bit 4 of $D011 is 0): only the border colour shows." }] : [];
+    const off: Observation[] = screen.off.filter((frame) => frame >= START).length / shown > 0.9 ? [{ weight: 85, text: "The display is off (bit 4 of $D011 is 0): only the border colour shows." }] : [];
   if (completed < ENOUGH || off.length > 0) return { seen: off, looked: [], values: [] };
   const sprites = lookAtSprites(replay, symbols);
   const text = lookAtText(replay, symbols);
   return {
     seen: [...lookAtSplits(replay, symbols), ...sprites.seen, ...text.seen], values: [],
-    looked: ["colour changes", ...(sprites.looked.length > 0 ? [`motion of sprite ${ranges(sprites.looked)}`] : []), ...(text.scrolling.length > 0 ? [`scrolling of row ${ranges(text.scrolling)}`] : []), ...(screen.compared.length > 20 ? ["redrawn text"] : [])],
+    looked: ["colour changes", ...(sprites.looked.length > 0 ? [`motion of sprite ${ranges(sprites.looked)}`] : []), ...(text.scrolling.length > 0 ? [`scrolling row ${ranges(text.scrolling)}`] : []), ...(screen.compared.length > 20 ? ["redrawn text"] : [])],
   };
 }

@@ -13,17 +13,17 @@ import { judged, replayProgram } from "./helpers/replayModel.mjs";
 const VERDICT = /no fault|no other|in tune|no frame missed|no flicker|no tearing|\bjitter|\btorn\b/i;
 /** What stands out in some of the correct programs, and is wanted there. */
 const WANTED = {
-  "a loader that polls the drive": /^The main loop .* comes round every frame, but \d passes took longer/,
-  "another screen now and then": /^The main loop .* comes round every frame, but \d passes took longer/,
-  "a figure that rests after each character": /^Sprite 0: moves 2 pixels per frame sideways, and stands still for a single frame \d+ times/,
-  "a figure that rests in every sixteenth frame": /^Sprite 0: moves 2 pixels per frame sideways, and stands still for a single frame \d+ times/,
+  "a loader that polls the drive": /^Main loop .*: \d passes took longer than a frame/,
+  "another screen now and then": /^Main loop .*: \d passes took longer than a frame/,
+  "a figure that rests after each character": /^Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
+  "a figure that rests in every sixteenth frame": /^Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
 };
 
 for (const [name, source] of Object.entries(RIGHT)) {
   test(`[A:TOOL-110] run_and_check finds no fault in ${name}`, () => {
     const { report } = judged(source, 260);
     assert.deepEqual(report.faults, []);
-    assert.match(report.summary, /^259 frames \(PAL\): (?:the main loop at .* came round \d+ times, once per frame|the program waits at .* since frame \d+.*; its interrupt handler irq .* came \d+ times|since frame \d+ the main program .*), to the end\.$/);
+    assert.match(report.summary, /^259 frames \(PAL\): (?:the main loop at .* ran \d+ times, (?:mostly )?once per frame|the program waits at .* since frame \d+.*; its interrupt irq .* came \d+ times|the main program .* since frame \d+.*), to the end\.$/);
     assert.equal(report.seen.length, WANTED[name] ? 1 : 0, report.seen.join("\n"));
     if (WANTED[name]) assert.match(report.seen[0], WANTED[name]);
     assert.doesNotMatch(reportText(report), VERDICT);
@@ -67,7 +67,7 @@ test("the place of a program is that of its main part also while an interrupt ru
 
 test("a row that is erased and drawn again is no scroller", () => {
   const { report } = judged(ERASED, 200);
-  assert.match(report.seen.join("\n"), /^In \d+ frames the characters that .* overwrites are drawn again only after the beam has passed them/m);
+  assert.match(report.seen.join("\n"), /^Text: .* erases \d+ characters, which are drawn again only after the beam has passed them, in \d+ frames/m);
   assert.doesNotMatch([...report.seen, report.measured].join("\n"), /moves the characters|scrolling/);
 });
 
@@ -117,16 +117,16 @@ test("the other standard has its own first line, and what was measured different
   // Work that fits into a frame of PAL only: every second frame on NTSC.
   assert.deepEqual(other(report("PAL", loop(199)), report("NTSC", loop(100))), [
     "200 frames (NTSC): the main loop came round.",
-    "The main loop at main ($C010, line 6) came round 1.0 times per frame on PAL, but 0.5 times per frame on NTSC. Its usual pass takes 19,279 cycles on PAL and 19,279 on NTSC; a frame has 19,656 and 17,095.",
+    "Main loop main ($C010, line 6), passes per frame: 1.0 on PAL, 0.5 on NTSC. Its usual pass takes 19,279 cycles; a frame has 19,656 and 17,095.",
   ]);
   const irq = (passes) => ({ handler: { place: "irq ($C040, line 30)", passes } });
-  assert.equal(other(report("PAL", irq(0)), report("NTSC", irq(200)))[1], "The interrupt handler at irq ($C040, line 30) came round not at all on PAL, but 1.0 times per frame on NTSC.");
-  assert.match(other(report("PAL", loop(199)), report("NTSC", loop(3)))[1], /but 3 times on NTSC\./);
+  assert.equal(other(report("PAL", irq(0)), report("NTSC", irq(200)))[1], "Interrupt irq ($C040, line 30), passes per frame: 0.0 on PAL, 1.0 on NTSC.");
+  assert.match(other(report("PAL", loop(199)), report("NTSC", loop(3)))[1], /: 1\.0 on PAL, 3 times in all on NTSC\./);
   // Too few passes on both say nothing.
   assert.equal(other(report("PAL", loop(9)), report("NTSC", loop(1))).length, 1);
   // The same observation with other numbers is no difference; what does not fit is counted.
   const seen = ["Sprite 0: in 90 frames mv ($C029) moves it.", "One.", "Two.", "Three."];
-  assert.deepEqual(other(report("PAL", {}, { seen: ["Sprite 0: in 80 frames mv ($C029) moves it."] }), report("NTSC", {}, { faults: ["The loop never ends."], seen })).slice(1), ["Fault on NTSC: The loop never ends.", "Measured only on NTSC: One.", "Measured only on NTSC: Two.", "And 1 more only on NTSC."]);
+  assert.deepEqual(other(report("PAL", {}, { seen: ["Sprite 0: in 80 frames mv ($C029) moves it."] }), report("NTSC", {}, { faults: ["The loop never ends."], seen })).slice(1), ["Fault on NTSC: The loop never ends.", "Only on NTSC, may be wanted: One.", "Only on NTSC, may be wanted: Two.", "And 1 more only on NTSC."]);
 });
 
 test("a raster interrupt on a line that only PAL has is unreachable on NTSC", () => {

@@ -177,22 +177,22 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   const more = faults.length + seen.length - Math.min(MOST_ONLY, faults.length) - Math.min(MOST_ONLY, seen.length);
   return [
     second.summary, ...faults.slice(0, MOST_ONLY).map((text) => `Fault on ${name}: ${shorten(text, 240)}`), ...rates(first, second, name, other),
-    ...seen.slice(0, MOST_ONLY).map((text) => `Measured only on ${name}: ${shorten(text, 240)}`), ...(more > 0 ? [`And ${more} more only on ${name}.`] : []),
+    ...seen.slice(0, MOST_ONLY).map((text) => `Only on ${name}, may be wanted: ${shorten(text, 240)}`), ...(more > 0 ? [`And ${more} more only on ${name}.`] : []),
   ];
 }
 
 /** Loops and interrupts that come round more often on one of the standards. */
 function rates({ activity: first }: RunReport, { activity: second }: RunReport, name: string, other: string): string[] {
   if (!first || !second || first.frames === 0 || second.frames === 0) return [];
-  for (const [kind, what] of [["loop", "The main loop"], ["handler", "The interrupt handler"]] as const) {
+  for (const [kind, what] of [["loop", "Main loop"], ["handler", "Interrupt"]] as const) {
     const [here, there] = [second[kind]?.passes ?? 0, first[kind]?.passes ?? 0];
     const [rate, rateThere] = [here / second.frames, there / first.frames];
     const place = (first[kind] ?? second[kind])?.place;
     if (Math.max(here, there) < ENOUGH || Math.max(rate, rateThere) < Math.min(rate, rateThere) * DIFFERENT) continue;
-    const often = (value: number, on: string) => `${value === 0 ? "not at all" : value < 0.1 ? `${on === name ? here : there} times` : `${value.toFixed(1)} times per frame`} on ${on}`;
+    const often = (value: number, passes: number) => (value > 0 && value < 0.1 ? `${passes} times in all` : `${value.toFixed(1)}`);
     // Little work is not the reason: then a timer gives the rhythm.
-    const work = first.loop && second.loop && kind === "loop" && Math.max(first.loop.work, second.loop.work) > Math.min(first.frameCycles, second.frameCycles) / 2 ? ` Its usual pass takes ${count(first.loop.work)} cycles on ${other} and ${count(second.loop.work)} on ${name}; a frame has ${count(first.frameCycles)} and ${count(second.frameCycles)}.` : "";
-    return [`${what} at ${place} came round ${often(rateThere, other)}, but ${often(rate, name)}.${work}`];
+    const work = first.loop && second.loop && kind === "loop" && Math.max(first.loop.work, second.loop.work) > Math.min(first.frameCycles, second.frameCycles) / 2 ? ` Its usual pass takes ${count(second.loop.work)} cycles; a frame has ${count(first.frameCycles)} and ${count(second.frameCycles)}.` : "";
+    return [`${what} ${place}, passes per frame: ${often(rateThere, there)} on ${other}, ${often(rate, here)} on ${name}.${work}`];
   }
   return [];
 }

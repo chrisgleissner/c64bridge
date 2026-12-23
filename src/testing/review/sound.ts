@@ -172,7 +172,7 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
   const clock = replay.timing.lines < 300 ? CLOCK.ntsc : CLOCK.pal;
   const { notes, voices, volume, muted } = follow(replay);
   const sounding = voices.flatMap((voice, index) => (voice.onsets > 0 && !(index === 2 && replay.readsVoice3) ? [{ voice, index }] : []));
-  if (sounding.length === 0) return { seen, looked: [], values: replay.sid.count === 0 ? ["SID not used"] : [] };
+  if (sounding.length === 0) return { seen, looked: [], values: [] };
   const register = (index: number, offset: number) => `$D4${hex2(index * 7 + offset)}`;
   if (volume === 0) see(60, `Voice ${ranges(sounding.map(({ index }) => index + 1))} is started, but the volume in $D418 stays 0: nothing is heard.`);
   else if (muted) see(56, `${times(muted.notes, "note")} ${muted.notes === 1 ? "is" : "are"} started while the volume is 0, since ${at(muted.pc, symbols)} set $D418 in frame ${replay.frameOf(muted.since)}.`);
@@ -184,7 +184,7 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
         : !voice.through ? index === 2 && (replay.io[0x417]! & 4) === 0 ? "bit 7 of $D418 switches it off" : "$D417 sends it through the filter, and $D418 chooses no filter mode (bits 4 to 6)" : undefined;
     if (silent) see(58, `${name} is started ${times(voice.onsets, "time")}, but cannot be heard: ${silent}.`);
     else if (voice.onsets === 1 && own.length >= 8) {
-      see(voice.sustain >> 4 === 0 ? 56 : 12, `${name} plays ${own.length} notes, but its gate (bit 0 of ${register(index, 4)}) is opened once and never closed, so the envelope starts only with the first one${voice.sustain >> 4 === 0 ? ", and with sustain 0 the others are silent" : ""}.`);
+      see(voice.sustain >> 4 === 0 ? 56 : 12, `${name} plays ${own.length} notes, but its gate (bit 0 of ${register(index, 4)}) is opened once and never closed, so only the first one has an envelope${voice.sustain >> 4 === 0 ? ", and with sustain 0 the others are silent" : ""}.`);
     }
     const quiet = (replay.last - voice.last) / replay.frameCycles;
     if (!replay.sid.full && voice.control & 1 && voice.sustain >> 4 > 0 && !silent && quiet > 200) see(14, `${name} sounds without a change since frame ${replay.frameOf(voice.last)}: its gate is still open.`);
@@ -192,15 +192,15 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
   const { wrong, open } = tuning(notes, clock);
   for (const { note, cents, count, voices: on } of wrong) {
     const nearest = Math.round(pitch(note.frequency, clock) - cents / 100);
-    see(57, `Voice ${ranges([...on].map((voice) => voice + 1))}: frequency $${hex4(note.frequency)} ${times(count, "time")}, first in frame ${replay.frameOf(note.from)} (written at ${at(note.pc, symbols)}). It is ${Math.abs(Math.round(cents))} cents ${cents > 0 ? "above" : "below"} ${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12)} of the scale that the other notes have.`);
+    see(57, `Voice ${ranges([...on].map((voice) => voice + 1))}: frequency $${hex4(note.frequency)} ${times(count, "time")}, first in frame ${replay.frameOf(note.from)} (written at ${at(note.pc, symbols)}). That is ${Math.abs(Math.round(cents))} cents ${cents > 0 ? "above" : "below"} ${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12)} of the scale that the other notes have.`);
   }
   const uneven = unevenCalls(replay);
   const tempo = uneven ? undefined : unclocked(replay);
-  if (uneven) see(54, `The main program writes to the SID at intervals from ${uneven.from.toFixed(1)} to ${uneven.to.toFixed(1)} frames; a tune played like this has an uneven tempo.`);
-  if (tempo) see(54, `The main program starts notes ${tempo.from.toFixed(1)} to ${tempo.to.toFixed(1)} frames apart (${times(tempo.notes, "note")}, at ${at(tempo.pc, symbols)}) and looks at no raster line, interrupt or timer; a tune played like this has an uneven tempo.`);
+  if (uneven) see(54, `The main program writes to the SID at intervals from ${uneven.from.toFixed(1)} to ${uneven.to.toFixed(1)} frames.`);
+  if (tempo) see(54, `The main program starts notes ${tempo.from.toFixed(1)} to ${tempo.to.toFixed(1)} frames apart (${times(tempo.notes, "note")}, at ${at(tempo.pc, symbols)}) and looks at no raster line, interrupt or timer.`);
   const compared = [...new Set(notes.map(({ voice }) => voice))].filter((voice) => !open.includes(voice));
   return {
     seen, looked: ["voices", ...(compared.length > 0 ? [`tuning of voice ${ranges(compared.map((voice) => voice + 1))}`] : [])],
-    values: [`SID voice ${ranges(sounding.map(({ index }) => index + 1))}${notes.length > 0 ? ` with ${times(notes.length, "held note")}` : ""}`],
+    values: [`${times(notes.length, "held note")} on voice ${ranges(sounding.map(({ index }) => index + 1))}`],
   };
 }

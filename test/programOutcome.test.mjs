@@ -49,7 +49,7 @@ ok:`, { data: "pass: !byte 0\ntable: !byte 1, 2, 3, 4, 5, 6, 7, 8" });
 
 test("[A:TOOL-110] a main loop that hangs is a fault, also while the interrupt goes on", () => {
   const { summary, faults } = outcome(SEARCH(""), 100);
-  assert.match(summary, /^99 frames \(PAL\): the program hangs since frame [56]\d, after 60 passes of its main loop at w \(\$C0[0-9A-F]{2}\); its interrupt handler irq \(\$C0[0-9A-F]{2}\) came 100 times, to the end\.$/);
+  assert.match(summary, /^99 frames \(PAL\): the program hangs since frame [56]\d, after 60 passes of its main loop at w \(\$C0[0-9A-F]{2}\); its interrupt irq \(\$C0[0-9A-F]{2}\) came 100 times, to the end\.$/);
   assert.match(faults, /^The loop from find \(\$C0[0-9A-F]{2}\) to find\+\d \(\$C0[0-9A-F]{2}\) never ends: nothing that it tests changes any more\./);
   // The same loop with its count ends, or runs on through the memory; it is no hang.
   assert.doesNotMatch(outcome(SEARCH(" dex\n bmi ok\n"), 100).summary, /hangs/);
@@ -66,15 +66,15 @@ test("[A:TOOL-110] a hang in the start-up and one in the interrupt handler are n
 
 test("a last pass that is longer than all before is not called a loop that runs to the end", () => {
   const { summary, faults } = outcome(FRAME(" inc pass\n lda pass\n cmp #60\n bne ok\nlong: inc $c200\n bne long\n inc $c201\n jmp long\nok:", { data: "pass: !byte 0" }), 90);
-  assert.match(summary, /^89 frames \(PAL\): the main loop at w .* came round 60 times, once per frame, the last time in frame [56]\d\.$/);
+  assert.match(summary, /^89 frames \(PAL\): the main loop at w .* ran 60 times, once per frame, the last time in frame [56]\d\.$/);
   assert.equal(faults, "");
 });
 
 test("a program that waits or rests on purpose does not hang", () => {
   const calm = (source, summary, frames = 80) => { const result = outcome(source, frames); assert.match(result.summary, summary); assert.equal(result.faults, ""); };
-  calm(FRAME("", { main: "r: jmp r" }), /since frame 0 the main program rests at r \(\$C0[0-9A-F]{2}\), a jump to itself; its interrupt handler irq/);
-  for (const main of ["r: clc\n bcc r", "r: lda #0\n beq r", "r: nop\n jmp r"]) calm(FRAME("", { main }), /since frame 0 the main program only repeats the loop from r .* with the same values each time/);
-  calm(FRAME("", { main: "r: bne r" }), /since frame 0 the main program rests at r /);
+  calm(FRAME("", { main: "r: jmp r" }), /the main program rests at r \(\$C0[0-9A-F]{2}\) since frame 0; its interrupt irq/);
+  for (const main of ["r: clc\n bcc r", "r: lda #0\n beq r", "r: nop\n jmp r"]) calm(FRAME("", { main }), /the main program only repeats the same loop, r .* to r.*, since frame 0/);
+  calm(FRAME("", { main: "r: bne r" }), /the main program rests at r .* since frame 0/);
   // A variable that the interrupt handler can change, although it never did.
   calm(FRAME("", { main: "r: lda go\n beq r", irq: " lda $dc00\n and #16\n bne i\n inc go\ni:", data: "go: !byte 0" }), /the program waits at r \(\$C0[0-9A-F]{2}\) and looks at go \(\$C0[0-9A-F]{2}\) since frame 0/);
   // Nor is it known where a store through a pointer goes.
@@ -97,7 +97,7 @@ test("an unwanted end of a running loop is a fault, one after an input or of a s
   const report = (more) => reportRun({ replay, diagnoses: [], pictures: [], symbols: input.symbols, ...more });
   replay.returned = { cycle: replay.last, from: 0xc030 };
   const { summary, faults } = report({});
-  assert.match(summary, /^The program returned to BASIC in frame 1\d\d \(PAL\), from .*\$C030\); its interrupt handler irq .* goes on\.$/);
+  assert.match(summary, /^The program returned to BASIC in frame 1\d\d \(PAL\), from .*\$C030\); its interrupt irq .* goes on\.$/);
   assert.match(faults.join(), /^The main loop at w \(\$C0[0-9A-F]{2}\) ended after 1\d\d passes without an input: .*\$C030\) returned to BASIC\.$/);
   assert.deepEqual(report({ played: replay.completed - 10 }).faults, []);
   assert.deepEqual(report({ played: Number.POSITIVE_INFINITY }).faults, []);
@@ -150,7 +150,7 @@ text: !fill 40, 1`;
 test("code in the RAM below a ROM that is switched off is code of the program", () => {
   const seen = (...how) => judged(FLICKER(...how), 60).report.seen.map((text) => text.replace(/\$[0-9A-F]{4}/g, "#"));
   const [text] = seen("$9000", "$37");
-  assert.match(text, /^In \d+ frames the characters that c .* overwrites are drawn again only after the beam has passed them/);
+  assert.match(text, /^Text: c .* erases 40 characters, which are drawn again only after the beam has passed them/);
   assert.deepEqual(seen("$a000", "$36"), seen("$9000", "$37"));
 });
 
@@ -211,4 +211,13 @@ irq2: txs
   assert.match(summary, /^The program crashed with BRK in frame \d+ \(PAL\)\.$/);
   assert.match(faults, /BRK at bad \(\$C0[0-9A-F]{2}\).* took it for an interrupt, because it does not test the B flag/);
   assert.equal(outcome(source.replace("bad: !byte 0", "bad: nop"), 80).faults, "");
+});
+
+test("a main loop that runs more than once in the awaited line is counted with every pass", () => {
+  const { report } = judged("*=$c000\nstart: lda #$1b\n sta $d011\nmain: lda #251\nw: cmp $d012\n bne w\n inc $c100\n jmp main", 60);
+  const passes = Number(/ ran (\d+) times, to the end\.$/.exec(report.summary)?.[1]);
+  assert.ok(passes > 100, report.summary);
+  assert.match(report.seen.join("\n"), /^The main loop runs more than once in \d+ frames, first in frame 25: it is back at its wait w \(\$C007\) while the awaited line still goes by\.$/m);
+  // A pass that is shorter than a raster line, and waits then.
+  assert.match(outcome(FRAME(""), 60).summary, /the main loop at w \(\$C0[0-9A-F]{2}\) ran (?:59|60) times, once per frame, to the end\.$/);
 });

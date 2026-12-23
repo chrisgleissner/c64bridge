@@ -312,7 +312,7 @@ test("the report names the source line once, and stays below its limit", () => {
   const text = reportText(report, ["Pictures: end."]);
   assert.match(text, /^S\.\nFault: fault 0 .*\.\.\.\n/);
   assert.equal(text.match(/^Fault: /gm).length, 4);
-  assert.match(text, /\nAnd 2 more\.\nMeasured, wanted or not:\n- thing 0\.\n(?:- thing \d\.\n){4}And 4 more\.\nLooked at: all\.\nPictures: end\.$/);
+  assert.match(text, /\nAnd 2 more\.\nMay be wanted:\n- thing 0\.\n(?:- thing \d\.\n){4}And 4 more\.\nLooked at: all\.\nPictures: end\.$/);
   assert.ok(text.length <= 1800, `${text.length} characters`);
 });
 
@@ -320,8 +320,8 @@ test("what an earlier report has explained is only named", () => {
   const known = new Set();
   const report = (faults, seen) => reportText({ summary: "S.", faults, seen, measured: "" }, [], known);
   const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) comes round every frame, but ${count} passes took longer, first in frame ${count}0; ${"and so on ".repeat(10)}`;
-  assert.match(report([late(3)], ["Voice 1 is out of tune: 5."]), /^S\.\nFault: The main loop .*and so on .*\nMeasured, wanted or not:\n- Voice 1 is out of tune: 5\.$/);
-  assert.match(report([late(5)], ["Voice 2 is out of tune: 5."]), /^S\.\nFault: as before: The main loop \(wait at w .{20,80}\.\nMeasured, wanted or not:\n- Voice 2 is out of tune: 5\.$/);
+  assert.match(report([late(3)], ["Voice 1 is out of tune: 5."]), /^S\.\nFault: The main loop .*and so on .*\nMay be wanted:\n- Voice 1 is out of tune: 5\.$/);
+  assert.match(report([late(5)], ["Voice 2 is out of tune: 5."]), /^S\.\nFault: as before: The main loop \(wait at w .{20,80}\.\nMay be wanted:\n- Voice 2 is out of tune: 5\.$/);
 });
 
 test("the horizontal blank hides a colour change, and the window hides the border", () => {

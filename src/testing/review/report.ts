@@ -127,20 +127,14 @@ export function reportRun(input: ReportInput): RunReport {
     ...parts.flatMap(({ seen }) => seen).filter(({ text }) => !drift || !text.startsWith("The stack grows: its pointer")),
     ...(last && oneColour(last.picture) ? [{ weight: 70, text: "The last picture is one colour." }] : []),
   ];
-  // One place is named once.
+  // What a fault has named is not named again.
   const named = new Set(faults.flatMap((text) => [...addresses(text)].slice(0, 1)));
-  const seen = observations.sort((one, other) => other.weight - one.weight).filter(({ text }) => {
-    const [first] = addresses(text.replace(/\(?\$D[0-9A-F]{3}\)?/g, ""));
-    if (first === undefined) return true;
-    const known = named.has(first);
-    named.add(first);
-    return !known;
-  });
+  const seen = observations.sort((one, other) => other.weight - one.weight).filter(({ text }) => !named.has([...addresses(text)][0] ?? ""));
   const met = (input.expectations ?? 0) - failures.length;
   const values = [...(replay.gap ? ["some instructions were not seen"] : []), ...(loads === undefined ? [] : [loads]), ...parts.flatMap((part) => part.values), ...(met > 0 ? [`${times(met, "expectation")} met`] : [])];
   return {
     summary: lines(`${outcome.text}${left}`), faults: faults.map(lines), seen: seen.map(({ text }) => lines(text)),
-    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` Values: ${values.join("; ")}.` : ""}`,
+    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}`,
     activity: placed(activityOf(replay, symbols), input.lineOf),
   };
 }
@@ -197,7 +191,7 @@ export function reportText({ summary, faults, seen, measured }: RunReport, extra
   const more = (all: readonly string[], most: number) => all.length > most ? [`And ${count(all.length - most)} more.`] : [];
   return [
     summary, ...faults.slice(0, MOST_FAULTS).map(line("Fault: ")), ...more(faults, MOST_FAULTS),
-    ...(seen.length > 0 ? ["Measured, wanted or not:", ...seen.slice(0, MOST_SEEN).map(line("- ")), ...more(seen, MOST_SEEN)] : []),
+    ...(seen.length > 0 ? ["May be wanted:", ...seen.slice(0, MOST_SEEN).map(line("- ")), ...more(seen, MOST_SEEN)] : []),
     ...(measured ? [measured] : []), ...extra,
   ].join("\n");
 }

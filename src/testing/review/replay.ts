@@ -863,6 +863,8 @@ export class Replay {
     this.waitsForKey = this.ram[start] === JSR;
     let wait = this.waits.get(start);
     if (!wait) { wait = { start, end: 0, since: 0, left: [], came: [], sp: [], again: [] }; this.waits.set(start, wait); }
+    // This time it waits, so the awaited moment was over when the program came back.
+    if (wait.again.length > 0 && wait.again[wait.again.length - 1]! > (wait.left[wait.left.length - 1] ?? 0)) wait.again.pop();
     // `BIT $D011, BPL w, LDA $D012, CMP #44, BNE w` is one wait with two jumps to its start.
     wait.end = this.waitEnd = Math.max(wait.end, pc + SIZE[this.op]! - 1);
     wait.since = this.last;

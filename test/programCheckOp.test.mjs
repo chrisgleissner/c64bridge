@@ -45,7 +45,7 @@ test("[A:TOOL-110] run_and_check answers with one short text and one image, and 
   const { bad } = CHECKED.torn_sprite;
   const { result, text } = await check(bad, { program: bad, frames: 60 });
   assert.equal(result.isError ?? false, false, text);
-  assert.match(text, /^60 frames \(PAL\): the main loop at \S+ \(\$C0[0-9A-F]{2}, line \d+\) came round \d+ times, once per frame, to the end\.\n/);
+  assert.match(text, /^60 frames \(PAL\): the main loop at \S+ \(\$C0[0-9A-F]{2}, line \d+\) ran \d+ times, once per frame, to the end\.\n/);
   // The line of the store in the source.
   const line = bad.split("\n").findIndex((row) => row.startsWith("mv:")) + 1;
   assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
@@ -55,13 +55,13 @@ test("[A:TOOL-110] run_and_check answers with one short text and one image, and 
   for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
   // A report on source text explains what it names, whatever the call before was about: it may be another program.
   const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
-  assert.match(again.text, /\n- Sprite 0: in \d+ frames mv /);
+  assert.match(again.text, /\n- Sprite 0: mv /);
   assert.doesNotMatch(again.text, /as before/);
   // The second report on the same file names the thing and its place, and does not explain it again.
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-again-")), "torn.asm");
   fs.writeFileSync(file, bad);
-  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n- Sprite 0: in \d+ frames mv /);
-  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\n- as before: Sprite 0: in \\d+ frames mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
+  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n- Sprite 0: mv /);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\n- as before: Sprite 0: mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.equal(Buffer.from(again.result.content[1].data, "base64").subarray(1, 4).toString(), "PNG", "a zoom without a height shows one line");
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);

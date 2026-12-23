@@ -619,7 +619,7 @@ text: !scr "score 001200   lives 3   level 7 bonus 9"
 export const WRONG = {
   "lanes that move the characters from the old position": {
     source: lanes({ fits: false }),
-    seen: /^Row 5: 1 pixel per frame, but 7 pixels in \d+ frames \(first in frame \d+\): the fine scroll \(\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) did not change between the same two pictures\.$/m,
+    seen: /^Row 5: 1 pixel per frame, but 7 pixels in \d+ frames \(first in frame \d+\): the fine scroll \(\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) do not change together\.$/m,
   },
   "a road whose rows move a picture late": {
     source: road({ late: true }),
@@ -631,11 +631,11 @@ export const WRONG = {
   }])),
   "a scroller that is copied under the beam": {
     source: scroller({ move: FORWARD(2), line: 122 }),
-    seen: /^In \d+ frames the beam reads row 10.* while cp\+\d \(\$C0[0-9A-F]{2}\) moves the characters \(line 131, first in frame \d+\)/m,
+    seen: /^Row 10.*: cp\+\d \(\$C0[0-9A-F]{2}\) moves the characters while the beam reads them, in \d+ frames \(first in frame \d+: line 131\)/m,
   },
   "one wrong note that the tune plays all the time": {
     source: music({ notes: ONE_WRONG }), frames: 300,
-    seen: /^Voice 1 to 2: frequency \$1550 \d+ times, first in frame \d+ \(written at play\+\d+ .*\)\. It is 4\d cents below E-4 of the scale/m,
+    seen: /^Voice 1 to 2: frequency \$1550 \d+ times, first in frame \d+ \(written at play\+\d+ .*\)\. That is 4\d cents below E-4 of the scale/m,
   },
   "a BRK that the interrupt handler takes for an interrupt": {
     source: NO_KERNAL("bad: ldx #3\n stx $d021\n brk\n brk\n brk\n jmp bad"),
@@ -649,7 +649,7 @@ export const WRONG = {
   },
   "a raster line that an interrupt hides": {
     source: `*=$c000\nstart: sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n lda #$1b\n sta $d011\n cli\nmain: lda #251\nw: cmp $d012\n bne w\n inc $0400\nw2: cmp $d012\n beq w2\n jmp main\nirq: ldx #100\nd: dex\n bne d\n jmp $ea31`,
-    seen: /^\d+ passes of the main loop came a frame later, first in frame \d+: the interrupt at irq \(\$C0[0-9A-F]{2}\) ran while line 251 went by, for which the wait at w \(\$C0[0-9A-F]{2}\) looks\.$/m,
+    seen: /^Main loop: \d+ passes came a frame later, first in frame \d+: the interrupt irq \(\$C0[0-9A-F]{2}\) ran while line 251 went by, which the wait at w \(\$C0[0-9A-F]{2}\) looks for\.$/m,
   },
 };
 
