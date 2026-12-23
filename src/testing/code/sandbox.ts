@@ -75,9 +75,11 @@ const PRELUDE = `(outerAsk, slot) => {
 // An error of the process around this context, for example when the stack is full, must not come into the hands of the code.
 const ask = (text) => { try { return outerAsk(text); } catch { throw new Error("the message could not be sent"); } };
 const { parse, stringify } = JSON;
+// The code can replace the names of its context.
+const Bytes = Uint8Array;
 const DIRECTIONS = { up: 1, down: 2, left: 4, right: 8, fire: 16 };
 const ERRORS = { TypeError, RangeError, Error };
-const memory = new Uint8Array(0x21000);
+const memory = new Bytes(0x21000);
 slot(memory);
 const labels = Object.create(null);
 let state = { frame: 0 };
@@ -189,7 +191,7 @@ let pixels, pixelsOf;
 const drawn = () => {
   const { x, y, width, height, id } = picture();
   looked.picture = true;
-  if (pixelsOf !== id) { pixels = new Uint8Array(width * height); slot(pixels); pixelsOf = id; }
+  if (pixelsOf !== id) { pixels = new Bytes(width * height); slot(pixels); pixelsOf = id; }
   return { x, y, width, height, pixels };
 };
 const inside = (value, from, size, name) => Number.isInteger(value) && value >= from && value < from + size ? value - from : fail(name + " " + show(value) + " is outside of the picture, which has " + name + " " + from + " to " + (from + size - 1), "RangeError");
@@ -275,7 +277,10 @@ function main(): void {
   let picture: Buffer | undefined;
   // The arrays belong to the context: their own `set` could be a function of the code.
   const { set } = Uint8Array.prototype;
-  const slot = (target: Uint8Array) => { if (!memory) memory = target; else if (picture) set.call(target, picture); };
+  // An error of this realm would be a way out of the context.
+  const slot = (target: Uint8Array): void => {
+    try { if (!memory) memory = target; else if (picture) set.call(target, picture); } catch { /* the code gets no picture */ }
+  };
   let over = false;
   const ask = (json: string): string => {
     const { op } = JSON.parse(json) as { op: string };

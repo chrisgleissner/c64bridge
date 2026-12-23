@@ -7,6 +7,7 @@ import http from "node:http";
 import { promisify } from "node:util";
 import { CodeProcess, isolation } from "../src/testing/code/codeProcess.js";
 import { differences } from "../src/testing/code/logDiff.js";
+import { processAlive } from "./helpers/processAlive.mjs";
 
 const PAGE = 256;
 const LABELS = { count: 0x10, score: 0x2000, irq: 0xc100, "$D020": 0xd020 };
@@ -37,6 +38,32 @@ async function play(code, { limits, serve = () => undefined, signal } = {}) {
     await child.close();
   }
 }
+
+test("code that replaces the arrays of its context gets no error of the outer realm", async () => {
+  const { end } = await play(`Uint8Array = function () { return {}; };
+    let outer = false;
+    try { pixel(24, 51); } catch (error) { outer = !(error instanceof Error); }
+    return outer;`, { serve: ({ op }, { state, child }) => {
+      if (op !== "picture") return undefined;
+      child.answer({ state: state(), pages: [], image: { x: 0, y: 0, width: 400, height: 300, id: 1 } }, Buffer.alloc(120_000, 5));
+      return false;
+    } });
+  assert.equal(end.op, "done", end.message);
+  assert.match(JSON.stringify(end), /false/, "an error of the outer realm reached the code");
+});
+
+test("a message that cannot be read ends the run, not the server", async () => {
+  for (const bytes of [Buffer.from([4, 0, 0, 0, 0, 0, 0, 0, 65, 65, 65, 65]), Buffer.from([4, 0, 0, 0, 0, 0, 0, 0, 110, 117, 108, 108]), Buffer.from([255, 255, 255, 255, 0, 0, 0, 0])]) {
+    const child = new CodeProcess("run(1);");
+    try {
+      assert.equal((await child.next()).op, "ready");
+      child.child.stdout.emit("data", bytes);
+      const end = await child.next();
+      assert.equal(end.op, "failed");
+      assert.match(end.message, /cannot be read/);
+    } finally { await child.close(); }
+  }
+});
 
 test("the code runs from top to bottom, keeps its variables, logs with the frame and gives a result", async () => {
   const { end, log, asked } = await play(`
@@ -298,7 +325,7 @@ test("the process ends with a server that was killed", async () => {
     const child = new CodeProcess("run(1);"); await child.next(); console.log(child.child.pid); setInterval(() => {}, 1000);`;
   const server = spawn("node", ["--import", new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href, "--input-type=module", "--eval", script], { stdio: ["ignore", "pipe", "inherit"], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
   const pid = Number(String(await new Promise((resolve) => { server.stdout.once("data", resolve); })));
-  const runs = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const runs = () => processAlive(pid);
   assert.ok(pid > 0 && runs());
   server.kill("SIGKILL");
   for (let waited = 0; runs() && waited < 100; waited += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });

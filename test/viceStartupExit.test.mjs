@@ -7,16 +7,9 @@ import path from "node:path";
 import { stopManagedViceProcessesSync } from "../src/device.js";
 import { startViceProcess } from "../src/vice/process.js";
 import { createConnectedClient } from "./helpers/mcpTestClient.mjs";
+import { processAlive as alive } from "./helpers/processAlive.mjs";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/**
- * True while the process runs. A process that has ended stays as a zombie until its parent collects it, and signal 0 still
- * reaches it. The server has ended by then, so PID 1 is the parent, and PID 1 of a container without an init collects nothing.
- */
-const alive = (pid) => {
-  try { process.kill(pid, 0); } catch { return false; }
-  try { return !/^\d+ \(.*\) Z /s.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return !fs.existsSync("/proc/self/stat"); }
-};
 
 async function until(what, probe, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;

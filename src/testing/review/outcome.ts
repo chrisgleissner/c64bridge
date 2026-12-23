@@ -11,6 +11,8 @@ export interface Outcome {
   readonly text: string;
   /** What is wrong with it, whatever the program wants. */
   readonly fault?: string;
+  /** What diagnose calls the reason for the fault. */
+  readonly cause?: string;
   /** The program goes on in a loop that came round again and again. */
   readonly turns?: true;
 }
@@ -25,6 +27,9 @@ const FOREVER = 10;
 const SEEN = 0.5;
 /** Frames after which a main program that has left its memory for a place without code does not come back. */
 const AWAY = 20;
+/** So many interrupts one behind the other, with less than this number of cycles between them, leave the main program no time. */
+const AT_ONCE = 100;
+const NO_TIME = 20;
 const JSR = 0x20;
 const SETS_FLAG = new Set([0x18, 0x38, 0xb8]);
 const LOADS = new Set([0xa9, 0xa2, 0xa0]);
@@ -45,6 +50,23 @@ function rhythm(replay: Replay, { left, again }: WaitRecord): string {
 
 /** The program's own interrupt handlers that came in the last frames. */
 const working = ({ handlers, last, frameCycles }: Replay): HandlerRecord[] => [...handlers.values()].filter(({ system, starts }) => !system && last - starts[starts.length - 1]! < GONE * frameCycles);
+
+/**
+ * An interrupt that comes again as soon as its handler has ended, so that the main program has executed nothing for many frames.
+ * `since`: the last instruction of the main program.
+ */
+function starved(replay: Replay): { handler: HandlerRecord; since: number } | undefined {
+  const { last, frameCycles } = replay;
+  const handler = working(replay)[0];
+  if (!handler) return undefined;
+  const { starts, ends } = handler;
+  const first = Math.max(1, starts.length - AT_ONCE);
+  if (starts.length - first < AT_ONCE - 1 || last - starts[first]! > GONE * frameCycles) return undefined;
+  for (let index = first; index < starts.length; index += 1) if (!(starts[index]! - ends[index - 1]! < NO_TIME)) return undefined;
+  let since = replay.first;
+  for (const cycle of replay.lastRun) if (cycle > since) since = cycle;
+  return last - since > GONE * frameCycles ? { handler, since } : undefined;
+}
 
 /** What the loop at `wait` looks at. It can turn there on purpose, with all work in interrupts. */
 function waitsFor(replay: Replay, wait: WaitRecord, symbols: Symbols): string {
@@ -136,6 +158,15 @@ export function outcomeOf(replay: Replay, symbols: Symbols, { played = Number.NE
   }
   if (left?.unknown && last - left.cycle > AWAY * frameCycles) {
     return { text: `${frames}: the program left its memory in frame ${frameAt(replay, left.cycle)} and never came back`, fault: `${place(left.pc)} went to ${place(left.to)}, where nothing was loaded or written.` };
+  }
+  const without = starved(replay);
+  if (without) {
+    const irq = at(without.handler.pc, symbols);
+    return {
+      text: `${frames}: the main program stands still since frame ${frameAt(replay, without.since)}${passes ? `, after ${passes}` : ""}, because its interrupt ${irq} takes all the time`,
+      fault: `${irq} starts again as soon as it has ended, ${times(without.handler.starts.length, "time")}.`,
+      cause: "irq_not_acknowledged",
+    };
   }
   const beam = waitsForNoLine(replay, symbols);
   if (beam) return { text: `${frames}: the program hangs since frame ${frameAt(replay, beam.since)}${passes ? `, after ${passes}` : ""}`, fault: `${beam.text[0]!.toUpperCase()}${beam.text.slice(1)}` };

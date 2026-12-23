@@ -109,11 +109,12 @@ export function reportRun(input: ReportInput): RunReport {
   const all = diagnosed(input.diagnoses);
   const error = replay.returned && all.find(({ kind }) => kind === "basic_error")?.text;
   const outcome = outcomeOf(replay, symbols, { ...(input.played === undefined ? {} : { played: input.played }), ...(error === undefined ? {} : { error: error.split(":")[0]! }) });
-  const loop = outcome.turns ? undefined : all.find(({ kind }) => LOOPS.includes(kind));
+  const loop = outcome.turns ? undefined : all.find(({ kind }) => outcome.cause === undefined ? LOOPS.includes(kind) : kind === outcome.cause);
   const faults = [
     ...(replay.end && replay.end.kind !== "reset" ? crash(input, all) : []),
     ...(error === undefined ? [] : [error]),
-    ...(outcome.fault === undefined ? [] : [`${outcome.fault}${loop && replay.returned === undefined ? ` ${withoutAdvice(loop.text)}` : ""}`]),
+    // With its cause, diagnose says the same and why.
+    ...(outcome.fault === undefined ? [] : [outcome.cause && loop ? withoutAdvice(loop.text) : `${outcome.fault}${loop && replay.returned === undefined ? ` ${withoutAdvice(loop.text)}` : ""}`]),
     ...(replay.overflow ? [`The stack is full in frame ${frameAt(replay, replay.overflow.cycle)}: the push at ${at(replay.overflow.pc, symbols)} goes over its end and overwrites the oldest entries.`] : []),
     ...failures,
   ];

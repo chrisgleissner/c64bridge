@@ -228,3 +228,11 @@ test("a main loop that runs more than once in the awaited line is counted with e
   // A pass that is shorter than a raster line, and waits then.
   assert.match(outcome(FRAME(""), 60).summary, /the main loop at w \(\$C0[0-9A-F]{2}\) ran (?:59|60) times, once per frame, to the end\.$/);
 });
+
+test("[A:TOOL-110] an interrupt that nobody acknowledges leaves the main program no time, and that is a fault", () => {
+  const program = (ack) => FRAME(" inc $0400", { main: "" }).replace(" lda #1\n sta $d019\n", ack).replace("irq: lda #1\n sta $d019\n", `irq: ${ack}`);
+  const { summary, faults } = outcome(program(""), 200);
+  assert.match(summary, /^199 frames \(PAL\): the main program stands still since frame [01], because its interrupt irq \(\$C0[0-9A-F]{2}\) takes all the time\.$/);
+  assert.match(faults, /^The IRQ handler irq \(\$C0[0-9A-F]{2}\) is entered again right after its RTI .* The interrupt is not acknowledged: it never writes \$D019 \(VIC\)\.$/);
+  assert.equal(outcome(program("lda #1\n sta $d019\n"), 200).faults, "");
+});

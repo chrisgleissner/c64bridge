@@ -63,6 +63,8 @@ const HEAP_MB = 256;
 /** Arrays of bytes are not in the heap. */
 const MOST_BYTES = 1024 * 1024 * 1024;
 const MOST_LOG = 4 * 1024 * 1024;
+/** A message of the code process; the log is cut only after it has come. */
+const MOST_MESSAGE = 64 * 1024 * 1024;
 const LONGEST_LINE = 4_000;
 
 /** Under Bun the code runs on the Node.js of the computer, because Bun has no permission model. */
@@ -92,6 +94,7 @@ export class CodeProcess {
   private logged = 0;
   private readonly child: ChildProcess;
   private pending: Buffer = Buffer.alloc(0);
+  private unreadable = false;
   private readonly messages: CodeRequest[] = [];
   private wake: (() => void) | undefined;
   private ended: string | undefined;
@@ -186,19 +189,29 @@ export class CodeProcess {
     this.wake?.();
   }
 
+  /** What comes from the process is the word of the code, should it ever get out of its context: it may end the run, not the server. */
   private receive(chunk: Buffer): void {
+    if (this.unreadable) return;
     this.pending = this.pending.length === 0 ? chunk : Buffer.concat([this.pending, chunk]);
-    while (this.pending.length >= 8) {
-      const length = this.pending.readUInt32LE(0);
-      if (this.pending.length < 8 + length) return;
-      const message = JSON.parse(this.pending.toString("utf8", 8, 8 + length)) as { op: string; frame?: number; text?: string; message?: string; stack?: string; line?: number };
-      this.pending = this.pending.subarray(8 + length);
-      if (message.op === "log") this.keep({ frame: message.frame ?? 0, text: message.text ?? "" });
-      else {
-        this.messages.push(message.op === "stopped" ? this.stopped(message.line) : message.op === "failed" ? failed(message as { message: string; stack: string }) : message as CodeRequest);
-        this.started = true;
-        this.wake?.();
+    try {
+      while (this.pending.length >= 8) {
+        const length = this.pending.readUInt32LE(0);
+        if (length > MOST_MESSAGE) throw new RangeError("the message is too long");
+        if (this.pending.length < 8 + length) return;
+        const message = JSON.parse(this.pending.toString("utf8", 8, 8 + length)) as { op: string; frame?: number; text?: string; message?: string; stack?: string; line?: number };
+        this.pending = this.pending.subarray(8 + length);
+        if (message.op === "log") this.keep({ frame: message.frame ?? 0, text: message.text ?? "" });
+        else {
+          this.messages.push(message.op === "stopped" ? this.stopped(message.line) : message.op === "failed" ? failed(message as { message: string; stack: string }) : message as CodeRequest);
+          this.started = true;
+          this.wake?.();
+        }
       }
+    } catch {
+      this.unreadable = true;
+      this.pending = Buffer.alloc(0);
+      this.finish("the process of the code sent a message that cannot be read");
+      this.child.kill("SIGKILL");
     }
   }
 
