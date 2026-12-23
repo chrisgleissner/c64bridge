@@ -123,9 +123,6 @@ export interface StrayStore {
   readonly run: { readonly lowest: number };
 }
 
-/** An indexed store that began in the program and wrote behind its end. */
-export interface Overrun { readonly pc: number; readonly base: number; highest: number }
-
 /** A zero page address that the program stored and read again, and that the ROM changed in between. */
 export interface SharedByte { readonly address: number; readonly stored: number; readonly changed: number; readonly loaded: number; readonly cycle: number }
 
@@ -260,7 +257,6 @@ export class Replay {
   readonly strays = new Map<number, StrayStore>();
   readonly frames: FrameRecord[] = [];
   readonly torn: TornSprite[] = [];
-  readonly overruns = new Map<number, Overrun>();
   readonly shared = new Map<number, SharedByte>();
   /** $F5 and $F6 between a store and a read of the program, while the KERNAL looked for a key: with a key down it changes them. */
   readonly keyed = new Map<number, { readonly address: number; readonly stored: number; readonly loaded: number }>();
@@ -657,15 +653,7 @@ export class Replay {
       if (value !== before && this.executed[ea] !== 0) this.hitsCode(mode, base, ea, value, cycle, run);
     }
     if (ea < 0x100) this.zeroPage(ea, kind, value !== before, system);
-    else {
-      const { screen, image } = this;
-      if (ea >= screen.base && ea < screen.base + 1000) screen.write(ea, before, value, cycle, this.frame, system ? -1 : this.pc);
-      if (image && !system && ea >= image.end && base >= image.start && base < image.end && (mode === M_ABSX || mode === M_ABSY)) {
-        const known = this.overruns.get(this.pc);
-        if (!known) this.overruns.set(this.pc, { pc: this.pc, base, highest: ea });
-        else if (ea > known.highest) known.highest = ea;
-      }
-    }
+    else if (ea >= this.screen.base && ea < this.screen.base + 1000) this.screen.write(ea, before, value, cycle, this.frame, system ? -1 : this.pc);
     ram[ea] = value;
     this.writer[ea] = this.pc + 1;
   }

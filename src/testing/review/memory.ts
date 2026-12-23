@@ -35,8 +35,5 @@ export function lookAtMemory(replay: Replay, symbols: Symbols): Measurement {
   if (falling && !replay.end) {
     see(95, `The stack grows: its pointer fell from $${hex2(replay.frames[falling.from]!.sp)} in frame ${falling.from} to $${hex2(replay.frames[falling.to]!.sp)} in frame ${falling.to} and never came back: a push without a pull, or a JSR that is left with JMP.`);
   }
-  for (const { pc, base, highest } of [...replay.overruns.values()].slice(0, 1)) {
-    see(10, `The indexed store at ${at(pc, symbols)} begins at ${at(base, symbols)} in the program and writes behind its end, up to $${hex4(highest)}.`);
-  }
   return { seen, looked: ["stack", "stores into code"], values: [] };
 }
