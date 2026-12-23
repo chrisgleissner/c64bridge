@@ -11,7 +11,7 @@ import { programModule } from "../src/tools/registry/program.js";
 import { casesReport, planCases, readDisk } from "../src/tools/programCases.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
-import { CaseDisk, contentText, diskChanges } from "../src/testing/review/caseDisk.js";
+import { CaseDisk, contentText, diskChanges, readsToo } from "../src/testing/review/caseDisk.js";
 import { expects, KeyWatch, runCases } from "../src/testing/review/cases.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "../src/testing/review/keyboard.js";
 import { sweepRunFolders, withRunFolder } from "../src/testing/review/runFolder.js";
@@ -463,6 +463,11 @@ test("mistakes in the cases are named before an emulator starts", async () => {
   await refused({ cases: [{}], script: [] }, /script belongs into a call without cases, or into each case/);
   await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /cases\[0\]\.script\[0\]\.expect\.nolabel: "nolabel" is no label of the program/);
   await refused({ disk: { from: "a" } }, /from names a case/);
+  const d81 = path.join(scratch(), "big.d81");
+  fs.writeFileSync(d81, Buffer.alloc(819_200));
+  await refused({ cases: [{ script: [{ disk: d81 }] }] }, /the drive cannot read this kind of image, .*start with a disk of this kind/);
+  const kind = (extension) => ({ name: "x", bytes: Buffer.alloc(0), extension });
+  assert.deepEqual([[".d81", ".d64"], [".d71", ".d64"], [".g71", ".d71"], [".d81", ".d81"], [".d64", ".g64"], [".g64", ".d71"]].map(([first, other]) => readsToo(kind(first), kind(other))), [false, true, true, true, true, false]);
 });
 
 test("[A:TOOL-109] the example of cases in the help fits the program that it names", async () => {

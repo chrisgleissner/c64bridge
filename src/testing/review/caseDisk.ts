@@ -23,6 +23,12 @@ const PROTECTED = "AttachDevice8d0Readonly";
 /** Drives by the kind of image; a D64 and a G64 need a 1541 or its successor, which VICE has already. */
 const DRIVES: Readonly<Record<string, number>> = { ".d71": 1571, ".g71": 1571, ".d81": 1581 };
 
+/** Whether the drive that a case starts with `first` in reads `other`; a 1571 reads the disks of a 1541. */
+export function readsToo(first: DiskImage | undefined, other: DiskImage): boolean {
+  const [drive, wanted] = [DRIVES[first?.extension ?? ""], DRIVES[other.extension]];
+  return drive === wanted || (drive === 1571 && wanted === undefined);
+}
+
 interface Disk { readonly image: DiskImage; readonly file: string; now: Buffer; protected: boolean }
 
 /** The bytes of a file as text: letters of both cases, RETURN as a new line, "." for anything else. */

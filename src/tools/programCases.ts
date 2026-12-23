@@ -4,7 +4,7 @@ import { buildD64, fillDirectory, imageProblem, leaveBlocks } from "../disk/cbmD
 import { DISK_IMAGE_MAX_READ_BYTES, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
 import { expects, type CasePlan, type CaseResult, type FileTest } from "../testing/review/cases.js";
-import type { DiskState } from "../testing/review/caseDisk.js";
+import { readsToo, type DiskState } from "../testing/review/caseDisk.js";
 import { DISK_ACTIONS, parseScript, type DiskAction, type DiskImage, type ScriptStep } from "../testing/review/script.js";
 import { readInput, readSourceFiles, valid } from "./diskFiles.js";
 import { ToolValidationError } from "./errors.js";
@@ -101,6 +101,7 @@ export async function readSteps(steps: readonly StepSpec[], argument: string, dr
     const read = await readDisk(disk, place);
     if (!read.disk) return bad(place, "another disk needs image or files");
     if (read.state.removed || read.state.off) return bad(`${place}.state`, `a step takes the disk out with disk: "remove", and switches the drive off with disk: "off"`);
+    if (drive.from === undefined && !readsToo(drive.disk, read.disk)) return bad(place, "the drive cannot read this kind of image, because a step does not change the drive: start with a disk of this kind");
     // The same disk again is the one with what the program has written since.
     const same = known.get(JSON.stringify(disk)) ?? { ...read.disk, ...(read.state.protected ? { protected: true } : {}), name: typeof disk === "string" ? path.basename(disk) : "the other disk" };
     known.set(JSON.stringify(disk), same);
