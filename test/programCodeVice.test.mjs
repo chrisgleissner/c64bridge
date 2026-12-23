@@ -1,0 +1,136 @@
+// c64_program run_js on a real x64sc: that no frame is lost or counted twice, where the picture lies, and what the chips,
+// the KERNAL and the drive do, which programCode.test.mjs has only as a model. Skipped without VICE (see
+// test/helpers/knowledgeVice.mjs).
+import test from "#test/runner";
+import assert from "#test/assert";
+import { ViceBackend } from "../src/device.js";
+import { programModule } from "../src/tools/registry/program.js";
+import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
+
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** Calls the operation on emulators of its own. */
+async function call(vice, args, signal) {
+  const settings = { VICE_TEST_TARGET: "", VICE_BINARY: vice.binary, VICE_VISIBLE: "false", VICE_WARP: "true", VICE_ARGS: "-sounddev dummy -drive8type 1541", ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) };
+  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  try {
+    return await withViceLock(async () => {
+      const backend = new ViceBackend({ host: "127.0.0.1", port: 6653 });
+      const client = { viceRunsHere: async () => true, viceExclusiveMonitor: (fn) => backend.withExclusiveMonitor(fn), viceSecondEmulator: (options, fn) => backend.withSecondEmulator(options, fn) };
+      const result = await programModule.invoke("c64_program", { op: "run_js", ...args }, { client, rag: {}, logger: quiet, ...(signal ? { signal } : {}), platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
+      return { result, text: result.content[0].text, log: result.content[0].text.split("\n").filter((line) => /^\d+: /.test(line)).map((line) => line.replace(/^\d+: /, "")) };
+    });
+  } finally {
+    await ViceBackend.endAllSessions();
+    await ViceBackend.quitManagedProcesses(2_000);
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+}
+
+const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
+  const vice = gateVice(t);
+  if (vice) await fn((args, signal) => call(vice, args, signal));
+});
+
+/** Counts frames, shows a red band from line 100 on, and a white sprite at the first place of the text. */
+const BAND = `* = $c000
+start: sei
+  lda #$ff
+  ldx #62
+fill: sta $0340,x
+  dex
+  bpl fill
+  lda #13
+  sta $07f8
+  lda #24
+  sta $d000
+  lda #50
+  sta $d001
+  lda #1
+  sta $d027
+  sta $d015
+main: lda #100
+wait: cmp $d012
+  bne wait
+band: lda #2
+  sta $d020
+  lda #110
+till: cmp $d012
+  bne till
+  lda #6
+  sta $d020
+  inc count
+  jmp main
+count: .byte 0`;
+
+vicetest("every frame is counted once, with and without a function, and at an address", async (run) => {
+  const { log, text } = await run({ program: BAND, code: `
+    run(3);
+    let before = peek("count");
+    const passed = () => { const now = peek("count"), all = (now - before) & 255; before = now; return all; };
+    run(200); log(passed());
+    let wrong = 0;
+    run(300, () => { if (passed() !== 1) wrong += 1; });
+    log(wrong);
+    const lines = new Set();
+    let hits = 0;
+    at("band", (cpu) => { hits += 1; lines.add(cpu.line); });
+    run(100); at("band"); run(10);
+    log(hits, [...lines], passed(), frame);` });
+  assert.deepEqual(log, ["200", "0", "100 [100] 110 613"], text);
+});
+
+vicetest("the coordinates of the picture are those of sprites and raster lines on both standards", async (run) => {
+  const { text, result } = await run({ program: BAND, bothStandards: true, code: `
+    run(5);
+    const band = column(360), at = band.findIndex(([, colour]) => colour === 2);
+    log(band[at][0], band[at + 1][0], band[at + 1][1]);
+    log(pixel(23, 51) === 1, pixel(24, 51), pixel(47, 71), pixel(48, 51) === 1, pixel(24, 72) === 1);
+    log(row(60)[1][0], picture().pixels.length === picture().width * picture().height);
+    shot("band");` });
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /The logs have the same 3 lines, in the same frames\./, text);
+  assert.match(text, /pal-band\.png, .*ntsc-band\.png/);
+});
+
+vicetest("chips, port of the CPU, joystick and SID are what the program would see", async (run) => {
+  const { log, text } = await run({ program: BAND, code: `
+    run(2);
+    poke("$D418", 0x1f); poke(0xd021, 0xf5); poke(0xc800, [1, 2]);
+    log(peek("$D418"), peek(0xd021), word(0xc800), peek(1).toString(16));
+    joy2("fire left"); run(1); log(peek(0xdc00) & 31);
+    joy2(""); run(1); log(peek(0xdc00) & 31, peek("start") === 0x78);
+    const { line, cycle, sp, pc } = cpu();
+    log(line < 2, cycle < 63, sp > 0xf0, pc > 0xc000);` });
+  assert.deepEqual(log, ["31 5 513 37", "11", "31 true", "true true true true"], text);
+});
+
+vicetest("keys reach a BASIC program, a disk takes its file, and a reset starts it again", async (run) => {
+  const { log, text } = await run({ disk: { files: [] }, program: '10 INPUT "NAME";N$\n20 PRINT "HELLO ";N$\n30 OPEN 2,8,2,N$+",S,W"\n40 PRINT#2,"X"\n50 CLOSE 2\n60 PRINT "DONE"', code: `
+    type("ada{RETURN}");
+    log(run(1500, () => screen().includes("DONE")), screen().split("\\n").find((line) => line.includes("HELLO")));
+    reset();
+    log(frame, run(100, () => screen().includes("NAME?")), screen().includes("HELLO"));` });
+  assert.deepEqual(log, ["true HELLO ADA", "0 true false"], text);
+  assert.match(text, /\nDisk: \+ "ADA" \(SEQ, 1 block\)\.$/);
+});
+
+vicetest("a BRK and a JAM end the run with their place, whether the code looks at each frame or not", async (run) => {
+  for (const step of ["run(200)", "run(200, () => {})"]) {
+    const crash = await run({ program: BAND.replace("inc count", "inc count\n  lda count\n  cmp #20\n  beq bad").replace("count: ", "bad: brk\ncount: "), code: `${step};\nlog("no");` });
+    assert.match(crash.text, /^Ran (19|20|21) frames .*\nStopped in frame (19|20|21): the program crashed in frame \2: BRK at bad \(\$C0/, crash.text);
+    const halt = await run({ program: BAND.replace("inc count", "inc count\n  lda count\n  cmp #20\n  beq bad").replace("count: ", "bad: .byte 2\ncount: "), code: `${step};\nlog("no");` });
+    assert.match(halt.text, /the CPU halted at a JAM opcode at bad \(\$C0/, halt.text);
+  }
+});
+
+vicetest("two versions of a program are compared, and a cancelled call leaves nothing", async (run) => {
+  const { text } = await run({ program: BAND, compare: BAND.replace("#110", "#112"), code: "run(3); log('band', column(360)); log('count', peek('count'));" });
+  assert.match(text, /^Ran first and second: 3 frames each, .*\nThe logs differ in 1 of 2 lines \(- first, \+ second; frame: text\):\n- 3: band .*\[110,6\].*\n\+ 3: band .*\[112,6\]/, text);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error("enough")), 6_000);
+  const { text: cancelled, result } = await run({ program: BAND, code: "run(() => false);" }, controller.signal);
+  assert.equal(result.isError, true);
+  assert.match(cancelled, /enough|cancel/);
+});
