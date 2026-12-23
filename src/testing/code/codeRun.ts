@@ -3,21 +3,22 @@
  * code thinks. One exchange with VICE carries the inputs, the end of the stop, and what the code will see at the next one:
  * the registers and the pages of the memory that it has read lately. A page that is missing costs an exchange of its own.
  */
-import { startFreshHistory } from "../../vice/cpuHistory.js";
+import { MOST_HISTORY, startFreshHistory } from "../../vice/cpuHistory.js";
 import { screenLayoutFromRegisters } from "../../device.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
-import type { ViceRegisterMetadata } from "../../vice/viceClient.js";
+import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { typedKeys } from "../../tools/keyText.js";
 import { visiblePicture } from "../borderProfile.js";
 import { brkOrigin, jamAt, KERNAL_BRK_HANDLER } from "../crashDiagnosis.js";
 import type { ScenarioPlan } from "../scenario.js";
 import { ViceScenarioDriver } from "../scenarioRunnerVice.js";
 import { BATCH_TIMEOUT_MS } from "../viceRunAhead.js";
+import { AT_BRK, brkText, fateOfBrk, OPEN_FRAMES } from "../review/brk.js";
 import { bootWithDisk, CaseDisk, type DiskState } from "../review/caseDisk.js";
 import { KeyWatch, problemOf, type CaseTools } from "../review/cases.js";
 import { labelAddress } from "../review/labels.js";
 import { usedBits } from "../review/registers.js";
-import { KEY_COUNT, screenTextOf } from "../review/replay.js";
+import { inSystem, KEY_COUNT, screenTextOf } from "../review/replay.js";
 import { addLines } from "../review/report.js";
 import { withRunFolder } from "../review/runFolder.js";
 import { typeInto, type Picture, type ReviewMonitor } from "../review/runVice.js";
@@ -132,6 +133,10 @@ class CodeRun {
   private driveOn = true;
   /** Stops the CPU at the first instruction of code without a BASIC line, which RUN may never come to. */
   private unstarted: number | undefined;
+  /** Stops the CPU at each BRK, until one has shown that the program uses it. */
+  private brkStop: number | undefined;
+  /** A BRK that the KERNAL has not taken, until the instructions behind it say what became of it. */
+  private taken: { readonly pc: number; readonly frame: number; exchanges: number; readonly most: number } | undefined;
 
   constructor(private readonly client: ReviewMonitor, private readonly tools: CaseTools, private readonly code: CodeProcess, private readonly options: CodeRunOptions, directory: string) {
     this.last = Date.now() + options.mostMs;
@@ -176,7 +181,7 @@ class CodeRun {
   /** The machine as it was before, with the disk out. The connection may be gone. */
   async close(): Promise<void> {
     await this.endDisk().catch(() => {});
-    for (const id of [...this.hooks.values(), ...(this.unstarted === undefined ? [] : [this.unstarted])]) await this.client.checkpointDelete(id).catch(() => {});
+    for (const id of [...this.hooks.values(), this.unstarted, this.brkStop]) if (id !== undefined) await this.client.checkpointDelete(id).catch(() => {});
     await this.driver?.finish().catch(() => {});
   }
 
@@ -216,6 +221,10 @@ class CodeRun {
       if (id === this.unstarted) this.started = true;
     });
     this.started = false;
+    const { id } = await client.checkpointCreate({ start: 0, end: 0xffff, stopOnHit: true, enabled: true, operations: { execute: true } });
+    this.brkStop = id;
+    this.taken = undefined;
+    await client.checkpointSetCondition(id, AT_BRK);
     if (lacksLine(image)) this.unstarted = (await client.checkpointCreate({ start: image.address, end: image.address + image.bytes.length - 1, stopOnHit: true, enabled: true, operations: { execute: true } })).id;
     this.joystick.clear();
     this.wants = { picture: false, text: false };
@@ -385,7 +394,7 @@ class CodeRun {
     const { pc, frame } = this.state;
     const [seen, stops] = await client.batch(() => {
       const sent = inputs.map((input) => input());
-      const on = Array.from({ length: count }, (_, index) => Promise.all([client.exitMonitor(), index + 1 < count ? client.registersGet(0) : undefined, index + 1 < count ? client.memGet(0x100, 0x1ff) : undefined]));
+      const on = Array.from({ length: count }, (_, index) => Promise.all([client.exitMonitor(), index + 1 < count ? client.registersGet(0) : undefined, index + 1 < count ? client.memGet(0, 0x1ff) : undefined]));
       return Promise.all([this.look(), Promise.all(on), ...sent]);
     }, BATCH_TIMEOUT_MS);
     const passed = Math.max(0, count - this.strays - (this.hit === undefined ? 0 : 1));
@@ -394,12 +403,19 @@ class CodeRun {
     this.text = text ? await this.screen() : undefined;
     await this.watchStart();
     if (this.strays > 0) {
-      const last = { pc: this.state.pc, sp: this.state.sp, stack: await client.memGet(0x100, 0x1ff) };
-      const all = [...stops.flatMap(([, values, stack]) => values && stack ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), stack }] : []), last];
-      for (const [index, stop] of all.entries()) if (stop.pc === KERNAL_BRK_HANDLER) await this.checkBrk(stop, frame + Math.min(index + 1, count));
+      const memory = await client.memGet(0, 0xffff);
+      const last = { pc: this.state.pc, sp: this.state.sp, low: memory.subarray(0, 0x200) };
+      const all = [...stops.flatMap(([, values, low]) => values && low ? [{ pc: this.named(values, "PC"), sp: this.named(values, "SP"), low }] : []), last];
+      let within = 0;
+      for (const [index, stop] of all.entries()) {
+        const at = frame + Math.min(index + 1, count) - within;
+        if (stop.pc === KERNAL_BRK_HANDLER) this.checkBrk(stop, at, memory);
+        else if (this.brkStop !== undefined && (stop.pc < 0x200 ? stop.low : memory)[stop.pc] === 0 && !inSystem(stop.pc, stop.low[1]!)) { within += 1; await this.atBrk(stop, at, count, memory); }
+      }
     }
+    if (this.taken) await this.fate();
     if (this.hit === undefined && this.state.pc === pc && pc !== this.notJammed) {
-      if (await jamAt(client, pc)) throw new RunOver(`the program crashed in frame ${this.state.frame}: the CPU halted at a JAM opcode at ${options.place(pc)}`);
+      if (await jamAt(client, pc)) throw new RunOver(`the program crashed: the CPU halted at a JAM opcode at ${options.place(pc)}`);
       this.notJammed = pc;
     }
     if (this.frames - this.reported >= STRIDE) { this.reported = this.frames; options.onFrame?.(this.frames); }
@@ -423,20 +439,48 @@ class CodeRun {
   }
 
   /** The KERNAL may have started BASIC again since, but the stack is that of the stop, and a BRK of the program stays where it is. */
-  private async checkBrk({ sp, stack }: { readonly sp: number; readonly stack: Uint8Array }, frame: number): Promise<void> {
-    const memory = await this.client.memGet(0, 0xffff);
-    memory.set(stack, 0x100);
-    const origin = brkOrigin(memory, sp);
-    if (origin === undefined) return;
+  private checkBrk({ sp, low }: { readonly sp: number; readonly low: Uint8Array }, frame: number, memory: Buffer): void {
+    const seen = Buffer.from(memory);
+    seen.set(low);
+    const origin = brkOrigin(seen, sp);
+    if (origin !== undefined) this.crashed(frame, origin);
+  }
+
+  private crashed(frame: number, pc: number, handler?: number): never {
     this.frames -= this.state.frame - frame;
     this.state = { ...this.state, frame };
-    throw new RunOver(`the program crashed in frame ${frame}: BRK at ${this.options.place(origin)}`);
+    throw new RunOver(brkText(this.options.place, pc, handler));
+  }
+
+  /**
+   * The CPU was at a BRK. With the KERNAL switched on, its handler or the program's own one behind $0316 follows, which has no
+   * other use. With the KERNAL switched off the handler of the interrupts takes it.
+   */
+  private async atBrk({ pc, low }: { readonly pc: number; readonly low: Uint8Array }, frame: number, count: number, memory: Buffer): Promise<void> {
+    if ((low[1]! & 2) === 0) this.taken ??= { pc, frame, exchanges: 0, most: count + OPEN_FRAMES };
+    else if (memory.readUInt16LE(0x0316) !== KERNAL_BRK_HANDLER) await this.usesBrk();
+  }
+
+  private async usesBrk(): Promise<void> {
+    const id = this.brkStop;
+    this.brkStop = undefined;
+    this.taken = undefined;
+    if (id !== undefined) await this.client.checkpointDelete(id);
+  }
+
+  private async fate(): Promise<void> {
+    const { client, taken } = this;
+    taken!.exchanges += 1;
+    const history = parseCpuHistory(await client.cpuHistoryFrame(Math.min(MOST_HISTORY, (taken!.most + 1) * FRAME_INSTRUCTIONS)), this.metadata);
+    const fate = fateOfBrk(history, taken!.pc, await client.memGet(0, 0xffff));
+    if (fate === "meant" || (fate === "open" && taken!.exchanges > OPEN_FRAMES)) return await this.usesBrk();
+    if (fate !== "open") this.crashed(taken!.frame, taken!.pc, fate.handler);
   }
 
   /** Frames for the code; the functions of its addresses are called on the way. True when one of them ends the run. */
   private async advance(count: number): Promise<boolean> {
     for (let left = count; left > 0;) {
-      const frames = this.hooks.size > 0 || this.history ? 1 : Math.min(left, STRIDE);
+      const frames = this.hooks.size > 0 || this.history || this.taken ? 1 : Math.min(left, STRIDE);
       left -= await this.exchange(frames);
       if (this.hit === undefined) continue;
       this.send({ hit: this.hit });
@@ -498,8 +542,8 @@ class CodeRun {
         if (!this.driveOn) return this.send({ error: 'reset: switch the drive on before, with disk("on")' }, false);
         for (const id of this.hooks.values()) await client.checkpointDelete(id);
         this.hooks.clear();
-        if (this.unstarted !== undefined) await client.checkpointDelete(this.unstarted);
-        this.unstarted = undefined;
+        for (const id of [this.unstarted, this.brkStop]) if (id !== undefined) await client.checkpointDelete(id);
+        this.unstarted = this.brkStop = undefined;
         this.inputs.length = 0;
         this.attached.clear();
         await this.driver.finish();

@@ -3,6 +3,8 @@
 // test/helpers/knowledgeVice.mjs).
 import test from "#test/runner";
 import assert from "#test/assert";
+import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
+import { AUTOSTART } from "./fixtures/startCorpus.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -183,7 +185,7 @@ vicetest("keys reach a BASIC program, a disk takes its file, and a reset starts 
 vicetest("a BRK and a JAM end the run with their place, whether the code looks at each frame or not", async (run) => {
   for (const step of ["run(200)", "run(200, () => {})"]) {
     const crash = await run({ program: BAND.replace("inc count", "inc count\n  lda count\n  cmp #20\n  beq bad").replace("count: ", "bad: brk\ncount: "), code: `${step};\nlog("no");` });
-    assert.match(crash.text, /^Ran (19|20|21) frames .*\nStopped in frame (19|20|21): the program crashed in frame \2: BRK at bad \(\$C0/, crash.text);
+    assert.match(crash.text, /^Ran (19|20|21) frames .*\nStopped in frame (19|20|21): the program crashed: BRK at bad \(\$C0/, crash.text);
     const halt = await run({ program: BAND.replace("inc count", "inc count\n  lda count\n  cmp #20\n  beq bad").replace("count: ", "bad: .byte 2\ncount: "), code: `${step};\nlog("no");` });
     assert.match(halt.text, /the CPU halted at a JAM opcode at bad \(\$C0/, halt.text);
   }
@@ -197,7 +199,7 @@ vicetest("two versions of a program are compared, and a cancelled call leaves no
   assert.match(cancelled, /enough|cancel/);
 });
 
-vicetest("a program that does not start gives the cause, and one with a BASIC line runs", async (run) => {
+vicetest("a program that does not start gives the cause, and others run", async (run) => {
   const body = "start: lda #1\n sta $0400\nmain: jmp main";
   const rom = await run({ program: `*=$a000\n${body}`, code: "run(5);" });
   assert.match(rom.text, /\nStopped in frame 0: The program did not start: it loads from \$A000 to \$A007 into the RAM below the ROM/, rom.text);
@@ -208,4 +210,15 @@ vicetest("a program that does not start gives the cause, and one with a BASIC li
   assert.equal(line.result.isError, true);
   const good = await run({ program: `*=$0801\n .word next\n .word 10\n .byte $9e, "2061", 0\nnext: .word 0\n${body}`, code: "run(5); return peek(0x400);" });
   assert.match(good.text, /\nResult: 1$/m, good.text);
+  const vector = await run({ program: AUTOSTART, code: "return run(60);" });
+  assert.match(vector.text, /^Ran 60 frames .*\nResult: false$/m, vector.text);
+});
+
+vicetest("a BRK that the program's own interrupt handler takes ends the run, and one that the program uses does not", async (run) => {
+  for (const wait of ["run(60)", "run(60, () => {})"]) {
+    const taken = await run({ program: WRONG["a BRK that the interrupt handler takes for an interrupt"].source, code: `${wait}; log("no");` });
+    assert.match(taken.text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 \(\$C0[0-9A-F]{2}, line \d+\); the interrupt handler irq \(\$C0[0-9A-F]{2}, line \d+\) took it for an interrupt/, taken.text);
+    const { log, text } = await run({ program: RIGHT["calls through BRK"], code: `${wait}; ${wait}; log(frame, peek("calls") > 0);` });
+    assert.deepEqual(log, ["120 true"], text);
+  }
 });

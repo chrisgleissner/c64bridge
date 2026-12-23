@@ -11,6 +11,7 @@ import { toolHelp } from "../src/tools/toolHelp.js";
 import { publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
+import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
 
 /** Counts the frames in `count`; the joystick moves `x`; each key is shown at the top left; X leads to a BRK, Z to a JAM. */
 const DEMO = `*=$c000
@@ -142,7 +143,7 @@ test("a crash of the program is an error of the run, with its place, in single f
   for (const step of ["run(100)", "run(100, () => {})"]) {
     const { text, result } = await run(`run(3);\npoke("$0277", 0x58); poke("$c6", 1);\n${step};\nlog("not reached");`);
     assert.equal(result.isError, true);
-    assert.match(text, /^Ran \d+ frames \(PAL\) in .*\nStopped in frame [45]: the program crashed in frame [45]: BRK at crash \(\$C0[0-9A-F]{2}, line 26\)\.$/, text);
+    assert.match(text, /^Ran \d+ frames \(PAL\) in .*\nStopped in frame [45]: the program crashed: BRK at crash \(\$C0[0-9A-F]{2}, line 26\)\.$/, text);
     const halted = await run(`run(3);\npoke("$0277", 0x5a); poke("$c6", 1);\n${step};\nlog("not reached");`);
     assert.match(halted.text, /the CPU halted at a JAM opcode at halt \(\$C0[0-9A-F]{2}, line 27\)/, halted.text);
     assert.doesNotMatch(halted.text, /not reached/);
@@ -215,7 +216,7 @@ test("the same code runs on two versions of a program at once, and the answer sh
   // One of them crashes.
   const crash = await run("run(5); log('there');", { compare: DEMO.replace("tick: inc count", "tick: brk") }, { programs: [DEMO, DEMO.replace("tick: inc count", "tick: brk")] });
   assert.equal(crash.result.isError, true);
-  assert.match(crash.text, /\nfirst: none\nsecond: Stopped in frame \d: the program crashed .*BRK at tick/);
+  assert.match(crash.text, /\nfirst: none\nsecond: Stopped in frame \d: the program crashed: BRK at tick/);
   // An emulator that does not start ends the call when the other one is gone.
   const none = await run(code, { compare: DEMO }, { fail: (number) => number === 1 });
   assert.equal(none.result.isError, true);
@@ -331,4 +332,18 @@ test("code at $0801 without a BASIC line that runs all the same is a program as 
 test("a constant names no place in the code", async () => {
   const { text } = await run("run(20);", { program: "bad = $20\n*=$c000\n ldx #0\nput: lda code,x\n sta $20,x\n inx\n cpx #1\n bne put\n jmp $20\ncode: !byte 0" });
   assert.match(text, /BRK at \$0020\.?(\n|$)/, text);
+});
+
+test("a BRK that the program's own interrupt handler takes ends the run, and one that the program uses does not", async () => {
+  for (const wait of ["run(60)", "run(60, () => {})"]) {
+    const taken = await run(`${wait}; log("no");`, { program: WRONG["a BRK that the interrupt handler takes for an interrupt"].source });
+    assert.match(taken.text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 \(\$C0[0-9A-F]{2}, line \d+\); the interrupt handler irq \(\$C0[0-9A-F]{2}, line \d+\) took it for an interrupt, because it does not test the B flag\.$/, taken.text);
+    for (const [name, wanted] of [["calls through BRK", "calls"], ["tasks that change with BRK", "ticks"]]) {
+      const { text, result } = await run(`${wait}; ${wait}; log(frame, peek("${wanted}") > 0);`, { program: RIGHT[name] });
+      assert.equal(result.isError ?? false, false, text);
+      assert.match(text, /^Ran 120 frames .*\n(.*\n)*120: 120 true$/, `${name}: ${text}`);
+    }
+  }
+  const vector = "*=$c000\nstart: lda #<own\n sta $0316\n lda #>own\n sta $0317\nmain: brk\n nop\n inc $0400\n ldx #0\nw: dex\n bne w\n jmp main\nown: pla\n tay\n pla\n tax\n pla\n rti";
+  assert.match((await run("run(40); log(frame, peek(0x400) > 9);", { program: vector })).text, /\n40: 40 true$/);
 });

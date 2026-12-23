@@ -79,7 +79,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     async exitMonitor() {
       // Before the start the machine stands at the BASIC prompt.
       if (inBatch && !started) return;
-      if (inBatch && hits) { toNextFrame(); const place = placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); return; }
+      if (inBatch && hits) { toNextFrame(); const place = brk !== undefined && machine.next() === 0 ? brk : placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); return; }
       if (inBatch) { toNextFrame(); if (late?.(batches)) toNextFrame(); return; }
       started = true;
       const stop = Buffer.alloc(14);

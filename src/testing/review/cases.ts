@@ -12,7 +12,7 @@ import { brkOrigin, formatWord, jamAt, KERNAL_BRK_HANDLER, returnAddresses } fro
 import type { ScenarioPlan } from "../scenario.js";
 import { ViceScenarioDriver, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import { BATCH_TIMEOUT_MS } from "../viceRunAhead.js";
-import { fateOfBrk } from "./brk.js";
+import { AT_BRK, brkText, fateOfBrk, OPEN_FRAMES } from "./brk.js";
 import { bootWithDisk, CaseDisk, contentText, type DiskState, type DriveControl } from "./caseDisk.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
 import { inSystem, itemLayout, KEY_COUNT, KEY_SCAN, screenTextOf } from "./replay.js";
@@ -201,9 +201,6 @@ function fileFailure(name: string, wanted: boolean | string, file: ReturnType<Ca
 
 interface CaseEnd { readonly frames: number; readonly failures: readonly string[]; readonly screen?: string; readonly shots: readonly Picture[]; readonly noStart?: true }
 
-/** The next instruction is a BRK (see the condition in VICE's monitor/mon_parse.y). */
-const AT_BRK = "@cpu:(PC) == $00";
-
 class CaseRun {
   private readonly keys = new KeyWatch();
   private readonly keyboard = new KeyboardWatch();
@@ -344,7 +341,7 @@ class CaseRun {
       const seen = await client.memGet(0, 0xffff);
       seen.set(low, 0);
       const origin = brkOrigin(seen, this.sp);
-      if (origin !== undefined) this.crash = `the program crashed: BRK at ${this.options.place(origin)}`;
+      if (origin !== undefined) this.crash = brkText(this.options.place, origin);
     }
     if (still > 0 && !this.crash) {
       const jam = await jamAt(client, this.pc);
@@ -374,9 +371,9 @@ class CaseRun {
     }
     for (let frames = count + 1; ; frames += 1) {
       const fate = fateOfBrk(await this.history(Math.min(MOST_HISTORY, frames * FRAME_INSTRUCTIONS)), pc, ram);
-      if (fate === "meant" || (fate === "open" && frames > count + 4)) return await this.finish();
+      if (fate === "meant" || (fate === "open" && frames > count + OPEN_FRAMES)) return await this.finish();
       if (fate !== "open") {
-        this.crash = `the program crashed: BRK at ${this.options.place(pc)}${fate.handler === undefined ? "" : `; the interrupt handler ${this.options.place(fate.handler)} took it for an interrupt, because it does not test the B flag`}`;
+        this.crash = brkText(this.options.place, pc, fate.handler);
         return;
       }
       await client.batch(() => Promise.all([client.exitMonitor(), client.registersGet(0)]), BATCH_TIMEOUT_MS);
