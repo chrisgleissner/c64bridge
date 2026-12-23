@@ -365,7 +365,7 @@ function knownFaults(program: string): Set<string> {
 }
 
 /** Writes each picture at full size; the names of the files have the frame and what is shown. */
-async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
+export async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
   const directory = await createDefaultRunDirectory("check");
   const taken = new Set<string>();
   const names = await Promise.all(pictures.map(async ({ frame, label, picture: { width, height, pixels } }) => {
@@ -387,7 +387,7 @@ function judge({ replay, diagnoses, pictures, late, faults }: ReviewRun, player:
   });
 }
 
-async function image(pictures: ReadonlyArray<ReviewRun["pictures"][number]["picture"]>) {
+export async function image(pictures: ReadonlyArray<ReviewRun["pictures"][number]["picture"]>) {
   const { width, height, data } = sheet(pictures);
   const { Jimp } = await import("jimp");
   const png = await new Jimp({ width, height, data: Buffer.from(data.buffer, data.byteOffset, data.length) }).getBuffer("image/png");

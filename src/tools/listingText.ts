@@ -39,6 +39,18 @@ const TEXT: JsonSchema = { type: "string" };
 const OBJECTS: JsonSchema = { type: "array", items: { type: "object" } };
 const bare = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, ""]));
 
+/** The functions of the code in run_js; src/testing/code/sandbox.ts has them. */
+const CODE_HELP = `The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, type and reset. It may be the path of a .js file.
+  - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
+  - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips; a SID register gives what was last written.
+  - screen(): the text, 25 rows with "\\n". cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
+  - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
+  - at("label", fn): fn(cpu) each time the CPU comes to this address, before the instruction; line and cycle are those of the raster beam. at("label") ends it.
+  - pixel(x, y): colour 0-15. row(y), column(x): runs [[start, colour], ...]. picture(): {x, y, width, height, pixels}. x as for sprites (text begins at 24), y is the raster line (text begins at 51), on PAL and NTSC; the border is part of it.
+  - shot("name"): the answer shows the picture. log(...values): one line with the frame. return value: the result. throw ends the run.
+  - disk("remove" | "insert" | "protect" | "unprotect" | "off" | "on"). reset(): off and on, the program starts again; variables stay.
+  Files, network and timers do not exist here. At most 5 minutes, and 10 s between two runs`;
+
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
     description: "Run BASIC or assembly source, PRG and CRT files; check source.",
@@ -53,6 +65,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       bundle_run: "Save screen and memory to a folder.",
       cross_platform_greeting: "Show a greeting; without platforms on each backend.",
       run_and_check: "Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.",
+      run_js: "Run on VICE with your JavaScript as the test driver: read labels, screen and pixels each frame, joystick, keys, stop at a label, compare two versions.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -71,7 +84,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         type: "array", items: { type: "object" },
         description: '{if: "x<9", joy2: "up"}',
       },
-      ...bare("source", "cycles", "cases"),
+      ...bare("source", "cycles", "cases", "compare"),
+      code: "Or a .js file.",
     },
     unlisted: [
       "platforms", "messageTemplate", "watch", "bothStandards", "frames", "disk", "zoom", "run_and_check.symbolsFile",
@@ -82,6 +96,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type`: "Bach{RETURN}" gives a key each time the program asks for one; `key` gives all at once, in a case as type does. {F1} or {$1D} is one key. '
         + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot`: title of a picture. "
         + 'expect: {text: "SAVED", noText: ["ERROR"], label, word(label) or $address: 5, "> 5" or a list of bytes}.',
+      code: CODE_HELP,
+      compare: "Path of another version of the program. The same code runs on both at once, and the answer shows where their logs differ.",
       cases: "Short runs, several at once, each in a fresh machine with its own disk. "
         + "It ends 50 frames after the last step; {after: 300} looks longer. A failure is reported with step, reason and screen. Only a call without cases checks timing, picture and sound. "
         + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not with script, pilot, watch or frames.',
