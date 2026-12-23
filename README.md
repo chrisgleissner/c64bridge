@@ -600,7 +600,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze_motion` | Task-capable. Flicker, still rows, judder, tearing. | `sequenceDir` | `sprites`, `scroll`, `region`, `detail` | ✅ | ✅ | ✅ |
+| `analyze_motion` | Task-capable. Rows that change, flicker, stand still or scroll; judder, stalls, tearing, sprite visibility. | `sequenceDir` | `sprites`, `scroll`, `region`, `detail` | ✅ | ✅ | ✅ |
 | `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |

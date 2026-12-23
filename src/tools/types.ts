@@ -309,6 +309,40 @@ function publishedPropertySchema(schema: JsonSchema): JsonSchema {
   return published as JsonSchema;
 }
 
+/** Whether a property says no more than that it is one value; the line of its operation already names it. */
+function isPlainValue({ type, ...rest }: JsonSchema): boolean {
+  return Object.keys(rest).length === 0 && (Array.isArray(type) ? type.includes("string") : type !== "array" && type !== "object");
+}
+
+/** The properties that tools/list shows for a tool: those of its usual operations that a call needs or that need a text, values or a structure. */
+function listedProperties(schema: JsonSchema, tool: string): Record<string, JsonSchema> {
+  const published = Object.entries(publishedPropertySchema(schema).properties ?? {});
+  const text = ownValue(LISTING_TEXT, tool);
+  const operations = schema[OPERATIONS_KEY] ?? [];
+  const lines = operationLines(operations, text).filter(({ rare }) => !rare);
+  const needed = new Set(lines.flatMap(({ operations: members }) => members.flatMap(({ required }) => required)));
+  const shown = new Set(lines.flatMap(({ parameters }) => parameters).map((name) => name.replace(/\?$/, "")));
+  const properties: Record<string, JsonSchema> = {};
+  for (const [name, property] of published) {
+    if (name === OPERATION_DISCRIMINATOR && operations.length > 0) {
+      // The description has the operations with their arguments; the same names as an enum cost about 2 KB in all.
+      properties[name] = { type: "string" };
+      continue;
+    }
+    if (operations.length > 0 && !shown.has(name)) continue;
+    const listed = ownValue(text?.params, name);
+    if (typeof listed === "object") {
+      properties[name] = listed;
+      continue;
+    }
+    const { description, default: _default, ...rest } = property;
+    const purpose = listed ?? description;
+    const entry = purpose ? { ...rest, description: purpose } : rest;
+    if (operations.length === 0 || needed.has(name) || !isPlainValue(entry)) properties[name] = entry;
+  }
+  return properties;
+}
+
 /**
  * Returns the input schema as published on the wire. Every request of a client carries the schema
  * of each loaded tool again, so it holds what a model needs to write a call: names, types, enums and
@@ -326,32 +360,14 @@ export function publishedInputSchema(
     return schema;
   }
   const { description: _description, ...published } = publishedPropertySchema(schema) as Record<string, unknown>;
-  const text = ownValue(LISTING_TEXT, options.tool ?? "");
-  const properties: Record<string, JsonSchema> = {};
-  const hidden = unlistedParameters(schema, options.tool ?? "");
-  for (const [name, property] of Object.entries((published.properties ?? {}) as Record<string, JsonSchema>)) {
-    if (hidden.has(name)) continue;
-    const listed = name === OPERATION_DISCRIMINATOR ? "" : ownValue(text?.params, name);
-    if (typeof listed === "object") {
-      properties[name] = listed;
-    } else {
-      const { description, ...rest } = property;
-      const shown = listed ?? description;
-      properties[name] = shown ? { ...rest, description: shown } : rest;
-    }
-  }
-  return { ...published, properties } as JsonSchema;
+  return { ...published, properties: listedProperties(schema, options.tool ?? "") } as JsonSchema;
 }
 
 /** Parameters that the published schema leaves out: c64://help/<tool>#<op> and the validation errors have them. */
 export function unlistedParameters(schema: JsonSchema | undefined, tool: string): ReadonlySet<string> {
-  const text = ownValue(LISTING_TEXT, tool);
-  const hidden = new Set(text?.unlisted?.filter((name) => !name.includes(".")));
-  const operations = (schema as { [OPERATIONS_KEY]?: readonly OperationInputMetadata[] } | undefined)?.[OPERATIONS_KEY] ?? [];
-  if (!text?.rare) return hidden;
-  const shown = new Set(operationLines(operations, text).flatMap(({ parameters, rare }) => (rare ? [] : parameters)).map((name) => name.replace(/\?$/, "")));
-  for (const { required, optional } of operations) for (const name of [...required, ...optional]) if (!shown.has(name)) hidden.add(name);
-  return hidden;
+  if (!schema) return new Set();
+  const listed = listedProperties(schema, tool);
+  return new Set(Object.keys(schema.properties ?? {}).filter((name) => !(name in listed)));
 }
 
 interface OperationLine {
@@ -397,7 +413,8 @@ function backendMark(platforms: readonly PlatformId[] | undefined): string {
 
 /**
  * Returns the tool description as published on the wire: the summary and one line per operation in
- * the form "- op(required, optional?, ...) [backends] [destructive]: what it does". It is not in the
+ * the form "- op(required, optional?, ...) [backends] [destructive]: what it does"; the operations whose
+ * names say enough share the last line, separated by semicolons. It is not in the
  * schema, because a client may drop the descriptions of a large schema. "..." stands for parameters
  * that are only in c64://help/<tool>#<op>.
  */
@@ -410,18 +427,24 @@ export function publishedToolDescription(tool: ToolDescriptor): string {
   const markOf = (op: string): string => {
     const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
     const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
-    const mark = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [all backends]" : "");
+    const own = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [all backends]" : "");
+    const mark = own === backendMark(toolPlatforms) ? "" : own;
     return `${mark}${effect === "destructive" ? " [destructive]" : ""}`;
   };
-  const lines = operationLines(operations, text).map((line) => {
+  const lines: string[] = [];
+  const plain: string[] = [];
+  for (const line of operationLines(operations, text)) {
     const [first] = line.operations as readonly [OperationInputMetadata];
     const marks = line.operations.map(({ op }) => markOf(op));
     const same = marks.every((mark) => mark === marks[0]);
     const names = line.operations.map(({ op }, index) => `${op}${same ? "" : marks[index]}`).join(", ");
     const purpose = ownValue(text?.ops, first.op) ?? first.description;
-    return `- ${names}${parameterList(line, text?.words)}${same ? marks[0] : ""}${purpose ? `: ${purpose}` : ""}`;
-  });
-  return [summary, ...lines].join("\n");
+    const call = `${names}${parameterList(line, text?.words)}${same ? marks[0] : ""}`;
+    if (purpose) lines.push(`- ${call}: ${purpose}`);
+    else plain.push(call);
+  }
+  if (plain.length > 0) lines.push(`- ${plain.join("; ")}`);
+  return [`${summary} op:`, ...lines].join("\n");
 }
 
 const PUBLISHED_TOOL_META_KEYS = [

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, SKILLS_EXT, startServer } from "./helpers/modernClient.mjs";
+import { urisIn } from "./helpers/reachableResources.mjs";
 
 // Skill catalogue served over the MCP Skills extension and as c64://skills/<name>.
 // The expected names come from the skill directories, minus the one deliberately excluded skill.
@@ -128,9 +129,9 @@ async function checkResourceList(client, label) {
   const uris = (await listAll(client, "resources/list", "resources")).map((resource) => resource.uri);
   assert.equal(new Set(uris).size, uris.length, `${label} resources/list has duplicate uris`);
   assert.equal(uris.filter((uri) => uri.startsWith(SKILL_URI_PREFIX)).length, 0, `${label} resources/list lists no skill:// uris`);
-  const skillUris = uris.filter((uri) => uri.startsWith(LEGACY_URI_PREFIX));
-  assert.equal(skillUris.length, EXPECTED_NAMES.length, `${label} resources/list skill entries`);
-  assert.deepEqual([...skillUris].sort(), EXPECTED_NAMES.map(legacyUri).sort(), `${label} resources/list skill uris`);
+  assert.equal(uris.filter((uri) => uri === "c64://skills").length, 1, `${label} resources/list has one entry for the recipes`);
+  const index = readText(await client.ok("resources/read", { uri: "c64://skills" }), "c64://skills");
+  assert.deepEqual(urisIn(index).filter((uri) => uri.startsWith(LEGACY_URI_PREFIX)).sort(), EXPECTED_NAMES.map(legacyUri).sort(), `${label} c64://skills names every recipe`);
 }
 
 

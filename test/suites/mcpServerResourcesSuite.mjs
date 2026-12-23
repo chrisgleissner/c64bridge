@@ -6,6 +6,8 @@ import {
   CallToolResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { RESOURCE_URIS } from "../../src/rag/resourceUris.js";
+import { listKnowledgeResources } from "../../src/rag/knowledgeIndex.js";
+import { listedUris } from "../helpers/reachableResources.mjs";
 
 const expectedResources = [
   { uri: RESOURCE_URIS.guide.index, domain: "guide", priority: "critical", includeInIndex: true },
@@ -43,24 +45,16 @@ export function registerMcpServerResourcesTests(withSharedMcpClient) {
         ListResourcesResultSchema,
       );
 
-      const resourcesByUri = new Map(
-        listResult.resources.map((resource) => [resource.uri, resource]),
-      );
+      const reachable = listedUris(listResult.resources);
+      const registered = new Map(listKnowledgeResources().map((resource) => [resource.uri, resource]));
 
       for (const expected of expectedResources) {
-        const resource = resourcesByUri.get(expected.uri);
-        const metadata = resource?._meta;
-        assert.ok(resource, `resource ${expected.uri} should be listed`);
-        assert.equal(resource.mimeType, "text/markdown");
-        assert.ok(metadata, "resource metadata should be present");
-        assert.equal(metadata.domain, expected.domain);
-        assert.equal(metadata.priority, expected.priority);
-        if (!process.env.C64BRIDGE_VERBOSE_SCHEMA) {
-          for (const key of ["summary", "prompts", "tools", "relatedResources", "bundle", "tags"]) {
-            assert.ok(!(key in metadata), `${expected.uri} should not publish _meta.${key} unless C64BRIDGE_VERBOSE_SCHEMA=1`);
-          }
-        }
+        assert.ok(reachable.includes(expected.uri), `resource ${expected.uri} should be listed or named by an entry`);
+        const resource = registered.get(expected.uri);
+        if (resource) assert.deepEqual([resource.mimeType, resource.metadata.domain, resource.metadata.priority], ["text/markdown", expected.domain, expected.priority]);
       }
+      // The type and the metadata of the entries are sent only with C64BRIDGE_VERBOSE_SCHEMA=1.
+      for (const resource of listResult.resources) assert.deepEqual(Object.keys(resource).sort(), ["description", "name", "uri"], resource.uri);
 
       const readUris = new Set(expectedResources.map((resource) => resource.uri));
 

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { listedOperations } from "./listingLines.mjs";
 
 export const TOOLS_LIST_TOTAL_LIMIT = 96_000;
 export const OPERATION_BYTE_LIMIT = 450;
@@ -12,14 +13,11 @@ export function readBaseline() {
   return JSON.parse(readFileSync(BASELINE_URL, "utf8"));
 }
 
-/** The operations of a line: "- op(...)" or, for similar rare operations, "- op, op(...)", which share the bytes of the line. */
-const namesOf = (line) => line.slice(2).split(/[(:]/)[0].split(/, | \[/);
-
 const bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
 
 /**
  * Measures a tools/list result against the registry descriptors.
- * operations: bytes one operation adds (its description line, its op enum entry and the flattened
+ * operations: bytes one operation adds (its call in the description, with its purpose, and the
  *   properties that no other operation of the tool uses).
  * tools: remainder per tool = whole listed tool minus the attributed operation bytes. It covers
  *   properties shared by several operations, the tool description, title, annotations and _meta.
@@ -39,22 +37,21 @@ export function measureListing(listedTools, registeredTools) {
         users.set(key, [...(users.get(key) ?? []), operation.op]);
       }
     }
-    const lines = `${listed.description ?? ""}\n${listed.inputSchema?.description ?? ""}`
-      .split("\n")
-      .filter((line) => line.startsWith("- "));
+    const lines = listedOperations(listed.description ?? "");
     let attributed = 0;
     for (const operation of ops) {
       const id = `${listed.name}.${operation.op}`;
       if (/[\r\n]/.test(operation.description ?? "")) problems.push(`${id} description contains a newline`);
-      const line = lines.find((entry) => namesOf(entry).includes(operation.op));
+      const line = lines.find(({ op }) => op === operation.op);
       if (line === undefined) {
         problems.push(`${id} has no description line in tools/list`);
         continue;
       }
-      let bytes = Math.ceil(bytesOf(line) / namesOf(line).length) + bytesOf(operation.op) + 1;
+      // Operations with the same arguments share one call.
+      let bytes = Math.ceil(bytesOf(line.purpose === undefined ? line.text : line.line) / line.shared) + 2;
       for (const [key, owners] of users) {
-        if (owners.length === 1 && owners[0] === operation.op) {
-          bytes += bytesOf(key) + bytesOf(listed.inputSchema.properties[key] ?? {}) + 2;
+        if (owners.length === 1 && owners[0] === operation.op && key in listed.inputSchema.properties) {
+          bytes += bytesOf(key) + bytesOf(listed.inputSchema.properties[key]) + 2;
         }
       }
       operations[id] = bytes;

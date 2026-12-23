@@ -2,23 +2,11 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "load_prg",
-        "run_prg",
-        "run_crt",
-        "upload_run_basic",
-        "upload_run_asm",
-        "batch_run",
-        "bundle_run",
-        "cross_platform_greeting",
-        "lint",
-        "run_and_check"
-      ]
+      "type": "string"
     },
     "path": {
       "type": "string",
-      "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg)."
+      "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate."
     },
     "location": {
       "type": "string",
@@ -26,20 +14,15 @@
         "auto",
         "host",
         "device"
-      ],
-      "description": "host: upload a host file to the Ultimate."
-    },
-    "symbolsFile": {
-      "type": "string",
-      "description": "Label file; its labels then work as addresses."
+      ]
     },
     "verify": {
       "type": "boolean",
-      "description": "Watch the screen for output, end or error; else nothing is observed."
+      "description": "Watch for output, end or error."
     },
     "machine": {
       "type": "object",
-      "description": "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}."
+      "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
     },
     "program": {
       "type": "string",
@@ -47,23 +30,21 @@
     },
     "listing": {
       "type": "string",
-      "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
-    },
-    "source": {
-      "type": "string"
-    },
-    "cycles": {
-      "type": "boolean"
+      "description": "Address, bytes, cycles of parts: label, line, line-line or $C020, with commas; true: files with PRG, labels, listing."
     },
     "script": {
       "type": "array",
       "items": {
         "type": "object"
       },
-      "description": "{waitFor,joy2,type,expect:{hp: 2}}"
+      "description": "{waitFor: TEXT, after: 50, joy2, type, expect: {hp: 2}}"
     },
     "cases": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "{name, script, disk: full}"
     },
     "pilot": {
       "type": "array",

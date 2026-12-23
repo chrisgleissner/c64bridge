@@ -2,15 +2,7 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "status",
-        "start",
-        "stop"
-      ]
-    },
-    "listenMs": {
-      "type": "integer"
+      "type": "string"
     },
     "stream": {
       "type": "string",
@@ -21,8 +13,7 @@
       ]
     },
     "target": {
-      "type": "string",
-      "description": "IPv4 address or host name, optional :port."
+      "type": "string"
     }
   },
   "required": [

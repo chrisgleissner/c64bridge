@@ -2,63 +2,17 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "pause",
-        "resume",
-        "reset",
-        "reboot",
-        "poweroff",
-        "power_cycle",
-        "menu",
-        "read_menu_screen",
-        "start_task",
-        "stop_task",
-        "stop_all_tasks",
-        "delete_task",
-        "list_tasks",
-        "task_result",
-        "performance_report"
-      ]
-    },
-    "waitForReady": {
-      "type": "boolean",
-      "description": "Wait for READY.; a timeout gives ready=false, not an error."
-    },
-    "readyTimeoutMs": {
-      "type": "integer"
+      "type": "string"
     },
     "name": {
       "type": "string"
     },
     "operation": {
       "type": "string",
-      "description": "read, write (arguments: address, bytes), read_screen, menu_button, or a tool.op such as c64_memory.wait_for_text."
+      "description": "read, write, read_screen, menu_button, or a tool.op such as c64_memory.wait_for_text."
     },
     "arguments": {
       "type": "object"
-    },
-    "intervalMs": {
-      "type": "integer"
-    },
-    "maxIterations": {
-      "type": "integer",
-      "description": "Default: until stopped."
-    },
-    "waitMs": {
-      "type": "integer",
-      "description": "Up to 60000."
-    },
-    "scope": {
-      "type": "string",
-      "enum": [
-        "current",
-        "latest"
-      ]
-    },
-    "includeTimeline": {
-      "type": "boolean",
-      "default": true
     }
   },
   "required": [

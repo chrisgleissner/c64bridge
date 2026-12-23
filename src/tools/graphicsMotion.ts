@@ -39,7 +39,7 @@ const regionSchema: Schema<readonly number[]> = {
 };
 
 const analyzeMotionArgs = objectSchema({
-  description: "Task-capable. Flicker, still rows, judder, tearing.",
+  description: "Task-capable. Rows that change, flicker, stand still or scroll; judder, stalls, tearing, sprite visibility.",
   properties: {
     op: literalSchema("analyze_motion"),
     sequenceDir: stringSchema(),

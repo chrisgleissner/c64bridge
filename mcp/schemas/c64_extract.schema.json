@@ -2,88 +2,16 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "sprites",
-        "charset",
-        "memory_dump",
-        "fs_stats",
-        "firmware_health"
-      ]
+      "type": "string"
     },
     "address": {
-      "type": [
-        "string",
-        "integer"
-      ]
+      "type": "string"
     },
     "length": {
       "type": "integer"
     },
-    "stride": {
-      "type": "integer"
-    },
-    "maxSprites": {
-      "type": "integer"
-    },
-    "minNonZeroRows": {
-      "type": "integer"
-    },
-    "includeBase64": {
-      "type": "boolean"
-    },
-    "includeRows": {
-      "type": "boolean"
-    },
-    "outputDir": {
-      "type": "string",
-      "description": "For .spr files."
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "pauseDuringRead": {
-      "type": "boolean",
-      "default": true
-    },
-    "scanRange": {
-      "type": "string",
-      "enum": [
-        "common",
-        "full"
-      ],
-      "description": "Without address."
-    },
     "outputPath": {
       "type": "string"
-    },
-    "minNonEmptyChars": {
-      "type": "integer"
-    },
-    "format": {
-      "type": "string",
-      "enum": [
-        "hex",
-        "binary"
-      ]
-    },
-    "bank": {
-      "type": "string",
-      "description": "VICE bank."
-    },
-    "root": {
-      "type": "string"
-    },
-    "extensions": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "includeContainers": {
-      "type": "boolean",
-      "default": true,
-      "description": "Count disk images."
     }
   },
   "required": [

@@ -2,22 +2,11 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "reset",
-        "power_on",
-        "power_off",
-        "load_rom",
-        "set_mode"
-      ]
+      "type": "string"
     },
     "drive": {
       "type": "string",
-      "description": "a, b, softiec, 8 or drive8."
-    },
-    "path": {
-      "type": "string",
-      "description": "ROM file on the Ultimate."
+      "description": "a, b, softiec or 8."
     },
     "mode": {
       "type": "string",

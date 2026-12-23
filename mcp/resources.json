@@ -1,719 +1,204 @@
 {
   "resources": [
     {
-      "name": "Workflow Rules & Best Practices",
-      "uri": "c64://guide/bootstrap",
-      "description": "C64 basics by topic, one section each: memory, VIC-II, IRQ, SID, BASIC, assembly.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "guide",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "Fast Path Workflows",
-      "uri": "c64://guide/fast-paths",
-      "description": "Shortest way to common results.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "guide",
-        "priority": "critical",
-        "order": 1
-      }
-    },
-    {
-      "name": "Game Development Index (read first)",
-      "uri": "c64://gamedev/index",
-      "description": "Read first for every game: chooses the target and names what to read.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "Game Architecture",
-      "uri": "c64://gamedev/architecture",
-      "description": "Addresses, VIC bank, IRQ layout, frame loop, cycle budgets, memory maps.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "critical",
-        "order": 1
-      }
-    },
-    {
-      "name": "Game Techniques",
-      "uri": "c64://gamedev/techniques",
-      "description": "Raster IRQs, multiplexer, scrolling, collision, joystick, sound, PAL/NTSC, turbo check. 40 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "critical",
-        "order": 2
-      }
-    },
-    {
-      "name": "Game Toolchain",
-      "uri": "c64://gamedev/toolchain",
-      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 30 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "Game References",
-      "uri": "c64://gamedev/references",
-      "description": "Published games and projects to learn from.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "supplemental",
-        "order": 4
-      }
-    },
-    {
-      "name": "Game Tools and Libraries",
-      "uri": "c64://gamedev/tools",
-      "description": "One default tool per job: compiler, cruncher, loader, converter, music.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 5
-      }
-    },
-    {
-      "name": "Crash Record",
-      "uri": "c64://gamedev/crash-record",
-      "description": "Diagnose crashes on hardware.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 6
-      }
-    },
-    {
-      "name": "Test Hook",
-      "uri": "c64://gamedev/test-hook",
-      "description": "What a game needs for c64_test.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 7
-      }
-    },
-    {
-      "name": "Game Workflow",
-      "uri": "c64://gamedev/workflow",
-      "description": "Exact calls to debug, measure, test, lint, add sound, set up a device: one section per step.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 8
-      }
-    },
-    {
-      "name": "Game Exemplar",
-      "uri": "c64://gamedev/exemplar",
-      "description": "A complete game project to copy.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 9
-      }
-    },
-    {
-      "name": "Game Genres",
-      "uri": "c64://gamedev/genres",
-      "description": "What the game type changes; which section to read.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 10
-      }
-    },
-    {
-      "name": "Game Genres: Action",
-      "uri": "c64://gamedev/genres-action",
-      "description": "Arcade, maze, platform, shooter, fighting, sports, racing, rhythm: one section each.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 11
-      }
-    },
-    {
-      "name": "Game Genres: Worlds and Systems",
-      "uri": "c64://gamedev/genres-world",
-      "description": "Puzzle, adventure, RPG, strategy, 3D, multiplayer: one section each.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "gamedev",
-        "priority": "reference",
-        "order": 12
-      }
-    },
-    {
-      "name": "Ultimate Hardware Features",
-      "uri": "c64://ultimate/hardware",
-      "description": "Turbo, SIDs, video, configuration, detection on a C64U, U64 or U2; not on a stock C64. 40 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "C64U LEDs",
-      "uri": "c64://ultimate/leds",
-      "description": "Keyboard and case lights of a C64U: registers, LED maps, modes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 1
-      }
-    },
-    {
-      "name": "Ultimate Command Interface (UCI)",
-      "uri": "c64://ultimate/uci",
-      "description": "Files, network and palette from a C64 program. 40 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 2
-      }
-    },
-    {
-      "name": "Ultimate REU",
-      "uri": "c64://ultimate/reu",
-      "description": "REU registers, DMA, preload, streaming. 21 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "Ultimate Upic Graphics",
-      "uri": "c64://ultimate/upic",
-      "description": "384x256 pictures and games in 16 colours at turbo speed.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "supplemental",
-        "order": 4
-      }
-    },
-    {
-      "name": "Ultimate Multi-SID Control",
-      "uri": "c64://ultimate/multisid",
-      "description": "More than one SID: addresses, ranges, mixer.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 5
-      }
-    },
-    {
-      "name": "Ultimate Networking",
-      "uri": "c64://ultimate/networking",
-      "description": "Multiplayer, high scores, host connection, modem. 22 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 6
-      }
-    },
-    {
-      "name": "Ultimate Sampled Audio and Picture Streaming",
-      "uri": "c64://ultimate/streaming",
-      "description": "Sampled audio and pictures from USB or SD.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "reference",
-        "order": 7
-      }
-    },
-    {
-      "name": "Converter Output Layouts",
-      "uri": "c64://ultimate/converters",
-      "description": "File layouts of convert_sample, convert_upic, convert_led.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "supplemental",
-        "order": 8
-      }
-    },
-    {
-      "name": "Host Test Server for Network Games",
-      "uri": "c64://ultimate/testserver",
-      "description": "Leaderboard and match server for test runs.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "supplemental",
-        "order": 9
-      }
-    },
-    {
-      "name": "Ultimate Turbo Benchmark",
-      "uri": "c64://ultimate/bench",
-      "description": "Measure turbo, badline, sprite and DMA cost.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "ultimate",
-        "priority": "supplemental",
-        "order": 10
-      }
-    },
-    {
-      "name": "VICE Binary Monitor Specification",
-      "uri": "c64://vice/binary-monitor-spec",
-      "description": "Protocol of the VICE debugger. 39 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "vice",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "Commodore BASIC v2 Specification",
-      "uri": "c64://basic/spec",
-      "description": "BASIC V2: variables, commands and functions, abbreviations, games. 28 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "languages",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "BASIC Pitfalls & Gotchas",
-      "uri": "c64://basic/pitfalls",
-      "description": "Common BASIC mistakes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "languages",
-        "priority": "reference",
-        "order": 1
-      }
-    },
-    {
-      "name": "6502/6510 Assembly Reference",
-      "uri": "c64://assembly/6510-spec",
-      "description": "6510 syntax, addressing modes, opcode and cycle tables. 27 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "languages",
-        "priority": "critical",
-        "order": 2
-      }
-    },
-    {
-      "name": "Assembly Recipes",
-      "uri": "c64://assembly/recipes",
-      "description": "Input, numbers, strings, copy, command parser.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "languages",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "SID Chip Programming Guide",
-      "uri": "c64://sound/sid/spec",
-      "description": "SID registers.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "SIDWave Quick Card",
-      "uri": "c64://sound/sidwave/quick",
-      "description": "Read before composing.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "critical",
-        "order": 1
-      }
-    },
-    {
-      "name": "SIDWAVE Music Format Specification",
-      "uri": "c64://sound/sidwave/spec",
-      "description": "Every field; read single sections. 97 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "reference",
-        "order": 2
-      }
-    },
-    {
-      "name": "Original SIDWAVE Compositions",
-      "uri": "c64://sound/examples",
-      "description": "Example scores by style; each is c64://sound/examples/<name>.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "SID File Structure Reference",
-      "uri": "c64://sound/sid/file-format",
-      "description": "PSID and RSID files.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "reference",
-        "order": 19
-      }
-    },
-    {
-      "name": "SID Programming Best Practices",
-      "uri": "c64://sound/sid/best-practices",
-      "description": "Good sounds and phrasing.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "audio",
-        "priority": "reference",
-        "order": 20
-      }
-    },
-    {
-      "name": "VIC-II Graphics Specification",
-      "uri": "c64://graphics/vic/spec",
-      "description": "Sprites, raster, bitmap modes, timing. 23 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "graphics",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "PETSCII Character Set Reference",
-      "uri": "c64://graphics/character-set",
-      "description": "PETSCII and screen codes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "graphics",
-        "priority": "reference",
-        "order": 1
-      }
-    },
-    {
-      "name": "PETSCII Style Guide and Presets",
-      "uri": "c64://graphics/petscii/style-guide",
-      "description": "Colours and presets for PETSCII art.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "graphics",
-        "priority": "reference",
-        "order": 2
-      }
-    },
-    {
-      "name": "Sprite & Charset Workflows Best Practices",
-      "uri": "c64://graphics/sprite-charset/best-practices",
-      "description": "Make and use sprites and charsets.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "graphics",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "C64 Memory Map",
-      "uri": "c64://memory/map",
-      "description": "RAM, ROM and I/O addresses.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "Low Memory Usage Guide",
-      "uri": "c64://memory/zero-page-and-workspace",
-      "description": "Zero page and system variables.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 1
-      }
-    },
-    {
-      "name": "BASIC ROM Routines Memory Map",
-      "uri": "c64://basic/rom-routines",
-      "description": "Map of the BASIC ROM. 21 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 2
-      }
-    },
-    {
-      "name": "BASIC ROM Call Reference",
-      "uri": "c64://basic/api",
-      "description": "Callable BASIC ROM routines with inputs and outputs.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "KERNAL ROM Routines Memory Map",
-      "uri": "c64://kernal/rom-routines",
-      "description": "Map of the KERNAL ROM. 27 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 4
-      }
-    },
-    {
-      "name": "KERNAL Call Reference",
-      "uri": "c64://kernal/api",
-      "description": "KERNAL calls with inputs, outputs and errors.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 5
-      }
-    },
-    {
-      "name": "C64 I/O Register Map",
-      "uri": "c64://io/spec",
-      "description": "All I/O registers.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "critical",
-        "order": 6
-      }
-    },
-    {
-      "name": "CIA Register Reference",
-      "uri": "c64://io/cia/spec",
-      "description": "Timers, keyboard, ports.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "memory",
-        "priority": "reference",
-        "order": 7
-      }
-    },
-    {
-      "name": "Disk Files and Drive Reference",
-      "uri": "c64://drive/spec",
-      "description": "File access in BASIC and assembly; disk format, DOS commands.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "drive",
-        "priority": "reference",
-        "order": 0
-      }
-    },
-    {
-      "name": "Printer Programming Guide",
-      "uri": "c64://printer/spec",
-      "description": "Commodore MPS and Epson FX.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "critical",
-        "order": 0
-      }
-    },
-    {
-      "name": "Commodore Printer Text Guide",
-      "uri": "c64://printer/commodore/text",
-      "description": "Text codes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "reference",
-        "order": 1
-      }
-    },
-    {
-      "name": "Commodore Printer Bitmap Guide",
-      "uri": "c64://printer/commodore/bitmap",
-      "description": "Bitmaps and own characters.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "reference",
-        "order": 2
-      }
-    },
-    {
-      "name": "Epson Printer Text Guide",
-      "uri": "c64://printer/epson/text",
-      "description": "Text codes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "reference",
-        "order": 3
-      }
-    },
-    {
-      "name": "Epson Printer Bitmap Guide",
-      "uri": "c64://printer/epson/bitmap",
-      "description": "Bitmap modes.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "reference",
-        "order": 4
-      }
-    },
-    {
-      "name": "Printer Prompt Templates",
-      "uri": "c64://printer/prompt-guide",
-      "description": "Prompt templates.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "printer",
-        "priority": "supplemental",
-        "order": 5
-      }
-    },
-    {
-      "name": "C64 Knowledge Map",
+      "name": "Knowledge map",
       "uri": "c64://guide/index",
-      "description": "Which document answers which question. 20 KB.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "guide",
-        "priority": "critical",
-        "order": 0
-      }
+      "description": "Which document answers which question. 20 KB."
     },
     {
-      "name": "Skill: assembly-program",
-      "uri": "c64://skills/assembly-program",
-      "description": "Any program in assembly or C but a game: tool, disk utility, text adventure, demo, intro, network client, cartridge, multi-part disk.",
-      "mimeType": "text/markdown"
+      "name": "C64 basics",
+      "uri": "c64://guide/bootstrap",
+      "description": "Memory, VIC-II, IRQ, SID, BASIC, assembly: one section each."
     },
     {
-      "name": "Skill: basic-program",
-      "uri": "c64://skills/basic-program",
-      "description": "Write, run and check a BASIC program.",
-      "mimeType": "text/markdown"
+      "name": "Fast paths",
+      "uri": "c64://guide/fast-paths",
+      "description": "Shortest way to common results."
     },
     {
-      "name": "Skill: cross-platform-demo",
-      "uri": "c64://skills/cross-platform-demo",
-      "description": "Greeting on several backends with screenshots.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: drive-manager",
-      "uri": "c64://skills/drive-manager",
-      "description": "Mount, create and inspect disk images.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: game-development",
-      "uri": "c64://skills/game-development",
-      "description": "Design and build a game.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: graphics-demo",
-      "uri": "c64://skills/graphics-demo",
-      "description": "PETSCII art, sprites, bitmaps, screenshots.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: hello-world",
-      "uri": "c64://skills/hello-world",
-      "description": "One-line greeting.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: memory-debug",
-      "uri": "c64://skills/memory-debug",
-      "description": "Read, search and patch memory; find why a program fails.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: printer-job",
-      "uri": "c64://skills/printer-job",
-      "description": "Print text, bitmaps, characters.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: sid-music",
-      "uri": "c64://skills/sid-music",
-      "description": "Play, compose, convert and check music and sound effects.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: software-launch",
-      "uri": "c64://skills/software-launch",
-      "description": "Run an existing PRG, CRT or disk image.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: stream-control",
-      "uri": "c64://skills/stream-control",
-      "description": "Send video, audio or debug streams.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Skill: system-control",
-      "uri": "c64://skills/system-control",
-      "description": "Reset, power, tasks, configuration.",
-      "mimeType": "text/markdown"
-    },
-    {
-      "name": "Active Platform Status",
+      "name": "Status",
       "uri": "c64://platform/status",
-      "description": "Active backend, access mode, what the backend lacks.",
-      "mimeType": "text/markdown",
-      "_meta": {
-        "domain": "platform",
-        "priority": "critical"
-      }
+      "description": "Active backend, access mode, what the backend lacks."
+    },
+    {
+      "name": "Recipes",
+      "uri": "c64://skills",
+      "description": "Steps by job: programs, games, graphics, music, disks, printer, debugging, control."
+    },
+    {
+      "name": "Games",
+      "uri": "c64://gamedev/index",
+      "description": "Read first for a game: choice of the target, what to read."
+    },
+    {
+      "name": "Game architecture",
+      "uri": "c64://gamedev/architecture",
+      "description": "Addresses, VIC bank, IRQ, frame loop, cycle budgets."
+    },
+    {
+      "name": "Techniques",
+      "uri": "c64://gamedev/techniques",
+      "description": "Raster IRQs, multiplexer, scrolling, collision, joystick, PAL/NTSC. 40 KB."
+    },
+    {
+      "name": "Workflow",
+      "uri": "c64://gamedev/workflow",
+      "description": "Exact calls to debug, measure, test, set up a device."
+    },
+    {
+      "name": "Toolchain",
+      "uri": "c64://gamedev/toolchain",
+      "description": "Assemblers, C, project setup, PRG/D64/CRT build. 30 KB."
+    },
+    {
+      "name": "Tools",
+      "uri": "c64://gamedev/tools",
+      "description": "One default per job: compiler, cruncher, loader, converter, music. Also c64://gamedev/{references}."
+    },
+    {
+      "name": "Genres",
+      "uri": "c64://gamedev/genres",
+      "description": "What the type of a game changes."
+    },
+    {
+      "name": "Action games",
+      "uri": "c64://gamedev/genres-action",
+      "description": "Arcade, maze, platform, shooter, fighting, sports, racing, rhythm."
+    },
+    {
+      "name": "World games",
+      "uri": "c64://gamedev/genres-world",
+      "description": "Puzzle, adventure, RPG, strategy, 3D, multiplayer."
+    },
+    {
+      "name": "Example project",
+      "uri": "c64://gamedev/exemplar",
+      "description": "A complete game. Also c64://gamedev/{test-hook}."
+    },
+    {
+      "name": "Crash record",
+      "uri": "c64://gamedev/crash-record",
+      "description": "Diagnose crashes on hardware."
+    },
+    {
+      "name": "Ultimate hardware",
+      "uri": "c64://ultimate/hardware",
+      "description": "Turbo, SIDs, video, configuration, detection on C64U, U64, U2. 40 KB. Also c64://ultimate/{bench,converters}."
+    },
+    {
+      "name": "LEDs",
+      "uri": "c64://ultimate/leds",
+      "description": "Keyboard and case lights of a C64U."
+    },
+    {
+      "name": "UCI",
+      "uri": "c64://ultimate/uci",
+      "description": "Files, network and palette from a C64 program. 40 KB."
+    },
+    {
+      "name": "REU",
+      "uri": "c64://ultimate/reu",
+      "description": "Registers, DMA, preload. 21 KB."
+    },
+    {
+      "name": "Upic",
+      "uri": "c64://ultimate/upic",
+      "description": "384x256 pictures in 16 colours at turbo speed."
+    },
+    {
+      "name": "Several SIDs",
+      "uri": "c64://ultimate/multisid",
+      "description": "Addresses, ranges, mixer."
+    },
+    {
+      "name": "Network",
+      "uri": "c64://ultimate/networking",
+      "description": "Multiplayer, high scores, modem. 22 KB. Also c64://ultimate/{testserver}."
+    },
+    {
+      "name": "Streaming",
+      "uri": "c64://ultimate/streaming",
+      "description": "Sampled audio and pictures from USB or SD."
+    },
+    {
+      "name": "VICE monitor",
+      "uri": "c64://vice/binary-monitor-spec",
+      "description": "Wire protocol of the VICE debugger. 39 KB."
+    },
+    {
+      "name": "BASIC V2",
+      "uri": "c64://basic/spec",
+      "description": "Commands, functions, variables, abbreviations. 28 KB. Also c64://basic/{pitfalls,rom-routines,api}."
+    },
+    {
+      "name": "6510",
+      "uri": "c64://assembly/6510-spec",
+      "description": "Syntax, addressing modes, opcodes, cycles. 27 KB."
+    },
+    {
+      "name": "Assembly recipes",
+      "uri": "c64://assembly/recipes",
+      "description": "Input, numbers, strings, copy, command parser."
+    },
+    {
+      "name": "SID",
+      "uri": "c64://sound/sid/spec",
+      "description": "Registers. Also c64://sound/{sid/best-practices,sid/file-format}."
+    },
+    {
+      "name": "SIDWave card",
+      "uri": "c64://sound/sidwave/quick",
+      "description": "Read before composing."
+    },
+    {
+      "name": "SIDWave format",
+      "uri": "c64://sound/sidwave/spec",
+      "description": "Every field; read single sections. 97 KB."
+    },
+    {
+      "name": "Example scores",
+      "uri": "c64://sound/examples",
+      "description": "By style; each is c64://sound/examples/<name>."
+    },
+    {
+      "name": "VIC-II",
+      "uri": "c64://graphics/vic/spec",
+      "description": "Sprites, raster, bitmap modes, timing. 23 KB."
+    },
+    {
+      "name": "PETSCII",
+      "uri": "c64://graphics/character-set",
+      "description": "Character and screen codes. Also c64://graphics/{petscii/style-guide}."
+    },
+    {
+      "name": "Sprites, charsets",
+      "uri": "c64://graphics/sprite-charset/best-practices",
+      "description": "Make and use them."
+    },
+    {
+      "name": "Memory map",
+      "uri": "c64://memory/map",
+      "description": "RAM, ROM, I/O. Also c64://memory/{zero-page-and-workspace}."
+    },
+    {
+      "name": "KERNAL calls",
+      "uri": "c64://kernal/api",
+      "description": "Inputs, outputs, errors. Also c64://kernal/{rom-routines}."
+    },
+    {
+      "name": "I/O registers",
+      "uri": "c64://io/spec",
+      "description": "All chips. Also c64://io/{cia/spec}."
+    },
+    {
+      "name": "Disk",
+      "uri": "c64://drive/spec",
+      "description": "File access in BASIC and assembly, disk format, DOS commands."
+    },
+    {
+      "name": "Printer",
+      "uri": "c64://printer/spec",
+      "description": "Commodore MPS and Epson FX. Also c64://printer/{commodore/text,commodore/bitmap,epson/text,epson/bitmap,prompt-guide}."
     }
   ]
 }

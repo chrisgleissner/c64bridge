@@ -2,10 +2,7 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "select"
-      ]
+      "type": "string"
     },
     "backend": {
       "type": "string",

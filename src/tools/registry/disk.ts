@@ -76,7 +76,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
   description: "Mount a disk image with optional verification and drive preparation.",
   properties: {
     drive: stringSchema({
-      description: "Drive (e.g. drive8).",
+      description: "Drive: 8, drive8, a or b.",
       minLength: 1,
     }),
     image: stringSchema({

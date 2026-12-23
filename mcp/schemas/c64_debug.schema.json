@@ -2,72 +2,19 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "list_checkpoints",
-        "get_checkpoint",
-        "create_checkpoint",
-        "delete_checkpoint",
-        "toggle_checkpoint",
-        "set_condition",
-        "list_registers",
-        "get_registers",
-        "set_registers",
-        "step",
-        "step_return",
-        "get_monitor_state",
-        "wait_for_state",
-        "nuclear_reset",
-        "continue_execution",
-        "profile_border",
-        "profile_frame",
-        "diagnose",
-        "trace",
-        "try_run"
-      ]
-    },
-    "id": {
-      "type": "integer"
+      "type": "string"
     },
     "address": {
       "type": "string",
       "description": "$C000 or a label; label+2."
     },
-    "endAddress": {
-      "type": "string",
-      "description": "Inclusive."
-    },
-    "temporary": {
-      "type": "boolean",
-      "description": "One-shot."
-    },
     "condition": {
       "type": "string",
-      "description": "Hit only if true: A == 0 && @lives > 3; @ reads a byte."
-    },
-    "waitMs": {
-      "type": "integer",
-      "description": "Run on to the hit, up to this long."
+      "description": "A == 0 && @lives > 3; @ reads a byte."
     },
     "operations": {
       "type": "object",
-      "description": "{execute, load, store}; default execute."
-    },
-    "count": {
-      "type": "integer"
-    },
-    "mode": {
-      "type": "string",
-      "enum": [
-        "into",
-        "over"
-      ]
-    },
-    "timeoutMs": {
-      "type": "integer"
-    },
-    "frames": {
-      "type": "integer"
+      "description": "{execute, load, store}"
     },
     "frameClock": {
       "type": "object",
@@ -80,19 +27,9 @@
       },
       "description": "{entry, exit}"
     },
-    "mainLoop": {
-      "type": "string"
-    },
     "codeRange": {
       "type": "object",
       "description": "{start, end}"
-    },
-    "crashRecord": {
-      "type": "string"
-    },
-    "length": {
-      "type": "integer",
-      "description": "Bytes watched."
     },
     "access": {
       "enum": [
@@ -102,21 +39,13 @@
         "access"
       ]
     },
-    "entry": {
-      "type": "string",
-      "description": "Call this routine first."
-    },
     "regs": {
       "type": "string",
       "description": "A=5 X=$10"
     },
     "set": {
       "type": "object",
-      "description": "Patches: {lives:\"03\",\"loop+2\":\"LDX #8\"}"
-    },
-    "keep": {
-      "type": "boolean",
-      "description": "Do not restore."
+      "description": "{lives: \"03\", \"loop+2\": \"LDX #8\"}"
     }
   },
   "required": [

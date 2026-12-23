@@ -10,10 +10,17 @@ import { ListResourcesResultSchema, ListResourceTemplatesResultSchema, ReadResou
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 registerHarnessSuite("hard06-mcp-resource-reads");
 
-test("MCP-14 resources/templates/list answers with an empty list", async () => {
+test("MCP-14 resources/templates/list names the families that are read by name, and each template gives a readable URI", async () => {
   await withSharedMcpClient(async ({ client }) => {
-    const result = await client.request({ method: "resources/templates/list", params: {} }, ListResourceTemplatesResultSchema);
-    assert.deepEqual(result.resourceTemplates, []);
+    const { resourceTemplates } = await client.request({ method: "resources/templates/list", params: {} }, ListResourceTemplatesResultSchema);
+    const examples = { "c64://help/{tool}": "c64_memory", "c64://skills/{name}": "sid-music", "c64://sound/examples/{name}": "funk_bass" };
+    assert.deepEqual(resourceTemplates.map(({ uriTemplate }) => uriTemplate), Object.keys(examples));
+    for (const { uriTemplate, name } of resourceTemplates) {
+      assert.ok(name.length > 0);
+      const uri = uriTemplate.replace(/\{\w+\}/, examples[uriTemplate]);
+      const { contents } = await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema);
+      assert.ok(contents[0].text.length > 100, uri);
+    }
   });
 });
 
@@ -62,11 +69,10 @@ knowledgeTest(["TOOL-997"], "c64://help/<tool> answers with the arguments of a t
   });
 });
 
-test("the resource list as a client passes it to the model stays below 12,000 bytes", async () => {
+test("the resource list stays below 6,000 characters", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const { resources } = await client.request({ method: "resources/list", params: {} }, ListResourcesResultSchema);
-    const seen = resources.map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType }));
-    assert.ok(Buffer.byteLength(JSON.stringify(seen)) < 12_000, `${Buffer.byteLength(JSON.stringify(seen))} bytes`);
+    assert.ok(JSON.stringify(resources).length <= 6_000, `${JSON.stringify(resources).length} characters`);
     assert.ok(resources.some(({ uri }) => uri === "c64://sound/examples"));
     assert.ok(!resources.some(({ uri }) => uri.startsWith("c64://sound/examples/")));
     const example = await client.request({ method: "resources/read", params: { uri: "c64://sound/examples/funk_bass" } }, ReadResourceResultSchema);

@@ -1875,6 +1875,7 @@ export async function loadServedUris() {
     skills: new Set((fs.existsSync(path.join(REPO, ".github/skills")) ? fs.readdirSync(path.join(REPO, ".github/skills")) : []).filter((d) => d !== "pr-converge" && fs.existsSync(path.join(REPO, ".github/skills", d, "SKILL.md")))),
   };
   const set = new Set([...mod.uris.CANONICAL_KNOWLEDGE_RESOURCE_URIS, mod.uris.PLATFORM_RESOURCE_URI, ...mod.idx.listKnowledgeResources().map((r) => r.uri)]);
+  set.add("c64://skills"); // the index of the recipes, which src/mcp-server.ts generates
   for (const f of Object.keys(mod.idx.EXEMPLAR_FILES)) set.add(`${mod.uris.RESOURCE_URIS.gamedev.exemplar}/${f}`);
   for (const d of fs.existsSync(path.join(REPO, ".github/skills")) ? fs.readdirSync(path.join(REPO, ".github/skills")) : []) {
     if (d !== "pr-converge" && fs.existsSync(path.join(REPO, ".github/skills", d, "SKILL.md"))) set.add(`c64://skills/${d}`);

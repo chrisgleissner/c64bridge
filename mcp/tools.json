@@ -3,28 +3,16 @@
     {
       "name": "c64_program",
       "title": "Runs PRG/CRT files, uploads BASIC or ASM, and coordinates batch test flows.",
-      "description": "Run BASIC or assembly source, PRG and CRT files; check source.\n- load_prg(path, location?, symbolsFile?): Load a PRG without running it.\n- run_prg(path, location?, symbolsFile?, verify?, machine?): Run a PRG.\n- run_crt(path, location?, symbolsFile?): Run a cartridge image.\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. To save a source as PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- batch_run(programs, ...): Run PRG and CRT files in turn, with checks.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- cross_platform_greeting(...): Show a greeting; without platforms on each backend.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, ...) [vice]: Build, play, type: faults by line, image. Disk faults, many cases, PAL+NTSC.",
+      "description": "Run BASIC or assembly source, PRG and CRT files; check source. op:\n- upload_run_basic(program?, path?, verify?, ...): Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.\n- upload_run_asm(program?, path?, verify?, listing?): Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.\n- bundle_run(runId, outputPath, ...): Save screen and memory to a folder.\n- lint(source?, path?, cycles?, ...): Check assembly for IRQ, zero page, ROM and timing faults.\n- run_and_check(program?, path?, script?, cases?, pilot?, bothStandards?, ...) [vice]: Build, play, type: faults by line, image.\n- load_prg(path, location?, symbolsFile?); run_prg(path, location?, symbolsFile?, verify?, machine?); run_crt(path, location?, symbolsFile?); batch_run(programs, ...); cross_platform_greeting(...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "load_prg",
-              "run_prg",
-              "run_crt",
-              "upload_run_basic",
-              "upload_run_asm",
-              "batch_run",
-              "bundle_run",
-              "cross_platform_greeting",
-              "lint",
-              "run_and_check"
-            ]
+            "type": "string"
           },
           "path": {
             "type": "string",
-            "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg)."
+            "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate."
           },
           "location": {
             "type": "string",
@@ -32,20 +20,15 @@
               "auto",
               "host",
               "device"
-            ],
-            "description": "host: upload a host file to the Ultimate."
-          },
-          "symbolsFile": {
-            "type": "string",
-            "description": "Label file; its labels then work as addresses."
+            ]
           },
           "verify": {
             "type": "boolean",
-            "description": "Watch the screen for output, end or error; else nothing is observed."
+            "description": "Watch for output, end or error."
           },
           "machine": {
             "type": "object",
-            "description": "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}."
+            "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
           },
           "program": {
             "type": "string",
@@ -53,23 +36,21 @@
           },
           "listing": {
             "type": "string",
-            "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
-          },
-          "source": {
-            "type": "string"
-          },
-          "cycles": {
-            "type": "boolean"
+            "description": "Address, bytes, cycles of parts: label, line, line-line or $C020, with commas; true: files with PRG, labels, listing."
           },
           "script": {
             "type": "array",
             "items": {
               "type": "object"
             },
-            "description": "{waitFor,joy2,type,expect:{hp: 2}}"
+            "description": "{waitFor: TEXT, after: 50, joy2, type, expect: {hp: 2}}"
           },
           "cases": {
-            "type": "array"
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "{name, script, disk: full}"
           },
           "pilot": {
             "type": "array",
@@ -120,83 +101,46 @@
     {
       "name": "c64_memory",
       "title": "Reads or writes RAM, captures the screen, or waits for text matches in one tool.",
-      "description": "Read, write, search and disassemble memory; read the text screen; wait for a text or state.\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- write(address, bytes, verify?, ...): Write hex bytes.\n- read_screen: The 40x25 text screen.\n- wait_for_text(pattern, isRegex?, timeoutMs?, ...): Wait for text on the screen.\n- wait_until(condition, timeoutMs, includeIo?, ...): Wait for a condition on memory, screen or a VICE checkpoint. A timeout is no error: met false.\n- list_basic: The BASIC program in memory.\n- disassemble(address, length?, bank?, ...): 6510 code with loaded labels.\n- copy_memory(source, dest, length, ...)\n- fill_memory(address, length, pattern): Repeat a byte pattern.\n- search_memory(startAddress, endAddress, pattern, ...): Find a byte pattern.\n- compare_memory(address1, address2, length, ...): Differences of two regions.\n- save_memory(startAddress, endAddress, filePath, ...): Save to a host file, as PRG.\n- find_variable(test, startAddress?, endAddress?): Find where a program keeps a value: start, change it, then narrow down round by round.",
+      "description": "Memory, text screen, waiting for a text or state. op:\n- read(address, length?, format?, bank?): Up to 4096 bytes.\n- find_variable(test, ...): Find where a program keeps a value: start, let it change, narrow down.\n- write(address, bytes, ...); read_screen; wait_for_text(pattern, timeoutMs?, ...); wait_until(condition, timeoutMs, ...); list_basic; disassemble(address, length?, ...); copy_memory(source, dest, length, ...); fill_memory(address, length, pattern); search_memory(startAddress, endAddress, pattern, ...); compare_memory(address1, address2, length, ...); save_memory(startAddress, endAddress, filePath, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "read",
-              "write",
-              "read_screen",
-              "wait_for_text",
-              "wait_until",
-              "list_basic",
-              "disassemble",
-              "copy_memory",
-              "fill_memory",
-              "search_memory",
-              "compare_memory",
-              "save_memory",
-              "find_variable"
-            ]
+            "type": "string"
           },
           "address": {
             "type": "string",
-            "description": "$C000, 49152, a loaded label or a system name (screen, CHROUT); label+2, label-1."
-          },
-          "length": {
-            "type": "integer"
+            "description": "$C000, a label, label+2 or a system name (screen, CHROUT)."
           },
           "format": {
             "type": "string",
             "enum": [
               "hex",
               "dump"
-            ],
-            "description": "dump: with PETSCII."
+            ]
           },
           "bank": {
             "type": "string",
-            "description": "VICE: ram (below ROM and I/O), io; default: as the CPU sees it."
+            "description": "VICE: ram (below ROM and I/O) or io."
           },
           "bytes": {
             "type": "string",
             "description": "Hex: A9 00 8D."
           },
-          "verify": {
-            "type": "boolean",
-            "description": "Read back and compare."
-          },
           "pattern": {
             "type": "string",
-            "description": "Text or regex (^ $ per row); fill and search: hex."
-          },
-          "isRegex": {
-            "type": "boolean"
+            "description": "Text; to search or fill: hex."
           },
           "timeoutMs": {
             "type": "integer"
           },
           "condition": {
             "type": "object",
-            "description": "{type: equals|not_equals, address, bytes} | {type: masked, address, mask, value: $80 or 128} | {type: changed, address, length} | {type: screen_text, text} | {type: screen_changed} | {type: checkpoint}; also range, threshold with comparison: c64://help/c64_memory#wait_until"
-          },
-          "includeIo": {
-            "type": "boolean",
-            "description": "Ultimate: for $D000-$DFFF; reading I/O can clear interrupts."
-          },
-          "startAddress": {
-            "type": "string"
-          },
-          "endAddress": {
-            "type": "string",
-            "description": "Inclusive."
+            "description": "{type: equals, address, bytes} | {type: changed, address, length} | {type: screen_text, text}; more: c64://help/c64_memory#wait_until"
           },
           "test": {
             "type": "string",
-            "description": "start; then per round equal, changed, higher, lower (against the last round) or the value (3, $03)."
+            "description": "start, then per round: equal, changed, higher, lower or the value."
           }
         },
         "required": [
@@ -238,137 +182,24 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files and presets, and runs verification captures.",
-      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, grid?, durationSeconds?, configure?, outputDir?, ...): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(...) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, ...): 0-15; clears the filter mode.\n- reset(...): Reset the SID registers.\n- note_on(...): note such as C#5, waveform pulse, saw, tri or noise.\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file, play_mod_file(path, ...) [c64u, u2]: A file on the Ultimate.\n- generate(includeScore?, configure?, system?, seed?, ...): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, output?, ...): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, ...): Play a built-in tune.\n- pipeline(...): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, ...): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, ...): Host WAV to sampler PCM.",
+      "description": "Play music and sound effects; control, record and check the SID. Scores: c64_sidwave. op:\n- play(sidwave?, inputPath?, ...): Host file: SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- note_on(...): note such as C#5; waveform pulse, saw, tri or noise.\n- play_sid_file, play_mod_file(path, ...) [c64u, u2]: On the Ultimate.\n- generate(...): Compose and play; style chiptune, ambient or funk.\n- compile_play(sidwave?, ...): Play a score.\n- play_preset(preset?, ...): Built-in tune.\n- analyze(wavPath?, ...): Check the sound of the SID or a host WAV.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, includeScore?, ...): Play a game sound effect.\n- convert_sample(inputPath, outputDir, name, ...): WAV to sampler PCM.\n- capture_samples(...) [c64u]; set_volume(volume, ...); reset(...); note_off(voice); silence_all(...); pipeline(...); record_analyze(durationSeconds, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "play",
-              "capture_samples",
-              "set_volume",
-              "reset",
-              "note_on",
-              "note_off",
-              "silence_all",
-              "play_sid_file",
-              "play_mod_file",
-              "generate",
-              "compile_play",
-              "play_preset",
-              "pipeline",
-              "analyze",
-              "record_analyze",
-              "audition_sfx",
-              "convert_sample"
-            ]
-          },
-          "sidwave": {
-            "type": [
-              "string",
-              "object"
-            ],
-            "description": "Score as text or object; or inputPath."
+            "type": "string"
           },
           "inputPath": {
             "type": "string",
             "description": "Host file."
           },
-          "grid": {
-            "type": "number"
-          },
-          "system": {
-            "type": "string",
-            "enum": [
-              "PAL",
-              "NTSC"
-            ],
-            "description": "Default: as the machine."
-          },
-          "durationSeconds": {
-            "type": "number",
-            "description": "Up to 30 for a capture."
-          },
-          "configure": {
-            "type": "boolean",
-            "description": "Set up the SID configuration."
-          },
-          "outputDir": {
-            "type": "string"
-          },
-          "voice": {
-            "type": "integer"
-          },
-          "verify": {
-            "type": "boolean",
-            "description": "silence_all: check that it is quiet."
-          },
-          "includeScore": {
-            "type": "boolean"
-          },
-          "seed": {
-            "type": "integer"
-          },
-          "output": {
-            "type": "string",
-            "enum": [
-              "prg",
-              "sid"
-            ],
-            "description": "sid plays only on c64u and u2."
-          },
           "preset": {
             "type": "string",
-            "enum": [
-              "chiptune_drive",
-              "ambient_filter",
-              "funk_bass",
-              "acid_line",
-              "arp_ballad",
-              "drum_and_bass",
-              "digi_groove",
-              "metal_sync",
-              "stereo_echo",
-              "chamber_waltz",
-              "title_fanfare",
-              "ultisid_orchestra",
-              "game_songs",
-              "wall_of_sid",
-              "fuer_elise"
-            ]
-          },
-          "platforms": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "vice",
-                "c64u",
-                "u2"
-              ]
-            }
-          },
-          "expectedSidwave": {
-            "type": [
-              "string",
-              "object"
-            ],
-            "description": "Reference score."
-          },
-          "wavPath": {
-            "type": "string"
-          },
-          "request": {
-            "type": "string",
-            "description": "\"Does it sound right\" adds a verdict."
+            "description": "Such as funk_bass, title_fanfare, fuer_elise."
           },
           "sfxPreset": {
             "type": "string",
             "description": "shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over"
-          },
-          "effect": {
-            "type": "integer"
           }
         },
         "required": [
@@ -442,96 +273,18 @@
     {
       "name": "c64_sidwave",
       "title": "Composes, validates, converts, compiles, renders and analyses music on the host.",
-      "description": "Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host. Playback: c64_sound. SCORE: sidwave or inputPath. OUT: outputPath, overwrite, includeScore, all optional.\n- render(action?, voice?, durationSeconds?, model?, outputPath?, outputDir?, overwrite?, SCORE, ...): Score to WAV by action: mix (default), stems (not SID), solo or mute (voice).\n- extract_instruments(...): Instruments of a score or SID as a library.\n- formats(from?): Conversion formats.\n- inspect(from?, SCORE): Detect and describe a music file.\n- convert(to?, from?, verify?, durationSeconds?, SCORE, OUT, ...): Convert music formats.\n- validate(SCORE): Check a score.\n- lint(loop?, SCORE): Musical and hardware problems of a score.\n- format(SCORE, OUT): Canonical form of a score.\n- compile(output?, outputPath?, outputDir?, overwrite?, loop?, origin?, zeroPage?, assembler?, forDevice?, SCORE, ...): PRG, SID or game files; assembler adds an include.\n- transform(action, semitones?, bpm?, factor?, order?, seed?, maxShift?, from?, to?, scope?, SCORE, OUT, ...): Edit by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to).\n- retarget(system?, model?, sids?, budgetCycles?, budgetBytes?, allowChanges?, forDevice?, SCORE, OUT): Adapt a score to a clock, SID model, SID count or budget.\n- reconstruct(inputPath, ...): Experimental: approximate score from a SID file or register trace.\n- analyze_music(durationSeconds?, SCORE, ...): Key, form and techniques of a score or SID.\n- compare(comparePath, durationSeconds?, SCORE, ...): Register differences of two scores or SIDs.\n- sid_info(inputPath, hvscDir?, ...): SID header, song lengths, STIL notes, player.\n- sid_edit(inputPath, action, ...): Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\").\n- preserve(inputPath, ...): Preservation bundle by action: create (default, from a SID) or verify (inputPath: the bundle folder).\n- compose(style?, seed?, system?, OUT, ...): Compose a score with form and harmony, without playing.\n- complete(action, ...): Extend by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section).\n- sample_render(...): Sample definition to WAV.",
+      "description": "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. SCORE: sidwave or inputPath. op:\n- render(action?, voice?, outputPath?, outputDir?, SCORE, ...): WAV; action mix, stems, solo or mute (voice).\n- convert(to?, outputPath?, SCORE, ...): to such as sid, midi.\n- compile(output?, outputPath?, outputDir?, origin?, SCORE, ...): PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.\n- transform(action, outputPath?, semitones?, bpm?, factor?, SCORE, ...): transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.\n- sid_info(inputPath, ...): Header, song lengths, STIL notes.\n- compose(outputPath?, ...): style chiptune, ambient or funk.\n- extract_instruments(...); formats(...); inspect(SCORE, ...); validate(SCORE); lint(SCORE, ...); format(outputPath?, SCORE, ...); retarget(...); reconstruct(inputPath, ...); analyze_music(SCORE, ...); compare(comparePath, ...); sid_edit(inputPath, action, ...); preserve(inputPath, ...); complete(action, ...); sample_render(...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "render",
-              "extract_instruments",
-              "formats",
-              "inspect",
-              "convert",
-              "validate",
-              "lint",
-              "format",
-              "compile",
-              "transform",
-              "retarget",
-              "reconstruct",
-              "analyze_music",
-              "compare",
-              "sid_info",
-              "sid_edit",
-              "preserve",
-              "compose",
-              "complete",
-              "sample_render"
-            ]
-          },
-          "sidwave": {
-            "type": [
-              "string",
-              "object"
-            ],
-            "description": "Score as text or object; or inputPath."
+            "type": "string"
           },
           "inputPath": {
-            "type": "string",
-            "description": "Host file."
+            "type": "string"
           },
           "action": {
             "type": "string"
-          },
-          "voice": {
-            "type": "integer"
-          },
-          "from": {
-            "type": "string"
-          },
-          "durationSeconds": {
-            "type": "number"
-          },
-          "model": {
-            "type": "string",
-            "enum": [
-              "6581",
-              "8580"
-            ]
-          },
-          "outputPath": {
-            "type": "string"
-          },
-          "outputDir": {
-            "type": "string"
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "includeScore": {
-            "type": "boolean"
-          },
-          "to": {
-            "type": "string"
-          },
-          "verify": {
-            "type": "boolean"
-          },
-          "sids": {
-            "type": "integer"
-          },
-          "system": {
-            "type": "string",
-            "enum": [
-              "PAL",
-              "NTSC"
-            ],
-            "description": "Default: as the machine."
-          },
-          "loop": {
-            "type": "boolean"
           },
           "output": {
             "type": "string",
@@ -547,72 +300,6 @@
               "integer"
             ],
             "description": "Game needs it: $1000."
-          },
-          "zeroPage": {
-            "type": "integer"
-          },
-          "assembler": {
-            "type": "string",
-            "enum": [
-              "64tass",
-              "acme",
-              "kickass",
-              "ca65"
-            ]
-          },
-          "forDevice": {
-            "type": "boolean",
-            "description": "Use the machine's clock and SID model."
-          },
-          "semitones": {
-            "type": "integer"
-          },
-          "bpm": {
-            "type": "number"
-          },
-          "factor": {
-            "type": "number"
-          },
-          "order": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "seed": {
-            "type": "integer"
-          },
-          "maxShift": {
-            "type": "number"
-          },
-          "scope": {
-            "type": "object",
-            "description": "{voices: [], sections: []}"
-          },
-          "budgetCycles": {
-            "type": "integer"
-          },
-          "budgetBytes": {
-            "type": "integer"
-          },
-          "allowChanges": {
-            "type": "boolean",
-            "description": "Allow lossy steps."
-          },
-          "comparePath": {
-            "type": "string",
-            "description": "Second file."
-          },
-          "hvscDir": {
-            "type": "string"
-          },
-          "style": {
-            "type": "string",
-            "enum": [
-              "chiptune",
-              "ambient",
-              "funk"
-            ]
           }
         },
         "required": [
@@ -661,68 +348,22 @@
     {
       "name": "c64_system",
       "title": "Manages machine state (pause, reset, power), the Ultimate menu, and background tasks.",
-      "description": "Pause, reset, reboot, power off; Ultimate menu; background tasks.\n- pause\n- resume\n- reset(waitForReady?, readyTimeoutMs?): Soft reset.\n- reboot(waitForReady?, readyTimeoutMs?) [destructive]: Reboot the firmware.\n- poweroff [c64u, vice] [destructive]: VICE: quit. Restart only by power button or outlet; outlet power starts it only if \"Power On After Power Loss\" is On (U64-II builds; default Off).\n- power_cycle(waitForReady?, readyTimeoutMs?) [destructive]: Fresh start through the menu; not on Elite MK1. U2: reboot.\n- menu [c64u, u2]: Press the Ultimate menu button.\n- read_menu_screen [c64u, u2]: Characters and colours of the open menu (firmware 3.15+).\n- start_task(name, operation, arguments?, intervalMs?, maxIterations?): Run an operation in the background, once or at an interval.\n- stop_task(name)\n- stop_all_tasks\n- delete_task(name): Also its files; stop it first.\n- list_tasks\n- task_result(name, waitMs?): Status and result.\n- performance_report(scope?, includeTimeline?, ...): Tool latencies.",
+      "description": "Power, reset, Ultimate menu, background tasks. op:\n- poweroff [c64u, vice] [destructive]: VICE: quit. An Ultimate starts again only by its button (or outlet, if set so).\n- start_task(name, operation, arguments?, intervalMs?, maxIterations?): In the background, once or at an interval.\n- pause; resume; reset(waitForReady?, ...); reboot(waitForReady?, ...) [destructive]; power_cycle(waitForReady?, ...) [destructive]; menu [c64u, u2]; read_menu_screen [c64u, u2]; stop_task(name); stop_all_tasks; delete_task(name); list_tasks; task_result(name, waitMs?); performance_report(...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "pause",
-              "resume",
-              "reset",
-              "reboot",
-              "poweroff",
-              "power_cycle",
-              "menu",
-              "read_menu_screen",
-              "start_task",
-              "stop_task",
-              "stop_all_tasks",
-              "delete_task",
-              "list_tasks",
-              "task_result",
-              "performance_report"
-            ]
-          },
-          "waitForReady": {
-            "type": "boolean",
-            "description": "Wait for READY.; a timeout gives ready=false, not an error."
-          },
-          "readyTimeoutMs": {
-            "type": "integer"
+            "type": "string"
           },
           "name": {
             "type": "string"
           },
           "operation": {
             "type": "string",
-            "description": "read, write (arguments: address, bytes), read_screen, menu_button, or a tool.op such as c64_memory.wait_for_text."
+            "description": "read, write, read_screen, menu_button, or a tool.op such as c64_memory.wait_for_text."
           },
           "arguments": {
             "type": "object"
-          },
-          "intervalMs": {
-            "type": "integer"
-          },
-          "maxIterations": {
-            "type": "integer",
-            "description": "Default: until stopped."
-          },
-          "waitMs": {
-            "type": "integer",
-            "description": "Up to 60000."
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "current",
-              "latest"
-            ]
-          },
-          "includeTimeline": {
-            "type": "boolean",
-            "default": true
           }
         },
         "required": [
@@ -780,15 +421,12 @@
     {
       "name": "c64_select_backend",
       "title": "Changes the active backend without restarting the MCP server and reports resulting tool availability.",
-      "description": "Switch between C64U/U64, U2 cartridge and VICE.\n- select(backend)",
+      "description": "Switch between C64U/U64, U2 cartridge and VICE. op:\n- select(backend)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "select"
-            ]
+            "type": "string"
           },
           "backend": {
             "type": "string",
@@ -826,46 +464,12 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
-      "description": "Screenshots and recordings; draw PETSCII, sprites and bitmaps; convert images and editor files to C64 data on the host; compare frames.\n- record(durationMs?, outputPath?, ...) [c64u]: Record a GIF (max 30 s).\n- capture_frame(count?, includePixels?, format?, ...) [c64u, vice]: Screenshot: format png returns up to 4 images, without it only frame data.\n- render_petscii_art(...): Draw PETSCII art from a prompt, text or bitmap.\n- render_petscii_text(text, borderColor?, backgroundColor?): Show text.\n- render_sprite(sprite, ...): Show a sprite of 63 bytes.\n- render_bitmap(imagePath, format, ...): Show an image as bitmap, format hires or multicolor, or write Koala or Art Studio.\n- get_display_state: Graphics mode and memory layout.\n- convert_sprites, convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to data files for a program: sprites; charset in screen-code order; charset, tiles and map; Upic picture.\n- convert_led(outputDir, name, target, effect, ...): C64U LED table (unverified).\n- import(inputPath, outputDir, name, ...): SpritePad, Spritemate, CharPad, Tiled, Petmate, Koala or Art Studio file to data files.\n- capture_sequence(frames, outputDir, gif?, overwrite?, ...) [c64u, vice]: Save frames as numbered PNGs.\n- compare_frames(goldenPath, ...): Compare a frame with a golden image.\n- analyze_motion(sequenceDir, sprites?, scroll?, region?, ...): Rows that change, flicker or scroll, judder, stalls, tearing, sprite visibility.",
+      "description": "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data. op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF, at most 30 s.\n- capture_frame(count?, format?, ...) [c64u, vice]: Screenshot with format png, else only frame data.\n- render_petscii_art(...): From a prompt, text or bitmap.\n- render_bitmap(imagePath, format, ...): Show an image; format hires or multicolor.\n- convert_sprites(inputPath, outputDir, name, mode, ...): Image to sprite data; mode hires or multicolor.\n- convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to charset, tiles and map, or Upic picture.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate, Koala ... file to data.\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: Save as PNGs.\n- analyze_motion(sequenceDir, ...): Find flicker, judder, stalls, tearing.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "record",
-              "capture_frame",
-              "render_petscii_art",
-              "render_petscii_text",
-              "render_sprite",
-              "render_bitmap",
-              "get_display_state",
-              "convert_sprites",
-              "convert_font",
-              "convert_upic",
-              "convert_led",
-              "convert_tiles",
-              "import",
-              "capture_sequence",
-              "compare_frames",
-              "analyze_motion"
-            ]
-          },
-          "durationMs": {
-            "type": "integer"
-          },
-          "outputPath": {
             "type": "string"
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "count": {
-            "type": "integer"
-          },
-          "includePixels": {
-            "type": "boolean",
-            "description": "Raw pixels."
           },
           "format": {
             "type": "string",
@@ -873,43 +477,7 @@
               "png",
               "hires",
               "multicolor"
-            ],
-            "description": "capture_frame: png."
-          },
-          "text": {
-            "type": "string"
-          },
-          "borderColor": {
-            "type": "integer"
-          },
-          "backgroundColor": {
-            "type": "integer"
-          },
-          "outputDir": {
-            "type": "string"
-          },
-          "frames": {
-            "type": "integer"
-          },
-          "gif": {
-            "type": "boolean"
-          },
-          "sequenceDir": {
-            "type": "string"
-          },
-          "sprites": {
-            "type": "array",
-            "items": {
-              "type": "array"
-            },
-            "description": "[x, y, width, height, color] each."
-          },
-          "scroll": {
-            "type": "boolean"
-          },
-          "region": {
-            "type": "array",
-            "description": "[x, y, width, height]"
+            ]
           }
         },
         "required": [
@@ -967,24 +535,15 @@
     {
       "name": "c64_rag",
       "title": "Returns knowledge references for BASIC (basic), 6502/6510 assembly (asm) or all curated docs including game development and Ultimate features (docs).",
-      "description": "Search the C64 knowledge base.\n- basic(q, k?): BASIC V2.\n- asm(q, k?): 6502/6510 assembly.\n- docs(q, k?): All: hardware, Ultimate, game development, specifications.",
+      "description": "Search the C64 knowledge base. op:\n- docs(q, ...): All: hardware, Ultimate, games, BASIC, assembly.\n- basic(q, ...); asm(q, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "basic",
-              "asm",
-              "docs"
-            ]
+            "type": "string"
           },
           "q": {
             "type": "string"
-          },
-          "k": {
-            "type": "integer",
-            "description": "Results, 1-12."
           }
         },
         "required": [
@@ -1016,76 +575,27 @@
     {
       "name": "c64_disk",
       "title": "Mount or unmount images, create new disks, list drives, and find programs from one tool.",
-      "description": "Mount, create and upload disk images; find and run programs on Ultimate storage.\n- list_drives\n- mount(drive, image, type?, attachmentMode?, location?, driveMode?, waitForLoad?, verify?, ...): VICE: readonly protects drive 8, later mounts too, until readwrite.\n- unmount(drive) [c64u, u2]\n- file_info(path) [c64u, u2]\n- create_image(format, path, diskname?, tracks?) [c64u, u2] [destructive]: New blank image; fails if the file exists.\n- build_image(path, files?, diskname?, overwrite?): Write a host .d64 from files, or blank; .crt from ROMs in bank order (8, 16 KB, more: Magic Desk); .prg from one source. Compiles .bas and .asm.\n- read_image(path?, name?, outputPath?, overwrite?): Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE.\n- upload(inputPath, path, overwrite?) [c64u, u2] [destructive]: Host file or folder to SD or USB by FTP. Refuses /Flash, /Temp, disk images, empty files, and existing names without overwrite. A failed transfer can leave a truncated file.\n- find_and_run(nameContains, root?, extensions?, caseInsensitive?, sort?, waitMs?, ...) [c64u, u2]: Run the first PRG or CRT whose name matches.\n- find_paths(nameContains, root?, extensions?, maxResults?, caseInsensitive?) [c64u, u2]: List files whose name matches.",
+      "description": "Disk images; files and programs on Ultimate storage. op:\n- mount(drive, image, location?, ...): attachmentMode readonly protects it.\n- create_image(format, path, diskname?, ...) [c64u, u2] [destructive]: Blank.\n- build_image(path, files?, diskname?, ...): Host .d64, .crt or .prg from files; compiles .bas and .asm.\n- read_image(path?, name?, outputPath?, ...): Directory of a host image, or its file name.\n- upload(inputPath, path, ...) [c64u, u2] [destructive]: Host file or folder to SD or USB; no disk images.\n- list_drives; unmount(drive) [c64u, u2]; file_info(path) [c64u, u2]; find_and_run(nameContains, ...) [c64u, u2]; find_paths(nameContains, root?, ...) [c64u, u2]",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "list_drives",
-              "mount",
-              "unmount",
-              "file_info",
-              "create_image",
-              "build_image",
-              "read_image",
-              "upload",
-              "find_and_run",
-              "find_paths"
-            ]
+            "type": "string"
           },
           "drive": {
             "type": "string",
-            "description": "8, drive8, a or b."
+            "description": "8, a or b."
           },
           "image": {
             "type": "string",
-            "description": "Ultimate path; host path on VICE and with location host."
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "d64",
-              "g64",
-              "d71",
-              "g71",
-              "d81"
-            ]
-          },
-          "attachmentMode": {
-            "type": "string",
-            "enum": [
-              "readwrite",
-              "readonly",
-              "unlinked"
-            ],
-            "description": "unlinked: writes are lost; not on VICE."
+            "description": "Host file on VICE and with location host; else on the Ultimate."
           },
           "location": {
             "type": "string",
             "enum": [
               "device",
               "host"
-            ],
-            "description": "host: upload a host file; not with verify."
-          },
-          "driveMode": {
-            "type": "string",
-            "enum": [
-              "1541",
-              "1571",
-              "1581"
-            ],
-            "description": "Set the drive type first."
-          },
-          "waitForLoad": {
-            "type": "boolean",
-            "description": "VICE: false returns during first LOAD."
-          },
-          "verify": {
-            "type": "boolean",
-            "description": "Power on, reset and check the mount."
+            ]
           },
           "path": {
             "type": "string",
@@ -1100,84 +610,15 @@
               "dnp"
             ]
           },
-          "diskname": {
-            "type": "string",
-            "description": "Up to 16 characters."
-          },
-          "tracks": {
-            "type": "integer",
-            "description": "d64: 35-41; required for dnp."
-          },
           "files": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "prg",
-                    "seq",
-                    "usr"
-                  ]
-                }
-              },
-              "required": [
-                "path"
-              ]
+              "type": "object"
             },
-            "description": "Host files in directory order"
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string",
-            "description": "C64 file name to read"
-          },
-          "outputPath": {
-            "type": "string",
-            "description": "Host file for its bytes"
-          },
-          "inputPath": {
-            "type": "string",
-            "description": "Host file or folder."
-          },
-          "root": {
-            "type": "string"
+            "description": "{path, name, type prg|seq|usr}"
           },
           "nameContains": {
             "type": "string"
-          },
-          "extensions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "caseInsensitive": {
-            "type": "boolean",
-            "default": true
-          },
-          "sort": {
-            "type": "string",
-            "enum": [
-              "discovered",
-              "alphabetical"
-            ]
-          },
-          "waitMs": {
-            "type": "integer",
-            "description": "After the start."
-          },
-          "maxResults": {
-            "type": "integer"
           }
         },
         "required": [
@@ -1242,27 +683,16 @@
     {
       "name": "c64_drive",
       "title": "Power cycle drive slots, reset IEC state, switch emulation modes, or load custom ROMs.",
-      "description": "Drive power, reset, type and ROM.\n- reset(drive)\n- power_on(drive)\n- power_off(drive)\n- load_rom(drive, path) [c64u, u2] [destructive]: Temporary custom ROM.\n- set_mode(drive, mode)",
+      "description": "Drive power, reset, type and ROM. op:\n- reset(drive); power_on(drive); power_off(drive); load_rom(drive, path) [c64u, u2] [destructive]; set_mode(drive, mode)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "reset",
-              "power_on",
-              "power_off",
-              "load_rom",
-              "set_mode"
-            ]
+            "type": "string"
           },
           "drive": {
             "type": "string",
-            "description": "a, b, softiec, 8 or drive8."
-          },
-          "path": {
-            "type": "string",
-            "description": "ROM file on the Ultimate."
+            "description": "a, b, softiec or 8."
           },
           "mode": {
             "type": "string",
@@ -1310,35 +740,15 @@
     {
       "name": "c64_printer",
       "title": "Print text or bitmaps and define custom characters for Commodore or Epson printers.",
-      "description": "Print text, bitmaps and custom characters (Commodore, Epson). Nothing watches a job; a memory or screen read while one prints can hang it. [c64u, u2]\n- print_text(text, target?, secondaryAddress?, formFeed?)\n- print_bitmap(printer, columns, repeats?, useSubRepeat?, secondaryAddress?, mode?, density?, timesPerLine?, ...): One bitmap row (Commodore BIM or Epson ESC/P).\n- define_chars(firstChar, chars, secondaryAddress?): Custom characters (Commodore DLL mode).",
+      "description": "Commodore and Epson printers. A memory or screen read while a job prints can hang it. [c64u, u2] op:\n- print_text(text, formFeed?, ...); print_bitmap(printer, columns, ...); define_chars(firstChar, chars, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "print_text",
-              "print_bitmap",
-              "define_chars"
-            ]
+            "type": "string"
           },
           "text": {
             "type": "string"
-          },
-          "target": {
-            "type": "string",
-            "enum": [
-              "commodore",
-              "epson"
-            ]
-          },
-          "secondaryAddress": {
-            "type": "integer",
-            "description": "0: upper case/graphics, 7: lower case."
-          },
-          "formFeed": {
-            "type": "boolean",
-            "description": "Eject the page (PNG); default: if the Ultimate printer is on."
           },
           "printer": {
             "type": "string",
@@ -1351,37 +761,7 @@
             "type": "array",
             "items": {
               "type": "integer"
-            },
-            "description": "One byte per column."
-          },
-          "repeats": {
-            "type": "integer"
-          },
-          "useSubRepeat": {
-            "type": "integer",
-            "description": "Commodore: repeat the next byte this often."
-          },
-          "mode": {
-            "type": "string",
-            "description": "Epson K, L, Y, Z or *."
-          },
-          "density": {
-            "type": "integer",
-            "description": "With mode *."
-          },
-          "timesPerLine": {
-            "type": "integer"
-          },
-          "firstChar": {
-            "type": "integer",
-            "description": "PETSCII 33-126."
-          },
-          "chars": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            },
-            "description": "{columns: 11 bytes, a: 0 normal | 1 graphics} each."
+            }
           }
         },
         "required": [
@@ -1412,41 +792,18 @@
     {
       "name": "c64_config",
       "title": "List or update settings, access firmware info, take snapshots, and run program shuffle workflows.",
-      "description": "Device configuration, snapshots, machine profiles, firmware information.\n- list: Categories.\n- get(category, item?, includeSecretValues?): A category, or an item with its choices.\n- set(category, item, value)\n- batch_update(updates?): Several settings.\n- load_flash(category?) [c64u, u2] [destructive]: Load the saved configuration.\n- save_flash(category?) [c64u, u2] [destructive]: Keep the configuration after power-off.\n- reset_defaults(category?) [c64u, u2] [destructive]: Factory defaults.\n- read_debugreg [c64u]: $D7FF.\n- write_debugreg(value) [c64u] [destructive]: Hex value to $D7FF.\n- info: Hardware and status.\n- version: Firmware version.\n- snapshot(path, overwrite?): Save to a host file.\n- restore(path, applyToFlash?): Write back the items that differ from a snapshot.\n- diff(path): Compare with a snapshot.\n- apply_profile(machine): Set turbo, REU, UCI, SIDs, video; returns the snapshot to restore.\n- write_cfg(machine, prgPath, overwrite?): Write the profile as .cfg next to a PRG.\n- shuffle(root?, extensions?, durationMs?, captureScreen?, maxPrograms?, outputPath?, ...) [c64u, u2]: Run each PRG/CRT found.",
+      "description": "Device configuration, machine profiles, firmware. op:\n- snapshot(path, ...): To a host file.\n- apply_profile(machine): Returns the snapshot to restore.\n- list; get(category, item?, ...); set(category, item, value); batch_update(updates?); load_flash(...) [c64u, u2] [destructive]; save_flash(...) [c64u, u2] [destructive]; reset_defaults(...) [c64u, u2] [destructive]; read_debugreg [c64u]; write_debugreg(value) [c64u] [destructive]; info; version; restore(path, ...); diff(path); write_cfg(machine, prgPath, ...); shuffle(...) [c64u, u2]",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "list",
-              "get",
-              "set",
-              "batch_update",
-              "load_flash",
-              "save_flash",
-              "reset_defaults",
-              "read_debugreg",
-              "write_debugreg",
-              "info",
-              "version",
-              "snapshot",
-              "restore",
-              "diff",
-              "apply_profile",
-              "write_cfg",
-              "shuffle"
-            ]
+            "type": "string"
           },
           "category": {
             "type": "string"
           },
           "item": {
             "type": "string"
-          },
-          "includeSecretValues": {
-            "type": "boolean",
-            "description": "Show passwords and keys instead of ***."
           },
           "value": {
             "type": [
@@ -1460,45 +817,11 @@
             "description": "{category: {item: value}}"
           },
           "path": {
-            "type": "string",
-            "description": "Snapshot file."
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "applyToFlash": {
-            "type": "boolean",
-            "description": "Also save to flash."
+            "type": "string"
           },
           "machine": {
             "type": "object",
-            "description": "{turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC}"
-          },
-          "prgPath": {
-            "type": "string"
-          },
-          "root": {
-            "type": "string",
-            "description": "Folder, not recursive."
-          },
-          "extensions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "durationMs": {
-            "type": "integer"
-          },
-          "captureScreen": {
-            "type": "boolean",
-            "default": true
-          },
-          "maxPrograms": {
-            "type": "integer"
-          },
-          "outputPath": {
-            "type": "string"
+            "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
           }
         },
         "required": [
@@ -1568,93 +891,21 @@
     {
       "name": "c64_extract",
       "title": "Export sprites or charsets, dump RAM, compute filesystem stats, or run firmware health checks.",
-      "description": "Find sprites and character sets in memory, dump memory, file statistics, firmware check.\n- sprites(address, length, stride?, maxSprites?, minNonZeroRows?, includeBase64?, includeRows?, outputDir?, overwrite?, pauseDuringRead?, ...): Find sprites in RAM.\n- charset(address?, scanRange?, outputPath?, overwrite?, pauseDuringRead?, minNonEmptyChars?, ...): Find 2 KB character sets in RAM.\n- memory_dump(address, length, outputPath, overwrite?, format?, pauseDuringRead?, bank?, ...): Memory to a file with a manifest.\n- fs_stats(root?, extensions?, includeContainers?, ...) [c64u, u2]: Sizes per extension in one folder; at most one file per extension.\n- firmware_health: Readiness checks.",
+      "description": "Find sprites and character sets in memory; dump memory. op:\n- sprites(address, length, outputDir?, ...); charset(address?, outputPath?, ...); memory_dump(address, length, outputPath, ...); fs_stats(...) [c64u, u2]; firmware_health",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "sprites",
-              "charset",
-              "memory_dump",
-              "fs_stats",
-              "firmware_health"
-            ]
+            "type": "string"
           },
           "address": {
-            "type": [
-              "string",
-              "integer"
-            ]
+            "type": "string"
           },
           "length": {
             "type": "integer"
           },
-          "stride": {
-            "type": "integer"
-          },
-          "maxSprites": {
-            "type": "integer"
-          },
-          "minNonZeroRows": {
-            "type": "integer"
-          },
-          "includeBase64": {
-            "type": "boolean"
-          },
-          "includeRows": {
-            "type": "boolean"
-          },
-          "outputDir": {
-            "type": "string",
-            "description": "For .spr files."
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "pauseDuringRead": {
-            "type": "boolean",
-            "default": true
-          },
-          "scanRange": {
-            "type": "string",
-            "enum": [
-              "common",
-              "full"
-            ],
-            "description": "Without address."
-          },
           "outputPath": {
             "type": "string"
-          },
-          "minNonEmptyChars": {
-            "type": "integer"
-          },
-          "format": {
-            "type": "string",
-            "enum": [
-              "hex",
-              "binary"
-            ]
-          },
-          "bank": {
-            "type": "string",
-            "description": "VICE bank."
-          },
-          "root": {
-            "type": "string"
-          },
-          "extensions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "includeContainers": {
-            "type": "boolean",
-            "default": true,
-            "description": "Count disk images."
           }
         },
         "required": [
@@ -1694,20 +945,12 @@
     {
       "name": "c64_stream",
       "title": "Start or stop audio/video/debug streaming in a single tool.",
-      "description": "Start and stop the video, audio and debug streams of the Ultimate. [c64u]\n- status(listenMs?): Whether a video stream arrives now.\n- start(stream, target): The device sends unencrypted UDP to target.\n- stop(stream)",
+      "description": "Video, audio and debug streams of the Ultimate. [c64u] op:\n- start(stream, target): Unencrypted UDP to target.\n- status(...); stop(stream)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "status",
-              "start",
-              "stop"
-            ]
-          },
-          "listenMs": {
-            "type": "integer"
+            "type": "string"
           },
           "stream": {
             "type": "string",
@@ -1718,8 +961,7 @@
             ]
           },
           "target": {
-            "type": "string",
-            "description": "IPv4 address or host name, optional :port."
+            "type": "string"
           }
         },
         "required": [
@@ -1749,77 +991,24 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, temporary?, condition?, waitMs?, operations?, ...): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(...)\n- get_registers(...)\n- set_registers(writes, ...): writes: [{name, value}].\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(...)\n- wait_for_state(timeoutMs?, ...): Wait until the CPU stops at a checkpoint.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, ...) [c64u, vice]: Raster lines per $D020 colour; markers: [{name, color}].\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(codeRange?, crashRecord?, ...) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, ...): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
+      "description": "Find why a program crashes, hangs or behaves wrongly; breakpoints; raster time. [vice] op:\n- create_checkpoint(address, condition?, waitMs?, operations?, ...): Breakpoint, or watchpoint with operations; waitMs: run on to the hit.\n- profile_frame(frameClock?, frames?, routines?, mainLoop?): Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(codeRange?, crashRecord?, ...) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, access?, condition?, ...): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle.\n- try_run(address?, regs?, set?, frames?, ...): Call the routine at address, or run the program on; report result, changed memory, faults; restore.\n- list_checkpoints; get_checkpoint(id); delete_checkpoint(id); toggle_checkpoint(id, enabled); set_condition(id, expression); list_registers(...); get_registers(...); set_registers(writes, ...); step(count?, ...); step_return; get_monitor_state(...); wait_for_state(...); nuclear_reset [destructive]; continue_execution; profile_border(markers, idleColor, ...) [c64u, vice]",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "list_checkpoints",
-              "get_checkpoint",
-              "create_checkpoint",
-              "delete_checkpoint",
-              "toggle_checkpoint",
-              "set_condition",
-              "list_registers",
-              "get_registers",
-              "set_registers",
-              "step",
-              "step_return",
-              "get_monitor_state",
-              "wait_for_state",
-              "nuclear_reset",
-              "continue_execution",
-              "profile_border",
-              "profile_frame",
-              "diagnose",
-              "trace",
-              "try_run"
-            ]
-          },
-          "id": {
-            "type": "integer"
+            "type": "string"
           },
           "address": {
             "type": "string",
             "description": "$C000 or a label; label+2."
           },
-          "endAddress": {
-            "type": "string",
-            "description": "Inclusive."
-          },
-          "temporary": {
-            "type": "boolean",
-            "description": "One-shot."
-          },
           "condition": {
             "type": "string",
-            "description": "Hit only if true: A == 0 && @lives > 3; @ reads a byte."
-          },
-          "waitMs": {
-            "type": "integer",
-            "description": "Run on to the hit, up to this long."
+            "description": "A == 0 && @lives > 3; @ reads a byte."
           },
           "operations": {
             "type": "object",
-            "description": "{execute, load, store}; default execute."
-          },
-          "count": {
-            "type": "integer"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "into",
-              "over"
-            ]
-          },
-          "timeoutMs": {
-            "type": "integer"
-          },
-          "frames": {
-            "type": "integer"
+            "description": "{execute, load, store}"
           },
           "frameClock": {
             "type": "object",
@@ -1832,19 +1021,9 @@
             },
             "description": "{entry, exit}"
           },
-          "mainLoop": {
-            "type": "string"
-          },
           "codeRange": {
             "type": "object",
             "description": "{start, end}"
-          },
-          "crashRecord": {
-            "type": "string"
-          },
-          "length": {
-            "type": "integer",
-            "description": "Bytes watched."
           },
           "access": {
             "enum": [
@@ -1854,21 +1033,13 @@
               "access"
             ]
           },
-          "entry": {
-            "type": "string",
-            "description": "Call this routine first."
-          },
           "regs": {
             "type": "string",
             "description": "A=5 X=$10"
           },
           "set": {
             "type": "object",
-            "description": "Patches: {lives:\"03\",\"loop+2\":\"LDX #8\"}"
-          },
-          "keep": {
-            "type": "boolean",
-            "description": "Do not restore."
+            "description": "{lives: \"03\", \"loop+2\": \"LDX #8\"}"
           }
         },
         "required": [
@@ -1929,23 +1100,15 @@
     {
       "name": "c64_vice",
       "title": "Reads or updates selected VICE resources that are safe to expose through MCP.",
-      "description": "VICE resources and machine snapshots. [vice]\n- resource_get(name)\n- resource_set(name, value)\n- snapshot_save(path)\n- snapshot_restore(path) [destructive]\n- version",
+      "description": "VICE resources and machine snapshots. [vice] op:\n- resource_get(name); resource_set(name, value); snapshot_save(path); snapshot_restore(path) [destructive]; version",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "resource_get",
-              "resource_set",
-              "snapshot_save",
-              "snapshot_restore",
-              "version"
-            ]
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "description": "Such as SidModel; safe prefixes only."
+            "type": "string"
           },
           "value": {
             "type": [
@@ -1986,57 +1149,30 @@
     {
       "name": "c64_input",
       "title": "Types text, sends physical key combinations, and controls joysticks.",
-      "description": "Type text, press keys, move the joystick.\n- write_text(text, delayMs?): Type into the keyboard buffer.\n- key(key, durationMs?, count?): Press a key count times.\n- joystick(port, controls, action, durationMs?) [c64u, vice]: VICE: use port 2 (port 1 also types keys) and test bits 0-4.\n- keyboard(inputs, transition) [c64u]: Keys of the matrix, such as run_stop or left_shift with a (firmware 3.15+).\n- release_all [c64u]: Release all held keys and controls.\n- state [c64u]: Held keys and controls.",
+      "description": "Type text, press keys, move the joystick. op:\n- joystick(port, controls, action, ...) [c64u, vice]: On VICE port 1 also types keys.\n- keyboard(inputs, transition) [c64u]: Matrix keys: [run_stop] with tap breaks a program.\n- write_text(text, ...); key(key, ...); release_all [c64u]; state [c64u]",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "write_text",
-              "key",
-              "joystick",
-              "keyboard",
-              "release_all",
-              "state"
-            ]
+            "type": "string"
           },
           "text": {
             "type": "string",
-            "description": "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512. Letters go without SHIFT; SHIFT letters: {$C1}-{$DA}."
-          },
-          "delayMs": {
-            "type": "integer"
+            "description": "ASCII, {RETURN}, {CLR}, {F1}, {UP}, {RED}, {$1D}; SHIFT letters {$C1}-{$DA}."
           },
           "key": {
             "type": "string",
-            "description": "Character or RETURN, F1, UP. STOP does not break a program; use keyboard run_stop."
-          },
-          "durationMs": {
-            "type": "integer",
-            "description": "key: between presses; tap: hold time."
-          },
-          "count": {
-            "type": "integer"
+            "description": "A, RETURN, F1, UP"
           },
           "port": {
-            "type": "integer",
-            "description": "1 or 2."
+            "type": "integer"
           },
           "controls": {
             "type": "array",
             "items": {
-              "type": "string",
-              "enum": [
-                "up",
-                "down",
-                "left",
-                "right",
-                "fire",
-                "fire2",
-                "fire3"
-              ]
-            }
+              "type": "string"
+            },
+            "description": "up, down, left, right, fire, fire2, fire3"
           },
           "action": {
             "type": "string",
@@ -2046,21 +1182,6 @@
               "tap"
             ],
             "description": "press holds until release."
-          },
-          "inputs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Such as [left_shift, a]."
-          },
-          "transition": {
-            "type": "string",
-            "enum": [
-              "press",
-              "release",
-              "tap"
-            ]
           }
         },
         "required": [
@@ -2117,27 +1238,12 @@
           "commands": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "tool": {
-                  "type": "string"
-                },
-                "args": {
-                  "type": "object"
-                },
-                "description": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "tool",
-                "args"
-              ]
-            }
+              "type": "object"
+            },
+            "description": "{tool, args} each."
           },
           "stopOnError": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           }
         },
         "required": [
@@ -2165,31 +1271,20 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?, ...) [vice, c64u]: Inputs and checks per frame. Steps: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, path?, prgPath?, symbolsFile?, ...): One routine, no ROM or I/O. Cases: c64://gamedev/workflow#3\n- replay(program, frameClock, timelinePath, maxFrames, ...) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?, ...) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?, ...) [vice]: Random play finds hangs.",
+      "description": "Tests by frame number, unit tests of a routine, automated play. op:\n- run_scenario(program, frameClock, maxFrames, timeline?, timelinePath?, ...) [vice, c64u]: Inputs and checks per frame. Steps: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, path?, ...): One routine, no ROM or I/O. Cases: c64://gamedev/workflow#3\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, ...) [vice]: Random play finds hangs; stateHash [{at, length}].\n- replay(program, frameClock, timelinePath, maxFrames, ...) [vice, c64u]; record(program, frameClock, frames, outputPath, ...) [vice]; matrix(scenarioPath, program, frameClock, maxFrames, axes, ...) [vice]",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "run_scenario",
-              "unit",
-              "replay",
-              "record",
-              "matrix",
-              "fuzz"
-            ]
+            "type": "string"
           },
           "program": {
             "type": "object",
-            "description": "{prgPath, symbolsFile, tapeAddress} or {project}"
+            "description": "{prgPath, symbolsFile} or {project}"
           },
           "frameClock": {
             "type": "object",
             "description": "{label, counter} or {rasterLine}"
-          },
-          "snapshot": {
-            "type": "string"
           },
           "maxFrames": {
             "type": "integer"
@@ -2199,78 +1294,17 @@
             "items": {
               "type": "object"
             },
-            "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}, {sprite: {index, x, y}}], capture: {name}}"
-          },
-          "timelinePath": {
-            "type": "string"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "exact",
-              "tolerance"
-            ]
-          },
-          "machine": {
-            "type": "object"
-          },
-          "source": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "prgPath": {
-            "type": "string"
-          },
-          "symbolsFile": {
-            "type": "string"
+            "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}]}"
           },
           "entry": {
             "type": "string"
           },
           "cases": {
             "type": "array",
-            "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
-          },
-          "frames": {
-            "type": "integer"
-          },
-          "outputPath": {
-            "type": "string"
-          },
-          "overwrite": {
-            "type": "boolean"
-          },
-          "scenarioPath": {
-            "type": "string"
-          },
-          "axes": {
-            "type": "object",
-            "description": "{videoStandard, sidModel, backend}: lists"
-          },
-          "seed": {
-            "type": "integer"
-          },
-          "runs": {
-            "type": "integer"
-          },
-          "framesPerRun": {
-            "type": "integer"
-          },
-          "stateHash": {
-            "type": "array",
             "items": {
               "type": "object"
             },
-            "description": "{at, length}"
-          },
-          "softlockFrames": {
-            "type": "integer"
-          },
-          "outputDir": {
-            "type": "string"
+            "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
           }
         },
         "required": [
@@ -2324,17 +1358,12 @@
     {
       "name": "c64_project",
       "title": "Create and build game projects.",
-      "description": "Create and build a game project.\n- init(dir, name, toolchain?)\n- build(dir, listing?): With memory map check.\n- status(dir): Build ledger and tools.",
+      "description": "Create and build a game project. op:\n- init(dir, name, toolchain?); build(dir, ...); status(dir)",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
-            "type": "string",
-            "enum": [
-              "init",
-              "build",
-              "status"
-            ]
+            "type": "string"
           },
           "dir": {
             "type": "string"
@@ -2349,9 +1378,6 @@
               "ca65",
               "oscar64"
             ]
-          },
-          "listing": {
-            "type": "boolean"
           }
         },
         "required": [

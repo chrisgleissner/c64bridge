@@ -2,26 +2,15 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "run_scenario",
-        "unit",
-        "replay",
-        "record",
-        "matrix",
-        "fuzz"
-      ]
+      "type": "string"
     },
     "program": {
       "type": "object",
-      "description": "{prgPath, symbolsFile, tapeAddress} or {project}"
+      "description": "{prgPath, symbolsFile} or {project}"
     },
     "frameClock": {
       "type": "object",
       "description": "{label, counter} or {rasterLine}"
-    },
-    "snapshot": {
-      "type": "string"
     },
     "maxFrames": {
       "type": "integer"
@@ -31,78 +20,17 @@
       "items": {
         "type": "object"
       },
-      "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}, {sprite: {index, x, y}}], capture: {name}}"
-    },
-    "timelinePath": {
-      "type": "string"
-    },
-    "mode": {
-      "type": "string",
-      "enum": [
-        "auto",
-        "exact",
-        "tolerance"
-      ]
-    },
-    "machine": {
-      "type": "object"
-    },
-    "source": {
-      "type": "string"
-    },
-    "path": {
-      "type": "string"
-    },
-    "prgPath": {
-      "type": "string"
-    },
-    "symbolsFile": {
-      "type": "string"
+      "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}]}"
     },
     "entry": {
       "type": "string"
     },
     "cases": {
       "type": "array",
-      "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
-    },
-    "frames": {
-      "type": "integer"
-    },
-    "outputPath": {
-      "type": "string"
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "scenarioPath": {
-      "type": "string"
-    },
-    "axes": {
-      "type": "object",
-      "description": "{videoStandard, sidModel, backend}: lists"
-    },
-    "seed": {
-      "type": "integer"
-    },
-    "runs": {
-      "type": "integer"
-    },
-    "framesPerRun": {
-      "type": "integer"
-    },
-    "stateHash": {
-      "type": "array",
       "items": {
         "type": "object"
       },
-      "description": "{at, length}"
-    },
-    "softlockFrames": {
-      "type": "integer"
-    },
-    "outputDir": {
-      "type": "string"
+      "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
     }
   },
   "required": [

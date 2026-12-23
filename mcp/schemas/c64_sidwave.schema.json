@@ -2,91 +2,13 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "render",
-        "extract_instruments",
-        "formats",
-        "inspect",
-        "convert",
-        "validate",
-        "lint",
-        "format",
-        "compile",
-        "transform",
-        "retarget",
-        "reconstruct",
-        "analyze_music",
-        "compare",
-        "sid_info",
-        "sid_edit",
-        "preserve",
-        "compose",
-        "complete",
-        "sample_render"
-      ]
-    },
-    "sidwave": {
-      "type": [
-        "string",
-        "object"
-      ],
-      "description": "Score as text or object; or inputPath."
+      "type": "string"
     },
     "inputPath": {
-      "type": "string",
-      "description": "Host file."
+      "type": "string"
     },
     "action": {
       "type": "string"
-    },
-    "voice": {
-      "type": "integer"
-    },
-    "from": {
-      "type": "string"
-    },
-    "durationSeconds": {
-      "type": "number"
-    },
-    "model": {
-      "type": "string",
-      "enum": [
-        "6581",
-        "8580"
-      ]
-    },
-    "outputPath": {
-      "type": "string"
-    },
-    "outputDir": {
-      "type": "string"
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "includeScore": {
-      "type": "boolean"
-    },
-    "to": {
-      "type": "string"
-    },
-    "verify": {
-      "type": "boolean"
-    },
-    "sids": {
-      "type": "integer"
-    },
-    "system": {
-      "type": "string",
-      "enum": [
-        "PAL",
-        "NTSC"
-      ],
-      "description": "Default: as the machine."
-    },
-    "loop": {
-      "type": "boolean"
     },
     "output": {
       "type": "string",
@@ -102,72 +24,6 @@
         "integer"
       ],
       "description": "Game needs it: $1000."
-    },
-    "zeroPage": {
-      "type": "integer"
-    },
-    "assembler": {
-      "type": "string",
-      "enum": [
-        "64tass",
-        "acme",
-        "kickass",
-        "ca65"
-      ]
-    },
-    "forDevice": {
-      "type": "boolean",
-      "description": "Use the machine's clock and SID model."
-    },
-    "semitones": {
-      "type": "integer"
-    },
-    "bpm": {
-      "type": "number"
-    },
-    "factor": {
-      "type": "number"
-    },
-    "order": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "seed": {
-      "type": "integer"
-    },
-    "maxShift": {
-      "type": "number"
-    },
-    "scope": {
-      "type": "object",
-      "description": "{voices: [], sections: []}"
-    },
-    "budgetCycles": {
-      "type": "integer"
-    },
-    "budgetBytes": {
-      "type": "integer"
-    },
-    "allowChanges": {
-      "type": "boolean",
-      "description": "Allow lossy steps."
-    },
-    "comparePath": {
-      "type": "string",
-      "description": "Second file."
-    },
-    "hvscDir": {
-      "type": "string"
-    },
-    "style": {
-      "type": "string",
-      "enum": [
-        "chiptune",
-        "ambient",
-        "funk"
-      ]
     }
   },
   "required": [

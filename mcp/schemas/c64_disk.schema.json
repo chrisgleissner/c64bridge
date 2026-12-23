@@ -2,71 +2,22 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "list_drives",
-        "mount",
-        "unmount",
-        "file_info",
-        "create_image",
-        "build_image",
-        "read_image",
-        "upload",
-        "find_and_run",
-        "find_paths"
-      ]
+      "type": "string"
     },
     "drive": {
       "type": "string",
-      "description": "8, drive8, a or b."
+      "description": "8, a or b."
     },
     "image": {
       "type": "string",
-      "description": "Ultimate path; host path on VICE and with location host."
-    },
-    "type": {
-      "type": "string",
-      "enum": [
-        "d64",
-        "g64",
-        "d71",
-        "g71",
-        "d81"
-      ]
-    },
-    "attachmentMode": {
-      "type": "string",
-      "enum": [
-        "readwrite",
-        "readonly",
-        "unlinked"
-      ],
-      "description": "unlinked: writes are lost; not on VICE."
+      "description": "Host file on VICE and with location host; else on the Ultimate."
     },
     "location": {
       "type": "string",
       "enum": [
         "device",
         "host"
-      ],
-      "description": "host: upload a host file; not with verify."
-    },
-    "driveMode": {
-      "type": "string",
-      "enum": [
-        "1541",
-        "1571",
-        "1581"
-      ],
-      "description": "Set the drive type first."
-    },
-    "waitForLoad": {
-      "type": "boolean",
-      "description": "VICE: false returns during first LOAD."
-    },
-    "verify": {
-      "type": "boolean",
-      "description": "Power on, reset and check the mount."
+      ]
     },
     "path": {
       "type": "string",
@@ -81,84 +32,15 @@
         "dnp"
       ]
     },
-    "diskname": {
-      "type": "string",
-      "description": "Up to 16 characters."
-    },
-    "tracks": {
-      "type": "integer",
-      "description": "d64: 35-41; required for dnp."
-    },
     "files": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "prg",
-              "seq",
-              "usr"
-            ]
-          }
-        },
-        "required": [
-          "path"
-        ]
+        "type": "object"
       },
-      "description": "Host files in directory order"
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "name": {
-      "type": "string",
-      "description": "C64 file name to read"
-    },
-    "outputPath": {
-      "type": "string",
-      "description": "Host file for its bytes"
-    },
-    "inputPath": {
-      "type": "string",
-      "description": "Host file or folder."
-    },
-    "root": {
-      "type": "string"
+      "description": "{path, name, type prg|seq|usr}"
     },
     "nameContains": {
       "type": "string"
-    },
-    "extensions": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "caseInsensitive": {
-      "type": "boolean",
-      "default": true
-    },
-    "sort": {
-      "type": "string",
-      "enum": [
-        "discovered",
-        "alphabetical"
-      ]
-    },
-    "waitMs": {
-      "type": "integer",
-      "description": "After the start."
-    },
-    "maxResults": {
-      "type": "integer"
     }
   },
   "required": [

@@ -2,19 +2,10 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "basic",
-        "asm",
-        "docs"
-      ]
+      "type": "string"
     },
     "q": {
       "type": "string"
-    },
-    "k": {
-      "type": "integer",
-      "description": "Results, 1-12."
     }
   },
   "required": [

@@ -2,12 +2,7 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "init",
-        "build",
-        "status"
-      ]
+      "type": "string"
     },
     "dir": {
       "type": "string"
@@ -22,9 +17,6 @@
         "ca65",
         "oscar64"
       ]
-    },
-    "listing": {
-      "type": "boolean"
     }
   },
   "required": [

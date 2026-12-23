@@ -2,36 +2,13 @@
   "type": "object",
   "properties": {
     "op": {
-      "type": "string",
-      "enum": [
-        "list",
-        "get",
-        "set",
-        "batch_update",
-        "load_flash",
-        "save_flash",
-        "reset_defaults",
-        "read_debugreg",
-        "write_debugreg",
-        "info",
-        "version",
-        "snapshot",
-        "restore",
-        "diff",
-        "apply_profile",
-        "write_cfg",
-        "shuffle"
-      ]
+      "type": "string"
     },
     "category": {
       "type": "string"
     },
     "item": {
       "type": "string"
-    },
-    "includeSecretValues": {
-      "type": "boolean",
-      "description": "Show passwords and keys instead of ***."
     },
     "value": {
       "type": [
@@ -45,45 +22,11 @@
       "description": "{category: {item: value}}"
     },
     "path": {
-      "type": "string",
-      "description": "Snapshot file."
-    },
-    "overwrite": {
-      "type": "boolean"
-    },
-    "applyToFlash": {
-      "type": "boolean",
-      "description": "Also save to flash."
+      "type": "string"
     },
     "machine": {
       "type": "object",
-      "description": "{turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC}"
-    },
-    "prgPath": {
-      "type": "string"
-    },
-    "root": {
-      "type": "string",
-      "description": "Folder, not recursive."
-    },
-    "extensions": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "durationMs": {
-      "type": "integer"
-    },
-    "captureScreen": {
-      "type": "boolean",
-      "default": true
-    },
-    "maxPrograms": {
-      "type": "integer"
-    },
-    "outputPath": {
-      "type": "string"
+      "description": "{turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}"
     }
   },
   "required": [
