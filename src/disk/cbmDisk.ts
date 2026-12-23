@@ -88,6 +88,34 @@ function sectorReader(image: Buffer, imagePath: string): { read: SectorReader; k
   };
 }
 
+/** Sizes of the images with sectors, without and with one byte for each sector that names its error. */
+const SIZES: Readonly<Record<string, readonly number[]>> = {
+  d64: [683, 768, 802].flatMap((sectors) => [sectors * SECTOR, sectors * (SECTOR + 1)]), d71: [1366 * SECTOR, 1366 * (SECTOR + 1)], d81: [3200 * SECTOR, 3200 * (SECTOR + 1)],
+};
+const SIGNATURES: Readonly<Record<string, string>> = { g64: "GCR-1541", g71: "GCR-1571" };
+
+/** Why a file cannot be an image of the kind that its name says, or undefined. */
+export function imageProblem(image: Buffer, imagePath: string): string | undefined {
+  const kind = /\.(\w+)$/.exec(imagePath)?.[1]?.toLowerCase() ?? "";
+  const signature = SIGNATURES[kind];
+  if (signature !== undefined) return image.toString("latin1", 0, 8) === signature ? undefined : `it does not begin with ${signature}`;
+  const sizes = SIZES[kind];
+  return !sizes || sizes.includes(image.length) ? undefined : `it has ${image.length} bytes, but a ${kind.toUpperCase()} has ${sizes.filter((_, index) => index % 2 === 0).join(", ").replace(/, (\d+)$/, " or $1")}`;
+}
+
+/** Track and sector of each sector whose content differs; a sector that one of the images lacks is left out. */
+export function changedSectors(before: Buffer, after: Buffer, imagePath: string): Array<readonly [track: number, sector: number]> {
+  const [old, now] = [sectorReader(before, imagePath), sectorReader(after, imagePath)];
+  const changed: Array<readonly [number, number]> = [];
+  for (let track = 1; track <= 80; track += 1) {
+    for (let sector = 0; sector < 40; sector += 1) {
+      const [left, right] = [old.read(track, sector), now.read(track, sector)];
+      if (left && right && !left.equals(right)) changed.push([track, sector]);
+    }
+  }
+  return changed;
+}
+
 /** The sectors of a chain; `complete` is false when a link leaves the disk or returns to a sector of the chain. */
 function chain(read: SectorReader, track: number, sector: number): { sectors: Buffer[]; complete: boolean } {
   const sectors: Buffer[] = [];

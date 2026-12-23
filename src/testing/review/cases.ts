@@ -149,9 +149,11 @@ export async function runCase(client: ReviewMonitor, tools: CaseTools, plan: Cas
   }
 }
 
-function fileFailure(name: string, wanted: boolean | string, bytes: Buffer | undefined): string[] {
-  if (wanted === false) return bytes ? [`the disk has a file "${name}" at the end`] : [];
-  if (!bytes) return [`the disk has no file "${name}" at the end`];
+function fileFailure(name: string, wanted: boolean | string, file: ReturnType<CaseDisk["file"]>): string[] {
+  if (wanted === false) return file?.closed ? [`the disk has a file "${name}" at the end`] : [];
+  if (!file) return [`the disk has no file "${name}" at the end`];
+  if (!file.closed) return [`the file "${name}" was never closed, so its content is lost on a C64`];
+  const { bytes } = file;
   if (wanted === true) return [];
   const plain = (text: string) => text.toUpperCase().replace(/\s+/g, " ");
   const content = contentText(bytes);

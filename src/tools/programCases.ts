@@ -1,6 +1,6 @@
 /** The cases of c64_program run_and_check: what a call describes, and the report. */
 import path from "node:path";
-import { buildD64, fillDirectory, leaveBlocks } from "../disk/cbmDisk.js";
+import { buildD64, fillDirectory, imageProblem, leaveBlocks } from "../disk/cbmDisk.js";
 import { DISK_IMAGE_MAX_READ_BYTES, resolveHostPath } from "../hostPaths.js";
 import { writeSessionArtifact } from "../runArtifacts.js";
 import type { CasePlan, CaseResult, FileTest } from "../testing/review/cases.js";
@@ -68,8 +68,11 @@ export async function readDisk(spec: DiskSpec | undefined, argument: string): Pr
   if (image !== undefined) {
     if (!IMAGE.test(image)) bad(argument, `"${image}" is no disk image (.d64, .g64, .d71, .g71 or .d81)`);
     const file = resolveHostPath(image, { purpose: "read", maxBytes: DISK_IMAGE_MAX_READ_BYTES });
-    disk = { name: path.basename(image), bytes: await readInput(file, DISK_IMAGE_MAX_READ_BYTES, argument), extension: path.extname(image).toLowerCase() };
-  } else if (from === undefined && state !== "no disk") {
+    const bytes = await readInput(file, DISK_IMAGE_MAX_READ_BYTES, argument);
+    const problem = imageProblem(bytes, image);
+    if (problem !== undefined) bad(argument, `"${path.basename(image)}" is damaged: ${problem}`);
+    disk = { name: path.basename(image), bytes, extension: path.extname(image).toLowerCase() };
+  } else if (from === undefined && (state !== "no disk" || files !== undefined)) {
     const list = await Promise.all((files ?? []).map((file, index) => fileOf(file, `${argument}.files[${index}]`)));
     disk = { name: "disk", bytes: valid(`${argument}.files`, () => buildD64({ title: "DISK", id: nextId(), files: list })), extension: ".d64" };
   }
@@ -86,18 +89,20 @@ export async function readDisk(spec: DiskSpec | undefined, argument: string): Pr
   };
 }
 
-/** The steps with their disks read. */
-export async function readSteps(steps: readonly StepSpec[], argument: string): Promise<ScriptStep[]> {
+/** The steps with their disks read. `drive` is what the run starts with. */
+export async function readSteps(steps: readonly StepSpec[], argument: string, drive: Pick<RunDisk, "disk" | "from">): Promise<ScriptStep[]> {
   const known = new Map<string, DiskImage>();
   return await Promise.all(steps.map(async ({ disk, ...step }, index): Promise<ScriptStep> => {
     if (disk === undefined) return step;
+    if (disk === "insert" && !drive.disk && drive.from === undefined) bad(`${argument}[${index}].disk`, 'there is no disk to insert: start with disk: {state: "no disk", files: []}, or name another disk here');
     if (typeof disk === "string" && (DISK_ACTIONS as readonly string[]).includes(disk)) return { ...step, disk: disk as DiskAction };
     const place = `${argument}[${index}].disk`;
     if (typeof disk === "string" && !IMAGE.test(disk)) bad(place, `"${disk}" is not ${DISK_ACTIONS.join(", ")} or a disk image`);
     const read = await readDisk(disk, place);
     if (!read.disk) return bad(place, "another disk needs image or files");
+    if (read.state.removed || read.state.off) return bad(`${place}.state`, `a step takes the disk out with disk: "remove", and switches the drive off with disk: "off"`);
     // The same disk again is the one with what the program has written since.
-    const same = known.get(JSON.stringify(disk)) ?? { ...read.disk, name: typeof disk === "string" ? path.basename(disk) : "the other disk" };
+    const same = known.get(JSON.stringify(disk)) ?? { ...read.disk, ...(read.state.protected ? { protected: true } : {}), name: typeof disk === "string" ? path.basename(disk) : "the other disk" };
     known.set(JSON.stringify(disk), same);
     return { ...step, disk: same };
   }));
@@ -116,7 +121,7 @@ export async function planCases(cases: readonly CaseSpec[], { disk, symbols, sta
     if (names.indexOf(name) !== index) bad(`${argument}.name`, `two cases have the name "${name}"`);
     const { from, ...own } = await readDisk(spec.disk ?? disk, spec.disk === undefined ? "$.disk" : `${argument}.disk`);
     if (from !== undefined && !names.slice(0, index).includes(from)) bad(`${argument}.disk.from`, `"${from}" is not the name of an earlier case`);
-    const steps = parseScript(await readSteps(spec.script ?? [], `${argument}.script`), symbols, { keysWait: true, at: `${argument}.script` });
+    const steps = parseScript(await readSteps(spec.script ?? [], `${argument}.script`, { ...own, ...(from === undefined ? {} : { from }) }), symbols, { keysWait: true, at: `${argument}.script` });
     const files = fileTests(spec.expectFiles ?? {}, `${argument}.expectFiles`);
     const wanted = spec.standard === undefined ? standards : [spec.standard === "ntsc" ? 2 : 1];
     for (const standard of wanted) plans.push({ name, steps, ...own, ...(from === undefined ? {} : { from }), files, standard });

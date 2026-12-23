@@ -92,7 +92,7 @@ test("the disk of a run is a copy, and its changes are read after it was taken o
   assert.equal(run.changes(), '+ "SAVED" (SEQ, 1 block); on the other disk: + "SAVED" (SEQ, 1 block)');
   assert.deepEqual(list(run.image.bytes), ["A", "SAVED"]);
   assert.deepEqual(list(mine.bytes), ["A"]);
-  assert.equal(run.file("saved").toString(), "SAVED");
+  assert.deepEqual([run.file("saved").bytes.toString(), run.file("saved").closed], ["SAVED", true]);
   assert.equal(run.file("none"), undefined);
 });
 
@@ -100,7 +100,7 @@ test("a run without a disk, with a protected one and with a drive that is off", 
   const empty = fakeDrive();
   const run = new CaseDisk(empty, scratch());
   await run.start(undefined, {});
-  await run.change("insert");
+  await assert.rejects(run.change("insert"), /There is no disk to insert/);
   await run.finish();
   assert.equal(run.changes(), undefined);
   assert.equal(run.file("A"), undefined);
@@ -108,8 +108,42 @@ test("a run without a disk, with a protected one and with a drive that is off", 
   const without = new CaseDisk(off, scratch());
   await without.start({ ...image("disk"), extension: ".d81" }, { off: true, protected: true });
   await without.finish();
-  assert.deepEqual(off.log, ["type 0", "protect 1", "disk0.d81", "out", "protect 0"]);
+  assert.deepEqual(off.log, ["type 0", "protect 1", "protect 0"]);
   assert.equal(without.spent, true);
+});
+
+test("each disk keeps its own write protection, and an action that repeats does no harm", async () => {
+  const drive = fakeDrive();
+  const run = new CaseDisk(drive, scratch());
+  const mine = image("disk", "A"), other = { ...image("the other disk", "B"), protected: true };
+  await run.start(mine, { removed: true });
+  // The disk that was not in the drive can be put in later.
+  for (const [action, commands] of [
+    ["insert", "disk0.d64"], [other, "out protect 1 disk1.d64"], ["insert", "out protect 0 disk0.d64"], ["off", "out type 0"], ["off", ""], ["on", "type 1542 disk0.d64"], ["on", ""], ["off", "out type 0"],
+    // A disk is changed while the drive is off.
+    [other, ""], ["on", "type 1542 protect 1 disk1.d64"], ["off", "out type 0"], ["remove", ""], ["on", "type 1542"], ["protect", ""], ["insert", "disk0.d64"],
+  ]) {
+    drive.log.length = 0;
+    await run.change(action);
+    assert.equal(drive.log.join(" "), commands, String(action.name ?? action));
+  }
+});
+
+test("sectors that a program wrote itself are named", () => {
+  const before = disk("A");
+  const after = Buffer.from(before);
+  after[0] = 1; // track 1, sector 0
+  assert.deepEqual(diskChanges(before, after, "x.d64"), ["no file changed, but sector 1/0 (track/sector)"]);
+  for (let sector = 1; sector < 7; sector += 1) after[sector * 256] = 1;
+  assert.deepEqual(diskChanges(before, after, "x.d64"), ["no file changed, but sectors 1/0, 1/1, 1/2, 1/3 and 3 more (track/sector)"]);
+});
+
+test("an image that is damaged is named with its size", async () => {
+  const folder = scratch();
+  for (const [name, bytes, message] of [["short.d64", 1000, /"short\.d64" is damaged: it has 1000 bytes, but a D64 has 174848, 196608 or 205312/], ["a.g64", 200_000, /"a\.g64" is damaged: it does not begin with GCR-1541/], ["b.d81", 819_201, /a D81 has 819200$/]]) {
+    fs.writeFileSync(path.join(folder, name), Buffer.alloc(bytes));
+    await assert.rejects(readDisk(path.join(folder, name), "$.disk"), message);
+  }
 });
 
 test("the watch of the keyboard buffer knows which instructions read and write its count", () => {
@@ -228,6 +262,15 @@ test("a case goes on with the disk of an earlier one, and expects files", async 
   assert.deepEqual(seen.sort(), ["", "", "NOTES", "NOTES"]);
 });
 
+test("a file that was not closed is lost, and a disk that a step inserts keeps its state", async () => {
+  const open = buildD64({ title: "T", files: [{ name: "SCORES", type: "SEQ", bytes: bytes("1") }] });
+  open[357 * 256 + 256 + 2] &= 0x7f;
+  const plans = await planCases([{ script: [{ disk: { files: [], state: "write protected" } }] }], { symbols: new Map(), standards: [1] });
+  assert.equal(plans[0].steps[0].disk.protected, true);
+  const { text } = await check({ cases: [{ name: "a", expectFiles: { SCORES: true } }, { name: "b", expectFiles: { SCORES: "1" } }, { name: "c", expectFiles: { SCORES: false } }] }, { disks: (file) => fs.writeFileSync(file, open) });
+  assert.match(text, /: 1 passed, 2 failed\.\nok c: .*not closed\)\nFAILED a, the file "SCORES" was never closed, so its content is lost on a C64.*\n(.*\n)*FAILED b, the file "SCORES" was never closed/);
+});
+
 test("another disk, and the first one back", async () => {
   const old = path.join(scratch(), "old.d64");
   fs.writeFileSync(old, disk("OLD"));
@@ -309,10 +352,13 @@ test("mistakes in the cases are named before an emulator starts", async () => {
   await refused({ cases: [{ disk: { files: [{ path: "a", text: "b" }] } }] }, /use one of path, text and hex/);
   await refused({ cases: [{ script: [{ disk: "eject" }] }] }, /"eject" is not remove, insert/);
   await refused({ cases: [{ script: [{ disk: { from: "a" } }] }] }, /another disk needs image or files/);
+  await refused({ cases: [{ script: [{ disk: { files: [], state: "drive off" } }] }] }, /switches the drive off with disk: "off"/);
+  await refused({ cases: [{ disk: "no disk", script: [{ disk: "insert" }] }] }, /there is no disk to insert: start with disk: \{state: "no disk", files: \[\]\}/);
+  await refused({ disk: "no disk", script: [{ disk: "insert" }] }, /there is no disk to insert/);
   await refused({ cases: [{ expectFiles: { A: 5 } }] }, /must be true \(present\), false \(absent\) or a text/);
   await refused({ cases: [{ name: "a", standard: "ntsc" }, { disk: { from: "a" } }] }, /runs on another standard only/);
   await refused({ cases: [{}], script: [] }, /script belongs into a call without cases, or into each case/);
-  await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /Label "nolabel" is not in the program's label file/);
+  await refused({ cases: [{ script: [{ at: 5, expect: { nolabel: 1 } }] }] }, /cases\[0\]\.script\[0\]\.expect\.nolabel: "nolabel" is no label of the program/);
   await refused({ disk: { from: "a" } }, /from names a case/);
 });
 

@@ -193,10 +193,10 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const built = await buildForCheck(args, ctx.signal);
   const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
   if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
-  const steps = parseScript(await readSteps(args.script ?? [], "$.script"), built.symbols);
-  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
   const drive = await readDisk(args.disk, "$.disk");
   if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
+  const steps = parseScript(await readSteps(args.script ?? [], "$.script", drive), built.symbols);
+  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
   const rules = parsePilot(args.pilot ?? [], built.symbols);
   const watched = (args.watch ?? []).map((source, index) => parseExpression(source, built.symbols, `$.watch[${index}]`));
   const frames = args.frames ?? CHECK_FRAMES;

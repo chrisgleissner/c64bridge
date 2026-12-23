@@ -6,7 +6,7 @@ import { typedKeys } from "../../tools/keyText.js";
 import { ScenarioValidationError } from "../scenario.js";
 import { joinRanges, parseExpression, type Expression, type Machine, type Range } from "./expression.js";
 import { joystickMask } from "./script.js";
-import { resolveAddress } from "../assertions.js";
+import { labelAddress } from "./labels.js";
 
 export interface PilotRule {
   readonly if?: string;
@@ -50,7 +50,7 @@ function stores(set: Readonly<Record<string, unknown>>, symbols: ReadonlyMap<str
       const number = parsed.value({ frame: 0, byte: () => 0 });
       return Number.isInteger(number) && number >= 0 && number <= (Array.isArray(value) ? 0xff : 0xffff) ? number : fail(place, `${JSON.stringify(entry)} does not fit.`);
     });
-    const address = resolveAddress(name, symbols, place);
+    const address = labelAddress(name, symbols, place);
     const bytes = numbers.length === 1 && numbers[0]! > 0xff ? [numbers[0]! & 0xff, numbers[0]! >> 8] : numbers;
     if (address + bytes.length > 0x10000) fail(place, "goes past $FFFF.");
     return { address, bytes };

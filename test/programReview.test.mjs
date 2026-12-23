@@ -4,8 +4,10 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { PAL, NTSC } from "../src/debugger/timeline.js";
 import { addLines, reportRun, reportText } from "../src/testing/review/report.js";
+import { parseExpression } from "../src/testing/review/expression.js";
 import { frameLoops } from "../src/testing/review/pace.js";
 import { isSeen } from "../src/testing/review/picture.js";
+import { parsePilot } from "../src/testing/review/pilot.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
 import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
@@ -259,6 +261,70 @@ test("relations and words in an expectation", () => {
   };
   for (const met of ["<6", "> 4", "<=5", ">=5", "!=4", "=5", 5, "$05", 0x105]) assert.equal(failures(met), 0, String(met));
   for (const missed of ["<5", ">5", "<=4", ">=6", "!=5", "=4", 4, 0x205]) assert.equal(failures(missed), 1, String(missed));
+});
+
+/** The failures of one expectation on a machine whose memory is `bytes`. */
+const unmet = (expect, bytes, labels = { score: 0x20 }, text = "") => {
+  const player = new ScriptPlayer(parseScript([{ expect }], new Map(Object.entries(labels))), 10, false);
+  player.frame(0, { text: () => text, byte: (address) => bytes[address] ?? 0 });
+  return player.failures;
+};
+
+test("a relation to a number above 255 compares a word, and word(label) is a value as in a pilot", () => {
+  const score = { 0x20: 0x2c, 0x21: 0x05 }; // 1324
+  for (const met of [{ score: ">= 1000" }, { score: "> 1323" }, { score: "!= 1000" }, { score: 1324 }, { "word(score)": 1324 }, { "word(score)": "> 200" }, { "score[1]": 5 }, { score: "< 45" }]) assert.deepEqual(unmet(met, score), [], JSON.stringify(met));
+  assert.deepEqual(unmet({ score: "<= 1000" }, score), ["Frame 0: score ($0020) is $052C, expected <= $03E8."]);
+  assert.deepEqual(unmet({ score: "< 1000" }, score).length, 1);
+  assert.deepEqual(unmet({ "word(score)": 5 }, score), ["Frame 0: word(score) is $052C, expected $05."]);
+  assert.throws(() => unmet({ "word(score)": [1, 2] }, score), /a list of bytes needs a label or an address/);
+});
+
+test("the bits that a register does not have count in no expectation, pilot or watch", () => {
+  const io = { 0xd020: 0xfb, 0xd021: 0xf6, 0xd016: 0xc8, 0xd018: 0x15, 0xd019: 0x71, 0xd01a: 0xf1, 0xd800: 0xf1, 0xd012: 0xfb, 0xc000: 0xfb };
+  for (const met of [{ $d020: 11 }, { $d020: "= 11" }, { $d021: "< 7" }, { $d016: 8 }, { $d016: 0xc8 }, { $d018: 0x14 }, { $d018: 0x15 }, { $d019: 1 }, { $d01a: 1 }, { $d800: 1 }, { $d012: 0xfb }, { $c000: 0xfb }, { "@$d020": 11 }]) assert.deepEqual(unmet(met, io), [], JSON.stringify(met));
+  for (const missed of [{ $d020: 12 }, { $d016: 0x18 }, { $d012: 11 }, { $c000: 11 }]) assert.equal(unmet(missed, io).length, 1, JSON.stringify(missed));
+  const machine = { frame: 0, byte: (address) => io[address] ?? 0 };
+  for (const [source, value] of [["@$D020", 11], ["@$D020 == 11", 1], ["@$D016 == $C8", 1], ["@$D016 != $C8", 0], ["@$D016 == 8", 1], ["@$D021", 6], ["word($D020)", 0x60b], ["@$C000", 0xfb]]) assert.equal(parseExpression(source, new Map(), "$").value(machine), value, source);
+});
+
+test("a wrong label is named with its place and the most similar one", () => {
+  const symbols = new Map([["px", 0x20], ["lives", 0x21]]);
+  assert.throws(() => parseScript([{}, { expect: { Px: 1 } }], symbols), /^ScenarioValidationError: \$\.script\[1\]\.expect\.Px: "Px" is no label of the program; did you mean "px"\?/);
+  assert.throws(() => parseScript([{ expect: { livs: 1 } }], symbols), /did you mean "lives"\?/);
+  assert.throws(() => parseScript([{ expect: { other: 1 } }], symbols), /"other" is no label of the program\.$/);
+  assert.throws(() => parseScript([{ expect: { zz: 1 } }], new Map()), /the program has no labels, use an address/);
+  assert.throws(() => parsePilot([{ if: "lifes == 0", end: true }], symbols), /"lifes" is no label of the program; did you mean "lives"\?/);
+  assert.throws(() => parsePilot([{ set: { Lives: 3 } }], symbols), /pilot\[0\]\.set\.Lives: .*did you mean "lives"\?/);
+});
+
+test("a text that goes on in the next row is found, with and without a blank", () => {
+  const row = (text) => text.padEnd(40);
+  const screen = [row("THE LONG TEXT OF THIS ROOM ENDS WITH A D").slice(0, 40), row("OOR TO THE NORTH"), row("AND A"), row("KEY")].join("\n");
+  assert.deepEqual(unmet({ text: ["a door", "door to", "and a key"] }, {}, {}, screen), []);
+  assert.equal(unmet({ noText: "a door" }, {}, {}, screen).length, 1);
+  assert.equal(unmet({ text: "northand" }, {}, {}, screen).length, 1);
+});
+
+test("a step without a time waits for the end of the input before, and after: 0 does not", () => {
+  const symbols = new Map([["n", 0x20]]);
+  /** Frame and label of each input; `keys(frame)` is the count in the buffer of the KERNAL. */
+  const played = (steps, keys = () => 0) => {
+    const player = new ScriptPlayer(parseScript(steps, symbols), 100, false);
+    const seen = [];
+    for (let frame = 0; frame < 200; frame += 1) {
+      player.frame(frame, { text: () => "", byte: (address) => (address === 0xc6 ? keys(frame) : frame), asksForKey: () => true, lowerCase: () => false });
+      for (const { label } of player.inputs.splice(0)) seen.push(`${frame} ${label}`);
+    }
+    return { seen, player };
+  };
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { joy2: "left", hold: 20 }, { shot: "end" }]).seen, ["0 right", "20 left", "40 end"]);
+  assert.deepEqual(played([{ joy2: "fire" }, { joy2: "fire" }, { after: 0, joy1: "up" }]).seen, ["0 fire", "6 fire", "6 up"]);
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { after: 5, shot: "on the way" }]).seen, ["0 right", "5 on the way"]);
+  // The expectation is unmet when the hold is over: the byte is the number of the frame.
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { expect: { n: 20 } }]).player.failures, []);
+  assert.deepEqual(played([{ key: "a" }, { shot: "taken" }], (frame) => (frame >= 1 && frame < 9 ? 1 : 0)).seen, ['0 key "a"', "9 taken"]);
+  // A program that reads the keyboard itself leaves the key in the buffer.
+  assert.deepEqual(played([{ key: "a" }, { shot: "left" }], () => 1).seen, ['0 key "a"', "50 left"]);
 });
 
 test("the report names the source line once, and stays below its limit", () => {
