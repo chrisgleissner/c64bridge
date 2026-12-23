@@ -8,8 +8,8 @@
  * reach is `ask`, which takes and gives strings. No object of this file, not even an error, may come into the hands of the
  * code: it would lead to the functions of Node.
  *
- * A message is the length of its JSON, the length of its bytes (32 bits each), the JSON and the bytes: the pages of the
- * memory that `pages` names, 256 bytes each, and the picture.
+ * A message is the length of its JSON, the length of its bytes (32 bits each), the JSON and the bytes: the parts of the
+ * memory that `pages` names (see codeProcess.ts), and the picture.
  */
 import fs from "node:fs";
 import inspector from "node:inspector";
@@ -77,17 +77,17 @@ const ask = (text) => { try { return outerAsk(text); } catch { throw new Error("
 const { parse, stringify } = JSON;
 const DIRECTIONS = { up: 1, down: 2, left: 4, right: 8, fire: 16 };
 const ERRORS = { TypeError, RangeError, Error };
-const memory = new Uint8Array(0x11000);
+const memory = new Uint8Array(0x21000);
 slot(memory);
 const labels = Object.create(null);
 let state = { frame: 0 };
 let actions = [];
 let hooks = Object.create(null);
 let inHook = false;
-let image, text;
-/** The pages of the memory that came with this stop, and those that the code has read: they come with the next one. */
-let here = new Uint8Array(0x110);
-let used = new Set();
+let image, text, lastText;
+/** The first and the last byte of each page that came with this stop, and of those that the code has read: they come with the next one. */
+const first = new Int16Array(0x210), last = new Int16Array(0x210).fill(-1);
+let used = new Map();
 /** The code has looked at the text or at the picture of this stop. */
 let looked = {};
 const fail = (message, kind = "TypeError") => { throw new ERRORS[kind](message); };
@@ -102,12 +102,13 @@ const show = (value) => {
 /** Sends what the code has done since the last message, and gives the answer. The code called at() for is served on the way. */
 const request = (message) => {
   const talk = (words) => {
-    const answer = parse(ask(stringify({ ...words, actions, pages: [...used], looked })));
+    const answer = parse(ask(stringify({ ...words, actions, pages: [...used.values()], looked })));
     actions = [];
     looked = {};
     used.clear();
-    if (answer.state) { state = answer.state; image = answer.image; text = answer.text; here.fill(0); }
-    for (const page of answer.pages ?? []) here[page] = 1;
+    if (answer.state) { state = answer.state; image = answer.image; text = answer.sameText ? lastText : answer.text; last.fill(-1); }
+    if (answer.text !== undefined) lastText = answer.text;
+    for (const [page, from, to] of answer.pages ?? []) { first[page] = from; last[page] = to; }
     return answer;
   };
   let answer = talk(message);
@@ -130,21 +131,33 @@ const address = (place, name) => {
     fail(name + ": " + place + " is no address from 0 to 65535");
   }
   if (typeof place !== "string") fail(name + ": the first argument must be a label or an address, but it is " + show(place));
-  return labels[place] ??= request({ op: "label", name: place }).address;
+  const [seen, rest = place] = /^\\s*cpu\\s+(?![\\s+-])(.*)$/i.exec(place) ?? [];
+  return labels[place] ??= request({ op: "label", name: rest }).address + (seen === undefined ? 0 : VIEW);
 };
-const placeOf = (at) => at >= 0xd000 && at < 0xe000 ? at + 0x3000 : at;
-const load = (from, count) => {
+/** Added to an address for what the CPU sees there. */
+const VIEW = 0x20000;
+const written = (place, name) => { const at = address(place, name); return at < VIEW ? at : fail(name + ': "cpu ..." is only for peek, word and bytes'); };
+const plus = (at, by) => (at & VIEW) + ((at + by) & 0xffff);
+const placeOf = (at) => at >= VIEW ? at - VIEW + 0x11000 : at >= 0xd000 && at < 0xe000 ? at + 0x3000 : at;
+/** Marks bytes of one page as read; true when they are not here. */
+const mark = (page, from, to) => {
+  const known = used.get(page);
+  if (!known) used.set(page, [page, from, to]);
+  else { if (from < known[1]) known[1] = from; if (to > known[2]) known[2] = to; }
+  return from < first[page] || to > last[page];
+};
+const load = (at, count) => {
   let missing = false;
-  for (let at = from & 0xff00; at < from + count; at += 256) {
-    const page = placeOf(at & 0xffff) >> 8;
-    used.add(page);
-    if (!here[page]) missing = true;
+  for (let done = 0; done < count;) {
+    const place = placeOf(plus(at, done)), from = place & 255, to = Math.min(255, from + count - done - 1);
+    if (mark(place >> 8, from, to)) missing = true;
+    done += to - from + 1;
   }
   if (missing) request({ op: "memory" });
 };
 const byteAt = (at) => {
   const place = placeOf(at);
-  if (!here[place >> 8]) load(at, 1); else used.add(place >> 8);
+  if (mark(place >> 8, place & 255, place & 255)) request({ op: "memory" });
   return memory[place];
 };
 const cpu = () => ({ pc: state.pc, a: state.a, x: state.x, y: state.y, sp: state.sp, flags: state.flags, line: state.line, cycle: state.cycle });
@@ -198,25 +211,26 @@ const api = {
     return false;
   },
   peek: (place) => byteAt(address(place, "peek")),
-  word: (place) => { const at = address(place, "word"); return byteAt(at) + 256 * byteAt((at + 1) & 0xffff); },
-  bytes: (place, count) => { const at = address(place, "bytes"); load(at, whole(count, 0, "bytes: the count")); return Array.from({ length: count }, (_, index) => byteAt((at + index) & 0xffff)); },
+  word: (place) => { const at = address(place, "word"); load(at, 2); return byteAt(at) + 256 * byteAt(plus(at, 1)); },
+  bytes: (place, count) => { const at = address(place, "bytes"); load(at, whole(count, 0, "bytes: the count")); const list = []; for (let index = 0; index < count; index += 1) list.push(memory[placeOf(plus(at, index))]); return list; },
   poke(place, value) {
-    const at = address(place, "poke");
+    const at = written(place, "poke");
     const list = Array.isArray(value) || ArrayBuffer.isView(value) ? Array.from(value) : [value];
     if (list.length === 0) return;
     if (at + list.length > 0x10000) fail("poke: the bytes run past $FFFF", "RangeError");
     for (const byte of list) if (!Number.isInteger(byte) || byte < 0 || byte > 255) fail("poke: " + show(byte) + " is no byte from 0 to 255; a word is written as [low, high]", "RangeError");
     actions.push({ poke: at, bytes: list });
     // What a chip, or the port of the CPU, makes of a byte is read again.
-    list.forEach((byte, index) => { const place = placeOf(at + index); memory[place] = byte; if (place > 0xffff || place < 2) here[place >> 8] = 0; });
+    list.forEach((byte, index) => { const place = placeOf(at + index); memory[place] = byte; if (place > 0xffff || place < 2) last[place >> 8] = -1; });
+    last.fill(-1, 0x110);
     text = undefined;
   },
-  screen() { text ??= request({ op: "screen" }).text; looked.text = true; return text; },
+  screen() { if (text === undefined) { const answer = request({ op: "screen" }); text = answer.sameText ? lastText : answer.text; } looked.text = true; return text; },
   cpu,
   joy1: joystick(1), joy2: joystick(2),
   type(keys) { outside("type"); request({ op: "type", text: typeof keys === "string" ? keys : fail("type: the text must be a string, but it is " + show(keys)) }); },
   at(place, hook) {
-    const at = address(place, "at");
+    const at = written(place, "at");
     if (hook !== undefined && hook !== null && typeof hook !== "function") fail("at: the second argument must be a function, but it is " + show(hook));
     if (hook) hooks[at] = hook; else delete hooks[at];
     actions.push({ at, on: Boolean(hook) });
@@ -270,9 +284,10 @@ function main(): void {
     if (op === "log" || over) return "";
     const answer = receive();
     if (answer.bytes.length > 0) {
-      const { pages = [] } = JSON.parse(answer.json) as { pages?: number[] };
-      pages.forEach((page, index) => set.call(memory!, answer.bytes.subarray(index * 256, index * 256 + 256), page * 256));
-      if (answer.bytes.length > pages.length * 256) picture = answer.bytes.subarray(pages.length * 256);
+      const { pages = [] } = JSON.parse(answer.json) as { pages?: Array<[number, number, number]> };
+      let at = 0;
+      for (const [page, from, to] of pages) set.call(memory!, answer.bytes.subarray(at, at += to - from + 1), page * 256 + from);
+      if (answer.bytes.length > at) picture = answer.bytes.subarray(at);
     }
     return answer.json;
   };

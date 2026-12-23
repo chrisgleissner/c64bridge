@@ -13,7 +13,7 @@ const LABELS = { count: 0x10, score: 0x2000, irq: 0xc100, "$D020": 0xd020 };
 /** A program that counts its frames at `count`. `asked` collects the requests. */
 async function play(code, { limits, serve = () => undefined, signal } = {}) {
   const child = new CodeProcess(code, limits);
-  const memory = Buffer.alloc(0x11000);
+  const memory = Buffer.alloc(0x21000);
   const asked = [];
   let frame = 0;
   try {
@@ -27,7 +27,7 @@ async function play(code, { limits, serve = () => undefined, signal } = {}) {
       if (own === false) continue;
       if (own) child.answer(own);
       else if (request.op === "label") child.answer(request.name in LABELS ? { address: LABELS[request.name] } : { error: `"${request.name}" is no label of the program` });
-      else if (request.op === "memory") child.answer({ state: state(), pages: request.pages }, ...request.pages.map((page) => memory.subarray(page * PAGE, page * PAGE + PAGE)));
+      else if (request.op === "memory") child.answer({ state: state(), pages: request.pages }, ...request.pages.map(([page, first, last]) => memory.subarray(page * PAGE + first, page * PAGE + last + 1)));
       else {
         if (request.op === "run") { frame += request.count; memory[0x10] = frame & 255; }
         child.answer({ state: state() });

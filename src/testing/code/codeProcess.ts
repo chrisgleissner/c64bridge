@@ -12,8 +12,17 @@ export interface CodeState {
 /** What the code did since its last message. */
 export type CodeAction = { readonly joy: 1 | 2; readonly mask: number } | { readonly poke: number; readonly bytes: readonly number[] } | { readonly at: number; readonly on: boolean };
 
-/** `pages`: the pages of the memory that the code has read since then; the chips at $D000 are the pages from 256 on. `looked`: it has used these. */
-export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly number[]; readonly looked?: { readonly text?: boolean; readonly picture?: boolean } } & (
+/**
+ * A part of a page of the memory: the number of the page, the first and the last byte in it. The pages 0 to 255 are the
+ * RAM, the 16 from CHIPS on the chips at $D000, and the 256 from VIEW on what the CPU sees.
+ */
+export type Part = readonly [page: number, first: number, last: number];
+export const CHIPS = 0x100;
+export const VIEW = 0x110;
+export const PAGES = 0x210;
+
+/** `pages`: what the code has read since then. `looked`: it has used these. */
+export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly pages?: readonly Part[]; readonly looked?: { readonly text?: boolean; readonly picture?: boolean } } & (
   | { readonly op: "ready" | "memory" | "screen" | "picture" | "reset" }
   | { readonly op: "run"; readonly count: number }
   /** The function of an address is done; `stop` ends the run that led there. */
@@ -32,11 +41,13 @@ export interface CodeAnswer {
   readonly error?: string;
   readonly address?: number;
   readonly text?: string;
+  /** The text is the one that the code has had last. */
+  readonly sameText?: boolean;
   /** An address with a function was reached. */
   readonly hit?: number;
   readonly stopped?: boolean;
-  /** The pages of the memory whose bytes come with the answer. */
-  readonly pages?: readonly number[];
+  /** What of the memory comes with the answer, as bytes behind it. */
+  readonly pages?: readonly Part[];
   /** Where the first pixel of the picture is, and a number that is new for each picture. */
   readonly image?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly id: number };
 }

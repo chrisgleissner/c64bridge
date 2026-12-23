@@ -3,7 +3,8 @@
 import { createC64 } from "./c64Model.mjs";
 
 const REGISTERS = [["PC", 3, 2], ["A", 0, 1], ["X", 1, 1], ["Y", 2, 1], ["SP", 4, 1], ["FL", 5, 1], ["LIN", 0x35, 2], ["CYC", 0x36, 2]];
-export const METADATA = REGISTERS.map(([name, id, bytes]) => ({ id, name, size: bytes * 8 }));
+/** VICE has the port of the CPU among the registers, but not in the history. */
+export const METADATA = [...REGISTERS.map(([name, id, bytes]) => ({ id, name, size: bytes * 8 })), { id: 0x38, name: "01", size: 8 }];
 /** One history item of VICE 3.10: length, eight registers of 16 bits, the cycle, the bytes of the instruction. */
 const ITEM = 48;
 
@@ -47,12 +48,13 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   const placeAt = (pc) => places.get(pc) ?? ranges.find(({ start, end }) => pc >= start && pc <= end)?.id;
   /** The checkpoint that stops the CPU at each BRK. */
   let brk;
+  let brkEnabled = true;
   let known = 0;
   let started = false;
   const { history } = machine;
   const io = () => machine.read().io;
   const frameNumber = () => Math.floor(machine.cpu.cycles / 19656);
-  const toNextFrame = () => { const frame = frameNumber(); do machine.step(); while (frameNumber() === frame && !machine.cpu.jammed && placeAt(machine.cpu.pc) === undefined && !(brk !== undefined && machine.next() === 0)); };
+  const toNextFrame = () => { const frame = frameNumber(); do machine.step(); while (frameNumber() === frame && !machine.cpu.jammed && placeAt(machine.cpu.pc) === undefined && !(brk !== undefined && brkEnabled && machine.next() === 0)); };
   let batches = 0;
   let inBatch = false;
   const monitor = {
@@ -74,12 +76,13 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     banksAvailable: async () => [{ id: 0, name: "cpu" }, { id: 0, name: "default" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }],
     checkpointCreate: async ({ start, end }) => { checkpoints += 1; if (end > start && start > 0) ranges.push({ start, end, id: checkpoints }); else places.set(start, checkpoints); log.push(`checkpoint ${start.toString(16)}`); return { id: checkpoints }; },
     checkpointDelete: async (id) => { log.push(`delete ${id}`); for (const [start, known] of places) if (known === id) places.delete(start); ranges = ranges.filter((range) => range.id !== id); if (id === brk) brk = undefined; },
+    checkpointToggle: async (id, enabled) => { log.push(`${enabled ? "enable" : "disable"} ${id}`); if (id === brk) brkEnabled = enabled; },
     checkpointSetCondition: async (id, condition) => { if (condition === "@cpu:(PC) == $00") { brk = id; places.delete(0); } },
     // The program is typed in and runs to its first instruction, where the model stands already.
     async exitMonitor() {
       // Before the start the machine stands at the BASIC prompt.
       if (inBatch && !started) return;
-      if (inBatch && hits) { toNextFrame(); const place = brk !== undefined && machine.next() === 0 ? brk : placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); return; }
+      if (inBatch && hits) { toNextFrame(); const place = brk !== undefined && brkEnabled && machine.next() === 0 ? brk : placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); return; }
       if (inBatch) { toNextFrame(); if (late?.(batches)) toNextFrame(); return; }
       started = true;
       const stop = Buffer.alloc(14);
@@ -100,7 +103,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     async registersGet() {
       const { cpu } = machine;
       const { line, cycle } = machine.beam();
-      return Object.entries({ PC: cpu.pc, SP: cpu.sp, LIN: line, CYC: cycle }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
+      return Object.entries({ PC: cpu.pc, SP: cpu.sp, LIN: line, CYC: cycle, "01": machine.read().view.memory[1] }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
     },
     // A JAM ends the step without a stop; a BRK stops at the checkpoint in the KERNAL.
     async stepInstructions(count) {
