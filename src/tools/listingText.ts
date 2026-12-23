@@ -78,21 +78,21 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
-      script: "A step begins at frame `at`, `after` so many frames, or when the text of waitFor is on the screen, which may take `within` frames (500, in a case 1500); with `after` a text counts only from then on. "
-        + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type`: "Bach{RETURN}" gives a key each time the program asks the KERNAL for one; `key` gives all at once, in a case as type does. {F1} or {$1D} is one key. '
+      script: "A step begins at frame `at`, `after` so many frames, or when the text of waitFor is on the screen `within` frames (500, in a case 1500; with `after` it counts only from then on); else when the input before it has ended (`after: 0`: at once). "
+        + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type`: "Bach{RETURN}" gives a key each time the program asks for one; `key` gives all at once, in a case as type does. {F1} or {$1D} is one key. '
         + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot`: title of a picture. "
-        + 'expect: {text: "SAVED", noText: ["ERROR"], label or $address: 5, "> 5" or a list of bytes}.',
+        + 'expect: {text: "SAVED", noText: ["ERROR"], label, word(label) or $address: 5, "> 5" or a list of bytes}.',
       cases: "Short runs, several at once, each in a fresh machine with its own disk. "
-        + "The report has the step, the reason and the screen of a case that failed. Only a call without cases checks timing, picture and sound. "
-        + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not together with script, pilot, watch and frames.',
-      disk: 'A copy goes into drive 8: path of a d64, g64, d71, g71 or d81, or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type, text or hex}], state: one of these words, free: blocks that are left}; '
-        + "instead of files: image, or from (name of an earlier case). Cases without a disk of their own get this one, else an empty one. The report names the files that the program changed.",
+        + "It ends 50 frames after the last step; {after: 300} looks longer. A failure is reported with step, reason and screen. Only a call without cases checks timing, picture and sound. "
+        + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not with script, pilot, watch or frames.',
+      disk: 'A copy goes into drive 8: path of a d64, g64, d71, g71 or d81, or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type (seq; prg for LOAD), text or hex}], state: one of these words, free: blocks left}; '
+        + "instead of files: image, or from (name of an earlier case). A case without a disk gets this one, else an empty one. The report names what the program changed.",
       frames: "After 5 minutes the call ends with what it has checked.",
       zoom: "[left, top, width, height]: the answer shows this part of each picture, enlarged.",
-      pilot: "Rules for every frame, when script is over. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire), else it is released. "
+      pilot: "Rules for every frame after script. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire). "
         + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}) or ends the run (`end`). "
         + `\`if\`: ${EXPRESSION_SYNTAX}.`,
-      watch: "Expressions as in pilot, reported with their value at the end and their range.",
+      watch: "Expressions as in pilot: value at the end and range.",
       bothStandards: "Also runs on the other video standard.",
       programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
     },

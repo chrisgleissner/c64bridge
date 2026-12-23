@@ -157,11 +157,11 @@ async function playCase(client: ReviewMonitor, tools: CaseTools, plan: CasePlan,
 /** The case checks something of the program besides that it does not crash. */
 export const expects = ({ steps, files }: CasePlan): boolean => files.length > 0 || steps.some(({ waitFor, texts, noTexts, tests }) => waitFor !== undefined || texts.length + noTexts.length + tests.length > 0);
 
-/** BASIC waits for a line in direct mode: the return addresses of $A560 and $E112 are on the stack. */
+/** BASIC waits for a line in direct mode: the calls at $A483 and $A562 have not returned. */
 function waitsForLine(low: Uint8Array, sp: number): boolean {
   return Buffer.from(low.buffer, low.byteOffset, low.length).indexOf(DIRECT_MODE, 0x101 + sp) >= 0;
 }
-const DIRECT_MODE = Buffer.of(0x62, 0xa5, 0x85, 0xa4);
+const DIRECT_MODE = Buffer.of(0x64, 0xa5, 0x85, 0xa4);
 
 /** The message above the last READY: `?SYNTAX ERROR IN 30`. */
 function basicError(screen: string): string | undefined {
@@ -171,9 +171,9 @@ function basicError(screen: string): string | undefined {
 }
 
 /** A connection that breaks means that the emulator has ended. */
-function problemOf(error: unknown): string {
+export function problemOf(error: unknown, during: string): string {
   const text = error instanceof Error ? error.message : String(error);
-  return /ECONNRESET|EPIPE|ECONNREFUSED|connection closed|not connected/i.test(text) ? `VICE has ended during the case (${text.replace(/\.$/, "")})` : text;
+  return /ECONNRESET|EPIPE|ECONNREFUSED|connection closed|not connected/i.test(text) ? `VICE has ended during the ${during} (${text.replace(/\.$/, "")})` : text;
 }
 
 function fileFailure(name: string, wanted: boolean | string, file: ReturnType<CaseDisk["file"]>): string[] {
@@ -386,7 +386,7 @@ export async function runCases<Client extends ReviewMonitor>(plans: readonly Cas
             } catch (error) {
               options.signal?.throwIfAborted();
               // The emulator may be in any state: the next case gets a new one.
-              result = { plan, frames: 0, failures: [`not finished: ${problemOf(error)}`], shots: [], spent: true };
+              result = { plan, frames: 0, failures: [`not finished: ${problemOf(error, "case")}`], shots: [], spent: true };
             }
             finished(result);
             if (result.spent) return;

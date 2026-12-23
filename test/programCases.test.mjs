@@ -296,7 +296,7 @@ show: lda text,x
   pha
   lda #$a5
   pha
-  lda #$62
+  lda #$64
   pha
   jmp $e5cd
 text: !scr "${error.padEnd(40)}"
@@ -415,6 +415,8 @@ test("a run with a disk that ends with an error reports it, not that of the clea
   assert.equal(result.isError, true);
   assert.match(text, /no prompt/);
   assert.doesNotMatch(text, /connection lost/);
+  const dead = await check({ frames: 50, disk: { files: [] } }, { boot: () => { throw new Error("VICE monitor socket is not connected"); } });
+  assert.match(dead.text, /VICE has ended during the run \(VICE monitor socket is not connected\)/);
 });
 
 test("pictures of one moment with one title have files of their own", async () => {
@@ -474,9 +476,12 @@ test("[A:TOOL-109] the example of cases in the help fits the program that it nam
   assert.deepEqual(plans.map(({ name, from }) => [name, from]), [["save", undefined], ["load", "save"]]);
 });
 
-test("a disk that a client sends as text is read as the object that it is", async () => {
+test("a disk, cases, a script and a pilot that a client sends as text are read as what they are", async () => {
   const { text } = await check({ disk: JSON.stringify({ files: [{ name: "A", text: "B" }] }), cases: [{ name: "a", expectFiles: { A: "B" } }] });
   assert.match(text, /^1 case \(PAL, 1 VICE, \d+ s\): all passed\./);
+  const script = JSON.stringify([{ type: "a" }, { waitFor: "A" }]);
+  assert.match((await check({ cases: `[{"name": "a", "script": ${script}}]` })).text, /all passed\.\nok a$/);
+  assert.match((await check({ frames: 50, disk: { files: [] }, script, pilot: '[{"if": "frame > 9", "joy2": "up"}]' })).text, /^Checked \d+ frames[^]*\nPilot, /);
   const { result } = await check({ disk: "{files", cases: [{}] });
   assert.equal(result.isError, true);
 });

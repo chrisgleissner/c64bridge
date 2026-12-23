@@ -26,9 +26,9 @@ const text = stringSchema({ minLength: 1, maxLength: 200 });
 const long = stringSchema({ minLength: 1, maxLength: 2000 });
 const hostPath = stringSchema({ minLength: 1, maxLength: 4096 });
 const either = <T>(schema: Schema<T>): Schema<T | string> => ({ jsonSchema: { type: ["string", "object"] }, parse: (value, path = "$") => typeof value === "string" ? hostPath.parse(value, path) : schema.parse(value, path) });
-/** Some clients send an object as text when the tool list does not name the argument. */
-const objectInText = (value: unknown): unknown => {
-  if (typeof value !== "string" || !value.trimStart().startsWith("{")) return value;
+/** Some clients send an object or a list as text when the tool list does not name what is in the argument. */
+const partsInText = (value: unknown): unknown => {
+  if (typeof value !== "string" || !/^\s*[{[]/.test(value)) return value;
   try { return JSON.parse(value) as unknown; } catch { return value; }
 };
 const file = either(objectSchema({
@@ -70,6 +70,7 @@ const oneCase = objectSchema({
   additionalProperties: false,
 });
 
+const orInText = <T>(schema: Schema<T>): Schema<T> => ({ jsonSchema: schema.jsonSchema, parse: (value, path) => schema.parse(partsInText(value), path) });
 const steps = optionalSchema(arraySchema(step, { maxItems: 100 }));
 const cases = optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 }));
 const rules = optionalSchema(arraySchema(rule, { maxItems: 60 }));
@@ -82,10 +83,10 @@ const schema = objectSchema({
     path: listed(optionalSchema(hostPath), { type: "string" }, { type: "string" }),
     symbolsFile: listed(optionalSchema(hostPath), { type: "string" }, { type: "string" }),
     frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
-    script: listed(steps, { type: "array" }, types(steps.jsonSchema)),
-    cases: listed(cases, { type: "array" }, types(cases.jsonSchema)),
-    disk: listed({ jsonSchema: disk.jsonSchema, parse: (value, path) => optionalSchema(disk).parse(objectInText(value), path) }, { type: ["string", "object"] }),
-    pilot: listed(rules, { type: "array" }, types(rules.jsonSchema)),
+    script: listed(orInText(steps), { type: "array" }, types(steps.jsonSchema)),
+    cases: listed(orInText(cases), { type: "array" }, types(cases.jsonSchema)),
+    disk: listed(orInText(optionalSchema(disk)), { type: ["string", "object"] }),
+    pilot: listed(orInText(rules), { type: "array" }, types(rules.jsonSchema)),
     watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }, { type: "array", maxItems: 20, items: { type: "string" } }),
     zoom: listed(optionalSchema(arraySchema(numberSchema({ integer: true, minimum: 0, maximum: 1000 }), { minItems: 4, maxItems: 4 })), { type: "array" }),
     bothStandards: listed(optionalSchema(booleanSchema()), { type: "boolean" }),

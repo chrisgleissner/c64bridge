@@ -15,7 +15,7 @@ import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type Revie
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
-import { runCases, type CasePlan } from "../testing/review/cases.js";
+import { problemOf, runCases, type CasePlan } from "../testing/review/cases.js";
 import { withRunFolder } from "../testing/review/runFolder.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
@@ -232,6 +232,9 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
       prg: built.prg, frames, mostMs: MOST_MS, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
       ...(changeDisk ? { changeDisk } : {}), ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
+    }).catch((error: unknown) => {
+      const text = problemOf(error, "run");
+      throw error instanceof Error && error.message === text ? error : new ToolExecutionError(text, { cause: error });
     });
     progress[index] = frames;
     return { result, early: player.early, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };

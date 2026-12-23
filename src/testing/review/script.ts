@@ -85,6 +85,8 @@ const DIRECTIONS = new Set(["up", "down", "left", "right", "fire"]);
 export const HOLD = 6;
 /** Frames from a change of the disk to the next step: a 1541 needs about two seconds to notice another disk, a person takes longer. */
 export const DISK_SETTLE = 120;
+/** Frames between two inputs of a joystick, so that a program sees the release. */
+const RELEASED = 2;
 /** Frames that a step waits at most until a program has taken the keys of the step before; it may read $CB and leave them. */
 const KEYS_TAKEN = 50;
 const RELATION = /^(<=|>=|!=|<|>|=)\s*(.+)$/;
@@ -231,7 +233,7 @@ export class ScriptPlayer {
 
   /** The step says nothing about its time. */
   private follows(step: Step): boolean { return step.at === undefined && step.after === undefined && step.waitFor === undefined; }
-  private due(step: Step): number { return step.at ?? (this.follows(step) ? Math.max(this.from, this.ended, this.keysUntil ?? 0) : this.from + (step.after ?? 0)); }
+  private due(step: Step): number { return step.at ?? (this.follows(step) ? Math.max(this.from, this.ended + (step.joy && this.ended > this.from ? RELEASED : 0), this.keysUntil ?? 0) : this.from + (step.after ?? 0)); }
 
   frame(frame: number, view: ScriptView): void {
     if (frame < this.from) return;

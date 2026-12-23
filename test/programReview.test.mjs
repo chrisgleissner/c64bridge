@@ -317,8 +317,8 @@ test("a step without a time waits for the end of the input before, and after: 0 
     }
     return { seen, player };
   };
-  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { joy2: "left", hold: 20 }, { shot: "end" }]).seen, ["0 right", "20 left", "40 end"]);
-  assert.deepEqual(played([{ joy2: "fire" }, { joy2: "fire" }, { after: 0, joy1: "up" }]).seen, ["0 fire", "6 fire", "6 up"]);
+  assert.deepEqual(played([{ joy2: "right", hold: 20 }, { joy2: "left", hold: 20 }, { shot: "end" }]).seen, ["0 right", "22 left", "42 end"]);
+  assert.deepEqual(played([{ joy2: "fire" }, { joy2: "fire" }, { after: 0, joy1: "up" }]).seen, ["0 fire", "8 fire", "8 up"]);
   assert.deepEqual(played([{ joy2: "right", hold: 20 }, { after: 5, shot: "on the way" }]).seen, ["0 right", "5 on the way"]);
   // The expectation is unmet when the hold is over: the byte is the number of the frame.
   assert.deepEqual(played([{ joy2: "right", hold: 20 }, { expect: { n: 20 } }]).player.failures, []);
