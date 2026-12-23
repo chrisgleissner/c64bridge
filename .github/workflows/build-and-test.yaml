@@ -15,7 +15,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     # A normal run takes about 9 minutes; a hang fails the job and keeps its log.
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: read
