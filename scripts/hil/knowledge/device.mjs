@@ -12,7 +12,7 @@ import { idsOf } from "./verdicts.mjs";
  * Address per target. Defaults are the bench devices of the maintainer; run.mjs replaces them with --host or the C64 Bridge
  * configuration before any request, and ultimateBackend refuses a device whose product is not the target.
  */
-export const HOSTS = { u64: "192.168.1.13", c64u: "192.168.1.146", u2: "192.168.1.97" };
+export const HOSTS = { u64: "u64", c64u: "192.168.1.146", u2: "192.168.1.97" };
 
 /** Empty when GET /v1/info describes a device of `target`; otherwise the reason to stop before any write. */
 export function targetProductProblem(info, target) {
