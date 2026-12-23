@@ -619,19 +619,19 @@ text: !scr "score 001200   lives 3   level 7 bonus 9"
 export const WRONG = {
   "lanes that move the characters from the old position": {
     source: lanes({ fits: false }),
-    seen: /^Row 5: 1 pixel per frame, but 7 pixels in \d+ frames \(first in frame \d+\): the fine scroll \(\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) do not change together\.$/m,
+    seen: /^Row 5: 1 pixel per frame, but 7 pixels back in \d+ frames \(first in frame \d+\): the fine scroll \(\$D016 at .*\) and the characters \(at c1\+3 \(\$C0[0-9A-F]{2}\)\) do not change together\.$/m,
   },
   "a road whose rows move a picture late": {
     source: road({ late: true }),
-    seen: /^Row 12 to 19: 1 pixel per frame, but 7 pixels in \d+ frames .*\$D011 at .*\) and the characters/m,
+    seen: /^Row 12 to 19: 1 pixel per frame, but 7 pixels back in \d+ frames .*\$D011 at .*\) and the characters/m,
   },
   ...Object.fromEntries([1, 2, 3, 4].map((pixels) => [`a scroller of ${pixels} pixels whose characters come a picture late`, {
     source: scroller({ move: FORWARD(pixels), column: LATE, data: "old: !byte 0" }),
-    seen: new RegExp(`^Row 10 to 11: ${pixels} pixels? per frame, but ${8 - pixels} pixels in \\d+ frames`, "m"),
+    seen: new RegExp(`^Row 10 to 11: ${pixels} pixels? per frame, but ${8 - pixels} pixels back in \\d+ frames`, "m"),
   }])),
   "a scroller that is copied under the beam": {
     source: scroller({ move: FORWARD(2), line: 122 }),
-    seen: /^Row 10.*: cp\+\d \(\$C0[0-9A-F]{2}\) moves the characters while the beam reads them, in \d+ frames \(first in frame \d+: line 131\)/m,
+    seen: /^Row 10.*: cp\+\d \(\$C0[0-9A-F]{2}\) writes the characters while the beam reads them, in \d+ frames \(first in frame \d+: line 131\)/m,
   },
   "one wrong note that the tune plays all the time": {
     source: music({ notes: ONE_WRONG }), frames: 300,

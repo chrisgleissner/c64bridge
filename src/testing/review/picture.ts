@@ -215,17 +215,17 @@ function lookAtText(replay: Replay, symbols: Symbols): { seen: Observation[]; sc
     const [{ pc, line, frames }] = torn as [(typeof torn)[number]];
     const rows = ranges(torn.map(({ row }) => row));
     // Text that moves up once is hardly seen for a picture; in a scroller the seam comes again and again.
-    seen.push({ weight: torn.some(({ row }) => scrolling.includes(row)) ? 64 : 25, text: `Row ${rows}: ${at(pc, symbols)} moves the characters while the beam reads them, in ${times(frames.size, "frame")} (first in frame ${Math.min(...frames)}: line ${line}).` });
+    seen.push({ weight: torn.some(({ row }) => scrolling.includes(row)) ? 64 : 25, text: `Row ${rows}: ${at(pc, symbols)} writes the characters while the beam reads them, in ${times(frames.size, "frame")} (first in frame ${Math.min(...frames)}: line ${line}).` });
   }
   if (jumps.length > 0) {
     const first = jumps.reduce((left, right) => (right.frame < left.frame ? right : left));
     const down = first.usual.dy !== 0;
-    const along = ({ dx, dy }: Step) => Math.abs(down ? dy : dx);
+    const along = ({ dx, dy }: Step) => down ? dy : dx;
     const register = down ? 0x11 : 0x16;
     let writer = -1;
     for (let index = 0; index < vic.count && replay.frameOf(vic.cycle[index]!) <= first.frame; index += 1) if (vic.register[index] === register) writer = vic.pc[index]!;
     const characters = screen.writers[first.row]!;
-    seen.push({ weight: 66, text: `Row ${ranges(jumps.map(({ row }) => row))}: ${times(along(first.usual), "pixel")} per frame, but ${count(along(first))} pixels in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} (first in frame ${first.frame}): the fine scroll ($D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`}) and the characters${characters < 0 ? "" : ` (at ${at(characters, symbols)})`} do not change together.` });
+    seen.push({ weight: 66, text: `Row ${ranges(jumps.map(({ row }) => row))}: ${times(Math.abs(along(first.usual)), "pixel")} per frame, but ${count(Math.abs(along(first)))} pixels${along(first) * along(first.usual) < 0 ? " back" : ""} in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} (first in frame ${first.frame}): the fine scroll ($D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`}) and the characters${characters < 0 ? "" : ` (at ${at(characters, symbols)})`} do not change together.` });
   }
   return { seen, scrolling };
 }
