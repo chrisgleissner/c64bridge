@@ -2,7 +2,7 @@
 // that the code itself does not end. The machine is played by the test.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import http from "node:http";
 import { promisify } from "node:util";
 import { CodeProcess, isolation } from "../src/testing/code/codeProcess.js";
@@ -227,7 +227,9 @@ test("a process that does not hear the signal is killed", async () => {
   process.kill = (signal) => (signal === "SIGINT" ? true : kill(signal));
   await child.next();
   child.answer({ state: { frame: 0 } });
+  const began = Date.now();
   const { op, message } = await child.next();
+  assert.ok(Date.now() - began < 60_000, "without the end that the process has for a server that is gone");
   assert.equal(op, "failed");
   assert.match(message, /without a call that lets frames pass/);
   await child.close();
@@ -235,7 +237,8 @@ test("a process that does not hear the signal is killed", async () => {
 });
 
 test("[A:TOOL-120] too much memory ends the run, in objects and in arrays of bytes", async () => {
-  for (const code of ["const all = []; for (;;) all.push({ a: [1, 2, 3], b: 'x'.repeat(10) });", "const all = []; for (;;) all.push(new Uint8Array(1e7).fill(1));"]) {
+  // The second one ends by itself, should the limit not work.
+  for (const code of ["const all = []; for (;;) all.push({ a: [1, 2, 3], b: 'x'.repeat(10) });", "const all = []; for (let i = 0; i < 250; i += 1) all.push(new Uint8Array(1e7).fill(1));"]) {
     const { end } = await play(code, { limits: 60_000 });
     assert.match(end.message, /needed too much memory/, code);
   }
@@ -255,6 +258,18 @@ test("a cancelled wait and the end of the server leave no process", async () => 
   await assert.rejects(child.next(controller.signal).then(() => child.next(controller.signal)), /cancelled/);
   await child.close();
   await child.close();
+});
+
+test("the process ends with a server that was killed", async () => {
+  const script = `import { CodeProcess } from ${JSON.stringify(new URL("../src/testing/code/codeProcess.ts", import.meta.url).href)};
+    const child = new CodeProcess("run(1);"); await child.next(); console.log(child.child.pid); setInterval(() => {}, 1000);`;
+  const server = spawn("node", ["--import", new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).href, "--input-type=module", "--eval", script], { stdio: ["ignore", "pipe", "inherit"], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+  const pid = Number(String(await new Promise((resolve) => { server.stdout.once("data", resolve); })));
+  const runs = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  assert.ok(pid > 0 && runs());
+  server.kill("SIGKILL");
+  for (let waited = 0; runs() && waited < 100; waited += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
+  assert.equal(runs(), false);
 });
 
 const lines = (...texts) => texts.map((text, index) => (Array.isArray(text) ? { frame: text[0], text: text[1] } : { frame: index, text }));

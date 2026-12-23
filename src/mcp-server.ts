@@ -124,15 +124,15 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}.",
   "\"...\" in an operation stands for rare arguments; c64://help/<tool>#<op> has all of them with types and examples.",
-  "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "Shortest way for a program that you write: put the source in a file and call c64_program run_and_check (vice) with `path` and a `script` of inputs, a `pilot` (rules per frame) or `cases` (typing, disk faults). It builds and plays the program and reports each fault with its line, and an image. Correct and repeat; you need no test harness. A test of your own that looks at every frame, steers or compares two versions: run_js. On hardware, or to leave a program running: upload_run_asm, upload_run_basic. Send independent calls in one request, or as c64_batch.",
+  "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; also in read-only mode.",
+  "For a program that you write: put the source in a file and call c64_program run_and_check (vice) with `path` and a `script` of inputs, a `pilot` (rules per frame) or `cases` (typing, disk faults). It plays the program and reports each fault with its line, and an image. Correct and repeat; you need no test harness: run_js takes your own test as JavaScript. On hardware, or to leave a program running: upload_run_asm, upload_run_basic. Send independent calls in one request, or as c64_batch.",
   "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
   "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, drive-manager, ...).",
-  "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
+  "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
   "Labels from upload_run_asm or a symbolsFile can be used as addresses until the next program start, reset or backend switch.",
-  "Long operations also run in the background: c64_system start_task and task_result. To wait for a condition use c64_memory wait_until.",
+  "Long operations also run in the background: c64_system start_task and task_result. Wait for a condition: c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
