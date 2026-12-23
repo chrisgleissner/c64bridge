@@ -108,11 +108,14 @@ test("the code sees the memory of each frame, by label, address and as words, an
     joy2("right"); run(10); joy2(""); run(5);
     log(peek("x"), steps);
     poke("count", 200); run(1); log(peek("count"), bytes("count", 2));
-        return { frame };`);
+        poke(0x4000, [7, 8]); log(peek(0x4000), word(0x4000), bytes(0x3fff, 3));
+    return { frame };`);
   assert.equal(result.isError ?? false, false, text);
   assert.match(text, /^Ran 46 frames \(PAL\) in \d+\.\d s\.\nResult: \{"frame":46\}\nLog \(frame: text\):\n/);
   assert.deepEqual(log.slice(0, 2), ["0: 0 0 513 513 2 2", "45: 10 29"]);
-  assert.deepEqual(log[2], "46: 201 [201,10]");
+  assert.equal(log[2], "46: 201 [201,10]");
+  // A page that the code has not read before has what it wrote.
+  assert.equal(log[3], "46: 7 2055 [0,7,8]");
 });
 
 test("an address calls its function between the frames, with the registers and the beam, and can end the run", async () => {
@@ -144,6 +147,16 @@ test("a crash of the program is an error of the run, with its place, in single f
     assert.match(halted.text, /the CPU halted at a JAM opcode at halt \(\$C0[0-9A-F]{2}, line 27\)/, halted.text);
     assert.doesNotMatch(halted.text, /not reached/);
   }
+});
+
+test("a program with code of its own below the BRK handler of the KERNAL loses no frame", async () => {
+  // The checkpoint of the driver at $FE66 stops the CPU there once in each frame.
+  const program = DEMO.replace("main: lda", "  sei\n  lda #$35\n  sta $01\n  lda #$60\n  sta $fe66\nmain: lda").replace("tick: inc", "  jsr $fe66\ntick: inc");
+  const { log, text } = await run(`
+    run(5);
+    const first = peek("count"); run(120); log(peek("count") - first, frame);
+    const second = peek("count"); let odd = 0, last = second; run(20, () => { if (peek("count") !== last + 1) odd += 1; last = peek("count"); }); log(last - second, odd, frame);`, { program });
+  assert.deepEqual(log, ["125: 120 125", "145: 20 0 145"], text);
 });
 
 test("a mistake names the frame, the line and its text, and keeps the log until then", async () => {

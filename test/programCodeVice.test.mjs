@@ -13,16 +13,18 @@ import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
-/** Calls the operation on emulators of its own. */
-async function call(vice, args, signal) {
+/** Calls the operation on emulators of its own; `cancelAfter` begins when no other test has VICE. */
+async function call(vice, args, cancelAfter) {
   const settings = { VICE_TEST_TARGET: "", VICE_BINARY: vice.binary, VICE_VISIBLE: "false", VICE_WARP: "true", VICE_ARGS: "-sounddev dummy -drive8type 1541", ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) };
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
   Object.assign(process.env, settings);
   try {
     return await withViceLock(async () => {
+      const controller = new AbortController();
+      if (cancelAfter) setTimeout(() => controller.abort(new Error("enough")), cancelAfter);
       const backend = new ViceBackend({ host: "127.0.0.1", port: 6653 });
       const client = { viceRunsHere: async () => true, viceExclusiveMonitor: (fn) => backend.withExclusiveMonitor(fn), viceSecondEmulator: (options, fn) => backend.withSecondEmulator(options, fn) };
-      const result = await programModule.invoke("c64_program", { op: "run_js", ...args }, { client, rag: {}, logger: quiet, ...(signal ? { signal } : {}), platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
+      const result = await programModule.invoke("c64_program", { op: "run_js", ...args }, { client, rag: {}, logger: quiet, signal: controller.signal, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} });
       return { result, text: result.content[0].text, log: result.content[0].text.split("\n").filter((line) => /^\d+: /.test(line)).map((line) => line.replace(/^\d+: /, "")) };
     });
   } finally {
@@ -34,7 +36,7 @@ async function call(vice, args, signal) {
 
 const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }, async (t) => {
   const vice = gateVice(t);
-  if (vice) await fn((args, signal) => call(vice, args, signal));
+  if (vice) await fn((args, cancelAfter) => call(vice, args, cancelAfter));
 });
 
 /** Counts frames, shows a red band from line 100 on, and a white sprite at the first place of the text. */
@@ -158,6 +160,7 @@ vicetest("the coordinates of the picture are those of sprites and raster lines o
 vicetest("chips, port of the CPU, joystick and SID are what the program would see", async (run) => {
   const { log, text } = await run({ program: BAND, code: `
     run(2);
+    peek(0xd021);
     poke("$D418", 0x1f); poke(0xd021, 0xf5); poke(0xc800, [1, 2]);
     log(peek("$D418"), peek(0xd021), word(0xc800), peek(1).toString(16));
     joy2("fire left"); run(1); log(peek(0xdc00) & 31);
@@ -189,9 +192,7 @@ vicetest("a BRK and a JAM end the run with their place, whether the code looks a
 vicetest("two versions of a program are compared, and a cancelled call leaves nothing", async (run) => {
   const { text } = await run({ program: BAND, compare: BAND.replace("#110", "#112"), code: "run(3); log('band', column(360)); log('count', peek('count'));" });
   assert.match(text, /^Ran first and second: 3 frames each, .*\nThe logs differ in 1 of 2 lines \(- first, \+ second; frame: text\):\n- 3: band .*\[110,6\].*\n\+ 3: band .*\[112,6\]/, text);
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(new Error("enough")), 6_000);
-  const { text: cancelled, result } = await run({ program: BAND, code: "run(() => false);" }, controller.signal);
+  const { text: cancelled, result } = await run({ program: BAND, code: "run(() => false);" }, 6_000);
   assert.equal(result.isError, true);
   assert.match(cancelled, /enough|cancel/);
 });
