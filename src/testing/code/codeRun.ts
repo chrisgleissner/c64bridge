@@ -458,6 +458,7 @@ class CodeRun {
       }
       case "disk": {
         if (!(DISK_ACTIONS as readonly string[]).includes(request.action)) return this.send({ error: `disk: "${request.action}" is not ${DISK_ACTIONS.join(", ")}` }, false);
+        if (!this.diskStarted) return this.send({ error: 'disk: this run has no drive; give the argument disk, for example {files: []}' }, false);
         try { await disk.change(request.action as DiskAction); } catch (error) { return this.send({ error: `disk: ${error instanceof Error ? error.message : String(error)}` }, false); }
         if (request.action === "off" || request.action === "on") this.driveOn = request.action === "on";
         return this.send({}, false);

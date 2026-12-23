@@ -8,7 +8,7 @@ import type { JsonSchema } from "../types.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
 /** For the help: the types without the limits of the parts, which would hide what the argument is. */
-export function types(schema: JsonSchema): JsonSchema {
+function types(schema: JsonSchema): JsonSchema {
   const { maxLength: _length, minimum: _least, maximum: _most, items, properties, ...rest } = schema;
   return {
     ...rest, ...(items && !Array.isArray(items) ? { items: types(items as JsonSchema) } : {}),

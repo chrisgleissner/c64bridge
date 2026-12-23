@@ -223,7 +223,10 @@ test("a disk is in the drive when the code or the call uses one", async () => {
   assert.match(text, /\nDisk: .*\.$/);
   const off = await run('disk("off"); try { reset(); } catch (error) { log(error.message); } disk("on"); reset(); return frame;', { disk: "write protected" });
   assert.match(off.text, /Result: 0\n.*\n0: reset: switch the drive on before, with disk\("on"\)/);
+  const alias = await run('const change = globalThis["di" + "sk"]; change("remove");');
+  assert.match(alias.text, /disk: this run has no drive; give the argument disk/);
   const without = await run("run(1)");
+  assert.deepEqual(without.state.options, [{}], "one run takes the video standard that VICE has");
   assert.deepEqual(without.state.drive, []);
 });
 

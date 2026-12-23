@@ -44,7 +44,7 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
   if (args.compare !== undefined && args.bothStandards) throw new ToolValidationError("use one of compare and bothStandards", { path: "$.bothStandards" });
   const code = await codeOf(args.code);
   const built = await buildForCheck(args, ctx.signal);
-  const sides: Side[] = [{ name: args.compare === undefined ? "PAL" : "first", built, standard: "PAL" }];
+  const sides: Side[] = [{ name: args.bothStandards ? "PAL" : "first", built, ...(args.bothStandards ? { standard: "PAL" } : {}) }];
   if (args.bothStandards) sides.push({ name: "NTSC", built, standard: "NTSC" });
   if (args.compare !== undefined) {
     const other = await buildForCheck(/[\r\n]/.test(args.compare) ? { program: args.compare } : { path: args.compare }, ctx.signal);

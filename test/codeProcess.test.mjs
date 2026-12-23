@@ -220,6 +220,20 @@ test("a loop that catches everything, or runs after an await, ends as well", asy
   }
 });
 
+test("a process that does not hear the signal is killed", async () => {
+  const child = new CodeProcess("for (;;) {}", 300);
+  const process = child.child;
+  const kill = process.kill.bind(process);
+  process.kill = (signal) => (signal === "SIGINT" ? true : kill(signal));
+  await child.next();
+  child.answer({ state: { frame: 0 } });
+  const { op, message } = await child.next();
+  assert.equal(op, "failed");
+  assert.match(message, /without a call that lets frames pass/);
+  await child.close();
+  assert.equal(process.signalCode, "SIGKILL");
+});
+
 test("[A:TOOL-120] too much memory ends the run, in objects and in arrays of bytes", async () => {
   for (const code of ["const all = []; for (;;) all.push({ a: [1, 2, 3], b: 'x'.repeat(10) });", "const all = []; for (;;) all.push(new Uint8Array(1e7).fill(1));"]) {
     const { end } = await play(code, { limits: 60_000 });
