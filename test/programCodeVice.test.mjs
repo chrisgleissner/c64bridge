@@ -162,12 +162,12 @@ vicetest("chips, port of the CPU, joystick and SID are what the program would se
     run(2);
     peek(0xd021);
     poke("$D418", 0x1f); poke(0xd021, 0xf5); poke(0xc800, [1, 2]);
-    log(peek("$D418"), peek(0xd021), word(0xc800), peek(1).toString(16));
+    log(peek(0xd021), peek("$D418"), word(0xc800), peek(1).toString(16));
     joy2("fire left"); run(1); log(peek(0xdc00) & 31);
     joy2(""); run(1); log(peek(0xdc00) & 31, peek("start") === 0x78);
     const { line, cycle, sp, pc } = cpu();
     log(line < 2, cycle < 63, sp > 0xf0, pc > 0xc000);` });
-  assert.deepEqual(log, ["31 5 513 37", "11", "31 true", "true true true true"], text);
+  assert.deepEqual(log, ["5 31 513 37", "11", "31 true", "true true true true"], text);
 });
 
 vicetest("keys reach a BASIC program, a disk takes its file, and a reset starts it again", async (run) => {
