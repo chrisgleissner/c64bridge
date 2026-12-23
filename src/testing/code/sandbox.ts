@@ -300,7 +300,7 @@ function main(): void {
     session = new inspector.Session();
     session.connect();
     session.post("Profiler.enable");
-    session.post("Profiler.setSamplingInterval", { interval: 5_000 });
+    session.post("Profiler.setSamplingInterval", { interval: 50_000 });
     session.post("Profiler.start");
   } catch { session = undefined; }
   // Nothing of Node is left that opens a connection, should the code ever get out of its context.

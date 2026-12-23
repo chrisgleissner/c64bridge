@@ -228,6 +228,7 @@ class CodeRun {
     await this.driver.disarmClock();
     if (noStart) throw new RunOver(addLines(noStartText(noStart, image, names), lineOf));
     client.setUnsolicitedHandler((type, frame) => {
+      if (type === 0x31) this.stopped = frame;
       if (type !== 0x11) return;
       const { id, hit } = client.decodeCheckpoint(frame);
       if (!hit) return;
@@ -267,11 +268,18 @@ class CodeRun {
     await this.client.checkpointDelete(id);
   }
 
-  /** What the code sees at a stop. */
-  private look() {
+  /** The registers, which VICE tells at each stop unasked. */
+  private stopped: Buffer | undefined;
+
+  /**
+   * What the code sees at a stop. VICE stops at the end of a frame because a command waits, so there is always one: the registers
+   * are asked for where VICE does not tell them, and where nothing else is read.
+   */
+  private look(told = false) {
     const { client } = this;
+    const parts = [...this.read.values()].filter(({ frame }) => this.frames - frame <= REMEMBERED).map(({ part }) => part);
     return Promise.all([
-      client.registersGet(0), this.fetch([...this.read.values()].filter(({ frame }) => this.frames - frame <= REMEMBERED).map(({ part }) => part)),
+      told && parts.length > 0 ? undefined : client.registersGet(0), this.fetch(parts),
       this.wants.picture ? client.displayGet() : undefined, this.history ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : undefined,
     ] as const);
   }
@@ -325,7 +333,8 @@ class CodeRun {
     for (const input of this.inputs.splice(0)) await input();
   }
 
-  private take([values, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
+  private take([asked, spans, display, history]: Awaited<ReturnType<CodeRun["look"]>>, frames: number): void {
+    const values = asked ?? this.client.decodeRegisters!(this.stopped!);
     const named = (name: string) => this.named(values, name);
     this.here.clear();
     this.port = named("01");
@@ -443,13 +452,16 @@ class CodeRun {
     if (id !== undefined && stops !== this.brkStops) { this.inputs.push(() => client.checkpointToggle!(id, stops)); this.brkStops = stops; }
     this.hit = undefined;
     this.strays = 0;
+    this.stopped = undefined;
     const inputs = this.inputs.splice(0);
+    const told = client.decodeRegisters !== undefined;
     const { pc, frame } = this.state;
     const [seen, passing] = await client.batch(() => {
       const sent = inputs.map((input) => input());
       const on = Array.from({ length: count }, (_, index) => Promise.all([client.exitMonitor(), index + 1 < count ? client.registersGet(0) : undefined, index + 1 < count ? client.memGet(0, 0x1ff) : undefined]));
-      return Promise.all([this.look(), Promise.all(on), ...sent]);
+      return Promise.all([this.look(told), Promise.all(on), ...sent]);
     }, BATCH_TIMEOUT_MS);
+    if (told && !this.stopped) seen[0] = await client.registersGet(0);
     const passed = Math.max(0, count - this.strays - (this.hit === undefined ? 0 : 1));
     this.take(seen, passed);
     this.kept += count;

@@ -140,6 +140,24 @@ test("the word import in a text, in a comment and as a name is no import", async
   assert.deepEqual(JSON.parse(end.text), ["call import() to load", "import(3)", "a", "import.meta", 1]);
 });
 
+test("what the CPU sees is read apart from the RAM, and only read", async () => {
+  const { end, asked } = await play(`
+    poke(0xe000, 7);
+    const all = [peek("cpu $e000"), peek(0xe000), word("cpu $e0ff"), bytes("cpu score+1", 2), peek("CPU  $FFFF")];
+    try { poke("cpu score", 1); } catch (error) { all.push(String(error)); }
+    try { at("cpu irq", () => {}); } catch (error) { all.push(error.message); }
+    run(1); peek("cpu $e000");
+    return all;`, { serve: (request, { memory }) => {
+    if (request.op === "memory") memory.fill(0x20, 0x11000 + 0xe000, 0x11000 + 0xe001).fill(3, 0x11000 + 0xe0ff, 0x11000 + 0xe101).fill(9, 0x11000 + 0x2000, 0x11000 + 0x2003).fill(5, 0x20fff);
+    const names = { "$e000": 0xe000, "$e0ff": 0xe0ff, "score+1": 0x2001, "$FFFF": 0xffff, score: 0x2000, irq: 0xc100 };
+    return request.op === "label" ? { address: names[request.name] } : undefined;
+  } });
+  assert.equal(end.op, "done", end.message);
+  assert.deepEqual(JSON.parse(end.text), [0x20, 7, 0x0303, [9, 9], 5, 'TypeError: poke: "cpu ..." is only for peek, word and bytes', 'at: "cpu ..." is only for peek, word and bytes']);
+  // Only the bytes that the code has read are asked for, and those of the last stop with them.
+  assert.deepEqual(asked.filter(({ op }) => op === "memory").map(({ pages }) => pages).slice(0, 3), [[[0x1f0, 0, 0]], [[0xe0, 0, 0]], [[0x1f0, 255, 255], [0x1f1, 0, 0]]]);
+});
+
 test("a function of at() cannot let frames pass", async () => {
   const { end } = await play("at('irq', () => run(1));\nrun(5);", { serve: (request, { state }) => (request.op === "run" ? { state: state(), hit: 0xc100 } : undefined) });
   assert.match(end.message, /run\(\) lets frames pass, which a function of at\(\) cannot/);

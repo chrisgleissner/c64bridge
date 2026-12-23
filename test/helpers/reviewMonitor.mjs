@@ -39,6 +39,8 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   const machine = createC64(source, { instructions: 200_000 });
   const values = new Map(Object.entries({ MonitorChisLines: 8192, VICIIFilter: 1, MachineVideoStandard: 1, JoyPort2Device: 1, JoyPort1Device: 1, ...resources }));
   const log = [];
+  /** The reads of the memory; those that are `alone` make VICE and the server wait for each other. */
+  const reads = [];
   let handler = () => {};
   let checkpoints = 0;
   /** The CPU stops at these addresses in a batch. */
@@ -57,13 +59,23 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
   const toNextFrame = () => { const frame = frameNumber(); do machine.step(); while (frameNumber() === frame && !machine.cpu.jammed && placeAt(machine.cpu.pc) === undefined && !(brk !== undefined && brkEnabled && machine.next() === 0)); };
   let batches = 0;
   let inBatch = false;
+  /** Nothing follows the last exit: VICE then runs on past the end of the frame. */
+  let open = false;
+  const registers = () => {
+    const { cpu } = machine;
+    const { line, cycle } = machine.beam();
+    return Object.entries({ PC: cpu.pc, SP: cpu.sp, LIN: line, CYC: cycle, "01": machine.read().view.memory[1] }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
+  };
   const monitor = {
     cpuRunning: false,
-    machine, log, values,
+    machine, log, values, reads,
     setUnsolicitedHandler(next) { handler = next; },
     decodeCheckpoint: (frame) => ({ id: frame[0], hit: true }),
-    memGet: async (from, to) => { const { view } = machine.read(); return Buffer.from(view.memory.subarray(from, to + 1)); },
+    memGet: async (from, to) => { open = false; reads.push({ from, to, alone: !inBatch }); const { view } = machine.read(); return Buffer.from(view.memory.subarray(from, to + 1)); },
     async memGetBank(from, to, bank) {
+      open = false;
+      reads.push({ from, to, bank, alone: !inBatch });
+      if (bank === 0) return Buffer.from(machine.read().view.memory.subarray(from, to + 1));
       if (bank !== 1) return Buffer.from(io().subarray(from - 0xd000, to - 0xd000 + 1));
       const { ram } = machine.read();
       // VICE shows the RAM below the CPU port in this bank, which is 0.
@@ -72,7 +84,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     },
     memSet: async (address, bytes) => { log.push(`write ${address.toString(16)} ${Buffer.from(bytes).toString("hex")}`); if (started) machine.poke(address, bytes); },
     /** VICE takes the commands behind an exit when the next frame begins. */
-    batch(fn) { inBatch = true; batches += 1; try { return fn(); } finally { inBatch = false; } },
+    batch(fn) { inBatch = true; batches += 1; try { return fn(); } finally { inBatch = false; if (open && started) toNextFrame(); open = false; } },
     banksAvailable: async () => [{ id: 0, name: "cpu" }, { id: 0, name: "default" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }],
     checkpointCreate: async ({ start, end }) => { checkpoints += 1; if (end > start && start > 0) ranges.push({ start, end, id: checkpoints }); else places.set(start, checkpoints); log.push(`checkpoint ${start.toString(16)}`); return { id: checkpoints }; },
     checkpointDelete: async (id) => { log.push(`delete ${id}`); for (const [start, known] of places) if (known === id) places.delete(start); ranges = ranges.filter((range) => range.id !== id); if (id === brk) brk = undefined; },
@@ -80,9 +92,10 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     checkpointSetCondition: async (id, condition) => { if (condition === "@cpu:(PC) == $00") { brk = id; places.delete(0); } },
     // The program is typed in and runs to its first instruction, where the model stands already.
     async exitMonitor() {
+      open = inBatch;
       // Before the start the machine stands at the BASIC prompt.
       if (inBatch && !started) return;
-      if (inBatch && hits) { toNextFrame(); const place = brk !== undefined && brkEnabled && machine.next() === 0 ? brk : placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); return; }
+      if (inBatch && hits) { toNextFrame(); const place = brk !== undefined && brkEnabled && machine.next() === 0 ? brk : placeAt(machine.cpu.pc); if (place !== undefined) handler(0x11, Buffer.from([place])); handler(0x31, { values: registers() }); return; }
       if (inBatch) { toNextFrame(); if (late?.(batches)) toNextFrame(); return; }
       started = true;
       const stop = Buffer.alloc(14);
@@ -94,17 +107,15 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
     resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
     resourceSet: async (name, value) => { values.set(name, value); if (name === "MonitorChisLines") known = machine.executed(); },
     async displayGet() {
+      open = false;
       const pixels = Buffer.alloc(384 * 272, 6);
       if (draw) draw(machine, pixels); else pixels[0] = 1;
       return { bitsPerPixel: 8, debugWidth: 384, debugHeight: 272, pixels };
     },
     undumpSnapshot: async () => 0,
     registersAvailable: async () => METADATA,
-    async registersGet() {
-      const { cpu } = machine;
-      const { line, cycle } = machine.beam();
-      return Object.entries({ PC: cpu.pc, SP: cpu.sp, LIN: line, CYC: cycle, "01": machine.read().view.memory[1] }).map(([name, value]) => ({ id: METADATA.find((register) => register.name === name).id, size: 16, value }));
-    },
+    decodeRegisters: ({ values }) => values,
+    async registersGet() { open = false; return registers(); },
     // A JAM ends the step without a stop; a BRK stops at the checkpoint in the KERNAL.
     async stepInstructions(count) {
       for (let index = 0; index < count; index += 1) {
@@ -113,7 +124,7 @@ export function reviewMonitor(source, { resources = {}, draw, late, hits = false
       }
       return true;
     },
-    cpuHistoryFrame: async (count) => historyFrame(history.slice(Math.max(0, history.length - Math.min(count, machine.executed() - known)))),
+    cpuHistoryFrame: async (count) => { open = false; return historyFrame(history.slice(Math.max(0, history.length - Math.min(count, machine.executed() - known)))); },
   };
   return monitor;
 }
