@@ -100,6 +100,26 @@ test("a stop at a checkpoint of the user ends the wait of a reset", async () => 
   assert.equal(machine.checkpoints.size, 0);
 });
 
+test("a VICE that plays sound is not run so fast that reSID gives up", async () => {
+  const run = async (settings) => {
+    const resources = new Map([["Speed", 100], ...Object.entries(settings)]);
+    let speed;
+    await atFullSpeed({
+      isOpen: true,
+      async resourceGet(name) { return { value: resources.get(name) }; },
+      async resourceSet(name, value) { resources.set(name, value); },
+    }, async () => { speed = resources.get("Speed"); });
+    return speed;
+  };
+  // reSID (resid/sid.cc) needs 125 * clock / samples < 16384, that is at least 7,803 samples a second on NTSC.
+  for (const rate of [48_000, 44_100, 22_050]) {
+    const speed = await run({ SoundDeviceName: "pulse", SoundSampleRate: rate });
+    assert.ok((125 * 1_022_730) / ((rate * 100) / speed) < 16_384, `${rate} Hz at ${speed} %`);
+    assert.ok(speed > 200, `${speed} % is still faster than the C64`);
+  }
+  assert.ok(await run({ SoundDeviceName: "dummy", SoundSampleRate: 48_000 }) > 10_000);
+});
+
 test("the speed and the redraw of VICE are put back, also after a failure", async () => {
   const resources = new Map([["Speed", 50], ["RefreshOnBreak", 1]]);
   const client = {

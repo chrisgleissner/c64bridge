@@ -14,6 +14,8 @@
 
 - playback: a player with `volume_fast` or `oscillator` samples keeps the CPU and ignores the KERNAL vectors, so silencing or replacing it resets the machine, and the result of the playback says so in advance
 - `c64_sound play` of an RSID on VICE warns that its samples are missing and names the way to recover them
+- `c64_sidwave convert` accepts an inline score given as an object
+- VICE without warp mode keeps its sound: since 1.9.0 the fast boot ran it at a speed at which its SID emulation stops for good, so `-sounddev pulse` was silent and recordings were empty
 
 ## 1.9.0 - 2026-12-23
 
