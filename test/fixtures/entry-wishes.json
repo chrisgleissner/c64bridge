@@ -6,7 +6,7 @@
   ["Show me a picture of what is on the screen now.", "c64_graphics", {"op": "capture_frame", "format": "png"}],
   ["Push the joystick in port 2 to the left and fire, briefly.", "c64_input", {"op": "joystick", "port": 2, "controls": ["left", "fire"], "action": "tap"}],
   ["Let me hear a jump sound for my game.", "c64_sound", {"op": "audition_sfx", "sfxPreset": "jump"}],
-  ["Turn my sprite sheet hero.png into data files for my program, in the folder build.", "c64_graphics", {"op": "convert_sprites", "inputPath": "hero.png", "outputDir": "build", "name": "hero"}],
+  ["Turn my multicolour sprite sheet hero.png into data files for my program, in the folder build.", "c64_graphics", {"op": "convert_sprites", "inputPath": "hero.png", "outputDir": "build", "name": "hero", "mode": "multicolor"}],
   ["How many raster lines do the music routine and the scroll routine of my game take in a frame? The frame starts at the label irq.", "c64_debug", {"op": "profile_frame", "frameClock": {"label": "irq"}, "routines": [{"entry": "music"}, {"entry": "scroll"}]}],
   ["Does my game maze.asm run on an American C64 as well as on a European one?", "c64_program", {"op": "run_and_check", "path": "maze.asm", "bothStandards": true}],
   ["Start a new game project for the 64tass assembler in the folder dig.", "c64_project", {"op": "init", "dir": "dig", "name": "dig", "toolchain": "64tass"}],
