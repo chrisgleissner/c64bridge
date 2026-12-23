@@ -1547,7 +1547,7 @@ warnings. A lint finding never stops compilation.
 | `DUP` | Two voices play the same notes for 2 or more bars without detune, echo or unison. |
 | `ONE-SIDE` | A hard-panned bass, lead or drum voice without a copy on the other side. |
 | `RINGSYNC-SRC` | A ring or sync note without `source_note` whose source changes pitch. |
-| `DIGI-SHARED` | A digi SID also plays pitched voices. |
+| `DIGI-SHARED` | A SID that plays samples in its volume register also plays pitched voices. |
 | `FILTER-MODEL` | A filter on a SID without `model`. |
 | `TEMPO-GRID` (info) | A sixteenth is not a whole number of player calls; names the nearest exact tempos. |
 | `TRACK-DRIFT` (info) | Track loops line up again only after ten minutes or more. |
