@@ -9,7 +9,7 @@ import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClien
 import { FrameClockTimeoutError, ProgramCrashError } from "../scenario.js";
 import { prgEntry } from "../scenarioRunnerVice.js";
 import { inSystem } from "./replay.js";
-import { at, type Symbols } from "./verdict.js";
+import { at, type Symbols } from "./measurement.js";
 
 const BASIC_START = 0x0801;
 /** Memory below the screen that BASIC and the KERNAL use, and that a start with SYS needs. */

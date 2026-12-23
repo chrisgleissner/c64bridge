@@ -21,7 +21,7 @@ import { withRunFolder } from "../testing/review/runFolder.js";
 import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
 import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
 import { casesReport, DID_NOT_WAIT, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
-import { count } from "../testing/review/verdict.js";
+import { count } from "../testing/review/measurement.js";
 import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assembleWithTass } from "../testing/lint/tass.js";
@@ -190,7 +190,8 @@ function rates({ activity: first }: RunReport, { activity: second }: RunReport, 
     const place = (first[kind] ?? second[kind])?.place;
     if (Math.max(here, there) < ENOUGH || Math.max(rate, rateThere) < Math.min(rate, rateThere) * DIFFERENT) continue;
     const often = (value: number, on: string) => `${value === 0 ? "not at all" : value < 0.1 ? `${on === name ? here : there} times` : `${value.toFixed(1)} times per frame`} on ${on}`;
-    const work = first.loop && second.loop && kind === "loop" ? ` Its usual pass takes ${count(first.loop.work)} cycles on ${other} and ${count(second.loop.work)} on ${name}; a frame has ${count(first.frameCycles)} and ${count(second.frameCycles)}.` : "";
+    // Little work is not the reason: then a timer gives the rhythm.
+    const work = first.loop && second.loop && kind === "loop" && Math.max(first.loop.work, second.loop.work) > Math.min(first.frameCycles, second.frameCycles) / 2 ? ` Its usual pass takes ${count(first.loop.work)} cycles on ${other} and ${count(second.loop.work)} on ${name}; a frame has ${count(first.frameCycles)} and ${count(second.frameCycles)}.` : "";
     return [`${what} at ${place} came round ${often(rateThere, other)}, but ${often(rate, name)}.${work}`];
   }
   return [];

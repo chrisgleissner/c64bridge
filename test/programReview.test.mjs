@@ -9,7 +9,7 @@ import { parsePilot } from "../src/testing/review/pilot.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
 import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
-import { groups } from "../src/testing/review/verdict.js";
+import { groups } from "../src/testing/review/measurement.js";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { judged } from "./helpers/replayModel.mjs";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";

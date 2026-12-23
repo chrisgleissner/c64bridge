@@ -1,6 +1,6 @@
 /** Time: what a frame costs, passes of the main loop that took longer, interrupts that did not come. */
 import type { Replay, WaitRecord, WorkUnit } from "./replay.js";
-import { at, count, frameAt, groups, median, percentile, routine, times, type Measurement, type Observation, type Symbols } from "./verdict.js";
+import { at, count, frameAt, groups, median, percentile, routine, times, type Measurement, type Observation, type Symbols } from "./measurement.js";
 import { mainLoop } from "./outcome.js";
 
 /** An interval as long as this is another part of the program, not a late frame. */
@@ -13,10 +13,10 @@ const REPEATED = 3;
 const SEEN = 0.5;
 
 /** A pass of the main loop that took longer than the others: `from` is where the one before left the wait. */
-export interface LatePass { readonly frame: number; readonly took: number; readonly from: number }
+interface LatePass { readonly frame: number; readonly took: number; readonly from: number }
 
 /** The wait of a loop that runs once per frame, or once in a fixed number of frames. */
-export interface Loop {
+interface Loop {
   readonly wait: WaitRecord;
   readonly frames: number;
   readonly late: readonly LatePass[];
@@ -24,7 +24,7 @@ export interface Loop {
   readonly missed: ReadonlyArray<LatePass & { readonly line: number; readonly handler: number }>;
 }
 
-export function frameLoops(replay: Replay): Loop[] {
+function frameLoops(replay: Replay): Loop[] {
   const { frameCycles } = replay;
   const loops: Loop[] = [];
   // A loop often waits twice, for the line and until it is over. A long pass goes past the second wait and is not late:

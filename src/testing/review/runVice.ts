@@ -194,7 +194,7 @@ class Runner {
 
   /** What there is of a program that did not start: the state of the machine and its picture. */
   async standing(noStart: NoStart): Promise<ReviewRun> {
-    this.replay = await this.startReplay();
+    this.replay = await replayFrom(this.client, this.image, this.metadata);
     await this.keepPicture("end");
     return { replay: this.replay, pictures: this.pictures, diagnoses: [], inputs: [], image: this.image, late: false, faults: [], missed: [], noStart };
   }
@@ -202,7 +202,7 @@ class Runner {
   async run(): Promise<ReviewRun> {
     const { options, driver } = this;
     const { player } = options;
-    this.replay = await this.startReplay();
+    this.replay = await replayFrom(this.client, this.image, this.metadata);
     const { replay } = this;
     const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
     replay.onFrame = (frame) => {
@@ -252,8 +252,6 @@ class Runner {
     // An interrupt handler of the program's own goes on after its return to BASIC.
     return ![...replay.handlers.values()].some(({ system, starts }) => !system && starts[starts.length - 1]! > recent);
   }
-
-  private async startReplay(): Promise<Replay> { return await replayFrom(this.client, this.image, this.metadata); }
 
   /**
    * Frame by frame to `target`, with a stop at the start of each one: VICE takes the commands of the monitor there. The

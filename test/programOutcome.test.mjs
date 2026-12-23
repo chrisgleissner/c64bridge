@@ -77,6 +77,8 @@ test("a program that waits or rests on purpose does not hang", () => {
   calm(FRAME("", { main: "r: bne r" }), /since frame 0 the main program rests at r /);
   // A variable that the interrupt handler can change, although it never did.
   calm(FRAME("", { main: "r: lda go\n beq r", irq: " lda $dc00\n and #16\n bne i\n inc go\ni:", data: "go: !byte 0" }), /the program waits at r \(\$C0[0-9A-F]{2}\) and looks at go \(\$C0[0-9A-F]{2}\) since frame 0/);
+  // Nor is it known where a store through a pointer goes.
+  calm(FRAME("", { main: "r: lda go\n beq r", irq: " lda $dc00\n and #16\n bne i\n sta ($fb),y\ni:", data: "go: !byte 0" }), /the program waits at r /);
   calm("*=$c000\nr: lda $dc00\n and #16\n bne r\n rts", /the program waits at r \(\$C000\) for the joystick or a key since frame 0\.$/);
   // Without an interrupt nothing can change it.
   assert.match(outcome("*=$c000\n sei\nr: lda $c100\n beq r\n rts", 80).faults, /^The loop from r \(\$C001\) to r\+3 \(\$C004\) never ends/);

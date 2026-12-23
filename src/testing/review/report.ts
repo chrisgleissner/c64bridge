@@ -11,7 +11,7 @@ import { activityOf, lookAtPace, type Activity } from "./pace.js";
 import { lookAtPicture } from "./picture.js";
 import type { Replay } from "./replay.js";
 import { lookAtSound } from "./sound.js";
-import { at, count, frameAt, times, type Observation, type Symbols } from "./verdict.js";
+import { at, count, frameAt, times, type Observation, type Symbols } from "./measurement.js";
 
 export interface ReportInput {
   readonly replay: Replay;

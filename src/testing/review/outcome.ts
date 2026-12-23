@@ -5,7 +5,7 @@
 import { handlerMayChange, isKernalInput, walkCode } from "../../debugger/code.js";
 import { codePlace } from "../../debugger/flow.js";
 import { inSystem, type HandlerRecord, type Replay, type WaitRecord } from "./replay.js";
-import { at, count, frameAt, median, times, type Symbols } from "./verdict.js";
+import { at, count, frameAt, median, times, type Symbols } from "./measurement.js";
 
 export interface Outcome {
   readonly text: string;
@@ -105,7 +105,10 @@ function repeats(replay: Replay): { since: number; from: number; to: number; end
   const code = { handlers: walkCode(memory, replay.handlers.keys(), replay.port) };
   // With the interrupts disabled, as in a handler that hangs, only one that came nevertheless can change something.
   const interrupted = !replay.masked || [...replay.handlers.values()].some(({ starts }) => starts[starts.length - 1]! > Math.max(since, replay.stays?.cycle ?? 0));
-  const open = [...reads].some((address) => (interrupted && replay.byInterrupt[address] !== 0) || (!replay.masked && isKernalInput(address)) || handlerMayChange(replay, code, memory, address, replay.masked));
+  // Nobody can tell where a store through a pointer goes; the KERNAL has none that matters.
+  const own = [...replay.handlers.values()].flatMap(({ system, pc }) => (system ? [] : [pc]));
+  const anywhere = !replay.masked && [...walkCode(memory, own, replay.port).values()].some(({ access, mode }) => access !== undefined && access !== "load" && mode.startsWith("indirect"));
+  const open = anywhere || [...reads].some((address) => (interrupted && replay.byInterrupt[address] !== 0) || (!replay.masked && isKernalInput(address)) || handlerMayChange(replay, code, memory, address, replay.masked));
   return { since, from: Math.min(...places), to: Math.max(...places), endless: exit && !open };
 }
 

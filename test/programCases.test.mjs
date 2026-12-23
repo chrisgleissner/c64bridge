@@ -369,14 +369,17 @@ test("keys that reach a program although nothing scans the keyboard are a fault"
   const { text } = await check({ program: dead, cases: [{ name: "name", script: [{ type: "a" }, { waitFor: "A" }] }] });
   assert.match(text, /: 1 failed\.\nFAILED name, step \d.*: The keyboard is dead: .*end with jmp \$EA31\. /);
   const run = await check({ program: dead, frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
-  assert.match(run.text, /: \d faults?\.\n(.*\n)*\d\. The keyboard is dead: /);
+  assert.match(run.text, /\nFault: The keyboard is dead: /);
   const alive = await check({ frames: 50, disk: { files: [] }, script: [{ at: 5, key: "a" }] });
   assert.doesNotMatch(alive.text, /keyboard is dead/);
   // The scan of the program itself counts, a load with the interrupts off does not matter.
   const reads = ECHO.replace("  lda #0\n", "  sei\n  lda #0\n").replace("main: lda $c6\n", "main: lda $dc01\n  lda $c6\n");
   assert.match((await check({ program: reads, cases: [{ script: [{ type: "a" }, { waitFor: "A" }] }] })).text, /all passed/);
   const off = ECHO.replace("  stx $c6\n", "  stx $c6\n  sei\n");
-  assert.match((await check({ program: off, cases: [{ script: [{ type: "a" }, { waitFor: "A" }, { after: 40 }] }] })).text, /all passed/);
+  const silent = (await check({ program: off, cases: [{ script: [{ type: "a" }, { waitFor: "A" }, { after: 40 }] }] })).text;
+  assert.doesNotMatch(silent, /keyboard is dead/);
+  // What it does then has no end: nothing fills the buffer any more.
+  assert.match(silent, /FAILED case 1, after the last step the program hangs: the loop from main /);
 });
 
 test("the watch of the keyboard needs 25 frames without a scan around a key that was taken", () => {
@@ -531,14 +534,14 @@ test("a disk, cases, a script and a pilot that a client sends as text are read a
   assert.match(text, /^1 case \(PAL, 1 VICE, \d+ s\): all passed\./);
   const script = JSON.stringify([{ type: "a" }, { waitFor: "A" }]);
   assert.match((await check({ cases: `[{"name": "a", "script": ${script}}]` })).text, /all passed\.\nok a$/);
-  assert.match((await check({ frames: 50, disk: { files: [] }, script, pilot: '[{"if": "frame > 9", "joy2": "up"}]' })).text, /^Checked \d+ frames[^]*\nPilot, /);
+  assert.match((await check({ frames: 50, disk: { files: [] }, script, pilot: '[{"if": "frame > 9", "joy2": "up"}]' })).text, /^\d+ frames \(PAL\): [^]*\nPilot, /);
   const { result } = await check({ disk: "{files", cases: [{}] });
   assert.equal(result.isError, true);
 });
 
 const plan = (name, extra = {}) => ({ name, steps: parseScript([], new Map()), state: {}, files: [], ...extra });
 const PRG = reviewMonitor(ECHO).machine.prg;
-const play = (plans, emulators, size = 2, mostMs = undefined) => runCases(plans, (fn) => emulators.second({}, fn), { prg: PRG, patience: 20, place: String, size, ...(mostMs === undefined ? {} : { mostMs }) });
+const play = (plans, emulators, size = 2, mostMs = undefined) => runCases(plans, (fn) => emulators.second({}, fn), { prg: PRG, patience: 20, place: String, symbols: new Map(), size, ...(mostMs === undefined ? {} : { mostMs }) });
 
 test("an emulator that breaks costs its case only, and one that does not start leaves its case to the others", async () => {
   const broken = farm(ECHO);
@@ -565,7 +568,7 @@ test("a worker that waits for the disk of a case lets the others work when an em
 test("a cancelled call stops its cases", async () => {
   const controller = new AbortController();
   controller.abort(new Error("cancelled"));
-  await assert.rejects(() => runCases([plan("a")], (fn) => farm(ECHO).second({}, fn), { prg: PRG, patience: 20, place: String, size: 1, signal: controller.signal }), /cancelled/);
+  await assert.rejects(() => runCases([plan("a")], (fn) => farm(ECHO).second({}, fn), { prg: PRG, patience: 20, place: String, symbols: new Map(), size: 1, signal: controller.signal }), /cancelled/);
 });
 
 test("a long report keeps to its limit and names a file with the rest", () => {

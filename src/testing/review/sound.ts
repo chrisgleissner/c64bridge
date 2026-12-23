@@ -1,7 +1,7 @@
 /** Sound, from what the program writes to the SID: which voices can be heard, notes beside the scale of the others, tempo. */
 import { START } from "./pace.js";
 import type { Replay } from "./replay.js";
-import { at, median, percentile, ranges, times, type Measurement, type Observation, type Symbols } from "./verdict.js";
+import { at, median, percentile, ranges, times, type Measurement, type Observation, type Symbols } from "./measurement.js";
 import { hex2, hex4 } from "../../debugger/flow.js";
 
 /** A frequency that a voice held with its gate open. */

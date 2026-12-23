@@ -4,7 +4,7 @@
  * Together with the memory at the start this gives every store with its value and its cycle, and from the cycle the place
  * of the raster beam. So the facts below hold for every frame and are not samples.
  *
- * The replay only records; the judgement is in the other files of this directory.
+ * The replay only records; the other files of this directory say what stands out.
  */
 import { OPCODES_BY_BYTE, OpcodeAddressingMode as Mode, opcodeAccess, opcodeSize } from "../../tools/translation/opcodeInventory.js";
 import type { ViceRegisterMetadata } from "../../vice/viceClient.js";

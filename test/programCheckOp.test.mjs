@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
-import { buildForCheck, looksLikeBasic, otherPlay, otherStandard, sourceLines } from "../src/tools/programReview.js";
+import { buildForCheck, looksLikeBasic, otherPlay, sourceLines } from "../src/tools/programReview.js";
 import { publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { getProgramImage, getSymbolAddress } from "../src/tools/translation/symbolRegistry.js";
@@ -45,7 +45,7 @@ test("[A:TOOL-110] run_and_check answers with one short text and one image, and 
   const { bad } = CHECKED.torn_sprite;
   const { result, text } = await check(bad, { program: bad, frames: 60 });
   assert.equal(result.isError ?? false, false, text);
-  assert.match(text, /^Checked 60 frames \(PAL\): \d faults?\./);
+  assert.match(text, /^60 frames \(PAL\): the main loop at \S+ \(\$C0[0-9A-F]{2}, line \d+\) came round \d+ times, once per frame, to the end\.\n/);
   // The line of the store in the source.
   const line = bad.split("\n").findIndex((row) => row.startsWith("mv:")) + 1;
   assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
@@ -53,15 +53,15 @@ test("[A:TOOL-110] run_and_check answers with one short text and one image, and 
   assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
   const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
   for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
-  // A report on source text explains its faults, whatever the call before was about: it may be another program.
+  // A report on source text explains what it names, whatever the call before was about: it may be another program.
   const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 0] });
-  assert.match(again.text, /\n1\. Sprite 0 is torn/);
-  assert.doesNotMatch(again.text, /As before/);
-  // The second report on the same file names the fault and its place, and does not explain it again.
+  assert.match(again.text, /\n- Sprite 0: in \d+ frames mv /);
+  assert.doesNotMatch(again.text, /as before/);
+  // The second report on the same file names the thing and its place, and does not explain it again.
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-again-")), "torn.asm");
   fs.writeFileSync(file, bad);
-  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n1\. Sprite 0 is torn/);
-  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\nAs before: Sprite 0 is torn .*mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
+  assert.match((await check(bad, { path: file, frames: 60 })).text, /\n- Sprite 0: in \d+ frames mv /);
+  assert.match((await check(bad, { path: file, frames: 60 })).text, new RegExp(`\\n- as before: Sprite 0: in \\d+ frames mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.equal(Buffer.from(again.result.content[1].data, "base64").subarray(1, 4).toString(), "PNG", "a zoom without a height shows one line");
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);
@@ -79,7 +79,7 @@ test("run_and_check compares both video standards and leaves the machine as it w
 test("with few processors the result of one standard is not lost when the other fails", async () => {
   const { good } = CHECKED.late_loop;
   const { text, monitors } = await check(good, { program: good, frames: 50, bothStandards: true }, { boot: (monitor) => { if (monitor.values.get("MachineVideoStandard") === 2) throw new Error("VICE does not answer"); } });
-  assert.match(text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(text, /^50 frames \(PAL\): the main loop /);
   assert.match(text, /\nNTSC: not checked: VICE does not answer\n/);
   assert.equal(monitors[0].values.get("MachineVideoStandard"), 1);
 });
@@ -101,10 +101,10 @@ test("with a disk and few processors each standard gets an emulator of its own, 
   };
   const args = { program: good, frames: 50, bothStandards: true, disk: { files: [] } };
   const both = await check(good, args, { second: second(false), here: false, attachDisk: async () => {} });
-  assert.match(both.text, /^Checked 50 frames \(PAL\): no fault.*\nDisk: disk unchanged\.\nNTSC: /s);
+  assert.match(both.text, /^50 frames \(PAL\): the main loop .*\nDisk: disk unchanged\.\n50 frames \(NTSC\): /s);
   assert.deepEqual(started, [undefined, ["-ntsc"]]);
   const one = await check(good, args, { second: second(true), here: false, attachDisk: async () => {} });
-  assert.match(one.text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(one.text, /^50 frames \(PAL\): the main loop /);
   assert.match(one.text, /\nNTSC: not checked: no answer\n/);
 });
 
@@ -128,7 +128,7 @@ test("two emulators check both video standards at once, and the machine of the u
   assert.equal(ntsc.monitors[0].values.get("MachineVideoStandard"), 1);
   // Without a second VICE the first result is not lost.
   const alone = await check(good, { program: good, frames: 50, bothStandards: true }, { second: async () => { throw new Error("VICE did not start"); } });
-  assert.match(alone.text, /^Checked 50 frames \(PAL\): no fault/);
+  assert.match(alone.text, /^50 frames \(PAL\): the main loop /);
   assert.match(alone.text, /NTSC: not checked: VICE did not start/);
 });
 
@@ -222,12 +222,4 @@ test("a listing is told from source, and lines name their file when there are se
   assert.equal(looksLikeBasic("start: rts"), false);
   const row = (file, address) => ({ file, line: 7, address, byteCount: 1, bytes: [0], text: "" });
   assert.deepEqual([...sourceLines([row("/p/a.asm", 1), row("/p/src/b.asm", 2)], "/p")], [[1, "a.asm:7"], [2, "src/b.asm:7"]]);
-});
-
-test("the other standard adds only what is wrong there", () => {
-  const report = (summary, ...faults) => ({ summary, faults, notes: [], measured: "" });
-  const pal = report("Checked 500 frames (PAL): 1 fault.", "The loop is late 5 times.");
-  assert.deepEqual(otherStandard(pal, report("Checked 500 frames (NTSC): 1 fault.", "The loop is late 9 times."), "NTSC"), ["NTSC: no other fault."]);
-  assert.deepEqual(otherStandard(pal, report("Checked.", "A sprite is torn."), "NTSC"), ["Only on NTSC: A sprite is torn."]);
-  assert.match(otherStandard(pal, report("The program jammed in frame 3: 1 fault.", "JAM."), "NTSC")[0], /^Only on NTSC: The program jammed in frame 3: 1 fault\. JAM\.$/);
 });

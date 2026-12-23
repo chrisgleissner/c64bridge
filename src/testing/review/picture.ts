@@ -2,7 +2,7 @@
 import type { Replay } from "./replay.js";
 import { SCREEN_ROWS, type Step } from "./screen.js";
 import { START } from "./pace.js";
-import { at, count, groups, percentile, ranges, times, type Measurement, type Observation, type Symbols } from "./verdict.js";
+import { at, count, groups, percentile, ranges, times, type Measurement, type Observation, type Symbols } from "./measurement.js";
 import { hex2 } from "../../debugger/flow.js";
 
 /**

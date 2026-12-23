@@ -1,6 +1,6 @@
 /** Memory: stores into code and behind the program, zero page that the ROM uses as well, a stack that grows. */
 import type { Replay } from "./replay.js";
-import { at, frameAt, type Measurement, type Observation, type Symbols } from "./verdict.js";
+import { at, frameAt, type Measurement, type Observation, type Symbols } from "./measurement.js";
 import { hex2, hex4 } from "../../debugger/flow.js";
 
 /** Longest stretch of frames in which the highest stack pointer only falls. */
