@@ -160,6 +160,7 @@ export default {
     },
   },
   "(args) config and system: applyToFlash, shuffle resetDelayMs, performance_report options": {
+    writesFlash: true,
     async run(c) {
       // performance_report: includeTimeline and maxEntries.
       await c.must("c64_memory", { op: "read", address: "$0400", length: 1 });

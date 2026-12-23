@@ -13,8 +13,8 @@ import { judged, replayProgram } from "./helpers/replayModel.mjs";
 const VERDICT = /no fault|no other|in tune|no frame missed|no flicker|no tearing|\bjitter|\btorn\b/i;
 /** What stands out in some of the correct programs, and is wanted there. */
 const WANTED = {
-  "a loader that polls the drive": /^Main loop .*: \d passes took longer than a frame/,
-  "another screen now and then": /^Main loop .*: \d passes took longer than a frame/,
+  "a loader that polls the drive": /^Main loop(?: .*)?: \d passes took longer than a frame/,
+  "another screen now and then": /^Main loop(?: .*)?: \d passes took longer than a frame/,
   "a figure that rests after each character": /^Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
   "a figure that rests in every sixteenth frame": /^Sprite 0: moves 2 pixels per frame sideways, but not at all in \d+ single frames/,
 };

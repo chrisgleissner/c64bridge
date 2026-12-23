@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hardware-in-the-loop release gate for c64bridge.
 //
-//   node scripts/hil/run.mjs [--backends vice,u64,c64u,u2] [--only tool.op,...] [--run N] [--coverage-only]
+//   node scripts/hil/run.mjs [--backends vice,u64,c64u,u2] [--only tool.op,...] [--run N] [--coverage-only] [--no-flash]
 //
 // Starts the built server (dist/) over stdio once per backend, enumerates tools/list with per-operation
 // schemas (C64BRIDGE_VERBOSE_SCHEMA=1) and requires that every tool.op has a case in scripts/hil/cases/
@@ -23,6 +23,8 @@ const backends = opt("backends", "vice,u64,c64u,u2").split(",");
 const only = opt("only", "")?.split(",").filter(Boolean);
 const runNo = opt("run", "1");
 const coverageOnly = argv.includes("--coverage-only");
+// Leaves out the cases that save settings to the flash of a device.
+const noFlash = argv.includes("--no-flash");
 const noRetry = argv.includes("--no-retry");
 const VICE_PORT = Number(opt("vice-port", "6590"));
 const HW = new Set(["u64", "c64u", "u2"]);
@@ -45,6 +47,7 @@ const weakReason = (c, backend) => (typeof c.weak === "string" ? c.weak : c.weak
 const isViceBackend = (b) => b === "vice";
 
 function skipReason(c, backend) {
+  if (noFlash && c.writesFlash && HW.has(backend)) return "writes settings to flash, left out with --no-flash";
   const s = c.skip;
   if (!s) return undefined;
   return s[backend] ?? (HW.has(backend) ? s.hw : undefined) ?? s["*"];
