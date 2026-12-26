@@ -3376,6 +3376,7 @@ export class C64Client {
 
     let capture: CaptureStream | undefined;
     let result: SampleCaptureResult | undefined;
+    let stopError: unknown;
     let notes: string[] = [];
     try {
       await this.bindCaptureSocket(socket, bindAddress);
@@ -3457,8 +3458,18 @@ export class C64Client {
       socket.off("message", onMessage);
       // Also after a failed bind: the socket still holds a handle under Node.
       closeQuietly(socket);
-      if (capture) notes.push(...(await capture.end("the capture")));
+      if (capture) {
+        try {
+          await capture.stop();
+        } catch (error) {
+          // Preserve the capture error, while still reporting cleanup diagnostics.
+          if (result) stopError = error;
+          else writeDiagnosticEvent("audio_capture_stop_failed", { error: this.normaliseError(error) });
+        }
+        notes.push(...(await capture.restore()));
+      }
     }
+    if (stopError) throw stopError;
     return notes.length > 0 ? { ...result, warnings: notes } : result;
   }
 
