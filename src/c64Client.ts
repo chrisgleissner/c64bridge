@@ -399,7 +399,7 @@ interface C64uVideoCaptureSession {
   capture: CaptureStream | null;
   /** Frames being assembled; holds at most VIDEO_SESSION_MAX_PACKETS packets of incomplete frames. */
   readonly assembler: VideoFrameAssembler;
-  /** The most recent complete frames, at most VIDEO_SESSION_MAX_FRAMES. */
+  /** The most recent complete frames, at most VIDEO_SESSION_MAX_FRAMES or what a waiter asked for. */
   readonly frames: Array<{ readonly frame: CapturedFrame; readonly firstPacketIndex: number }>;
   readonly waiters: Array<{
     count: number;
@@ -421,7 +421,7 @@ interface C64uVideoCaptureSession {
  */
 export const VIDEO_SESSION_MAX_PACKETS = 4096;
 
-/** Complete frames a reusable session keeps for waiters (the capture count is at most 32). */
+/** Complete frames a reusable session keeps for the next capture. A waiter for more keeps as many as it asked for. */
 const VIDEO_SESSION_MAX_FRAMES = 64;
 
 /** Shortest interval between two diagnostic records about ignored video datagrams. */
@@ -3106,9 +3106,8 @@ export class C64Client {
           return;
         }
         session.frames.push(assembled);
-        if (session.frames.length > VIDEO_SESSION_MAX_FRAMES) {
-          session.frames.splice(0, session.frames.length - VIDEO_SESSION_MAX_FRAMES);
-        }
+        const kept = Math.max(VIDEO_SESSION_MAX_FRAMES, ...session.waiters.map((waiter) => waiter.count));
+        if (session.frames.length > kept) session.frames.splice(0, session.frames.length - kept);
         this.flushC64uVideoCaptureWaiters(session);
       } catch (error) {
         this.rejectC64uVideoCaptureWaiters(session, error instanceof Error ? error : new Error(String(error)));
@@ -4825,5 +4824,6 @@ function soundLossWarnings(loss: SoundLoss): string[] {
 /** What a video capture that took too long can say about its cause. */
 function videoTimeoutHint(link: StreamLink, assembler: VideoFrameAssembler, received: number): string {
   if (link.interface === "ethernet") return "";
-  return ` over Wi-Fi: ${received} complete frame(s) arrived, ${assembler.packedPacketsLost} packet(s) were lost. ${WIFI_LOSS_HINT}`;
+  const lost = assembler.packedPacketsLost;
+  return ` over Wi-Fi: ${received} complete frame(s) arrived, ${lost} packet(s) were lost.${lost > 0 || received === 0 ? ` ${WIFI_LOSS_HINT}` : ""}`;
 }

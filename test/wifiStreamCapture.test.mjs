@@ -8,6 +8,7 @@ import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
 import { forgetUserStream } from "../src/streamTargets.js";
 import { VideoFrameAssembler, parseVideoPacket } from "../src/streamCapture.js";
+import { VideoListener } from "../src/videoListener.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { PICTURE_LINES, encodePicture, mockPicture, picturePackets } from "../scripts/mockWifiStreams.mjs";
@@ -174,6 +175,25 @@ test("a prepared session is reused over Wi-Fi, and another interface opens anoth
   const wired = await client.captureFrames({ count: 1, reuseSession: true, stream: { interface: "ethernet" } });
   assert.equal(wired.interface, "ethernet");
 }));
+
+test("a session delivers more frames than it keeps between captures", () => withDevice(WIFI_ONLY, async ({ client }) => {
+  await client.prepareVideoCapture({ keepAliveMs: 2_000 });
+  const { frames } = await client.captureFrames({ count: 70, sequence: true, reuseSession: true });
+  assert.equal(frames.length, 70);
+  assert.ok(frames.every((frame, index) => frame.frameNumber === frames[0].frameNumber + index));
+}));
+
+test("a listener delivers more frames than it keeps between captures", async () => {
+  let send;
+  const listener = await VideoListener.open({ group: "239.0.1.64", port: 11000, interfaceAddress: "127.0.0.1", acceptsSource: () => true, open: async (request) => { send = request.onDatagram; return { close: noop }; } });
+  const pending = listener.waitForFrames(100, 2_000);
+  const code = encodePicture(mockPicture(0));
+  for (let frame = 0; frame < 100; frame += 1) send(picturePackets(code, frame, frame)[0], "127.0.0.1");
+  assert.equal((await pending).length, 100);
+  for (let frame = 100; frame < 400; frame += 1) send(picturePackets(code, frame, frame)[0], "127.0.0.1");
+  assert.equal(listener.frames.length, 64);
+  listener.close();
+});
 
 // ----------------------------------------------------------------------- sound --
 
