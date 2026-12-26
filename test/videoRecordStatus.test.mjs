@@ -8,7 +8,7 @@ import { C64Client } from "../src/c64Client.js";
 import { encodeGif } from "../src/gifEncode.js";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { forgetUserStream, rememberUserStream } from "../src/streamTargets.js";
+import { forgetUserStream, rememberStream } from "../src/streamTargets.js";
 
 // Issue #206: c64_graphics record writes an animated GIF from the video stream, and
 // c64_stream status reports whether a stream runs. Both listen first, like capture_frame.
@@ -263,7 +263,7 @@ test("with no stream running, read-only mode refuses to record and starts nothin
 test("with no stream running, full mode starts a stream, records it, stops it and restores the user's stream", async () => {
   const clock = { now: 0 };
   const events = [];
-  rememberUserStream({ stream: "video", interface: "ethernet", target: "192.168.1.10:11000", receiver: "192.168.1.10:11000", options: {} });
+  rememberStream({ stream: "video", interface: "ethernet", target: "192.168.1.10:11000", receiver: "192.168.1.10:11000", options: {}, user: true, state: "running" });
   try {
     const client = clientFor(events, { openVideoSource: fakeStream({ frames: 20, clock, only: "unicast" }).open, clock: () => clock.now });
     const recording = await withAccess("full", () => client.recordVideo({ durationMs: 200, fps: 10 }));

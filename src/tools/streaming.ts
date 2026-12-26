@@ -9,7 +9,7 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 
-import type { RunningStream, StreamInterface, StreamKind } from "../streamLink.js";
+import type { StopOutcome, StreamInterface, StreamKind } from "../streamLink.js";
 import { linkResult, soundStreamProperties, streamOptionsOf, videoStreamProperties } from "./streamArgs.js";
 
 const streamIdentifierSchema = stringSchema({
@@ -90,6 +90,22 @@ function withFailureReason(message: string, details: unknown): string {
     ? errors.map(String).join("; ")
     : record?.message ?? record?.reason ?? (typeof details === "string" ? details : undefined);
   return typeof reason === "string" && reason.length > 0 ? `${message}: ${reason}` : message;
+}
+
+/** What became of the stream on one interface. */
+function stopSentence(stream: string, outcome: StopOutcome): string {
+  const over = `The ${stream} stream over ${INTERFACE_NAMES[outcome.interface]}`;
+  const to = outcome.receiver ? ` to ${outcome.receiver}` : "";
+  switch (outcome.result) {
+    case "left":
+      return `${over} goes to ${outcome.receiver}, because another client redirected it, so it was left running; repeat with interface "${outcome.interface}" to stop it.`;
+    case "failed":
+      return `${over}${to} could not be stopped: ${outcome.reason}.`;
+    case "stopped":
+      if (outcome.running === false) return `${over}${to} was not running${outcome.own ? " any more" : ""}.`;
+      if (outcome.own) return `${over}${to} was stopped.`;
+      return outcome.receiver ? `${over} went to ${outcome.receiver} and was stopped.` : `Stream ${stream} stop requested.`;
+  }
 }
 
 export const streamingModule = defineToolModule({
@@ -177,27 +193,23 @@ export const streamingModule = defineToolModule({
           });
 
           const result = await ctx.client.streamStop(parsed.stream as StreamKind, parsed.interface as StreamInterface | undefined);
+          const { stillRunning, outcomes = [], warnings = [] } = result;
+          const sentences = outcomes.map((outcome) => stopSentence(parsed.stream as string, outcome));
           if (!result.success) {
-            throw new ToolExecutionError(withFailureReason("C64 backend reported failure while stopping stream", result.details), {
-              details: toRecord(result.details),
-            });
+            const message = withFailureReason("C64 backend reported failure while stopping stream", result.details);
+            throw new ToolExecutionError(sentences.length > 0 ? [...sentences, ...warnings].join(" ") : message, { details: toRecord(result.details) });
           }
 
-          const { stillRunning, interfaces, takenOver, stopped } = result;
-          const over = (entry: RunningStream) => `The ${entry.stream} stream over ${INTERFACE_NAMES[entry.interface]}`;
-          const done = takenOver
-            ? `${over(takenOver)} goes to ${takenOver.receiver}, because another client redirected it, so it was left running; repeat with interface "${takenOver.interface}" to stop it.`
-            : `Stream ${parsed.stream} stop requested.${stopped ? ` ${over(stopped)} went to ${stopped.receiver}.` : ""}`;
           const rest = stillRunning
             ? ` The ${stillRunning.stream} stream over ${INTERFACE_NAMES[stillRunning.interface]} toward ${stillRunning.receiver} still runs; interface "${stillRunning.interface}" stops it.`
             : "";
-          return textResult(`${done}${rest}`, {
+          return textResult(`${sentences.length > 0 ? sentences.join(" ") : `Stream ${parsed.stream} stop requested.`}${rest}${warnings.map((text) => ` ${text}`).join("")}`, {
             success: true,
             stream: parsed.stream,
-            ...(interfaces ? { interfaces } : {}),
-            ...(takenOver ? { takenOver } : {}),
-            ...(stopped ? { stopped } : {}),
+            ...(outcomes.length > 0 ? { interfaces: outcomes.filter((outcome) => outcome.result === "stopped").map((outcome) => outcome.interface) } : {}),
+            ...(outcomes.some((outcome) => outcome.result === "left") ? { left: outcomes.filter((outcome) => outcome.result === "left").map(({ interface: link, receiver }) => ({ interface: link, receiver })) } : {}),
             ...(stillRunning ? { stillRunning } : {}),
+            ...(warnings.length > 0 ? { warnings } : {}),
             details: toRecord(result.details) ?? null,
           });
         } catch (error) {

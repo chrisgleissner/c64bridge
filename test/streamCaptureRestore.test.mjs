@@ -1,7 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
-import { forgetUserStream, rememberUserStream } from "../src/streamTargets.js";
+import { forgetUserStream, rememberStream } from "../src/streamTargets.js";
 import { streamingModule } from "../src/tools/streaming.js";
 
 function clientWithStubFacade(events) {
@@ -38,7 +38,7 @@ test("frame capture restarts the stream the user started with stream_start", asy
 test("audio captures of the same stream run one after another", async () => {
   const events = [];
   const client = clientWithStubFacade(events);
-  rememberUserStream({ stream: "audio", interface: "ethernet", target: "192.168.1.10:11001", receiver: "192.168.1.10:11001", options: {} });
+  rememberStream({ stream: "audio", interface: "ethernet", target: "192.168.1.10:11001", receiver: "192.168.1.10:11001", options: {}, user: true, state: "running" });
   try {
     const results = await Promise.allSettled([client.captureSamples({ count: 16 }), client.captureSamples({ count: 16 })]);
     assert.equal(results.every((r) => r.status === "rejected"), true);

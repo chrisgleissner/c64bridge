@@ -1,6 +1,7 @@
 // The Wi-Fi streams, the stream list and the screenshot of the firmware of GideonZ/1541ultimate#1223, for the mock
 // server and for tests. The encoders follow doc/stream_formats.md of that firmware and share no code with src/wifiStream.ts.
 import dgram from "node:dgram";
+import { lookup } from "node:dns/promises";
 
 export const PICTURE_WIDTH = 384;
 export const PICTURE_LINES = 272;
@@ -206,8 +207,13 @@ export function createWifiState(options = {}) {
   return {
     ethernet: true, wifi: true, wiredArrives: true, fpga: true, lines: PICTURE_LINES, screenshot: true,
     drop: () => false, mangle: (_stream, packet) => packet, streams: { video: null, audio: null },
-    // What a start answers after the firmware stopped the running stream: "ok", an error {status, text}, or "none" (it runs, the answer is lost).
-    startAnswer: () => "ok",
+    // What a start over Wi-Fi answers after the firmware stopped the running stream: "ok", an error {status, text}, "none" (it runs, the
+    // answer is lost) or "late" (the answer is lost, and the running stream is replaced lateMs later).
+    startAnswer: () => "ok", lateMs: 500,
+    // The same for a wired start, which leaves the running stream alone when it fails.
+    wiredStartAnswer: () => "ok",
+    // What a stop answers: "ok", an error {status, text}, which stops nothing, or "none" (it stops, the answer is lost).
+    stopAnswer: (_stream, _link) => "ok",
     ...(options === true ? {} : options),
   };
 }
@@ -215,6 +221,7 @@ export function createWifiState(options = {}) {
 /** Answers the calls that only this firmware has. `soundPair(index)` gives the pair that the wired stream has there. */
 export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
   const running = {};
+  let closed = false;
   const stop = (stream) => {
     if (!running[stream]) return;
     clearInterval(running[stream].timer);
@@ -263,7 +270,7 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
 
   const error = (res, status, text) => { sendJson(res, { errors: [text] }, status); return true; };
 
-  function start(stream, params, res) {
+  async function start(stream, params, res) {
     const allowed = stream === "video" ? ["ip", "palette", "frame_interval"] : ["ip", "channel_mode", "sample_rate"];
     const unknown = [...params.keys()].find((name) => !["ip", "palette", "frame_interval", "channel_mode", "sample_rate"].includes(name));
     if (unknown) return error(res, 400, `Function start_wifi does not have parameter ${unknown}`);
@@ -281,17 +288,24 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
     if (!wifi.fpga) return error(res, 501, NO_BLOCK);
     if (!wifi.wifi) return error(res, 503, "WiFi link is down or has no IP address");
     const target = parseTarget(params.get("ip"), stream === "video" ? 11000 : 11001);
+    try { target.host = (await lookup(target.host, { family: 4 })).address; } catch { return error(res, 404, "Network Host Resolve Error"); }
     const octet = Number(target.host.split(".")[0]);
     if (octet >= 224) return error(res, 400, SINGLE_HOST);
+    const answer = wifi.startAnswer(stream, params.get("ip"));
+    if (answer === "late") {
+      res.destroy();
+      await new Promise((resolve) => setTimeout(resolve, wifi.lateMs));
+      if (closed) return true;
+    }
     // The firmware stops the running stream before it starts the new one, and can fail in between.
     stop(stream);
     wifi.streams[stream] = null;
-    const answer = wifi.startAnswer(stream, params.get("ip"));
     if (typeof answer === "object") return error(res, answer.status, answer.text);
     wifi.streams[stream] = { receiver: `${target.host}:${target.port}`, ...options };
     state.streamActionLog.push({ action: "start_wifi", stream, target: params.get("ip"), query: params.toString() });
     emit(stream, target, options);
-    if (answer === "none") { res.destroy(); return true; }
+    if (answer === "none") res.destroy();
+    if (res.destroyed) return true;
     sendJson(res, { errors: [] });
     return true;
   }
@@ -302,7 +316,10 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
       const wired = state.streams[stream];
       const over = wifi.streams[stream];
       const sound = { sample_rate: 48000, channel_mode: "stereo" };
-      const wiredReceiver = () => { const { host, port } = parseTarget(wired.target, { video: 11000, audio: 11001, debug: 11002 }[stream]); return `${host}:${port}`; };
+      const wiredReceiver = () => {
+        const { host, port } = parseTarget(wired.target, { video: 11000, audio: 11001, debug: 11002 }[stream]);
+        return `${/^[\d.]+$/.test(host) ? host : wired.address}:${port}`;
+      };
       return [
         ...(wired?.active ? [{
           stream, interface: "ethernet", source_ip: "127.0.0.1", ip: wiredReceiver(), stops_in_ms: 0,
@@ -322,7 +339,7 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
     state.wifiStreams.redirect = (stream, receiver, options) => { stop(stream); state.wifiStreams.streams[stream] = { receiver, ...options }; };
   }
   return {
-    stopAll() { stop("video"); stop("audio"); },
+    stopAll() { closed = true; stop("video"); stop("audio"); },
     /** Returns true when it answered the request. */
     handle(method, url, res) {
       const wifi = state.wifiStreams;
@@ -339,16 +356,26 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
         res.end(typeof wifi.screenshot === "object" ? wifi.screenshot : packed(mockPicture(0, wifi.lines)));
         return true;
       }
-      const match = /^\/v1\/streams\/([^:]+):(start|start_wifi|stop_wifi)$/.exec(pathname);
+      const match = /^\/v1\/streams\/([^:]+):(start|stop|start_wifi|stop_wifi)$/.exec(pathname);
       if (!match || method !== "PUT") return false;
       const [, stream, action] = match;
-      if (action === "start") return wifi.ethernet ? false : error(res, 503, "Wired Ethernet link is down or has no IP address");
-      if (action === "start_wifi") return start(stream, searchParams, res);
-      if (stream === "debug") return error(res, 400, "The debug stream is sent over Ethernet only");
+      if (action === "start") {
+        if (!wifi.ethernet) return error(res, 503, "Wired Ethernet link is down or has no IP address");
+        const answer = wifi.wiredStartAnswer(stream, searchParams.get("ip"));
+        if (typeof answer === "object") return error(res, answer.status, answer.text);
+        if (answer === "none") res.destroy();
+        return false;
+      }
+      if (action === "start_wifi") { void start(stream, searchParams, res); return true; }
+      if (action === "stop_wifi" && stream === "debug") return error(res, 400, "The debug stream is sent over Ethernet only");
+      const stopped = wifi.stopAnswer(stream, action === "stop" ? "ethernet" : "wifi");
+      if (typeof stopped === "object") return error(res, stopped.status, stopped.text);
+      if (stopped === "none") res.destroy();
+      if (action === "stop") return false;
       stop(stream);
       wifi.streams[stream] = null;
       state.streamActionLog.push({ action: "stop_wifi", stream });
-      sendJson(res, { errors: [] });
+      if (!res.destroyed) sendJson(res, { errors: [] });
       return true;
     },
   };

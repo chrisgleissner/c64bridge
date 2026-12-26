@@ -1526,9 +1526,10 @@ export async function startMockC64Server(options = {}) {
           }
           // The firmware resolves a host name before it starts the stream; a name that does not resolve is 404.
           const host = parseStreamTarget(target, 0).host;
+          let address = host;
           if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-            const resolved = await dnsLookup(host).then(() => true, () => false);
-            if (!resolved) {
+            address = await dnsLookup(host, { family: 4 }).then((found) => found.address, () => null);
+            if (!address) {
               sendJson(res, { errors: ["Network Host Resolve Error"] }, 404);
               return;
             }
@@ -1540,7 +1541,13 @@ export async function startMockC64Server(options = {}) {
             sendJson(res, { errors: ["Network Host Resolve Error"] }, 404);
             return;
           }
-          state.streams[stream] = { active: true, target, packetsSent: 0 };
+          state.streams[stream] = { active: true, target, address, packetsSent: 0 };
+          // Video and debug share hardware on the wire: the start of one ends the other.
+          const partner = { video: "debug", debug: "video" }[stream];
+          if (partner && state.streams[partner]?.active) {
+            stopStreamEmitter(partner);
+            state.streams[partner] = { ...state.streams[partner], active: false, target: null };
+          }
           state.lastStreamAction = { action: "start", stream, target };
           state.streamActionLog.push({ action: "start", stream, target });
           startStreamEmitter(stream, target);

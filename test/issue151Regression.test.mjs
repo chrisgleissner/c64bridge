@@ -6,6 +6,7 @@ import path from "node:path";
 import { createSocket } from "node:dgram";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { C64Client } from "../src/c64Client.js";
+import { forgetUserStream } from "../src/streamTargets.js";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { registerHarnessSuite, withSharedMcpClient } from "./helpers/mcpTestHarness.mjs";
 
@@ -214,6 +215,7 @@ c64Test("audio capture handles malformed UDP, receive errors, and cleanup failur
   const mock = await startMockC64Server();
   try {
     for (const failure of ["incomplete stereo sample pair", "UDP receive failure", "cleanup failure"]) {
+      forgetUserStream("audio", "ethernet"); // else this capture repeats the stop that failed in the one before
       const client = new C64Client(mock.baseUrl);
       const facade = await client.facadePromise;
       let captureSocket;

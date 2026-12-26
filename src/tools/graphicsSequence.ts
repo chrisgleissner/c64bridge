@@ -74,7 +74,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       const incomplete: number[] = [];
       const warnings = new Set<string>();
       const cancelled = () => cancelledResult("capture_sequence was cancelled; no file was written.");
-      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number; stream?: StreamOptions }) => Promise<void>; releaseVideoCapture?: () => Promise<void> };
+      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number; stream?: StreamOptions }) => Promise<void>; releaseVideoCapture?: () => Promise<void>; takeStreamNotes?: (stream: "video") => string[] };
       const hardware = ctx.platform.id === "c64u" && typeof client.prepareVideoCapture === "function";
       let capture;
       try {
@@ -90,7 +90,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       }
       const backend = capture.backend;
       const source = capture.source;
-      for (const warning of capture.warnings ?? []) warnings.add(warning);
+      for (const warning of [...(capture.warnings ?? []), ...(hardware ? client.takeStreamNotes?.("video") ?? [] : [])]) warnings.add(warning);
       if (capture.frames.length === 0) throw new ToolValidationError("The capture returned no frame.", { path: "$.frames" });
       const captured = capture.frames.slice(0, total);
       const numbers: Array<number | null> = captured.map((frame) => frame.frameNumber);
@@ -173,7 +173,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       let frame: RgbaImage;
       let captured: { backend: string; source?: string; interface?: string; streamFormat?: string } | undefined;
       if (args.capture === true) {
-        const capture = await ctx.client.captureFrames({ count: 1, includeBorder: true });
+        const capture = await ctx.client.captureFrames({ count: 1, includeBorder: true, signal: ctx.signal });
         const first = capture.frames[0];
         if (!first || first.bitsPerPixel > 8 || first.pixels.length < first.width * first.height) {
           throw new ToolValidationError("The capture returned no indexed frame.", { path: "$.capture" });

@@ -108,7 +108,7 @@ test("a stream that cannot be given back is named in the error", () => withDevic
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   wifi.startAnswer = () => ({ status: 500, text: "Out of memory" });
   const { error } = await call("c64_sound", { op: "capture_samples", count: 384, takeOver: true });
-  assert.match(error, /Out of memory.*stream to 127\.0\.0\.1:9 was stopped and could not be started again/);
+  assert.match(error, /Out of memory.*stream could not be restarted toward 127\.0\.0\.1:9: .*Out of memory/);
 }));
 
 test("a wired stream that another client redirected is not stopped, on firmware that lists its streams", () => withDevice({}, async ({ call, state }) => {

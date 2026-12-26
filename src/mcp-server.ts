@@ -113,6 +113,8 @@ export function checkHttpRequestAccess(
 }
 
 const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
+/** Longest wait for the end of captures on a device: a stop, the stream list and the start of the stream that a capture replaced. */
+const SHUTDOWN_CAPTURES_MS = 3_500;
 /** Part of the cleanup time a managed VICE gets to exit by itself after quit (x64sc 3.10 takes about 0.1 s). */
 const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 
@@ -172,7 +174,7 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
 
 /**
  * Installs the single shutdown path. The first trigger stops background
- * tasks, releases any capture session and stops managed VICE processes, then
+ * tasks, ends captures with their streams and stops managed VICE processes, then
  * exits. Later triggers return the same promise. Stdin end/close is a
  * trigger only in stdio mode (the client went away).
  */
@@ -184,9 +186,13 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
     writeDiagnosticEvent("server_shutdown", { reason });
     console.error(`c64bridge shutting down (${reason})`);
     shutdownPromise = (async () => {
+      const captures = Promise.race([
+        client.endCaptures().catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_CAPTURES_MS).unref()),
+      ]);
       try {
         // Tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
-        const cleanup = Promise.allSettled([stopAllBackgroundTasks(), client.releaseVideoCapture()]).then(() =>
+        const cleanup = Promise.allSettled([stopAllBackgroundTasks()]).then(() =>
           Promise.allSettled([
             endViceSessions(SHUTDOWN_VICE_ANSWER_MS), // deletes stopping checkpoints and exits the monitor before the sockets close
           ]));
@@ -203,6 +209,7 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
       } catch {
         // Cleanup is best effort; always continue to exit.
       }
+      await captures;
       try {
         stopManagedViceProcessesSync();
       } catch {

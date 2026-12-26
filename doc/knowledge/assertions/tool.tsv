@@ -457,6 +457,9 @@ TOOL-766	design	c64u,u64,u64e2	src:BRIDGE:src/streamCapture.ts:47 ; see:test/har
 TOOL-766b	test	bridge	test:test/wifiStreamCapture.test.mjs	2026-12-26	
 TOOL-766c	test	bridge	test:test/wifiStreamCapture.test.mjs ; test:test/streamLink.test.mjs	2026-12-26	
 TOOL-766d	test	bridge	test:test/streamOwnership.test.mjs	2026-12-26	
+TOOL-766e	test	bridge	test:test/streamRecords.test.mjs ; see:test/streamTable.test.mjs	2026-12-26	
+TOOL-766f	test	bridge	test:test/streamRecords.test.mjs	2026-12-26	the firmware does it in DataStreamer::startStream of software/io/network/data_streamer.cc (GideonZ/1541ultimate#1223)
+TOOL-766g	test	bridge	test:test/streamRecords.test.mjs	2026-12-26	
 TOOL-767	design	c64u,u64,u64e2	src:BRIDGE:src/streamCapture.ts:47 ; see:test/hard06AudioCaptureTimeout.test.mjs ; see:test/captureListenFirst.test.mjs ; see:test/hard06VideoFrameAssembly.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-768	unverified	c64u,u64,u64e2	src:BRIDGE:src/streamCapture.ts:47 ; see:test/hard06AudioCaptureTimeout.test.mjs ; see:test/captureListenFirst.test.mjs ; see:test/hard06VideoFrameAssembly.test.mjs	2026-12-03	environment-dependent; stated as often, not as a rule; not verified on those environments
 TOOL-769	test	c64u,u64,u64e2	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tools/registry/graphics.ts:199 ; see:test/videoRecordStatus.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular); c64u inferred, not measured on a C64U

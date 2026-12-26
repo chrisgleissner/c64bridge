@@ -872,7 +872,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       }
       const requested = (parsed.frames as number | undefined) ?? 8;
       // The same capture as c64_graphics capture_frame, on both backends.
-      const capture = await ctx.client.captureFrames({ count: requested, includeBorder: true, stream: streamOptionsOf(parsed) });
+      const capture = await ctx.client.captureFrames({ count: requested, includeBorder: true, stream: streamOptionsOf(parsed), signal: ctx.signal });
       const frames = capture.frames.filter((frame) => frame.complete && frame.pixels.length >= frame.width * frame.height);
       if (frames.length === 0) {
         throw new ToolExecutionError("No complete video frame was captured.");

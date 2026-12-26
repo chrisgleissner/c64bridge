@@ -2,6 +2,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { isMissingCall, listRunningStreams, openStream, parseRunningStreams, parseStreamDefaults, stopStreamOn, streamFailure, streamFormat } from "../src/streamLink.js";
+import { forgetUserStream, rememberStream, streamRecord } from "../src/streamTargets.js";
 
 const httpError = (status, ...errors) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: errors.length ? { errors } : "" } });
 const LINK_DOWN = "Wired Ethernet link is down or has no IP address";
@@ -31,7 +32,9 @@ function device(options = {}) {
   };
 }
 const TARGET = "10.0.0.9:4000";
-const open = (dev, extra = {}) => openStream({ device: dev, stream: "video", target: TARGET, start: (run) => run(), ...extra });
+const forgetAll = () => { for (const stream of ["video", "audio", "debug"]) for (const link of ["ethernet", "wifi"]) forgetUserStream(stream, link); };
+const openAgain = (dev, extra = {}) => openStream({ device: dev, stream: "video", target: TARGET, start: (run) => run(), ...extra });
+const open = (dev, extra) => { forgetAll(); return openAgain(dev, extra); };
 
 test("[A:TOOL-764b] auto takes Ethernet when its start succeeds, and leaves Wi-Fi alone", async () => {
   const dev = device();
@@ -72,7 +75,7 @@ test("auto goes to Wi-Fi when the wired stream starts but no packet arrives, and
   let wifi = false;
   const link = await open(dev, { onAttempt: (name) => { wifi = name === "wifi"; }, packetArrived: () => wifi });
   assert.equal(link.interface, "wifi");
-  assert.equal(link.wiredStopped, true);
+  assert.equal(streamRecord("video", "ethernet"), undefined);
   assert.match(link.notes[0], /No packet arrived over Ethernet/);
   assert.deepEqual(dev.calls.map((call) => call.split(" ")[0]), ["start", "stop", "start_wifi"]);
 });
@@ -148,11 +151,15 @@ test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on req
 
   const taken = await open(device({ running: running() }), { options: { interface: "wifi", takeOver: true } });
   assert.match(taken.notes[0], /went to 10\.0\.0\.7:11000 and was redirected/);
-  assert.deepEqual([taken.replaced.receiver, taken.replaced.frameInterval, taken.replaced.palette], ["10.0.0.7:11000", 2, true]);
+  assert.deepEqual(streamRecord("video", "wifi").before, { target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: { frameInterval: 2, palette: true }, user: false });
 
-  const own = await open(device({ running: running() }), { options: { interface: "wifi" }, ownReceivers: ["10.0.0.7:11000"] });
-  assert.deepEqual(own.notes, []);
-  assert.equal(own.replaced.receiver, "10.0.0.7:11000");
+  // A capture that could not be stopped is no other receiver, and what it replaced is still owed.
+  forgetAll();
+  const before = { target: "10.0.0.8:11000", receiver: "10.0.0.8:11000", options: {}, user: false };
+  rememberStream({ stream: "video", interface: "wifi", target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: {}, user: false, state: "ended", before });
+  const own = await openAgain(device({ running: running() }), { options: { interface: "wifi" } });
+  assert.match(own.notes[0], /went to 10\.0\.0\.8:11000 and was redirected/);
+  assert.deepEqual(streamRecord("video", "wifi").before, before);
 });
 
 test("a stream that was taken over goes back when no packet arrives here", async () => {
