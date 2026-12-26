@@ -52,7 +52,8 @@ halt     jmp halt
     for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), data);
     const image = path.join(dir, "reu.img");
     fs.writeFileSync(image, Buffer.alloc(128 * 1024));
-    const args = ["-console", "-warp", "+sound", "-default", ...VICE_DRIVE_ARGS, `-${video}`, "-reu", "-reusize", "128", "-reuimage", image, "-reuimagerw",
+    // VICE 3.11 resets -warp when -default follows it, and 120 million cycles then take two minutes.
+    const args = ["-default", "-console", "-warp", "+sound", ...VICE_DRIVE_ARGS, `-${video}`, "-reu", "-reusize", "128", "-reuimage", image, "-reuimagerw",
       "-limitcycles", String(limitCycles), ...extraArgs.map((a) => a.replace("{dir}", dir)), "-autostart", prg];
     const vice = viceAvailability();
     if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
