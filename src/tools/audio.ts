@@ -493,6 +493,7 @@ function pitchVerdict(pitch: PitchFinding | undefined, voices: any[], metrics: R
     case "other_notes":
       return `✗ The music shows significant pitch deviation: most measured pitches are not in the score${others}. Check SID programming or playback.`;
     case "undecided":
+      if (pitch.reason?.startsWith("no sound")) return `N${pitch.reason.slice(1)}, so there is no verdict on the music. Record again, or use interface "ethernet".`;
       return `Sound is present, but there is no verdict on the pitch: ${pitch.reason}. This does not mean that the music is wrong. ${VOICE_CHECK}`;
   }
   // An analysis without a pitch finding: only the metrics are known.
@@ -742,7 +743,7 @@ export const audioModule = defineToolModule({
             frequencyHz: parsed.frequencyHz ?? null,
             system,
             systemSource,
-            systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC",
+            ...(systemSource.includes("$02A6") ? { systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC" } : {}),
             waveform: parsed.waveform ?? "pulse",
             pulseWidth: parsed.pulseWidth,
             envelope: {
