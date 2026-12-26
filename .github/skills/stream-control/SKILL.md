@@ -25,7 +25,7 @@ Use this skill when the user wants a live audio or video stream forwarded to ano
    Options over Wi-Fi: `channelMode` (`auto`, `stereo`, `mono`) and `sampleRate` (48000, 24000) for audio, `frameInterval` (1 to 255) for video; `palette: true` sends the VIC palette with video on both interfaces. <!-- A:TOOL-764d -->
    Wi-Fi needs the firmware of pull request GideonZ/1541ultimate#1223 (open, in no release). <!-- A:STRM-036 -->
    The debug stream exists over Ethernet only. <!-- A:STRM-037 -->
-   Over Wi-Fi a stream has one receiver. When `start` reports another one, ask the user before you repeat it with `takeOver: true`. <!-- A:TOOL-766c -->
+   Each link serves one receiver per stream, and a stream in use is not interrupted. When `start` finds no free link, tell the user who receives what; `stop` with `target` ends such a stream when the user asks for it. <!-- A:TOOL-766c -->
 6. Wired streams leave through the wired Ethernet port only (C64U with WiFi: unicast starts often 404, use 232.x/239.x) and exist on U64-class devices (c64bridge: C64U/U64 only). <!-- A:TOOL-087 -->
    Starting video stops debug first. <!-- A:TOOL-088 -->
    Default ports without an explicit port: 11000 video, 11001 audio, 11002 debug. <!-- A:TOOL-089 -->
