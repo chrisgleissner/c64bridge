@@ -276,7 +276,7 @@ A program can set the colour of each key and of the case light: registers, LED m
 
 ## VICE versus an Ultimate
 
-| Feature | VICE 3.10 |
+| Feature | VICE 3.11 |
 |---|---|
 | Turbo `$D030/$D031` | not emulated (reads `$FF`) | <!-- A:ULT-046 -->
 | UCI `$DF1B-$DF1F`, palette commands, HTTP/network | not emulated | <!-- A:ULT-124 -->

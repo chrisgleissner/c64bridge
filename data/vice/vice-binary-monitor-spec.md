@@ -6,7 +6,7 @@ This document is a concise implementation reference for C64 Bridge maintainers a
 
 For normal MCP use, agents should call the existing C64 Bridge tools instead of constructing VICE packets directly.
 
-Scope: the facts below describe VICE 3.10 (`x64sc`, C64). They follow the 3.10 source file `src/monitor/monitor_binary.c` and experiments on `x64sc` 3.10. The VICE manual (`vice.texi`) differs in places; this document names those places. Other VICE versions are not verified.
+Scope: the facts below describe VICE 3.11 (`x64sc`, C64). They follow the 3.11 source file `src/monitor/monitor_binary.c` and experiments on `x64sc` 3.11. The VICE manual (`vice.texi`) differs in places; this document names those places. Other VICE versions are not verified.
 
 Recommended C64 Bridge entry points:
 
@@ -61,9 +61,9 @@ Recommended C64 Bridge entry points:
 - Only one client is served at a time. A second TCP connection is accepted by the operating system but receives nothing until the first client has disconnected. <!-- A:MON-027 -->
 - Keyboard text fed while the CPU is stopped is typed only after the CPU runs again; `kbdbuf_feed` writes the first 10 characters into the KERNAL keyboard buffer ($0277, count at $C6) at once, the rest follows at the next frames, and nothing is written before the KERNAL has run its start-up cycles. <!-- A:MON-028 -->
 
-### x64sc 3.10 register and bank IDs
+### x64sc 3.11 register and bank IDs
 
-Measured on `x64sc` 3.10 (main CPU, memspace 0). Other machines and VICE versions assign other IDs; resolve them with `0x83` and `0x82`. <!-- A:MON-029 -->
+Measured on `x64sc` 3.11 (main CPU, memspace 0). Other machines and VICE versions assign other IDs; resolve them with `0x83` and `0x82`. <!-- A:MON-029 -->
 
 | Register | ID | Bits |
 |---|---:|---:|
@@ -78,7 +78,7 @@ Measured on `x64sc` 3.10 (main CPU, memspace 0). Other machines and VICE version
 | `00` | 0x37 | 8 |
 | `01` | 0x38 | 8 |
 
-Bank IDs of `x64sc` 3.10 (`0x82`): `default` 0, `cpu` 0, `ram` 1, `rom` 2, `io` 3, `cart` 4. Two bank names share ID 0. <!-- A:MON-030 -->
+Bank IDs of `x64sc` 3.11 (`0x82`): `default` 0, `cpu` 0, `ram` 1, `rom` 2, `io` 3, `cart` 4. Two bank names share ID 0. <!-- A:MON-030 -->
 
 A bank ID that is not in the list is rejected with `0x81` for memspace 0. Drive memspaces ignore the bank ID. <!-- A:MON-031 -->
 
@@ -136,9 +136,9 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 
 `0x51 Resource Get` with a name length of 0 answers `0x80`. <!-- A:MON-038 -->
 
-`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name answers `0x80` once. VICE 3.10 then answers a second time, with the value of the name that the previous command left in its buffer. <!-- A:MON-134 -->
+`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name answers `0x80` once. VICE 3.11 then answers a second time, with the value of the name that the previous command left in its buffer. <!-- A:MON-134 -->
 
-Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
+Errors by command (VICE 3.11 `monitor_binary.c`): <!-- A:MON-039 -->
 
 | Command | Error codes it can return |
 |---|---|
@@ -731,7 +731,7 @@ Requires API version `0x02` in the command header (otherwise `0x82`). <!-- A:MON
 
 `BL` is `DW * DH` and the response body holds all `BL` bytes of `BD` (VICE 3.11). A VICE 3.9 or 3.10 body ends 4 bytes before the end of `BD`. <!-- A:MON-094 -->
 
-Measured on `x64sc` 3.10 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
+Measured on `x64sc` 3.11 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
 
 The 320 x 200 inner area does not start at buffer row `YO` but one row above it, at row 50: `XO` is the column of its first pixel, `YO - 1` is its first row. In the buffer, the pixel at (136, 50) is the first pixel of the inner area and the row 250 is already below it. A crop with `XO`, `YO`, `IW` and `IH` loses the first row of the inner area and takes one row of the border below it. This offset is recorded with `VICIIBorderMode` 0 only; for the other border modes the offset is not verified (the source suggests it differs: the buffer row L shows a different raster line in full-border mode). <!-- A:MON-136 -->
 
@@ -793,7 +793,7 @@ Wire layout as shown. <!-- A:MON-099 -->
 
 `CL` is CPU clock. `IB` is instruction bytes. <!-- A:MON-100 -->
 
-In VICE 3.10 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`. This is the order of the Registers Available (`0x83`) list without the CPU port bytes `00` and `01`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
+In VICE 3.11 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`. This is the order of the Registers Available (`0x83`) list without the CPU port bytes `00` and `01`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
 
 `IL` is 4: opcode, two operand bytes and `0xff`. <!-- A:MON-102 -->
 
@@ -819,7 +819,7 @@ Wire layout as shown. <!-- A:MON-104 -->
 
 `VC` has the same C128 VIC-II/VDC meaning as `DISPLAY_GET`. <!-- A:MON-105 -->
 
-`x64sc` 3.10 returns 16 entries with `IS = 3`. <!-- A:MON-106 -->
+`x64sc` 3.11 returns 16 entries with `IS = 3`. <!-- A:MON-106 -->
 
 C64 Bridge does not send it; it converts frames with its own fixed C64 palette. <!-- A:MON-088 -->
 
@@ -1013,7 +1013,7 @@ item: IS:u8 | RI:u8 | RV:u16
 body: empty
 ```
 
-Emitted with `request_id = 0xffffffff`. The VICE manual lists a `PC:u16` body; VICE 3.10 sends none. <!-- A:MON-125 -->
+Emitted with `request_id = 0xffffffff`. The VICE manual lists a `PC:u16` body; VICE 3.11 sends none. <!-- A:MON-125 -->
 
 ---
 
@@ -1148,7 +1148,7 @@ After connecting to the VICE binary monitor:
 
 # Attribution
 
-This reference is derived from the VICE binary monitor documentation and the VICE 3.10 source.
+This reference is derived from the VICE binary monitor documentation and the VICE 3.11 source.
 
 VICE is licensed under GPL v2 or later. Copyright belongs to the VICE authors as listed here:
 
@@ -1158,4 +1158,4 @@ The VICE manual describes the protocol:
 
 [https://vice-emu.sourceforge.io/vice_13.html](https://vice-emu.sourceforge.io/vice_13.html)
 
-When this document and the manual disagree, this document follows the 3.10 source and experiments, and names the difference.
+When this document and the manual disagree, this document follows the 3.11 source and experiments, and names the difference.
