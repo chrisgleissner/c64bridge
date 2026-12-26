@@ -46,7 +46,7 @@ async function closedPort() {
 
 // ------------------------------------------------------------------- pictures --
 
-test("frames come over Ethernet when it works, and over Wi-Fi without a cable, with no change by the caller", () => withDevice({}, async ({ client, state, actions }) => {
+test("[A:TOOL-764b A:TOOL-764c] frames come over Ethernet when it works, and over Wi-Fi without a cable, with no change by the caller", () => withDevice({}, async ({ client, state, actions }) => {
   const wired = await client.captureFrames({ count: 2 });
   assert.deepEqual([wired.source, wired.interface, wired.format], ["started", "ethernet", "uncompressed"]);
   state.wifiStreams.ethernet = false;
@@ -64,7 +64,7 @@ test("an NTSC picture has 240 lines over Wi-Fi", () => withDevice({ ...WIFI_ONLY
   assert.ok(frames.every((frame) => isMockPicture(frame, 240)));
 }));
 
-test("a wired stream that does not arrive leads to Wi-Fi", () => withDevice({ wiredArrives: false }, async ({ client, actions }) => {
+test("[A:TOOL-764b] a wired stream that does not arrive leads to Wi-Fi", () => withDevice({ wiredArrives: false }, async ({ client, actions }) => {
   const capture = await client.captureFrames({ count: 2 });
   assert.equal(capture.interface, "wifi");
   assert.match(capture.warnings[0], /No packet arrived over Ethernet/);
@@ -84,7 +84,7 @@ test("a stream that loses every picture ends with an error that says what to do"
 
 // ----------------------------------------------------------------- screenshots --
 
-test("capture_frame takes one picture with the screenshot call, without a stream, and returns it as an image", () => withDevice({}, async ({ call, client, actions, state }) => {
+test("[A:TOOL-763b] capture_frame takes one picture with the screenshot call, without a stream, and returns it as an image", () => withDevice({}, async ({ call, client, actions, state }) => {
   const shot = await call("c64_graphics", { op: "capture_frame", format: "png" });
   assert.equal(shot.error, null);
   assert.equal(shot.data.source, "screenshot");
@@ -98,7 +98,7 @@ test("capture_frame takes one picture with the screenshot call, without a stream
   assert.equal((await client.captureFrames({ count: 1 })).frames[0].height, 240);
 }));
 
-test("firmware without the screenshot call gives the same result from a stream, without a word", async () => {
+test("[A:TOOL-763b] firmware without the screenshot call gives the same result from a stream, without a word", async () => {
   for (const wifi of [false, { fpga: false }]) {
     await withDevice(wifi, async ({ call }) => {
       const shot = await call("c64_graphics", { op: "capture_frame" });
@@ -124,7 +124,7 @@ test("naming an interface asks for its stream, also for one frame", () => withDe
   assert.ok(isMockPicture({ pixels: Buffer.from(frame.data.frames[0].pixels.data, "base64") }));
 }));
 
-test("read-only access takes a screenshot and starts no stream", async () => {
+test("[A:TOOL-763b] read-only access takes a screenshot and starts no stream", async () => {
   const before = process.env.C64BRIDGE_ACCESS;
   process.env.C64BRIDGE_ACCESS = "read-only";
   try {
@@ -197,7 +197,7 @@ test("a listener delivers more frames than it keeps between captures", async () 
 
 // ----------------------------------------------------------------------- sound --
 
-test("sound is the same over Ethernet and over Wi-Fi, sample by sample", () => withDevice({}, async ({ call, state }) => {
+test("[A:TOOL-764c] sound is the same over Ethernet and over Wi-Fi, sample by sample", () => withDevice({}, async ({ call, state }) => {
   const samplesOf = (data) => { const raw = Buffer.from(data.samples.data, "base64"); return new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); };
   const wired = await call("c64_sound", { op: "capture_samples", count: 1024 });
   assert.deepEqual([wired.data.interface, wired.data.streamFormat, wired.data.packetsLost], ["ethernet", "48 kHz stereo, uncompressed", undefined]);
@@ -220,14 +220,14 @@ test("24 kHz and mono are named in the result and halve the rate", () => withDev
 
 const dropBlocks = (...blocks) => (stream, number) => stream === "audio" && blocks.includes(number);
 
-test("lost sound keeps its time, and the result has the packets, the length and the place", () => withDevice({ ...WIFI_ONLY, drop: dropBlocks(5, 6) }, async ({ call }) => {
+test("[A:TOOL-766b] lost sound keeps its time, and the result has the packets, the length and the place", () => withDevice({ ...WIFI_ONLY, drop: dropBlocks(5, 6) }, async ({ call }) => {
   const { data } = await call("c64_sound", { op: "capture_samples", count: 384 * 12 });
   assert.equal(data.samplePairs, 384 * 12);
   assert.deepEqual([data.packetsLost, data.filledMs, data.filled], [2, 16, [{ atMs: 40, ms: 16 }]]);
   assert.match(data.warnings[0], /2 sound packet\(s\) were lost over Wi-Fi.*did not play/);
 }));
 
-test("exact refuses a capture with lost sound, and asks for stereo at 48 kHz", () => withDevice({ ...WIFI_ONLY, drop: dropBlocks(3) }, async ({ call, state }) => {
+test("[A:TOOL-766b] exact refuses a capture with lost sound, and asks for stereo at 48 kHz", () => withDevice({ ...WIFI_ONLY, drop: dropBlocks(3) }, async ({ call, state }) => {
   assert.match((await call("c64_sound", { op: "capture_samples", count: 384 * 6, exact: true })).error, /lost over Wi-Fi, so the capture is not exact/);
   state.wifiStreams.drop = () => false;
   const exact = await call("c64_sound", { op: "capture_samples", count: 384, exact: true });
@@ -278,7 +278,7 @@ test("stop without an interface names a stream of somebody else that runs on", (
   assert.equal(state.wifiStreams.streams.audio, null);
 }));
 
-test("a Wi-Fi stream of another receiver is kept, or taken over and given back", () => withDevice(WIFI_ONLY, async ({ call, client, state }) => {
+test("[A:TOOL-766c] a Wi-Fi stream of another receiver is kept, or taken over and given back", () => withDevice(WIFI_ONLY, async ({ call, client, state }) => {
   const port = await closedPort();
   const other = { receiver: `127.0.0.1:${port}`, sampleRate: 24000, channelMode: "mono" };
   state.wifiStreams.streams.audio = { ...other };
@@ -332,7 +332,7 @@ test("packets from the address in the stream list are accepted next to those of 
 
 // ------------------------------------------------------- packets of a picture --
 
-test("malformed packets of a packed picture are refused", () => {
+test("[A:TOOL-728b] malformed packets of a packed picture are refused", () => {
   const good = picturePackets(Buffer.alloc(2000, 1), 1);
   assert.equal(parseVideoPacket(good[0]).payload.length, 1440);
   const change = (packet, edit) => { const copy = Buffer.from(packet); edit(copy); return copy; };

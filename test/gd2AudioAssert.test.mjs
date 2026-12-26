@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseTimeline } from "../src/testing/scenario.js";
 import { evaluateAssert } from "../src/testing/assertions.js";
-import { analyzeCapturedAudio, countClicks, observeRegisters, unsupportedAudioFields } from "../src/audio/audioAssertion.js";
+import { analyzeCapturedAudio, countClicks, judgeAudio, observeRegisters, unsupportedAudioFields } from "../src/audio/audioAssertion.js";
 
 const RATE = 48000;
 
@@ -142,4 +142,15 @@ test("sample source: a voice cannot be separated from the mix", async () => {
 
 test("analyzeCapturedAudio of an empty capture is inactive with level 0", () => {
   assert.deepEqual(analyzeCapturedAudio({ samples: new Float32Array(0), sampleRate: RATE }), { source: "samples", active: false, level: 0, clicks: 0 });
+});
+
+test("clicksMax fails as not measurable when lost sound was filled; level and activity still count", () => {
+  const samples = Float32Array.from({ length: 4800 }, (_, n) => 0.5 * Math.sin(n / 10));
+  const filled = analyzeCapturedAudio({ samples, sampleRate: 48000, filledMs: 8 });
+  assert.equal(filled.clicks, undefined);
+  const verdict = judgeAudio({ clicksMax: 5 }, filled);
+  assert.equal(verdict.passed, false);
+  assert.match(verdict.observed.unmeasurable[0], /lost over Wi-Fi/);
+  assert.equal(judgeAudio({ active: true, levelMin: 40 }, filled).passed, true);
+  assert.equal(judgeAudio({ clicksMax: 5 }, analyzeCapturedAudio({ samples, sampleRate: 48000 })).passed, true);
 });

@@ -40,7 +40,7 @@ for (const vector of vectors) {
   });
 }
 
-test("a picture of random colours and an NTSC picture come back exactly", () => {
+test("[A:STRM-041] a picture of random colours and an NTSC picture come back exactly", () => {
   let seed = 7;
   const noise = Uint8Array.from({ length: WIFI_PICTURE_WIDTH * WIFI_PICTURE_LINES }, () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 16 & 15);
   assert.equal(sha256(decodeWifiPicture(encodePicture(noise))), sha256(noise));
@@ -62,7 +62,7 @@ const sine = (n, { period = 109, height = 9000, side = 1 } = {}) => {
 };
 const pairsOf = (count, options, from = 0) => Array.from({ length: count }, (_, n) => sine(from + n, options));
 
-test("every channel mode and both rates decode to what was sent", () => {
+test("[A:STRM-042] every channel mode and both rates decode to what was sent", () => {
   const source = pairsOf(1536, { side: 0.5 });
   for (const half of [false, true]) {
     for (const mode of ["auto", "stereo", "mono"]) {

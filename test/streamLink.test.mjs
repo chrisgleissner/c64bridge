@@ -32,7 +32,7 @@ function device(options = {}) {
 const TARGET = "10.0.0.9:4000";
 const open = (dev, extra = {}) => openStream({ device: dev, stream: "video", target: TARGET, start: (run) => run(), ...extra });
 
-test("auto takes Ethernet when its start succeeds, and leaves Wi-Fi alone", async () => {
+test("[A:TOOL-764b] auto takes Ethernet when its start succeeds, and leaves Wi-Fi alone", async () => {
   const dev = device();
   const sources = [];
   const link = await open(dev, { onSource: (address) => sources.push(address), packetArrived: () => true });
@@ -108,7 +108,7 @@ test("ethernet stays on Ethernet and says how to use Wi-Fi", async () => {
   await assert.rejects(() => open(device(), { options: { interface: "ethernet", frameInterval: 2 } }), /frameInterval is an option of Wi-Fi streams/);
 });
 
-test("wifi goes straight to Wi-Fi with the options of the call before those of the configuration", async () => {
+test("[A:TOOL-764d] wifi goes straight to Wi-Fi with the options of the call before those of the configuration", async () => {
   const dev = device();
   const link = await open(dev, { stream: "audio", options: { interface: "wifi", sampleRate: 24000 }, defaults: { sampleRate: 48000, channelMode: "mono", frameInterval: 4, interface: "ethernet" } });
   assert.equal(link.sampleRate, 24000);
@@ -127,7 +127,7 @@ test("Wi-Fi options have no effect over Ethernet: the result says so for the cal
   assert.deepEqual((await open(device(), { stream: "audio", defaults: { sampleRate: 24000 } })).notes, []);
 });
 
-test("an option of the other stream is refused", async () => {
+test("[A:TOOL-764d] an option of the other stream is refused", async () => {
   await assert.rejects(() => open(device(), { options: { interface: "wifi", sampleRate: 24000 } }), /sampleRate is not an option of the video stream/);
   await assert.rejects(() => open(device(), { stream: "audio", options: { interface: "wifi", palette: true } }), /palette is not an option of the audio stream/);
 });
@@ -138,7 +138,7 @@ test("the palette goes to the wired start as well", async () => {
   assert.deepEqual(dev.calls, [`start video ${TARGET} {"palette":true}`]);
 });
 
-test("a Wi-Fi stream of another receiver is taken over only on request", async () => {
+test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on request", async () => {
   const running = () => [entry("video", "wifi", "10.0.0.7:11000", { frame_interval: 2, palette: 1 })];
   const dev = device({ running: running() });
   await assert.rejects(() => open(dev, { options: { interface: "wifi" } }), /goes to 10\.0\.0\.7:11000.*takeOver: true/);
