@@ -33,7 +33,7 @@ import { hostSidwaveFileReader, hostSidwaveReadOptions, hostSidwaveReadOptionsFo
 import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { storeArtifact } from "./hostOutput.js";
 import type { StreamOptions } from "../streamLink.js";
-import { soundStreamProperties, streamOptionsOf } from "./streamArgs.js";
+import { soundStreamProperties, streamArgument } from "./streamArgs.js";
 
 export const NOTE_PATTERN = /^([A-Ga-g])([#b]?)(-?\d+)$/;
 
@@ -1208,7 +1208,7 @@ export const audioModule = defineToolModule({
           const result = await analyzer({
             durationSeconds: parsed.durationSeconds,
             expectedSidwave: normaliseSidwaveInput(parsed.expectedSidwave),
-            stream: streamOptionsOf(parsed),
+            ...streamArgument(parsed),
           });
 
           return jsonResult(result, {
@@ -1256,7 +1256,7 @@ export const audioModule = defineToolModule({
 
           let analysis: Awaited<ReturnType<AudioAnalyzer>>;
           const expected = normaliseSidwaveInput(parsed.expectedSidwave);
-          const stream = streamOptionsOf(parsed);
+          const stream = streamArgument(parsed);
           if (parsed.wavPath) {
             const { data, rate } = readPcmFile(parsed.wavPath, undefined, hostSidwaveFileReader);
             if (!data.length) throw new ToolValidationError("WAV contains no audio frames");
@@ -1264,7 +1264,7 @@ export const audioModule = defineToolModule({
             analysis = await analyzePcm(Float32Array.from(data.subarray(0, limit)), rate, "wav", expected, undefined, ctx.signal);
           } else {
             try {
-              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected, stream });
+              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected, ...stream });
             } catch (error) {
               if (ctx.signal?.aborted) return cancelledResult("Audio recording was cancelled by the client.");
               if (error instanceof ToolValidationError) throw error;

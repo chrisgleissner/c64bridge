@@ -49,6 +49,12 @@ export function streamOptionsOf(parsed: Readonly<Record<string, unknown>>): Stre
   };
 }
 
+/** The options as a `stream` argument; left out when the call has none. */
+export function streamArgument(parsed: Readonly<Record<string, unknown>>): { stream?: StreamOptions } {
+  const stream = streamOptionsOf(parsed);
+  return Object.keys(stream).length > 0 ? { stream } : {};
+}
+
 /** Interface and format of a stream for a result. A screenshot and VICE have neither. */
 export function linkResult(capture: { readonly interface?: StreamInterface; readonly format?: string }): { interface?: StreamInterface; streamFormat?: string } {
   return {
