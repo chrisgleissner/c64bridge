@@ -3424,6 +3424,9 @@ export class C64Client {
   }
 
   /** `pairsAt` gives the number of stereo pairs to collect at 48000 or 24000 Hz; the interface decides which rate it is. */
+  /** Where the last start of a sound capture sent its packets. */
+  private lastSoundEndpoint: string | undefined;
+
   private async captureC64uAudioSamplesOnce(facade: C64Facade, pairsAt: (sampleRate: number) => number, options: AudioCaptureOptions): Promise<SampleCaptureResult> {
     options.signal?.throwIfAborted();
     const host = new URL(this.baseUrl).hostname;
@@ -3491,7 +3494,8 @@ export class C64Client {
       captureError = new DOMException("Audio capture was cancelled by the client", "AbortError");
       notifyCapture();
     };
-    // Every start has a port of its own, so that late packets of the start before it go nowhere.
+    // Every start has a port of its own, so that late packets of the start before it go nowhere. The address is not enough:
+    // both interfaces of a device can have the same one.
     const closePort = () => {
       if (!socket) return;
       socket.off("message", onMessage);
@@ -3499,11 +3503,22 @@ export class C64Client {
     };
     const openPort = async () => {
       closePort();
-      socket = createSocket("udp4");
-      socket.on("message", onMessage);
-      socket.on("error", onError);
-      await this.bindCaptureSocket(socket, bindAddress);
-      return this.socketEndpoint(socket, bindAddress);
+      const open = async () => {
+        socket = createSocket("udp4");
+        socket.on("message", onMessage);
+        socket.on("error", onError);
+        await this.bindCaptureSocket(socket, bindAddress);
+        return this.socketEndpoint(socket, bindAddress);
+      };
+      let endpoint = await open();
+      if (endpoint === this.lastSoundEndpoint) {
+        // The system can give the port of the capture before again. It stays taken until there is another one.
+        const taken = socket!;
+        taken.off("message", onMessage);
+        endpoint = await open().finally(() => closeQuietly(taken));
+      }
+      this.lastSoundEndpoint = endpoint;
+      return endpoint;
     };
     const strangePackets = () => (strangers > 0
       ? `${strangers} packet(s) came from ${stranger}, but the device sends this stream from ${source}. A proxy, NAT or a container on the way can change the address. Their sound is not used, because the sender decides how it is read.`

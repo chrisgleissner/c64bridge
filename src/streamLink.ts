@@ -39,6 +39,8 @@ export interface RunningStream {
   /** Address of the interface that sends the packets; it can differ from the configured host. */
   readonly source: string;
   readonly receiver: string;
+  /** How the device sends the stream, see ENCODINGS. */
+  readonly encoding?: string;
   readonly stopsInMs?: number;
   readonly frameInterval?: number;
   readonly palette?: boolean;
@@ -65,6 +67,7 @@ export function parseRunningStreams(response: unknown): RunningStream[] {
       interface: link,
       source,
       receiver: ip,
+      ...(typeof entry.encoding === "string" ? { encoding: entry.encoding } : {}),
       ...(stopsInMs ? { stopsInMs } : {}),
       ...(frameInterval !== undefined ? { frameInterval } : {}),
       ...(entry.palette !== undefined ? { palette: entry.palette === 1 } : {}),
@@ -188,6 +191,7 @@ export async function listRunningStreams(device: StreamDevice, again = false): P
     try {
       return parseRunningStreams(await device.streamsList(again));
     } catch (error) {
+      if (error instanceof ToolExecutionError) throw error;
       if (isMissingCall(error)) return null;
       const status = streamFailure(error).status ?? 0;
       if (status === 403) throw new ToolExecutionError(`The device refused the list of its streams: ${streamFailure(error).text}. The network password is missing or wrong.`, { cause: error });
@@ -205,6 +209,8 @@ export async function stopStreamOn(device: StreamDevice, stream: StreamKind, lin
   return device.streamStopWifi(stream);
 }
 
+/** The encodings that a capture can read, as the stream list names them. */
+const ENCODINGS: Record<StreamInterface, Partial<Record<StreamKind, string>>> = { ethernet: { video: "raw", audio: "pcm" }, wifi: { video: "context", audio: "rice" } };
 const DEFAULT_PORTS: Record<StreamKind, number> = { video: 11000, audio: 11001, debug: 11002 };
 const INTERFACE_NAMES = { ethernet: "Ethernet", wifi: "Wi-Fi" } as const;
 /** Wired streams that share hardware: the start of one ends the other. */
@@ -256,6 +262,8 @@ const RECOVERY_MS = 5_000;
 const LATE_START_MS = 2_000;
 /** The Wi-Fi hardware can need a moment after a stop. */
 const GIVE_BACK_ATTEMPTS = 3;
+/** Pause before a stop that failed is tried once more. */
+const STOP_RETRY_MS = 250;
 /** Nothing listens at the device or no route leads there. A request that is only held back here gets through later. */
 const isRefusedConnection = (error: unknown): boolean => isUnsentRequest(error) && (error as Error).name !== "DeviceUnreachableError";
 
@@ -279,8 +287,11 @@ export type StopOutcome =
   | { readonly interface: StreamInterface; readonly result: "left"; readonly receiver: string }
   | { readonly interface: StreamInterface; readonly result: "failed"; readonly receiver?: string; readonly reason: string; readonly error: unknown };
 
-/** Stops the stream of a record, unless the device sends it to somebody else. The record goes when it is over. */
-async function endRecord(device: StreamDevice, record: StreamRecord): Promise<StopOutcome> {
+/**
+ * Stops the stream of a record, unless the device sends it to somebody else. The record goes when it is over. `again`: a stop
+ * that fails is tried once more.
+ */
+async function endRecord(device: StreamDevice, record: StreamRecord, again = true): Promise<StopOutcome> {
   const { stream, interface: link, target, receiver } = record;
   const running = await listPatiently(device);
   const failed = (error: unknown) => ({ interface: link, result: "failed" as const, receiver: target, reason: reasonOf(error), error });
@@ -306,9 +317,14 @@ async function endRecord(device: StreamDevice, record: StreamRecord): Promise<St
     }
     // A stop without an answer may have worked.
     if (error !== undefined) {
-      if (streamFailure(error).status !== undefined || !running) return failed(error);
-      const after = await listPatiently(device);
-      if (!after || entryOf(after, stream, link)?.receiver === receiver) return failed(error);
+      if (!running) return failed(error);
+      const after = streamFailure(error).status !== undefined ? running : await listPatiently(device);
+      if (!after) return failed(error);
+      if (after === running || entryOf(after, stream, link)?.receiver === receiver) {
+        if (!again) return failed(error);
+        await delay(STOP_RETRY_MS);
+        return endRecord(device, { ...record, state: "ended" }, false);
+      }
     }
   }
   forgetUserStream(stream, link);
@@ -525,7 +541,6 @@ async function startRecorded(
       forgetUserStream(stream, link);
       throw new ToolExecutionError(`${redirectedText(other)} It was left running, and this one does not run.`);
     }
-    if (entry) request.onSource?.(entry.source);
     return { entry, record };
   }
   if (failed.noEffect) {
@@ -677,27 +692,35 @@ async function openOn(
   const partner = wired && request.user ? entryOf(listed, SHARED[stream] ?? stream, link) : undefined;
   const ended = partner && partner.stream !== stream && partner !== taken ? partner : undefined;
   if (ended) forgetUserStream(ended.stream, link);
+  const { entry } = started;
+  const expected = ENCODINGS[link][stream];
+  let error: unknown;
+  let silent = false;
+  if (entry && !request.user && entry.encoding !== expected) {
+    error = new ToolExecutionError(`The device ${entry.encoding === undefined ? "does not say how it sends" : `sends in the format ${JSON.stringify(entry.encoding)}`} the ${stream} stream over ${INTERFACE_NAMES[link]}, but this version of C64 Bridge reads only ${JSON.stringify(expected)}. Nothing of the stream was used. Update C64 Bridge.`);
+  } else if (entry) request.onSource?.(entry.source);
   // A wired capture alone waits for its packets itself.
-  if (request.packetArrived && (!wired || more)) {
-    let error: unknown;
+  if (error === undefined && request.packetArrived && (!wired || more)) {
     try {
       if (!(await waitForPacket(request, wired ? WIRED_FIRST_PACKET_MS : 2 * WIRED_FIRST_PACKET_MS))) {
         error = new ToolExecutionError(await lostStreamText(device, stream, link)
           ?? request.strangePackets?.()
           ?? `The ${stream} stream runs over ${INTERFACE_NAMES[link]}, but no packet arrives here. Check the firewall of this computer and the network route.`);
       }
+      silent = error !== undefined;
     } catch (thrown) {
       error = thrown;
+      silent = true;
     }
-    if (error !== undefined) {
-      const notes = await stopOwnStream(device, streamRecord(stream, link) ?? started.record, request.start);
-      if (request.signal?.aborted) {
-        logProblems(notes);
-        throw error;
-      }
-      const text = wired ? [{ text: `No packet arrived over Ethernet within ${WIRED_FIRST_PACKET_MS} ms.` }] : [];
-      return { obstacle: { link, reason: (error as Error).message.replace(/\.$/, ""), error }, notes: [...text, ...notes] };
+  }
+  if (error !== undefined) {
+    const notes = await stopOwnStream(device, streamRecord(stream, link) ?? started.record, request.start);
+    if (request.signal?.aborted) {
+      logProblems(notes);
+      throw error;
     }
+    const text = wired && silent ? [{ text: `No packet arrived over Ethernet within ${WIRED_FIRST_PACKET_MS} ms.` }] : [];
+    return { obstacle: { link, reason: (error as Error).message.replace(/\.$/, ""), error }, notes: [...text, ...notes] };
   }
   const unused = wired ? (["channelMode", "sampleRate", "frameInterval"] as const).filter((name) => options[name] !== undefined) : [];
   return {

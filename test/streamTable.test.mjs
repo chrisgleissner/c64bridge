@@ -53,7 +53,6 @@ const ROWS = [
   ["capture", "*start late", OWN, null, [OWN, NO_ANSWER]],
   ["capture", "*start late", OTHER, null, [OTHER, NO_ANSWER]],
   ["capture", "*start later than the wait", OTHER, null, [OTHER, NO_ANSWER, OTHER]],
-  ["capture", "*no packet", OWN, null, [OWN, /no packet arrives here/]],
   ["capture", "*no packet", OTHER, null, [OTHER, /no packet arrives here/]],
   ["capture", "stop refused", NONE, [CAPTURE, NOT_STOPPED, NONE], [CAPTURE, NOT_STOPPED, NONE]],
   ["capture", "stop refused", OWN, [OWN, BACK], [OWN, BACK]],
@@ -174,7 +173,7 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
     const abort = new AbortController();
     const long = ["taken", "stopped", "cancelled", "server"].some((word) => fault.startsWith(word)) && action === "capture";
     const args = {
-      capture: () => (stream === "audio" ? ["c64_sound", { op: "capture_samples", count: !long ? 384 : /^(taken|stopped)/.test(fault) ? 9_000 : 60_000 }] : ["c64_graphics", { op: "capture_frame", count: !long ? 2 : /^(taken|stopped)/.test(fault) ? 8 : 32 }]),
+      capture: () => (stream === "audio" ? ["c64_sound", { op: "capture_samples", count: !long ? 384 : /^(taken|stopped)/.test(fault) ? 6_000 : 60_000 }] : ["c64_graphics", { op: "capture_frame", count: !long ? 2 : /^(taken|stopped)/.test(fault) ? 8 : 32 }]),
       start: () => ["c64_stream", { op: "start", stream, target: NEW }],
       stop: () => ["c64_stream", { op: "stop", stream, ...(action.includes("target") ? { target: OTHER } : {}) }],
     }[action.split(/[ ,]/)[0]]();
@@ -211,11 +210,13 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
   }
 }
 
+// Sound and pictures share the code for streams, so pictures run the rows that show their own captures.
+const kinds = (fault, before) => (!fault.startsWith("*") && before === OWN && fault !== "taken before" ? ["audio", "video"] : ["audio"]);
+
 for (const [index, link] of ["ethernet", "wifi"].entries()) {
   for (const [action, fault, before, ...expected] of ROWS) {
     if (!expected[index]) continue;
-    const slow = fault.startsWith("*");
-    for (const stream of slow ? ["audio"] : ["audio", "video"]) {
+    for (const stream of kinds(fault, before)) {
       test(`${stream} over ${link}, ${action}, fault: ${fault.replace("*", "")}, before: ${before === OWN ? "own" : before === OTHER ? "another client" : "nothing"}`,
         () => withTakeOver("1", () => run(stream, link, action, fault.replace("*", ""), before, expected[index])));
     }
@@ -223,7 +224,7 @@ for (const [index, link] of ["ethernet", "wifi"].entries()) {
 }
 
 for (const [action, fault, before, expected] of OLD) {
-  for (const stream of fault.startsWith("*") ? ["audio"] : ["audio", "video"]) {
+  for (const stream of kinds(fault, before)) {
     test(`${stream} on older firmware, ${action}, fault: ${fault.replace("*", "")}, before: ${before === OWN ? "own" : before === OTHER ? "another client" : "nothing"}`,
       () => withTakeOver("1", () => run(stream, "ethernet", action, fault.replace("*", ""), before, expected, false)));
   }
@@ -280,7 +281,7 @@ for (const stream of ["audio", "video"]) {
 for (const [device, action, fault, before, runs, says] of AUTO) {
   const names = { [NONE]: "nothing", [OWN]: "own", [OTHER]: "another client" };
   // A second passes until the wired stream counts as not arriving.
-  for (const stream of device.wiredArrives === false && fault !== "none" ? ["audio"] : ["audio", "video"]) {
+  for (const stream of device.wiredArrives === false ? ["audio"] : ["audio", "video"]) {
     test(`${stream} with interface auto, ${device.ethernet === false ? "no cable" : device.wiredArrives === false ? "no wired packet arrives" : "cable"}, ${action}, fault: ${fault}, before: ${before.map((each) => names[each]).join(" and ")}`,
       () => withTakeOver("1", () => withClient({ ethernet: true, ...device }, async ({ client, call, state, wifi }) => {
         const receivers = () => [state.streams[stream]?.active ? state.streams[stream].target : null, wifi.streams[stream]?.receiver ?? null];

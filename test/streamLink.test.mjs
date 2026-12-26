@@ -7,7 +7,7 @@ import { forgetUserStream, streamRecord } from "../src/streamTargets.js";
 
 const httpError = (status, ...errors) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: errors.length ? { errors } : "" } });
 const LINK_DOWN = "Wired Ethernet link is down or has no IP address";
-const entry = (stream, link, ip, more = {}) => ({ stream, interface: link, source_ip: "10.0.0.5", ip, stops_in_ms: 0, ...more });
+const entry = (stream, link, ip, more = {}) => ({ stream, interface: link, source_ip: "10.0.0.5", ip, stops_in_ms: 0, encoding: { video: { ethernet: "raw", wifi: "context" }, audio: { ethernet: "pcm", wifi: "rice" } }[stream]?.[link], ...more });
 
 function device(options = {}) {
   const calls = [];
@@ -184,7 +184,7 @@ test("a cancelled call stops waiting for packets", async () => {
 
 test("parseRunningStreams keeps documented entries only", () => {
   assert.deepEqual(parseRunningStreams({ streams: [entry("audio", "wifi", "a:1", { sample_rate: 24000, channel_mode: "mono" }), entry("screen", "wifi", "a:1"), { stream: "video" }, null, entry("video", "usb", "a:1")] }),
-    [{ stream: "audio", interface: "wifi", source: "10.0.0.5", receiver: "a:1", sampleRate: 24000, channelMode: "mono" }]);
+    [{ stream: "audio", interface: "wifi", source: "10.0.0.5", receiver: "a:1", encoding: "rice", sampleRate: 24000, channelMode: "mono" }]);
   for (const odd of [undefined, null, "", { streams: "none" }, []]) assert.deepEqual(parseRunningStreams(odd), []);
 });
 

@@ -34,6 +34,7 @@ import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
 import { isMissingCall, type WifiStreamOptions } from "./streamLink.js";
+import { ToolExecutionError } from "./tools/errors.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -869,7 +870,32 @@ class C64uBackend implements C64Facade {
     }
   }
 
-  async streamsList(again = false): Promise<unknown> { this.requireC64u("streamsList"); return this.optionalCall("streams", async () => (await this.api.v1.streamsList()).data, again); }
+  /** The firmware version that answered with the list of the streams. */
+  private streamsListedBy: string | null = null;
+
+  async streamsList(again = false): Promise<unknown> {
+    this.requireC64u("streamsList");
+    const version = async () => {
+      await this.info().catch(() => undefined);
+      return this.requestQueue.firmwareVersion ?? "";
+    };
+    try {
+      const { data } = await this.optionalCall("streams", () => this.api.v1.streamsList(), again);
+      this.streamsListedBy ??= this.requestQueue.firmwareVersion ?? await version();
+      return data;
+    } catch (error) {
+      if (this.streamsListedBy === null || !isMissingCall(error)) throw error;
+      // Other firmware may run by now. The one that had the list has it still.
+      const listedBy = this.streamsListedBy;
+      this.requestQueue.missingCalls.delete("streams");
+      if (await version() === listedBy) {
+        throw new ToolExecutionError("The device answered that it has no list of its streams, but it gave the list before. Nothing was started. Try again, and restart C64 Bridge if the firmware was replaced.", { cause: error });
+      }
+      this.streamsListedBy = null;
+      this.requestQueue.noteMissing("streams", error);
+      throw error;
+    }
+  }
   async streamStartWifi(s: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult> {
     this.requireC64u("streamStartWifi");
     const res = await this.api.v1.streamsStartWifiUpdate(s, ":start_wifi", {

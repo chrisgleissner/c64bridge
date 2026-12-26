@@ -54,9 +54,9 @@ const rawPicture = (() => { const packet = Buffer.alloc(780, 0x9e); packet.write
 
 /**
  * A device with a real sender on each interface. `packets(link, number)` gives what is sent for one packet number: buffers from
- * the interface of the stream, or [address, buffer].
+ * the interface of the stream, or [address, buffer]. `before`: a capture on that link comes first, and its packets do not stop.
  */
-async function capture({ packets, listed = true, count = 384 * 40, address, ...options }) {
+async function capture({ packets, listed = true, count = 384 * 40, address, encoding, before, ...options }) {
   const senders = {};
   for (const from of [WIRED_ADDRESS, WIFI_ADDRESS]) {
     senders[from] = dgram.createSocket("udp4");
@@ -65,6 +65,7 @@ async function capture({ packets, listed = true, count = 384 * 40, address, ...o
   const running = new Map();
   const ports = [];
   let stopped = true;
+  const sending = new Set();
   const start = (link) => async (stream, target) => {
     const [host, port] = target.split(":");
     ports.push(port);
@@ -72,7 +73,7 @@ async function capture({ packets, listed = true, count = 384 * 40, address, ...o
     stopped = false;
     const own = link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS;
     void (async () => {
-      for (let number = 0; !stopped && running.get(link) === target && number < 2_000; number += 1) {
+      for (let number = 0; !stopped && (running.get(link) === target || sending.has(target)) && number < 4_000; number += 1) {
         for (const each of packets(link, number)) {
           const [from, data] = Array.isArray(each) ? each : [own, each];
           senders[from].send(data, Number(port), host);
@@ -89,11 +90,15 @@ async function capture({ packets, listed = true, count = 384 * 40, address, ...o
     ...(listed ? {
       streamStartWifi: start("wifi"), streamStopWifi: stop("wifi"),
       async streamsList() {
-        return { streams: [...running].map(([link, ip]) => ({ stream: "audio", interface: link, ip, source_ip: address ?? (link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS) })) };
+        return { streams: [...running].map(([link, ip]) => ({ stream: "audio", interface: link, ip, source_ip: address ?? (link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS), encoding: encoding === undefined ? (link === "wifi" ? "rice" : "pcm") : encoding })) };
       },
     } : {}),
   });
   try {
+    if (before) {
+      await client.captureSamples({ count, timeoutMs: 6_000, stream: { interface: before } });
+      sending.add(`127.0.0.1:${ports[0]}`);
+    }
     return { ports, result: await client.captureSamples({ count, timeoutMs: 6_000, ...options }) };
   } finally {
     stopped = true;
@@ -209,6 +214,22 @@ test("sound from an address that is not the one in the list is not used, and the
   }
 });
 
+test("[A:TOOL-766n] when both links have the same address, late packets of the link before are not in the sound", async () => {
+  const loud = (link, number) => (link === "wifi" ? [[WIRED_ADDRESS, numbered(packed770, number)]] : [[WIRED_ADDRESS, wiredPacket(number, 20_000)]]);
+  const captured = await capture({ address: WIRED_ADDRESS, before: "wifi", stream: { interface: "ethernet" }, packets: (link, number) => (link === "wifi" ? loud(link, number) : [wiredPacket(number)]) });
+  assert.equal(quiet(captured).loss, undefined);
+  assert.equal(new Set(captured.ports).size, 2);
+  const back = await capture({ address: WIRED_ADDRESS, before: "ethernet", stream: { interface: "wifi" }, packets: (link, number) => (link === "ethernet" ? loud(link, number) : wifiPackets(number).map((packet) => [WIRED_ADDRESS, packet])) });
+  assert.deepEqual([quiet(back).loss.packetsLost, back.result.loss.packetsRejected], [0, 0]);
+  assert.equal(new Set(back.ports).size, 2);
+});
+
+test("[A:TOOL-766o] sound in an encoding that the list names otherwise, or not at all, is not used", async () => {
+  for (const [link, encoding, said] of [["ethernet", "rice", 'format "rice"'], ["wifi", "pcm", 'format "pcm"'], ["wifi", "opus", 'format "opus"'], ["ethernet", null, "does not say how"]]) {
+    await assert.rejects(() => capture({ encoding, packets: (_link, number) => (link === "wifi" ? wifiPackets(number) : [wiredPacket(number)]), stream: { interface: link } }), new RegExp(said));
+  }
+});
+
 test("firmware without the list has plain sound only, and other lengths are left out", async () => {
   const captured = await capture({ listed: false, packets: (_link, number) => [numbered(packed770, number).subarray(0, 700), wiredPacket(number)] });
   assert.equal(quiet(captured).loss.packetsLost, 0);
@@ -232,6 +253,24 @@ test("a packet is read right at an odd offset, and the buffer of the socket can 
   }
 });
 
+test("the second part of a block is read only for stereo at 48 kHz and to the end of its block, and a gap before the first sound is not filled", () => {
+  const [whole] = encodeSoundBlock(pairs(384), { mode: "stereo" }).packets;
+  const second = (packet, half) => { const copy = Buffer.from(packet); copy[3] = half; return copy; };
+  assert.equal(readSoundPacket(second(whole, 1), "wifi"), null);
+  for (const options of [{ mode: "mono" }, { mode: "stereo", half: true }]) {
+    const size = options.half ? 192 : 384;
+    const { packets } = encodeSoundBlock(pairs(size), options);
+    assert.ok(readSoundPacket(packets[0], "wifi"));
+    assert.equal(readSoundPacket(second(packets[0], 1), "wifi"), null);
+  }
+  const divided = encodeSoundBlock(Array.from({ length: 384 }, () => [next(60_000) - 30_000, next(60_000) - 30_000]), { mode: "stereo" }).packets;
+  assert.equal(divided.length, 2);
+  const recorder = new WifiSoundRecorder(1_000, 48000);
+  recorder.add(readSoundPacket(divided[1], "wifi").packed);
+  assert.equal(recorder.loss.filledPairs, 0);
+  assert.equal(recorder.pairs, 384 - 2 * divided[1][3]);
+});
+
 test("the fill of a gap is never louder than the sound around it, and does not wrap at full scale", () => {
   const change = random(9);
   for (let round = 0; round < 60; round += 1) {
@@ -239,8 +278,15 @@ test("the fill of a gap is never louder than the sound around it, and does not w
     const sound = (length) => Int16Array.from({ length: 2 * length }, () => (round % 2 ? (change(2) ? peak : -peak - (peak === 32_767 ? 1 : 0)) : change(2 * peak) - peak));
     const history = sound([0, 10, 500, 2_000, 5_000][round % 5]);
     const after = sound(384);
-    const { fill, next: joined } = fillSoundGap(history, 1 + change(3_000), after, round % 4 ? 48000 : 24000);
-    assert.ok(loudest(fill) <= loudest(history), `${loudest(fill)} from ${loudest(history)}`);
+    const rate = round % 4 ? 48000 : 24000;
+    // The sound becomes quieter 20 ms before the gap, and the right channel more so.
+    const last = 2 * Math.min(rate / 50, history.length / 2);
+    for (let i = history.length - last; i < history.length; i += 1) history[i] = Math.trunc(history[i] / (i % 2 ? 40 : 10));
+    const { fill, next: joined } = fillSoundGap(history, 1 + change(3_000), after, rate);
+    for (const side of [0, 1]) {
+      const of = (samples) => loudest(samples.filter((_, index) => index % 2 === side));
+      assert.ok(of(fill) <= of(history.slice(history.length - last)), `${of(fill)} from ${of(history.slice(history.length - last))}`);
+    }
     assert.ok(loudest(joined) <= Math.max(loudest(history), loudest(after)));
     for (let i = 0; i < 384; i += 1) if (joined[i] !== after[i]) assert.ok(Math.sign(joined[i]) === Math.sign(after[i]) || Math.abs(joined[i]) <= Math.max(loudest(history), Math.abs(after[i])));
   }

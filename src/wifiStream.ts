@@ -143,6 +143,9 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
   if (mono && (flags & 2) !== 0) throw new Error("Wi-Fi sound packet predicts a channel that it does not send");
   const blockPairs = (flags & 8) !== 0 ? WIFI_SOUND_BLOCK_PAIRS / 2 : WIFI_SOUND_BLOCK_PAIRS;
   const firstPair = 2 * data[3]!;
+  // Only stereo at 48 kHz can need two packets for a block.
+  const divisible = !mono && (flags & 8) === 0;
+  if (firstPair > 0 && !divisible) throw new Error("Wi-Fi sound packet is the second part of a block that has only one");
   if (firstPair >= blockPairs) throw new Error(`Wi-Fi sound packet starts at pair ${firstPair} of ${blockPairs}`);
 
   const samples = new Int16Array(2 * (blockPairs - firstPair));
@@ -189,6 +192,7 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
     pairs = i + 1;
     if (i % 2 === 1 && at >> 3 >= SOUND_FULL_BYTES) break;
   }
+  if (firstPair + pairs !== blockPairs && (firstPair > 0 || !divisible)) throw new Error("Wi-Fi sound packet ends before its block");
   if ((at & 7) !== 0 && data[at >> 3]! >> (at & 7) !== 0) throw new Error("Wi-Fi sound packet has bits after its last sample");
   if ((at + 7) >> 3 !== data.length) throw new Error(`Wi-Fi sound packet has ${data.length} bytes, but its samples end at byte ${(at + 7) >> 3}`);
   return {
@@ -205,7 +209,8 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
  * Fills a gap of `missing` pairs between `history` and `next` (all interleaved stereo) and returns the fill and
  * the changed start of `next`. The last 20 ms before the gap select the distance of 2 to 80 ms at which the sound
  * repeats best; that stretch goes on, fades to silence over 40 ms and blends into `next` over 2 ms. When the
- * history is too short for the search, the last sample fades out and `next` fades in, over 1 ms each.
+ * history is too short for the search, the last sample fades out and `next` fades in, over 1 ms each. Each channel of the
+ * fill stays within its own peak of those 20 ms.
  */
 export function fillSoundGap(history: Int16Array, missing: number, next: Int16Array, sampleRate: number): { fill: Int16Array; next: Int16Array } {
   const fill = new Int16Array(2 * missing);
@@ -250,11 +255,14 @@ export function fillSoundGap(history: Int16Array, missing: number, next: Int16Ar
   }
   const fade = sampleRate / 25;
   const blend = Math.min(sampleRate / 500, next.length >> 1);
+  // The stretch can begin before the last 20 ms, where the sound may have been louder.
+  const peak = [0, 0];
+  for (let i = 2 * (have - span); i < 2 * have; i += 1) peak[i & 1] = Math.max(peak[i & 1]!, Math.abs(history[i]!));
   for (let i = 0; i < missing + blend; i += 1) {
     const level = Math.max(0, 1 - i / fade);
     const from = 2 * (have - lag + (i % lag));
     for (let c = 0; c < 2; c += 1) {
-      const value = history[from + c]! * level;
+      const value = Math.max(-peak[c]!, Math.min(peak[c]!, history[from + c]!)) * level;
       if (i < missing) {
         fill[2 * i + c] = Math.round(value);
       } else {

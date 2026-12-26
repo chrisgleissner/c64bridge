@@ -79,7 +79,8 @@ test("a give-back that fails is reported by capture_sequence", () => withDevice(
 
 for (const [name, answer] of [["an error", FAILED], ["no answer", "none"]]) {
   test(`auto reports a wired stop that gets ${name}, and the wired stream does not stay`, () => withDevice({ wiredArrives: false }, async ({ call, wifi, receivers }) => {
-    let failures = 1;
+    // One failure is made good by the second attempt.
+    let failures = typeof answer === "object" ? 2 : 1;
     wifi.stopAnswer = (_stream, link) => (link === "ethernet" && failures-- > 0 ? answer : "ok");
     const captured = await call(...CAPTURE.audio);
     assert.equal(captured.error, null, captured.error);
@@ -114,6 +115,9 @@ for (const [name, answer] of [["an error", FAILED], ["no answer", "none"]]) {
 test("a session whose stop fails is no other receiver for the next capture, and nothing goes to its closed port", () => withDevice(WIFI_ONLY, async ({ call, wifi, dir }) => {
   let failures = 1;
   wifi.stopAnswer = () => (failures-- > 0 ? FAILED : "ok");
+  const repeated = await call("c64_graphics", { op: "capture_sequence", frames: 3, outputDir: path.join(dir, "once") });
+  assert.deepEqual([repeated.error, repeated.data.warnings, wifi.streams.video], [null, undefined, null], "a stop that fails once is tried again");
+  failures = 2;
   const sequence = await call("c64_graphics", { op: "capture_sequence", frames: 3, outputDir: path.join(dir, "a") });
   assert.match(sequence.data.warnings.join(" "), /could not be stopped/);
   const closed = wifi.streams.video.receiver;
@@ -282,6 +286,37 @@ for (const [stream, tool, args] of [
     assert.deepEqual(receivers(stream), { wired: null, wifi: null });
   }));
 }
+
+test("[A:TOOL-766p] a device that gave the list and then has none is not taken for older firmware, unless its version changed", async () => {
+  const mock = await startMockC64Server({ wifiStreams: true });
+  let listed = true;
+  let version = "3.16";
+  const requests = [];
+  const proxy = http.createServer(async (request, response) => {
+    requests.push(request.url.replace(/\?.*/, ""));
+    const json = (status, body) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    if (request.url === "/v1/info") return json(200, { product: "Ultimate 64", firmware_version: version, errors: [] });
+    if (request.url === "/v1/streams" && !listed) return json(404, { errors: ["Not found"] });
+    const answer = await fetch(mock.baseUrl + request.url, { method: request.method });
+    response.writeHead(answer.status, { "Content-Type": answer.headers.get("content-type") ?? "application/json" }).end(Buffer.from(await answer.arrayBuffer()));
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const client = new C64Client(`http://127.0.0.1:${proxy.address().port}`);
+  try {
+    await client.captureSamples({ count: 384 });
+    listed = false;
+    requests.length = 0;
+    for (let i = 0; i < 2; i += 1) await assert.rejects(() => client.captureSamples({ count: 384 }), /it gave the list before/);
+    assert.ok(!requests.some((url) => url.includes(":start")), String(requests));
+    version = "3.14";
+    await client.captureSamples({ count: 384 });
+    assert.ok(requests.includes("/v1/streams/audio:start"));
+  } finally {
+    proxy.closeAllConnections();
+    proxy.close();
+    await mock.close();
+  }
+});
 
 test("[A:TOOL-766i] a call that is missing is asked once, and again after the device was away or got other firmware", async () => {
   const mock = await startMockC64Server();
