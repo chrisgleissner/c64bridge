@@ -247,7 +247,7 @@ export async function lostStreamText(device: StreamDevice, stream: StreamKind, l
   const entry = entryOf(running, stream, link);
   if (!entry) return `The device does not send the ${stream} stream over ${INTERFACE_NAMES[link]} any more: another client or its menu stopped it, or the connection went down.`;
   if (entry.receiver === streamRecord(stream, link)?.receiver) return undefined;
-  return `${redirectedText(entry)}`;
+  return redirectedText(entry);
 }
 
 /** Longest wait for a device that gave no answer; the HTTP client sends nothing for 3 s after a request without one. */
@@ -481,7 +481,7 @@ function inUseText(users: readonly RunningStream[], stream: StreamKind): string 
 function endThemText(users: readonly RunningStream[]): string {
   const left = users.filter((entry) => isLocal(entry.receiver) && !isOwn(entry));
   return `C64 Bridge interrupts no stream in use. End it in the program that receives it, or in the Streams menu of the C64${users.some(isOwn) ? ", or with c64_stream stop" : ""}. The person who runs C64 Bridge can allow it to replace a stream with ${TAKEOVER_VARIABLE}=1.`
-    + (left.length > 0 ? ` ${left.map((entry) => entry.receiver).join(" and ")} is an address of this computer, so the stream may be a leftover of a program that was ended.` : "");
+    + (left.length > 0 ? ` ${[...new Set(left.map((entry) => entry.receiver.split(":")[0]))].join(" and ")} is an address of this computer, so the stream may be a leftover of a program that was ended.` : "");
 }
 
 interface Started {
@@ -513,7 +513,7 @@ async function startRecorded(
   let record = rememberStream({ stream, interface: link, target, receiver, options, user: request.user === true, state: "starting", session: request.session, before });
   request.onAttempt?.(link, options.sampleRate ?? 48000);
   const failed = await attempt(request.start, stream, target, run);
-  const listed = failed ? (failed.unsent || (failed.noEffect && !before) ? null : await listPatiently(device)) : await listPatiently(device);
+  const listed = failed && (failed.unsent || (failed.noEffect && !before)) ? null : await listPatiently(device);
   const entry = entryOf(listed, stream, link);
   if (!failed) {
     // The device resolves a host name for itself, perhaps to another address.

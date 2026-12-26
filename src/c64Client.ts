@@ -2316,11 +2316,10 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       return await this.withStreamNotes(stream, undefined, async () => {
-        const listed = await listRunningStreams(facade, link === "wifi");
-        if (!listed) return this.stopUnlistedStream(facade, stream, link);
+        if (!(await listRunningStreams(facade, link === "wifi"))) return this.stopUnlistedStream(facade, stream, link);
         if (stream === "video") await this.stopC64uVideoCaptureSession(false);
         await this.settle(facade, stream);
-        const outcomes = await stopStreams(facade, stream, listed, link, target);
+        const outcomes = await stopStreams(facade, stream, (await listRunningStreams(facade)) ?? [], link, target);
         const failed = outcomes.find((outcome) => outcome.result === "failed");
         return {
           success: !failed,

@@ -156,6 +156,15 @@ test("[A:TOOL-766c] a capture leaves the stream that the user started with c64_s
   assert.deepEqual(receivers("audio"), { ethernet: "127.0.0.1:19", wifi: "127.0.0.1:29" });
 }));
 
+test("stop ends the stream that a capture could not stop, and does not call it a stream of somebody else", () => withDevice(async ({ call, state, receivers }) => {
+  state.wifiStreams.stopAnswer = () => ({ status: 503, text: "Busy" });
+  assert.match((await call(CAPTURE.audio[0], { ...CAPTURE.audio[1], interface: "wifi" })).text, /could not be stopped/);
+  state.wifiStreams.stopAnswer = () => "ok";
+  const { text } = await call("c64_stream", { op: "stop", stream: "audio" });
+  assert.ok(!/did not start|left running/.test(text), text);
+  assert.equal(receivers("audio").wifi, null);
+}));
+
 test("a second start by the user moves the user's own stream and no other", () => withDevice(async ({ call, receivers }) => {
   await call("c64_stream", { op: "start", stream: "audio", target: "127.0.0.1:19", interface: "wifi" });
   assert.equal((await call("c64_stream", { op: "start", stream: "audio", target: "127.0.0.1:29", interface: "wifi" })).failed, false);

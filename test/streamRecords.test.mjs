@@ -259,7 +259,7 @@ test("[A:TOOL-766h] a stream that a killed server left is refused with a hint, a
     const left = receivers(stream).wifi;
     child.kill("SIGKILL");
     await exited;
-    assert.match((await call(...CAPTURE.audio)).error, new RegExp(`${left} is an address of this computer, so the stream may be a leftover of a program that was ended`));
+    assert.match((await call(...CAPTURE.audio)).error, new RegExp(`goes to ${left}.*127\\.0\\.0\\.1 is an address of this computer, so the stream may be a leftover of a program that was ended`));
     assert.equal(receivers(stream).wifi, left);
     assert.ok(!fs.existsSync(path.join(stateDir, "streams")), "no file is written");
     assert.match((await call("c64_stream", { op: "stop", stream, target: left })).text, new RegExp(`went to ${left} and was stopped`));
