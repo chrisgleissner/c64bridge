@@ -242,7 +242,7 @@ try {
       if (!/Error - cycle limit reached\./.test(viceLog)) {
         throw new Error(`VICE did not reach its requested cycle limit (status ${captured.status ?? "null"}, signal ${captured.signal ?? "none"}; ${executable} ${args.join(" ")}): ${viceLog.trim()}`);
       }
-      if (!/AUTOSTART: Starting program\./.test(viceLog)) throw new Error("VICE reached the cycle limit without starting the PRG");
+      if (!/autostart: Starting program\./i.test(viceLog)) throw new Error("VICE reached the cycle limit without starting the PRG");
       if ((viceLog.match(/reSID: MOS8580/g) ?? []).length < 2) throw new Error("VICE did not confirm both configured SIDs are MOS8580");
       if (/Sound buffer overflow/i.test(viceLog)) throw new Error("VICE reported a sound buffer overflow; capture is incomplete");
       if (!fs.existsSync(rawWav)) throw new Error(`VICE produced no WAV for ${name}: ${(captured.stderr || captured.stdout).trim()}`);
