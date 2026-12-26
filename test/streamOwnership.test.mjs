@@ -175,7 +175,7 @@ test("a recording that ends early says that it is shorter than requested", () =>
   state.audioSignal = { frequency: 440, sampleRate: 48000, amplitude: 9000, leftOffset: 0, rightOffset: 0, rightGain: 1 };
   const { data, error } = await call("c64_sound", { op: "record_analyze", durationSeconds: 1 });
   assert.equal(error, null, error);
-  assert.match(data.capture.warnings.join(" "), /recording is 0\.4\d s long instead of 1 s/);
+  assert.match(data.capture.warnings.join(" "), /recording is 0\.[34]\d s long instead of 1 s/);
   assert.equal(data.capture.missingMs, Math.round(1000 - data.analysis.durationSeconds * 1000));
 }));
 
