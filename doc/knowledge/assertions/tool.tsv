@@ -468,6 +468,7 @@ TOOL-766l	test	bridge	test:test/requestSentOnce.test.mjs	2026-12-26
 TOOL-766m	test	bridge	test:test/soundSafety.test.mjs	2026-12-26	
 TOOL-766n	test	bridge	test:test/soundSafety.test.mjs	2026-12-26	
 TOOL-766o	test	bridge	test:test/soundSafety.test.mjs	2026-12-26	
+TOOL-766q	test	bridge	test:test/soundSafety.test.mjs	2026-12-26	
 TOOL-766p	test	bridge	test:test/streamRecords.test.mjs	2026-12-26	
 TOOL-767	design	c64u,u64,u64e2	src:BRIDGE:src/streamCapture.ts:47 ; see:test/hard06AudioCaptureTimeout.test.mjs ; see:test/captureListenFirst.test.mjs ; see:test/hard06VideoFrameAssembly.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-768	unverified	c64u,u64,u64e2	src:BRIDGE:src/streamCapture.ts:47 ; see:test/hard06AudioCaptureTimeout.test.mjs ; see:test/captureListenFirst.test.mjs ; see:test/hard06VideoFrameAssembly.test.mjs	2026-12-03	environment-dependent; stated as often, not as a rule; not verified on those environments
