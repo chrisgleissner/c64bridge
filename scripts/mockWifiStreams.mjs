@@ -206,6 +206,8 @@ export function createWifiState(options = {}) {
   return {
     ethernet: true, wifi: true, wiredArrives: true, fpga: true, lines: PICTURE_LINES, screenshot: true,
     drop: () => false, mangle: (_stream, packet) => packet, streams: { video: null, audio: null },
+    // What a start answers after the firmware stopped the running stream: "ok", an error {status, text}, or "none" (it runs, the answer is lost).
+    startAnswer: () => "ok",
     ...(options === true ? {} : options),
   };
 }
@@ -281,9 +283,15 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
     const target = parseTarget(params.get("ip"), stream === "video" ? 11000 : 11001);
     const octet = Number(target.host.split(".")[0]);
     if (octet >= 224) return error(res, 400, SINGLE_HOST);
+    // The firmware stops the running stream before it starts the new one, and can fail in between.
+    stop(stream);
+    wifi.streams[stream] = null;
+    const answer = wifi.startAnswer(stream, params.get("ip"));
+    if (typeof answer === "object") return error(res, answer.status, answer.text);
     wifi.streams[stream] = { receiver: `${target.host}:${target.port}`, ...options };
     state.streamActionLog.push({ action: "start_wifi", stream, target: params.get("ip"), query: params.toString() });
     emit(stream, target, options);
+    if (answer === "none") { res.destroy(); return true; }
     sendJson(res, { errors: [] });
     return true;
   }
@@ -309,6 +317,10 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
     });
   }
 
+  if (state.wifiStreams) {
+    /** What another client does: the stream goes to `receiver` from now on. */
+    state.wifiStreams.redirect = (stream, receiver, options) => { stop(stream); state.wifiStreams.streams[stream] = { receiver, ...options }; };
+  }
   return {
     stopAll() { stop("video"); stop("audio"); },
     /** Returns true when it answered the request. */

@@ -10,6 +10,7 @@ const entry = (stream, link, ip, more = {}) => ({ stream, interface: link, sourc
 function device(options = {}) {
   const calls = [];
   const running = options.running ?? [];
+  const drop = (stream, link) => { const at = running.findIndex((e) => e.stream === stream && e.interface === link); if (at >= 0) running.splice(at, 1); };
   const run = async (name, outcome, onSuccess) => {
     calls.push(name);
     if (outcome instanceof Error) throw outcome;
@@ -21,11 +22,11 @@ function device(options = {}) {
     calls,
     running,
     async streamStart(stream, target, opts) { return run(`start ${stream} ${target}${opts ? ` ${JSON.stringify(opts)}` : ""}`, options.wired, () => running.push(entry(stream, "ethernet", target))); },
-    async streamStop(stream) { return run(`stop ${stream}`); },
+    async streamStop(stream) { return run(`stop ${stream}`, undefined, () => drop(stream, "ethernet")); },
     ...(options.old ? {} : {
       async streamsList() { if (options.list instanceof Error) throw options.list; return { streams: running, errors: [] }; },
-      async streamStartWifi(stream, target, opts) { return run(`start_wifi ${stream} ${target} ${JSON.stringify(opts)}`, options.wifi, () => running.push(entry(stream, "wifi", target))); },
-      async streamStopWifi(stream) { return run(`stop_wifi ${stream}`); },
+      async streamStartWifi(stream, target, opts) { return run(`start_wifi ${stream} ${target} ${JSON.stringify(opts)}`, options.wifi, () => { drop(stream, "wifi"); running.push(entry(stream, "wifi", target)); }); },
+      async streamStopWifi(stream) { return run(`stop_wifi ${stream}`, undefined, () => drop(stream, "wifi")); },
     }),
   };
 }
@@ -147,11 +148,11 @@ test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on req
 
   const taken = await open(device({ running: running() }), { options: { interface: "wifi", takeOver: true } });
   assert.match(taken.notes[0], /went to 10\.0\.0\.7:11000 and was redirected/);
-  assert.deepEqual([taken.displaced.receiver, taken.displaced.frameInterval, taken.displaced.palette], ["10.0.0.7:11000", 2, true]);
+  assert.deepEqual([taken.replaced.receiver, taken.replaced.frameInterval, taken.replaced.palette], ["10.0.0.7:11000", 2, true]);
 
   const own = await open(device({ running: running() }), { options: { interface: "wifi" }, ownReceivers: ["10.0.0.7:11000"] });
   assert.deepEqual(own.notes, []);
-  assert.equal(own.displaced, undefined);
+  assert.equal(own.replaced.receiver, "10.0.0.7:11000");
 });
 
 test("a stream that was taken over goes back when no packet arrives here", async () => {

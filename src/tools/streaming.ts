@@ -9,7 +9,7 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 
-import type { StreamInterface, StreamKind } from "../streamLink.js";
+import type { RunningStream, StreamInterface, StreamKind } from "../streamLink.js";
 import { linkResult, soundStreamProperties, streamOptionsOf, videoStreamProperties } from "./streamArgs.js";
 
 const streamIdentifierSchema = stringSchema({
@@ -183,14 +183,20 @@ export const streamingModule = defineToolModule({
             });
           }
 
-          const { stillRunning, interfaces } = result;
+          const { stillRunning, interfaces, takenOver, stopped } = result;
+          const over = (entry: RunningStream) => `The ${entry.stream} stream over ${INTERFACE_NAMES[entry.interface]}`;
+          const done = takenOver
+            ? `${over(takenOver)} goes to ${takenOver.receiver}, because another client redirected it, so it was left running; repeat with interface "${takenOver.interface}" to stop it.`
+            : `Stream ${parsed.stream} stop requested.${stopped ? ` ${over(stopped)} went to ${stopped.receiver}.` : ""}`;
           const rest = stillRunning
             ? ` The ${stillRunning.stream} stream over ${INTERFACE_NAMES[stillRunning.interface]} toward ${stillRunning.receiver} still runs; interface "${stillRunning.interface}" stops it.`
             : "";
-          return textResult(`Stream ${parsed.stream} stop requested.${rest}`, {
+          return textResult(`${done}${rest}`, {
             success: true,
             stream: parsed.stream,
             ...(interfaces ? { interfaces } : {}),
+            ...(takenOver ? { takenOver } : {}),
+            ...(stopped ? { stopped } : {}),
             ...(stillRunning ? { stillRunning } : {}),
             details: toRecord(result.details) ?? null,
           });

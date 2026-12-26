@@ -82,10 +82,12 @@ export interface AnalysisResult {
   };
   /** How the sound came from the Ultimate: interface, format and, over Wi-Fi, what was lost and filled. */
   capture?: {
-    interface: "ethernet" | "wifi";
-    streamFormat: string;
+    interface?: "ethernet" | "wifi";
+    streamFormat?: string;
     packetsLost?: number;
     filledMs?: number;
+    /** Sound at the end that did not come. */
+    missingMs?: number;
     warnings?: readonly string[];
     [key: string]: unknown;
   };

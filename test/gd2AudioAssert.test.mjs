@@ -145,7 +145,7 @@ test("analyzeCapturedAudio of an empty capture is inactive with level 0", () => 
 });
 
 test("clicksMax fails as not measurable when lost sound was filled; level and activity still count", () => {
-  const samples = Float32Array.from({ length: 4800 }, (_, n) => 0.5 * Math.sin(n / 10));
+  const samples = Float32Array.from({ length: 9600 }, (_, n) => 0.5 * Math.sin(n / 10));
   const filled = analyzeCapturedAudio({ samples, sampleRate: 48000, filledMs: 8 });
   assert.equal(filled.clicks, undefined);
   const verdict = judgeAudio({ clicksMax: 5 }, filled);
@@ -153,4 +153,23 @@ test("clicksMax fails as not measurable when lost sound was filled; level and ac
   assert.match(verdict.observed.unmeasurable[0], /lost over Wi-Fi/);
   assert.equal(judgeAudio({ active: true, levelMin: 40 }, filled).passed, true);
   assert.equal(judgeAudio({ clicksMax: 5 }, analyzeCapturedAudio({ samples, sampleRate: 48000 })).passed, true);
+});
+
+test("sound that was not seen proves nothing when much of the capture was lost", () => {
+  const quiet = new Float32Array(12_000);
+  const loud = Float32Array.from({ length: 12_000 }, (_, n) => 0.5 * Math.sin(n / 10));
+  const judge = (expectation, samples, filledMs) => judgeAudio(expectation, analyzeCapturedAudio({ samples, sampleRate: 48000, filledMs }));
+  // 242 of 250 ms are a fill
+  for (const expectation of [{ active: false }, { active: true }, { levelMin: 40 }]) {
+    const verdict = judge(expectation, quiet, 242);
+    assert.equal(verdict.passed, false, JSON.stringify(expectation));
+    assert.match(verdict.observed.unmeasurable[0], /97 % of the sound was lost over Wi-Fi/);
+  }
+  // the fill repeats sound of the C64, so what is heard was played
+  assert.equal(judge({ active: true, levelMin: 40 }, loud, 242).passed, true);
+  const played = judge({ active: false }, loud, 242);
+  assert.deepEqual([played.passed, played.observed.unmeasurable], [false, undefined]);
+  // one lost packet in 250 ms is no reason to refuse
+  assert.equal(judge({ active: false }, quiet, 8).passed, true);
+  assert.equal(judge({ levelMin: 40 }, quiet, 8).observed.unmeasurable, undefined);
 });
