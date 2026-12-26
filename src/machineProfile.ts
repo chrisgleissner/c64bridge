@@ -33,7 +33,7 @@ export interface ProfilePlan { readonly settings: ProfileSettings; readonly unsu
 /** Speeds the firmware offers; Ultimate 64 / Elite lack 64, Elite II and C64 Ultimate lack 5. Checked against the device when it reports its values. */
 const TURBO_MHZ = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48, 64];
 const REU_SIZES_MB = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
-const MAX_SIDS = 8;
+const MAX_SIDS = 10;
 
 export const U64_STORES = ["U64 Specific Settings", "C64U Specific Settings"] as const;
 export const CARTRIDGE_STORE = "C64 and Cartridge Settings";
@@ -196,7 +196,7 @@ export function planViceProfile(profile: MachineProfile): ProfilePlan {
       const first = models[0]!.model!;
       items.SidModel = first === "6581" ? 0 : 1;
       if (models.some((sid) => sid.model !== first)) {
-        unsupported.push({ item: "sids model", reason: `VICE has one SidModel for all SIDs; ${first} is applied to all` });
+        unsupported.push({ item: "sids model", reason: `C64 Bridge sets one VICE SidModel for all SIDs; ${first} is applied to all` });
       }
     }
   }
@@ -350,7 +350,8 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
   }
   if (missing.length > 0) {
     discard();
-    throw new ToolExecutionError(`The machine profile was not applied and no setting was changed: the current value of these settings could not be read, so they could not be restored: ${missing.join("; ")}`, {
+    const needs = missing.some((item) => /Sid(9|10)AddressStart/.test(item)) ? `${profile.sids!.length} SIDs need VICE 3.11 or later; this VICE supports at most 8. ` : "";
+    throw new ToolExecutionError(`${needs}The machine profile was not applied and no setting was changed: the current value of these settings could not be read, so they could not be restored: ${missing.join("; ")}`, {
       details: { unreadable: missing },
     });
   }

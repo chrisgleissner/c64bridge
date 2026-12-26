@@ -357,10 +357,8 @@ export const tools: ToolDefinition[] = [
         }
 
         if (preset.key === "wall_of_sid") {
-          if (requestedBackends.includes("vice")) {
-            throw new ToolExecutionError("wall_of_sid has nine SIDs and VICE supports at most 8; play it on an Ultimate with configure: true and a fitted SID in socket 1.");
-          }
-          if (!parsed.configure) {
+          // VICE playback sets the SID map itself; an Ultimate needs configure.
+          if (!parsed.configure && requestedBackends.some((backend) => backend !== "vice")) {
             throw new ToolExecutionError("wall_of_sid requires configure: true and a fitted SID in socket 1.");
           }
         }
