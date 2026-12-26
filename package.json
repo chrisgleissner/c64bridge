@@ -89,11 +89,11 @@
     "axios": "^1.22.0",
     "basic-ftp": "^6.2.6",
     "jimp": "^1.6.1",
-    "libsidplayfp-wasm": "1.1.1",
+    "libsidplayfp-wasm": "1.3.0",
     "meyda": "5.6.2",
     "omggif": "1.0.10",
     "pitchfinder": "^2.3.4",
-    "sidwave": "^0.14.1",
+    "sidwave": "^0.15.0",
     "yaml": "^2.9.0",
     "zod": "^4.6.6"
   },

@@ -97,9 +97,8 @@ These rules are checked by the compiler. Each names the error it reports.
     `the player needs up to 19285 cycles per call at speed 8 (1819 available at 1 MHz PAL); use cpu: turbo for a CPU speed of at least 11 MHz`.
 11. The program ends below `$D000`:
     `the compiled voice streams would end past the $D000 limit (about 50 KB); shorten the timeline or use longer note lengths`.
-12. The Ultimate Audio sampler and more than three SIDs need PRG output. A PSID is refused with
-    `the Ultimate Audio sampler needs PRG or game output: ...` or
-    `PSID supports at most 3 SID chips; use PRG output for more than 3 SIDs`.
+12. The Ultimate Audio sampler needs PRG output. A SID file is refused with
+    `the Ultimate Audio sampler needs PRG or game output: ...`.
 
 ## Glossary
 
@@ -659,7 +658,7 @@ voices.
 | --- | --- | --- | --- |
 | `id` | text | required | Name used by voice `sid`, `center`, layouts and section maps. |
 | `address` | `"$D400"` to `"$D7E0"`, and since 1.8 `"$DE00"` to `"$DFE0"`, in steps of `$20` | required | Base address. |
-| `model` | `"6581"`, `"8580"` | none | Chip model; needed for cutoffs in Hz; written to the PSID header. |
+| `model` | `"6581"`, `"8580"` | none | Chip model; needed for cutoffs in Hz; written to the PSID header, see [SID files with many SIDs](#sid-files-with-many-sids). |
 | `volume` | 0..15 | 15 | Chip volume. |
 | `pan` | `Center`, `Left 1`..`Left 5`, `Right 1`..`Right 5` | none | Ultimate mixer pan; the parts of one UltiSID must agree. |
 | `filter` | mapping | none | [Filter](#filter) of this SID. |
@@ -1468,6 +1467,22 @@ voices:
 timeline: [{ bars: 1, layers: { v1: a } }]
 ```
 
+### SID files with many SIDs
+
+SID file version 5 holds up to 10 SIDs of a score, but less detail than the score does. The compiler keeps what it can,
+chooses the closest version of the rest, always in the same way, and names it in a warning:
+
+| Score | Version 5 file | Warning and choice |
+| --- | --- | --- |
+| Any address per SID | Seven address layouts that begin at `$D400` | `SID-ADDRESS`: SIDs move to other addresses, `$20` apart if no layout fits. Their notes stay the same. `--sid-layout 0` to `6` |
+| `pan` in eleven steps per SID | Left, centre or right, in fixed patterns | `SID-PAN`: a SID moves to another address if that keeps its side, else its side changes. `--sid-pan lcr/group` |
+| `model` per SID | One model for all | `SID-MODEL`: the most common model, or the first one when both are equally common. `--sid-model 8580` |
+
+`--sid-version 5` writes version 5 for up to three SIDs as well, for example to keep `pan`, which versions 2 to 4 do not
+hold. `--strict` fails instead of leaving something out. In a program, `compileSidwaveBytes` takes the same choices in
+`sid`, and its summary has the addresses and warnings in `sidExport`. A player must know version 5; the PRG plays
+without that and keeps every address and model.
+
 ## Output formats and limits
 
 **c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset in three cases: BASIC is idle at `READY.`; the SIDWave player owns the IRQ and the keyboard queue is idle; or an unmanaged SIDWave IRQ stub is installed, the NMI vector is `$FE47`, and the keyboard queue is idle. <!-- A:SWV-261 -->
@@ -1502,13 +1517,13 @@ The tables below describe the command line.
 | Output | Command | Notes |
 | --- | --- | --- |
 | PRG | `sidwave compile song.yaml -o song.prg` | `10 SYS2061`. Detects PAL or NTSC, plays from a CIA 1 timer interrupt and returns to BASIC with BASIC memory moved behind the player. Supports everything in this document. |
-| PSID | `-o song.sid` | Init `$0810`, play `$0813`. PSID v2 for one SID, v3 for two, v4 for three; the first SID must be at `$D400`. Speed above 1 sets the CIA timer flag. A score with digis becomes an RSID. No sampler, at most 3 SIDs. |
+| PSID | `-o song.sid` | Init `$0810`, play `$0813`. Version 2 for one SID, 3 for two, 4 for three; [version 5](#sid-files-with-many-sids) for more, or without a SID at `$D400`. Speed above 1 sets the CIA timer flag. A score with digis becomes an RSID. No sampler. |
 | Game build | `--target game --origin <addr>` | Player at any origin with `init`, `play`, `stop` and `sfx` entries, symbol files and a contract. See the [README](../../README.md#using-the-player-in-a-game). |
 
 | Limit | Value |
 | --- | --- |
 | Program end | below `$D000` (about 50 KB) |
-| SIDs, voices | 10 SIDs and 30 voices in a PRG; 3 SIDs in a PSID |
+| SIDs, voices | 10 SIDs and 30 voices in a PRG or a version 5 SID file; 3 SIDs in a version 4 SID file |
 | Bars | 4096 per song |
 | Compiled instruments | 481 distinct voice/pattern/effect combinations in 1.8, 255 in 1.7. In 1.8, combinations that differ only in the hard restart count once. An instrument behind the first 225 costs up to 630 more cycles in the call that selects it. |
 | Table steps | 255 per table kind after copying references |

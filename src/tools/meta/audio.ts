@@ -1,8 +1,8 @@
 import { switchBackendChecked } from "../backendSwitch.js";
 import { SIDWAVE_EXAMPLES, SIDWAVE_EXAMPLES_URI, readSidwaveExample, type SidwaveExampleName } from "sidwave/examples";
-import { cancelGeneratedSidPlayback, playbackSetupWarnings, startCompiledSidwave } from "../audio.js";
+import { cancelGeneratedSidPlayback, compileSidwaveForPlayback, playbackSetupWarnings, startCompiledSidwave } from "../audio.js";
 import { clearViceSymbols } from "../translation/symbolRegistry.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, validateSidwavePsidMap } from "sidwave/compiler";
+import { compileSidwaveToPrg } from "sidwave/compiler";
 import { parseSidwave } from "sidwave/sidwave";
 import { hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../../sidwaveHost.js";
 import { noAudioMeasurement, recordAndAnalyzeAudio } from "../../audio/record_and_analyze_audio.js";
@@ -511,9 +511,8 @@ export const tools: ToolDefinition[] = [
         const silenceWaitMs = parsed.silenceWaitMs ?? DEFAULT_SILENCE_WAIT_MS;
         const expectedSidwave = normalizeSidwaveInput(parsed.expectedSidwave ?? parsed.sidwave ?? parsed.cpg);
 
-        const document = parseSidwave(source, hostSidwaveReadOptionsFor());
-        if (format === "sid") validateSidwavePsidMap(document);
-        const compiled = compileSidwaveToPrg(document);
+        const score = parseSidwave(source, hostSidwaveReadOptionsFor());
+        const { document, compiled, sid, warnings: compileWarnings } = compileSidwaveForPlayback(score, format);
 
         const analyzer = resolveAnalyzer(context);
         // Without an audio capture backend the score is still compiled and played; the analysis is skipped and said so.
@@ -541,7 +540,6 @@ export const tools: ToolDefinition[] = [
         const playbackMethod = format === "sid" ? "sidplay_attachment" : "run_prg";
         let playbackDetails: Record<string, unknown> | null = null;
 
-        const sid = format === "sid" ? compileSidwaveToSid(document, compiled.prg).sid : undefined;
         await cancelGeneratedSidPlayback(context.client);
         const playback = await startCompiledSidwave(context.client, document, compiled, platform, { configure: parsed.configure, sid });
         if (!playback.success) {
@@ -551,7 +549,7 @@ export const tools: ToolDefinition[] = [
         }
         clearViceSymbols();
         playbackDetails = normaliseDetails(playback.details);
-        const compilationWarnings = [...compiled.warnings, ...playbackSetupWarnings(document, platform, parsed.configure)];
+        const compilationWarnings = [...compileWarnings, ...playbackSetupWarnings(document, platform, parsed.configure)];
 
         const playedWithoutMeasurement = (verification: NoAudioMeasurement) =>
           jsonResult({

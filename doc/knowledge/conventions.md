@@ -173,7 +173,7 @@ test must fail for the historical or plausible wrong value; show this with a
 negative case or a contradictory fixture where the oracle is a table.
 
 Limit: the extracts of pinned sources in `test/fixtures/knowledge/` (for
-example `sound/resid-vice-3.10.json`, `psid-libsidplayfp-3.1.1.json` and the
+example `sound/resid-vice-3.10.json`, `psid-libsidplayfp-3.3.0.json` and the
 U2 route table) are compared with the source only where the source is present;
 the tests that re-extract them skip otherwise, and CI does not fetch those
 sources. In CI such a fixture is a recorded oracle that nothing re-derives,

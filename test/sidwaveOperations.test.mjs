@@ -199,6 +199,31 @@ test("compile writes PRG and SID files and reports the active backend", async ()
   assert.equal(fs.readFileSync(own, "utf8"), SCORE);
 });
 
+test("SID export remaps a four-SID score and returns the export warning", async () => {
+  const sidwave = SCORE.replace("voices:", `sids:
+  - { id: sid1, address: "$D420" }
+  - { id: sid2, address: "$D460" }
+  - { id: sid3, address: "$D4A0" }
+  - { id: sid4, address: "$D500" }
+voices:`);
+  const outputPath = at("four.sid");
+  const args = { sidwave, output: "sid", outputPath };
+  const ctx = machine();
+  const exported = await toolRegistry.invoke("c64_sidwave", { ...args, op: "compile" }, ctx);
+  assert.notEqual(exported.isError, true, exported.content[0].text);
+  assert.equal(exported.structuredContent.data.sidExport.sids.length, 4);
+  const sid = fs.readFileSync(outputPath);
+  assert.equal(sid.readUInt16BE(4), 5);
+  assert.equal(sid[0x7a] & 0xf, 4);
+  assert.ok(exported.structuredContent.data.warnings.some((warning) => warning.startsWith("SID-ADDRESS:")));
+
+  const preview = await ok({ ...args, op: "compile_play", dryRun: true, outputPath: at("preview.sid") });
+  assert.deepEqual(fs.readFileSync(preview.outputPath), sid);
+  assert.ok(preview.warnings.some((warning) => warning.startsWith("SID-ADDRESS:")));
+
+  await rejected({ ...args, op: "compile_play", outputPath: at("played.sid") }, /cannot play a SID file of version 5/, machine({ platform: "c64u" }));
+});
+
 test("compile says whether the song repeats, and returns the arrangement and the lint entries", async () => {
   const jingle = SCORE.replace("- { bars: 1, layers: { v1: main } }", "- { bars: 2, layers: { v1: main } }\nend: { hold_beats: 2, release: true }");
   assert.notEqual(jingle, SCORE);
