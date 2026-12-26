@@ -4,9 +4,9 @@ import dgram from "node:dgram";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
-import { PLAIN_SOUND_BYTES, SoundGate, readSoundPacket } from "../src/soundGate.js";
+import { SoundGate, readSoundPacket } from "../src/soundGate.js";
 import { forgetUserStream } from "../src/streamTargets.js";
-import { WifiSoundRecorder, fillSoundGap } from "../src/wifiStream.js";
+import { PLAIN_SOUND_BYTES, WifiSoundRecorder, fillSoundGap } from "../src/wifiStream.js";
 import { encodePicture, encodeSound, encodeSoundBlock, mockPicture, picturePackets } from "../scripts/mockWifiStreams.mjs";
 
 const PEAK = 300;
@@ -119,14 +119,37 @@ const quiet = ({ result }, limit = PEAK) => {
   return result;
 };
 
-test("the packets of this test are loud when they are read in the format of the other link", () => {
+test("only Ethernet reads a packet of 770 bytes", () => {
   assert.ok(loudest(readSoundPacket(packed770, "ethernet").samples) > 20_000);
-  assert.equal(readSoundPacket(wiredPacket(0), "wifi"), null);
+  assert.equal(readSoundPacket(packed770, "wifi"), null);
+  assert.equal(readSoundPacket(packed771, "ethernet"), null);
+  assert.ok(readSoundPacket(packed771, "wifi"));
+});
+
+test("Ethernet packets do not look like an unknown Wi-Fi sound format", () => {
+  const gate = new SoundGate("wifi");
+  for (let number = 0; number < 16; number += 1) {
+    const packet = wiredPacket(number);
+    packet[2] = 0x20;
+    assert.deepEqual(gate.take(packet), []);
+  }
+  assert.equal(gate.unknownFormat, null);
+});
+
+test("two consecutive 770-byte junk packets do not start Ethernet sound", () => {
+  const gate = new SoundGate("ethernet");
+  for (const number of [9000, 9001]) {
+    assert.deepEqual(gate.take(numbered(Buffer.alloc(770, 0x7f), number)), []);
+  }
+  for (const number of [0, 1]) assert.deepEqual(gate.take(wiredPacket(number)), []);
+  const packets = gate.take(wiredPacket(2));
+  assert.deepEqual(packets.map((packet) => packet.number), [0, 1, 2]);
+  assert.equal(gate.rejected, 2);
 });
 
 const next = random(1);
 const wired = {
-  "late packets of the Wi-Fi link, also of exactly 770 bytes": (number) => [[WIFI_ADDRESS, numbered(packed770, number)], wiredPacket(number), [WIFI_ADDRESS, numbered(packed770, number + 1)], ...wifiPackets(number).map((packet) => [WIFI_ADDRESS, packet])],
+  "packed packets from the same address": (number) => [numbered(packed771, number), wiredPacket(number)],
   "packets of other lengths": (number) => [wiredPacket(number).subarray(0, 769), Buffer.concat([wiredPacket(number), Buffer.of(1)]), numbered(packed770, number).subarray(0, 768), wiredPacket(number), Buffer.alloc(3, 255)],
   "picture and debug packets": (number) => [numbered(picture, number), numbered(rawPicture, number), wiredPacket(number), numbered(Buffer.alloc(1444, 0xa7), number)],
   "random packets": (number) => [wiredPacket(number), ...Array.from({ length: number < 4 ? 0 : 20 }, (_, i) => { const packet = noise(next, i % 2 ? PLAIN_SOUND_BYTES : 3 + next(1_400)); return numbered(packet, number + 1_000 + next(60_000)); })],
@@ -140,7 +163,7 @@ for (const [name, packets] of Object.entries(wired)) {
 
 const wifi = {
   "late packets of the Ethernet link": (number) => [[WIRED_ADDRESS, numbered(wiredPacket(number, 20_000), number)], ...wifiPackets(number), [WIRED_ADDRESS, numbered(packed770, number + 1)]],
-  "plain packets": (number) => [numbered(wiredPacket(number, 20_000), number), ...wifiPackets(number)],
+  "plain packets from the same address": (number) => [wiredPacket(number, 20_000), ...wifiPackets(number)],
   "packets that were cut to 770 bytes or less": (number) => [numbered(encodeSoundBlock(pairs(384, 0, 25_000, 3_000), { mode: "stereo" }).packets[0], number).subarray(0, 770 - (number % 3)), ...wifiPackets(number)],
   "picture packets": (number) => [numbered(picture, number), ...wifiPackets(number)],
   "random packets": (number) => [...wifiPackets(number), ...Array.from({ length: 20 }, () => { const packet = noise(next, 4 + next(1_430)); packet[2] &= 7; packet[3] = 0; return numbered(packet, number + 1); })],
@@ -217,7 +240,7 @@ test("each start has its own port, and nothing of the start before is in the sou
 test("sound from an address that is not the one in the list is not used, and the error says why", async () => {
   for (const link of ["ethernet", "wifi"]) {
     await assert.rejects(() => capture({ address: "127.0.0.9", packets: (_link, number) => (link === "wifi" ? wifiPackets(number) : [wiredPacket(number)]), stream: { interface: link } }),
-      new RegExp(`came from ${link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS}, but the device sends this stream from 127\\.0\\.0\\.9.*proxy, NAT or a container`));
+      new RegExp(`Ignored sound packets from ${link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS}.*lists 127\\.0\\.0\\.9`));
   }
 });
 

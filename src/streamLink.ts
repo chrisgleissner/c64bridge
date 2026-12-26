@@ -171,7 +171,7 @@ export interface OpenStreamRequest {
   readonly start: StartRunner;
   /** Called before the start on firmware without the stream list. */
   readonly onUnlisted?: () => void;
-  /** Called before each start request. Packets that arrive afterwards have the format of that interface. */
+  /** Called before each start request with the selected interface and sample rate. */
   readonly onAttempt?: (link: StreamInterface, sampleRate: StreamSampleRate) => unknown;
   /**
    * Opens the port for a start and returns it as the target, so that no packet of an earlier start arrives there. `used` has the

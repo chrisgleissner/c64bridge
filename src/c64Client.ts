@@ -3438,8 +3438,7 @@ export class C64Client {
     // The address of the interface that sends the stream. Firmware without the list has one interface with streams.
     let source: string | null = null;
     let unlisted = false;
-    let strangers = 0;
-    let stranger = "";
+    let stranger: string | undefined;
     let chunks: Int16Array[] = [];
     let collectedPairs = 0;
     let samplePairs = pairsAt(48000);
@@ -3458,11 +3457,9 @@ export class C64Client {
       // The device sends a datagram of 2 bytes to learn the address of this host before it starts a stream.
       if (msg.length <= AUDIO_STREAM_HEADER_BYTES) return;
       const address = rinfo.address.replace(/^::ffff:/i, "");
-      // Until the address is known there is no sound.
+      // Accept sound only from the device.
       if (unlisted ? !acceptsSource(address) : address !== source) {
-        if (unlisted || source === null) return;
-        strangers += 1;
-        stranger = address;
+        if (source !== null) stranger = address;
         return;
       }
       datagramSeen = true;
@@ -3497,8 +3494,7 @@ export class C64Client {
       captureError = new DOMException("Audio capture was cancelled by the client", "AbortError");
       notifyCapture();
     };
-    // Every start has a port of its own, so that late packets of the start before it go nowhere. The address is not enough:
-    // both interfaces of a device can have the same one.
+    // Every start has its own port so late packets from earlier starts stay out of the capture.
     const closePort = () => {
       if (!socket) return;
       socket.off("message", onMessage);
@@ -3530,8 +3526,8 @@ export class C64Client {
         known.forEach(closeQuietly);
       }
     };
-    const strangePackets = () => (strangers > 0
-      ? `${strangers} packet(s) came from ${stranger}, but the device sends this stream from ${source}. A proxy, NAT or a container on the way can change the address. Their sound is not used, because the sender decides how it is read.`
+    const strangePackets = () => (stranger !== undefined
+      ? `Ignored sound packets from ${stranger}. The device lists ${source} as the source of this stream.`
       : gate.rejected > 0 ? `${gate.rejected} packet(s) arrived that cannot be read as sound of this stream, so none of them is used. ${WIFI_LOSS_HINT}` : undefined);
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -3551,7 +3547,7 @@ export class C64Client {
           wiredPacketsMissing = 0;
           gate = new SoundGate(link);
           source = null;
-          strangers = 0;
+          stranger = undefined;
           recorder = link === "wifi" ? new WifiSoundRecorder(samplePairs, sampleRate) : undefined;
         },
         onSource: (address) => { source = address; },

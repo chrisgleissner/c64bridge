@@ -1,13 +1,9 @@
 // The only way for sound of the Ultimate into a result, a file or an analysis. Bytes that are read in the wrong format are
-// loud noise, which can damage hearing. So a packet passes only when it comes from the interface that sends the stream, has
-// the format of that interface from its first to its last byte, and fits the packets around it. Everything else is left out,
-// counted, and treated as lost sound.
+// loud noise, which can damage hearing. The packet length separates the two links. A packet must match the selected link,
+// decode completely, and fit the packets around it.
 import type { StreamInterface } from "./streamLink.js";
-import { AUDIO_STREAM_HEADER_BYTES, parseAudioPacket } from "./streamCapture.js";
-import { decodeWifiSoundPacket, wifiSoundFormat, type WifiSoundPacket } from "./wifiStream.js";
-
-/** A packet over Ethernet has 192 stereo pairs after its number. */
-export const PLAIN_SOUND_BYTES = AUDIO_STREAM_HEADER_BYTES + 4 * 192;
+import { parseAudioPacket } from "./streamCapture.js";
+import { decodeWifiSoundPacket, PLAIN_SOUND_BYTES, wifiSoundFormat, type WifiSoundPacket } from "./wifiStream.js";
 
 /** Packets of one stream follow each other within this many numbers, also when some are lost. */
 const NEAR = 8;
@@ -31,22 +27,20 @@ export interface SoundPacket {
   readonly samples: Int16Array;
 }
 
-/**
- * Reads a packet in the format of `link`, or returns null when it is not completely in that format. The contents do not tell
- * the two formats apart, so the caller must know that `link` sent the packet.
- */
+/** Uses the packet length to select a decoder and drops packets of the other link. */
 export function readSoundPacket(data: Uint8Array, link: StreamInterface): SoundPacket | null {
-  if (link === "wifi") {
-    try {
-      const packed = decodeWifiSoundPacket(data);
-      return { number: packed.block, packed, samples: packed.samples };
-    } catch {
-      return null;
-    }
+  if (data.length === PLAIN_SOUND_BYTES) {
+    if (link !== "ethernet") return null;
+    const { sequence, samples } = parseAudioPacket(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+    return { number: sequence, samples };
   }
-  if (data.length !== PLAIN_SOUND_BYTES) return null;
-  const { sequence, samples } = parseAudioPacket(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-  return { number: sequence, samples };
+  if (link !== "wifi") return null;
+  try {
+    const packed = decodeWifiSoundPacket(data);
+    return { number: packed.block, packed, samples: packed.samples };
+  } catch {
+    return null;
+  }
 }
 
 /** Lets the packets of one stream through. There is a new gate for every start. */
@@ -71,7 +65,7 @@ export class SoundGate {
   /** Format number of a stream that this version cannot read, or null. */
   get unknownFormat(): number | null { return this.unknown && this.unknown.run >= UNKNOWN_FORMAT_RUN ? this.unknown.format : null; }
 
-  /** Takes a packet that the link of this gate sent. Returns the packets that are now known to be sound of the stream, in order. */
+  /** Returns the packets that are ready for the selected link, in order. */
   take(data: Uint8Array): SoundPacket[] {
     const packet = readSoundPacket(data, this.link);
     if (!packet) {
@@ -138,7 +132,7 @@ export class SoundGate {
   }
 
   private noteFormat(data: Uint8Array): void {
-    if (this.link !== "wifi" || data.length < 4) return;
+    if (this.link !== "wifi" || data.length === PLAIN_SOUND_BYTES || data.length < 4) return;
     const format = wifiSoundFormat(data);
     if (format === 0) return;
     const number = data[0]! | (data[1]! << 8);
