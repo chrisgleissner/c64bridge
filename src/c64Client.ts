@@ -3504,7 +3504,7 @@ export class C64Client {
       socket.off("message", onMessage);
       closeQuietly(socket);
     };
-    const openPort = async () => {
+    const openPort = async (used: readonly string[]) => {
       closePort();
       const open = async () => {
         socket = createSocket("udp4");
@@ -3513,12 +3513,12 @@ export class C64Client {
         await this.bindCaptureSocket(socket, bindAddress);
         return this.socketEndpoint(socket, bindAddress);
       };
-      // The system can give a port of an earlier capture again. It stays taken until there is another one.
+      // The system can give a port again that packets still go to. It stays taken until there is another one.
       const known: Socket[] = [];
       try {
         for (;;) {
           const endpoint = await open();
-          if (!this.soundEndpoints.includes(endpoint)) {
+          if (!this.soundEndpoints.includes(endpoint) && !used.includes(endpoint)) {
             this.soundEndpoints = [...this.soundEndpoints, endpoint].slice(-REMEMBERED_SOUND_PORTS);
             return endpoint;
           }

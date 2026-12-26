@@ -56,7 +56,7 @@ const rawPicture = (() => { const packet = Buffer.alloc(780, 0x9e); packet.write
  * A device with a real sender on each interface. `packets(link, number)` gives what is sent for one packet number: buffers from
  * the interface of the stream, or [address, buffer]. `before`: a capture on that link comes first, and its packets do not stop.
  */
-async function capture({ packets, listed = true, count = 384 * 40, address, encoding, before, ...options }) {
+async function capture({ packets, listed = true, count = 384 * 40, address, encoding, before, stream }) {
   const senders = {};
   for (const from of [WIRED_ADDRESS, WIFI_ADDRESS]) {
     senders[from] = dgram.createSocket("udp4");
@@ -73,10 +73,14 @@ async function capture({ packets, listed = true, count = 384 * 40, address, enco
     stopped = false;
     const own = link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS;
     void (async () => {
-      for (let number = 0; !stopped && (running.get(link) === target || sending.has(target)) && number < 4_000; number += 1) {
-        for (const each of packets(link, number)) {
-          const [from, data] = Array.isArray(each) ? each : [own, each];
-          senders[from].send(data, Number(port), host);
+      const from = performance.now();
+      for (let number = 0; !stopped && (running.get(link) === target || sending.has(target)) && number < 4_000;) {
+        // One number each millisecond, also when this computer is busy.
+        for (let left = 8; left > 0 && number <= performance.now() - from; left -= 1, number += 1) {
+          for (const each of packets(link, number)) {
+            const [address, data] = Array.isArray(each) ? each : [own, each];
+            senders[address].send(data, Number(port), host);
+          }
         }
         await new Promise((resolve) => setTimeout(resolve, 1));
       }
@@ -95,11 +99,13 @@ async function capture({ packets, listed = true, count = 384 * 40, address, enco
     } : {}),
   });
   try {
+    // What captureSamples does, with a deadline that a busy computer keeps as well.
+    const take = async (stream = {}) => client.captureC64uAudioSamples(await client.facadePromise, () => count, { stream, timeoutMs: 20_000 });
     if (before) {
-      await client.captureSamples({ count, timeoutMs: 6_000, stream: { interface: before } });
+      await take({ interface: before });
       sending.add(`127.0.0.1:${ports[0]}`);
     }
-    return { ports, result: await client.captureSamples({ count, timeoutMs: 6_000, ...options }) };
+    return { ports, result: await take(stream) };
   } finally {
     stopped = true;
     for (const sender of Object.values(senders)) await new Promise((resolve) => sender.close(resolve));
@@ -209,7 +215,7 @@ test("each start has its own port, and nothing of the start before is in the sou
 
 test("sound from an address that is not the one in the list is not used, and the error says why", async () => {
   for (const link of ["ethernet", "wifi"]) {
-    await assert.rejects(() => capture({ address: "127.0.0.9", timeoutMs: 1_500, packets: (_link, number) => (link === "wifi" ? wifiPackets(number) : [wiredPacket(number)]), stream: { interface: link } }),
+    await assert.rejects(() => capture({ address: "127.0.0.9", packets: (_link, number) => (link === "wifi" ? wifiPackets(number) : [wiredPacket(number)]), stream: { interface: link } }),
       new RegExp(`came from ${link === "wifi" ? WIFI_ADDRESS : WIRED_ADDRESS}, but the device sends this stream from 127\\.0\\.0\\.9.*proxy, NAT or a container`));
   }
 });
@@ -243,6 +249,28 @@ test("ten starts in a row have different ports, also when the system gives the s
   });
   for (let i = 0; i < 10; i += 1) await assert.rejects(() => client.captureSamples({ count: 384 }), /no start/);
   assert.equal(new Set(targets).size, 10, String(targets));
+});
+
+test("[A:TOOL-766q] a port to which the device still sends a stream is not used, also not when a program that was killed left it", async () => {
+  const client = new C64Client("http://127.0.0.1:1");
+  const bind = client.bindCaptureSocket.bind(client);
+  const targets = [];
+  // The port of the program that was killed. The system gives it to the capture.
+  const port = await new Promise((resolve) => { const socket = dgram.createSocket("udp4"); socket.bind(0, "127.0.0.1", () => { const bound = socket.address().port; socket.close(() => resolve(bound)); }); });
+  let first = true;
+  client.bindCaptureSocket = async (socket, address) => {
+    if (!first) return bind(socket, address);
+    first = false;
+    return new Promise((resolve) => socket.bind(port, address, resolve));
+  };
+  client.facadePromise = Promise.resolve({
+    type: "c64u", async configGet() { return {}; }, async streamStop() { return { success: true }; }, async streamStopWifi() { return { success: true }; },
+    async streamsList() { return { streams: [{ stream: "audio", interface: "wifi", source_ip: WIRED_ADDRESS, ip: `127.0.0.1:${port}`, encoding: "rice" }] }; },
+    async streamStart(_stream, target) { targets.push(target); throw new Error("no start"); }, async streamStartWifi() { throw new Error("no start"); },
+  });
+  await assert.rejects(() => client.captureSamples({ count: 384, stream: { interface: "ethernet" } }), /no start/);
+  assert.equal(targets.length, 1);
+  assert.notEqual(targets[0], `127.0.0.1:${port}`);
 });
 
 test("[A:TOOL-766o] sound in an encoding that the list names otherwise, or not at all, is not used", async () => {

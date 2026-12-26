@@ -173,8 +173,11 @@ export interface OpenStreamRequest {
   readonly onUnlisted?: () => void;
   /** Called before each start request. Packets that arrive afterwards have the format of that interface. */
   readonly onAttempt?: (link: StreamInterface, sampleRate: StreamSampleRate) => unknown;
-  /** Opens the port for a start and returns it as the target, so that no packet of an earlier start arrives there. */
-  readonly openPort?: () => Promise<string>;
+  /**
+   * Opens the port for a start and returns it as the target, so that no packet of an earlier start arrives there. `used` has the
+   * receivers of all running streams: a program that was killed can have left one that still goes to its port.
+   */
+  readonly openPort?: (used: readonly string[]) => Promise<string>;
   /** What to say when packets arrive that are not counted by `packetArrived`. */
   readonly strangePackets?: () => string | undefined;
   /** Called with the address that sends the packets. */
@@ -666,7 +669,7 @@ const missingWifi = (): ToolExecutionError => new ToolExecutionError(`This devic
 async function openOn(
   asked: OpenStreamRequest, link: StreamInterface, askedReceiver: string, listed: readonly RunningStream[], more: boolean, taken?: RunningStream,
 ): Promise<StreamLink | { readonly obstacle: Obstacle; readonly notes: readonly StreamNote[] }> {
-  const request = asked.openPort ? { ...asked, target: await asked.openPort() } : asked;
+  const request = asked.openPort ? { ...asked, target: await asked.openPort(listed.map((entry) => entry.receiver)) } : asked;
   const receiver = asked.openPort ? request.target : askedReceiver;
   const { device, stream, target, options = {}, defaults = {} } = request;
   const wired = link === "ethernet";
@@ -738,7 +741,7 @@ async function openOn(
 
 /** Starts a wired stream on firmware without the stream list. Only what c64_stream started is remembered, to restart it after a capture. */
 async function openUnlisted(asked: OpenStreamRequest, palette: boolean): Promise<StreamLink> {
-  const request = asked.openPort ? { ...asked, target: await asked.openPort() } : asked;
+  const request = asked.openPort ? { ...asked, target: await asked.openPort([]) } : asked;
   const { device, stream, target } = request;
   const options: WifiStreamOptions = palette ? { palette } : {};
   request.onUnlisted?.();
