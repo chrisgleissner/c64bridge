@@ -65,19 +65,21 @@ test("HARD03-014 frequent iterations coalesce disk writes while stop flushes imm
   try {
     const started = await run("start_background_task", { name: "fast", operation: "read", intervalMs: 100 });
     const resultFile = path.join(root, started.structuredContent.data.task.folder, "result.json");
+    // On a slow disk the first iterations finish before the start itself is written.
+    const written = JSON.parse(await fs.readFile(resultFile, "utf8")).iterations;
     const deadline = Date.now() + 900;
     let current;
     do {
       current = (await run("list_background_tasks")).structuredContent.data.tasks[0];
-      if (current.iterations >= 3) break;
+      if (current.iterations >= written + 3) break;
       await new Promise((resolve) => setTimeout(resolve, 5));
     } while (Date.now() < deadline);
-    expect(current.iterations).toBeGreaterThanOrEqual(3);
-    expect(JSON.parse(await fs.readFile(resultFile, "utf8")).iterations).toBe(0);
+    expect(current.iterations).toBeGreaterThanOrEqual(written + 3);
+    expect(JSON.parse(await fs.readFile(resultFile, "utf8")).iterations).toBe(written);
     await run("stop_background_task", { name: "fast" });
     const stopped = JSON.parse(await fs.readFile(resultFile, "utf8"));
     expect(stopped.status).toBe("stopped");
-    expect(stopped.iterations).toBeGreaterThanOrEqual(3);
+    expect(stopped.iterations).toBeGreaterThanOrEqual(written + 3);
   } finally {
     await run("stop_all_background_tasks");
     if (previous === undefined) delete process.env.C64_TASK_STATE_FILE; else process.env.C64_TASK_STATE_FILE = previous;
