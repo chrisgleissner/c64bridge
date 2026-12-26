@@ -93,7 +93,7 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     lines.push(`break ${done.toString(16)}`, `command ${ranges.length + 2} "delete"`);
     lines.push(`g ${start.toString(16)}`);
     fs.writeFileSync(path.join(dir, "m.mon"), lines.join("\n") + "\n");
-    const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", ...VICE_DRIVE_ARGS, "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
+    const viceArgs = ["-default", "-console", "-sounddev", "dummy", "-warp", ...VICE_DRIVE_ARGS, "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
     const vice = viceAvailability();
     if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
     const launch = viceCommand(vice, viceArgs);
