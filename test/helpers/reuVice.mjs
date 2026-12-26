@@ -127,7 +127,7 @@ steps    .byte ${rows.join(",\n         .byte ")}
   for (const seed of reuSeed) Buffer.from(seed.bytes).copy(image, seed.at);
   const imagePath = path.join(dir, "reu.img");
   fs.writeFileSync(imagePath, image);
-  const args = ["-console", "-warp", "+sound", "-default", ...VICE_DRIVE_ARGS, "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
+  const args = ["-default", "-console", "-warp", "+sound", ...VICE_DRIVE_ARGS, "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
     "-limitcycles", "6000000", "-autostart", prg];
   return { dir, imagePath, size: image.length, args };
 }
