@@ -78,7 +78,8 @@ jobs:
     # published mcp-builder:latest (review cycle 2, finding 4). The layer cache keeps the VICE build out of most runs.
     runs-on: ubuntu-latest
     # A normal run takes about 7.5 minutes (cached image build 1, experiments 6); a hang fails the job and keeps its log.
-    timeout-minutes: 15
+    # A new VICE version builds the image without the cache, which takes 5 minutes more.
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
