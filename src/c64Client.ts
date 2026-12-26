@@ -465,7 +465,7 @@ interface SidwaveSession {
  */
 export type ViceFrameArea = "inner" | "displayed" | "canvas";
 
-// x64sc 3.10 PAL Display Get (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json): a 504 x 312 canvas, the displayed
+// x64sc 3.10 PAL Display Get (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json): a 504 x 312 canvas, the displayed
 // area (384 x 272) at (104, 15). VICE reports the inner area at YO 51, but its first row is buffer row 50 (monitor_binary.c:1192 and :1270).
 const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
@@ -3746,13 +3746,13 @@ export class C64Client {
      * Hold joystick lines on a VICE control port. Binary Monitor command 0xA2
      * only drives VICE's "I/O simulation" joyport device, so that device is
      * attached for the duration of the press and the previous device is
-     * restored on release. The device reads bits 5-7 as low, which the
-     * keyboard scan sees as extra keys, so it must not stay attached.
+     * restored on release. Before VICE 3.11 the device reads bits 5-7 as low,
+     * which the keyboard scan sees as extra keys, so it must not stay attached.
      *
      * While a press is held: on port 1 the keyboard scan sees phantom keys
-     * (for example SHIFT+C=, which toggles the character set); on port 2,
-     * $DC00 reads with bits 5-7 clear (up = $1E where a joystick gives $7E),
-     * so programs that compare the whole byte will not see the input.
+     * (for example SHIFT+C=, which toggles the character set); on port 2
+     * before VICE 3.11, $DC00 reads with bits 5-7 clear (up = $1E), so
+     * programs that compare the whole byte do not see the input.
      *
      * The controls join those that are held already. Returns the held lines, active low.
      */

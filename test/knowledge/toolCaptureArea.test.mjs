@@ -14,7 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const doc = read("doc/hardening-behavior.md");
 const skill = read(".github/skills/graphics-demo/SKILL.md");
-const recorded = JSON.parse(read("test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json")).display;
+const recorded = JSON.parse(read("test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json")).display;
 
 function viceClient(snapshot) {
   const backend = Object.create(ViceBackend.prototype);

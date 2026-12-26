@@ -36,7 +36,7 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
    Pick a style from `c64://sound/examples` and read its score.
    Use `acid_line` for a resonant bass, `arp_ballad` for a lyrical PWM lead, `drum_and_bass` for a wavetable break kit at speed 2, `digi_groove` for samples, `metal_sync` for sync and ring, `chamber_waltz` for 3/4, and `title_fanfare` for brass. <!-- A:SWV-013 -->
    Use `stereo_echo` and `ultisid_orchestra` for multiple SIDs. <!-- A:SWV-014 -->
-   `wall_of_sid` has nine SIDs: it needs an Ultimate, `configure: true` and a fitted socket SID, and does not play on VICE. <!-- A:SWV-015 -->
+   `wall_of_sid` has nine SIDs: on an Ultimate it needs `configure: true` and a fitted socket SID; on VICE it needs 3.11 or later. <!-- A:SWV-015 -->
    Use the `drums` pattern with `lib:kick`, `lib:snare` and `lib:hat` for breaks. Share that voice with `lib:filter_bass` in grooves. Use `lib:chip_arp_major` or `lib:chip_arp_minor` for harmony on one voice. <!-- A:SWV-016 -->
 4. Vibrato, legato, ring modulation and sync: `#sound-design`.
 5. Use `c64_sound` with `op: "generate"`, `op: "compile_play"`, or `op: "pipeline"` as appropriate. <!-- A:SWV-018 -->

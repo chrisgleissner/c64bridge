@@ -134,7 +134,7 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 
 `0x82` is sent only by `0x72 Keyboard Feed` and `0x84 Display Get` when the command header has API version `0x01`. <!-- A:MON-037 -->
 
-`0x51 Resource Get` with a name length of 0 sends two error responses with the same request ID: `0x80`, then `0x01`. <!-- A:MON-038 -->
+`0x51 Resource Get` with a name length of 0 answers `0x80`. <!-- A:MON-038 -->
 
 `0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE reads the name from stale buffer contents: it then answers a second time, with the value of the name the previous command left in its buffer. <!-- A:MON-134 -->
 
@@ -159,6 +159,7 @@ Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 | `0x71` Advance Instructions | `0x80` |
 | `0x72` Keyboard Feed | `0x80`, `0x82` |
 | `0x73` Execute Until Return | none |
+| `0x74` Keymatrix Set | `0x80`, `0x81` |
 | `0x81` Ping | none |
 | `0x82` Banks Available | `0x8f` |
 | `0x83` Registers Available | `0x02`, `0x80` |
@@ -167,6 +168,7 @@ Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 | `0x86` CPU History | `0x02`, `0x80`, `0x81` |
 | `0x91` Palette Get | `0x80`, `0x8f` |
 | `0xa2` Joyport Set | `0x01`, `0x80`, `0x81`, `0x8f` |
+| `0xa3` Joystick Set | `0x80`, `0x81` |
 | `0xb2` Userport Set | `0x80`, `0x81`, `0x8f` |
 | `0xaa` Exit | none |
 | `0xbb` Quit | none |
@@ -618,6 +620,21 @@ On VICE, both operations send their PETSCII bytes with BM `0x72`; `run_prg` and 
 
 ---
 
+## `0x74` - Keymatrix Set
+
+Presses or releases one key of the keyboard matrix (VICE 3.11).
+
+```text
+cmd: RW:u8 | CL:u8 | ST:u8 | FR:u16
+rsp: 0x74 | empty
+```
+
+`RW` is the matrix row and `CL` the column, both 0 to 7 on a C64; `RW` `0xff` selects RESTORE. `ST` 1 presses and 0 releases. `FR` is the number of frames after which VICE releases a pressed key; 0 holds it until it is released. A state above 1 or a position outside the matrix is rejected with `0x81`. <!-- A:MON-143 -->
+
+C64 Bridge does not send it. <!-- A:MON-046 -->
+
+---
+
 ## `0x73` - Execute Until Return
 
 Continues execution until just after the next `RTS` or `RTI`.
@@ -712,7 +729,7 @@ Wire layout as shown. <!-- A:MON-092 -->
 
 Requires API version `0x02` in the command header (otherwise `0x82`). <!-- A:MON-037 -->
 
-In VICE 3.10 the response body is 4 bytes shorter than this layout: `BL` is `DW * DH`, but the last 4 bytes of `BD` are missing. <!-- A:MON-094 -->
+`BL` is `DW * DH` and the response body holds all `BL` bytes of `BD` (VICE 3.11). A VICE 3.9 or 3.10 body ends 4 bytes before the end of `BD`. <!-- A:MON-094 -->
 
 Measured on `x64sc` 3.10 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
 
@@ -830,6 +847,21 @@ C64 Bridge mapping: <!-- A:MON-046 -->
 | `c64_input` | `joystick` |
 
 On VICE, `c64_input` `joystick` first sets the resource `JoyPortNDevice` to the I/O simulation device, then sends BM `0xa2`, and restores the previous device on release. <!-- A:MON-111 -->
+
+---
+
+## `0xa3` - Joystick Set
+
+Sets the joystick lines of a control port (VICE 3.11).
+
+```text
+cmd: PN:u8 | JV:u16 | FR:u16
+rsp: 0xa3 | empty
+```
+
+`PN` is 1-based: 1 is control port 1, 2 is control port 2. Bits 0 to 4 of `JV` are up, down, left, right and fire, and a set bit is pressed. `FR` is the number of frames after which VICE releases the lines; 0 holds them until they are changed. An unknown port or a value above `0x0fff` is rejected with `0x81`. <!-- A:MON-144 -->
+
+C64 Bridge does not send it. <!-- A:MON-046 -->
 
 ---
 
@@ -1026,6 +1058,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | Advance Instructions | `0x71` |                   `0x71` | `c64_debug.step`                                                                    |
 | Keyboard Feed        | `0x72` |                   `0x72` | `c64_input.write_text`, `c64_input.key`                                             |
 | Execute Until Return | `0x73` |                   `0x73` | `c64_debug.step_return`                                                             |
+| Keymatrix Set        | `0x74` |                   `0x74` | not used                                                                            |
 | Ping                 | `0x81` |                   `0x81` | not used                                                                            |
 | Banks Available      | `0x82` |                   `0x82` | `c64_memory.read` with `bank`                                                       |
 | Registers Available  | `0x83` |                   `0x83` | `c64_debug.list_registers`                                                          |
@@ -1034,6 +1067,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose`, `profile_frame`, `trace`, `try_run`               |
 | Palette Get          | `0x91` |                   `0x91` | not used                                                                            |
 | Joyport Set          | `0xa2` |                   `0xa2` | `c64_input.joystick`                                                                |
+| Joystick Set         | `0xa3` |                   `0xa3` | not used                                                                            |
 | Userport Set         | `0xb2` |                   `0xb2` | not used                                                                            |
 | Exit                 | `0xaa` |                   `0xaa` | `c64_debug.continue_execution`                                                      |
 | Quit                 | `0xbb` |                   `0xbb` | managed VICE lifecycle                                                              |

@@ -104,12 +104,12 @@ export default {
     });
 
     await section("SID options", async () => {
-      const s = await startSession({ extraArgs: ["-sidextra", "7", "-sid2address", "0xd420", "-sid3address", "0xd440", "-sid4address", "0xd460", "-sid5address", "0xd480", "-sid6address", "0xd4a0", "-sid7address", "0xd4c0", "-sid8address", "0xd4e0"] });
+      const s = await startSession({ extraArgs: ["-sidextra", "9", "-sid2address", "0xd420", "-sid3address", "0xd440", "-sid4address", "0xd460", "-sid5address", "0xd480", "-sid6address", "0xd4a0", "-sid7address", "0xd4c0", "-sid8address", "0xd4e0", "-sid9address", "0xd500", "-sid10address", "0xd520"] });
       try {
         const values = { SidStereo: await s.resource("SidStereo") };
-        for (let i = 2; i <= 8; i++) values[`Sid${i}AddressStart`] = await s.resource(`Sid${i}AddressStart`);
+        for (let i = 2; i <= 10; i++) values[`Sid${i}AddressStart`] = await s.resource(`Sid${i}AddressStart`);
         ctx.observe("sidOptions", values);
-        chk("SWV-274", "-sidextra 7 sets the resource SidStereo to 7 and -sid2address to -sid8address 0xd420 ... 0xd4e0 set Sid2AddressStart to Sid8AddressStart to those values", values.SidStereo === 7 && [2, 3, 4, 5, 6, 7, 8].every((i) => values[`Sid${i}AddressStart`] === 0xd400 + 0x20 * (i - 1)), JSON.stringify(values));
+        chk("SWV-274", "-sidextra 9 sets the resource SidStereo to 9 and -sid2address to -sid10address 0xd420 ... 0xd520 set Sid2AddressStart to Sid10AddressStart to those values", values.SidStereo === 9 && [2, 3, 4, 5, 6, 7, 8, 9, 10].every((i) => values[`Sid${i}AddressStart`] === 0xd400 + 0x20 * (i - 1)), JSON.stringify(values));
         // The options are the only way these resources change: without them SidStereo is 0.
       } finally { await s.close(); }
       const plain = await startSession();

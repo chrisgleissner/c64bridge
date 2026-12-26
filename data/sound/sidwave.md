@@ -1494,8 +1494,8 @@ Without `configure`, the playback result lists the needed device settings. <!-- 
 [Owner configurations](../ultimate/multisid.md#owner-configurations-and-settings),
 [Ultimate turbo registers](../ultimate/hardware.md)
 
-VICE playback through the server automatically sets and restores `SidStereo` and `Sid2AddressStart` through `Sid8AddressStart` using the Binary Monitor. <!-- A:SWV-273 -->
-These are the resources for the VICE 3.10 options `-sidextra` and `-sid2address` through `-sid8address`. <!-- A:SWV-274 -->
+VICE playback through the server automatically sets and restores `SidStereo` and `Sid2AddressStart` through `Sid10AddressStart` using the Binary Monitor. <!-- A:SWV-273 -->
+These are the resources for the VICE 3.11 options `-sidextra` and `-sid2address` through `-sid10address`. <!-- A:SWV-274 -->
 
 The tables below describe the command line.
 
@@ -2183,7 +2183,7 @@ timeline:
 **c64bridge.** Open the [composition index](c64://sound/examples) and use the names with `c64_sound` `play_preset`. <!-- A:SWV-280 -->
 The result includes the resource URI and a short summary. Set `includeScore: true` to include the YAML in the result. <!-- A:SWV-281 -->
 Each original YAML except `fuer_elise` (a legacy arrangement) has `Techniques` and `Learn` header comments, and most also have a `Form` outline. <!-- A:SWV-282 -->
-`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true` and a fitted SID in socket 1, and not on VICE (8 SIDs at most). <!-- A:SWV-283 -->
+`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true` and a fitted SID in socket 1, and on VICE 3.11 or later without `configure`. <!-- A:SWV-283 -->
 
 The `sidwave examples` command below is the command line equivalent.
 

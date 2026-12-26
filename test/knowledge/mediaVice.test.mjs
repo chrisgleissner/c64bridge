@@ -279,9 +279,7 @@ function observe(vice) {
 }
 
 viceKnowledgeTest(["TOOL-991"], "the change on raster line 100 is on canvas row 99, apart from the scroller that starts on line 211", { display: true }, async (t, vice) => {
-  const { split } = await observe(vice);
-  // The canvas data ends 4 bytes early (MON-094).
-  const frames = split.map((frame) => ({ ...frame, pixels: frame.pixels.length < frame.width * frame.height ? Uint8Array.from({ length: frame.width * frame.height }, (_, i) => frame.pixels[i] ?? 0) : frame.pixels }));
+  const { split: frames } = await observe(vice);
   assert.deepEqual([frames[0].width, frames[0].height], [504, 312]);
   const analyzer = new MotionAnalyzer();
   for (const frame of frames) analyzer.push(frame);

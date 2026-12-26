@@ -123,7 +123,7 @@
     {
       "name": "VICE monitor",
       "uri": "c64://vice/binary-monitor-spec",
-      "description": "Wire protocol of the VICE debugger. 39 KB."
+      "description": "Wire protocol of the VICE debugger. 40 KB."
     },
     {
       "name": "BASIC V2",

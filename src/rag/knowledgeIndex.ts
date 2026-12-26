@@ -1033,7 +1033,7 @@ const BASE_RESOURCES: readonly KnowledgeResourceDefinition[] = KNOWLEDGE_BUNDLES
             "",
             `Legacy arrangement: [fuer_elise](${RESOURCE_URIS.sound.examples}/fuer_elise).`,
             "",
-            'Ultimate: use `configure: true` for stereo routing and turbo. `wall_of_sid` requires it and a fitted SID in socket 1.',
+            'Ultimate: use `configure: true` for stereo routing and turbo. `wall_of_sid` requires it and a fitted SID in socket 1; on VICE 3.11 it plays without it.',
           ].join("\n"),
         };
       }
