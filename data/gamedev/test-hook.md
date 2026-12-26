@@ -74,7 +74,7 @@ th_rom   .byte 0,0,0,0,0,$ff,$ff,$ff,$ff,0,0,0,0,0,0,0,0
   `th_halt` is set to `$FFFF` when the run ends, also after an error. If `th_frame` is already past a halt frame, the run stops with a `frameClock` failure that names both frames (a `th_tick` that does not honour `th_halt`). <!-- A:GDEV-608 -->
   Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion; frame 0 starts at the first change of `th_frame` when that label exists, otherwise at the start command, which the result `notes` say. <!-- A:GDEV-609 -->
   `frameHash`, captures and `key` input need VICE; `replay` skips `frameHash` assertions on hardware and reports the number in `notes`. <!-- A:GDEV-610 -->
-- Test only the bits you need: on VICE the joystick device that the runner attaches reads bits 5-7 of `$DC00` as 0. Use `and #$10` for fire, not a compare of the whole byte. <!-- A:GDEV-611 -->
+- Test only the bits you need: the joystick device that the runner attaches leaves bits 5-7 of `$DC00` at 1 on VICE 3.11 and reads them as 0 on VICE 3.10. Use `and #$10` for fire, not a compare of the whole byte. <!-- A:GDEV-611 -->
 
 ## Matrix keys from joystick port 1
 
@@ -91,7 +91,7 @@ A game that reads `$DC01` itself does not see `key` input or `c64_input` `key` o
 | `$BF` | pound | * | ; | HOME | SHIFT |
 | `$7F` | 1 | arrow left | CTRL | 2 | SPACE |
 
-So `joy1: ["fire"]` is SPACE for a game that selects column `$7F` and tests bit 4. A game that scans several columns sees one key in each of them. The keys of bits 5 to 7 cannot be pressed one by one: once `joy1` has been used in a run, these bits read 0 on VICE, also after the release. <!-- A:GDEV-809 -->
+So `joy1: ["fire"]` is SPACE for a game that selects column `$7F` and tests bit 4. A game that scans several columns sees one key in each of them. The keys of bits 5 to 7 cannot be pressed with `joy1`: on VICE 3.11 these bits stay 1. On VICE 3.10 they read 0 once `joy1` has been used in a run, also after the release. <!-- A:GDEV-809 -->
 
 ## Frame loop
 

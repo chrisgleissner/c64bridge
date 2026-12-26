@@ -21,7 +21,7 @@ import {
 const streamingDescriptorIndex = buildDescriptorIndex(streamingModule);
 
 const statusArgsSchema = objectSchema({
-  description: "Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped).",
+  description: "Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped), and every stream the device sends, where the firmware lists them.",
   properties: {
     op: literalSchema("status"),
     listenMs: optionalSchema(numberSchema({ description: "Listening time.", integer: true, minimum: 100, maximum: 2000, default: 500 }), 500),

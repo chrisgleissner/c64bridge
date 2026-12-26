@@ -2,7 +2,7 @@ import { SIDWAVE_EXAMPLES_URI } from "sidwave/examples";
 import { DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle } from "sidwave/generate";
 import { composeScore } from "../sidwaveComposer.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult } from "sidwave/compiler";
+import { compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport, type CompileResult } from "sidwave/compiler";
 import { midiToHz, noteNameToMidi, parseSidwave, type ParsedSidwave } from "sidwave/sidwave";
 import {
   analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
@@ -32,6 +32,8 @@ import { readPcmFile } from "sidwave/pcm";
 import { hostSidwaveFileReader, hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
 import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { storeArtifact } from "./hostOutput.js";
+import type { StreamOptions } from "../streamLink.js";
+import { soundStreamProperties, streamArgument } from "./streamArgs.js";
 
 export const NOTE_PATTERN = /^([A-Ga-g])([#b]?)(-?\d+)$/;
 
@@ -60,6 +62,10 @@ export async function startCompiledSidwave(
   options: { configure?: boolean; sid?: Uint8Array; facade?: PinnedFacade } = {},
 ) {
   if (backend === "vice") validateViceSidwaveMap(document);
+  // The Ultimate firmware reads a version 5 header as version 4 and maps the SIDs wrongly.
+  if (options.sid?.[5] === 5) {
+    throw new ToolValidationError("The Ultimate cannot play a SID file of version 5, which this score needs. Play it with output: prg, or write the file with dryRun: true.", { path: "$.output" });
+  }
   if (typeof client.playSidwave === "function") return client.playSidwave(document, compiled, options);
   // Lightweight clients used by callers for a plain one-SID playback.
   if (options.configure) throw new ToolExecutionError("This client does not support SIDWAVE configuration");
@@ -156,7 +162,7 @@ const sidNoteOnArgsSchema = objectSchema({
       minimum: 1,
     })),
     system: optionalSchema(stringSchema({
-      description: "Default: the machine's ($02A6).",
+      description: "Default: the machine's.",
       enum: ["PAL", "NTSC"],
     })),
     waveform: stringSchema({
@@ -325,6 +331,7 @@ const recordAndAnalyzeArgsSchema = objectSchema({
       maximum: 30,
     }),
     expectedSidwave: optionalSchema(sidwaveSourceSchema),
+    ...soundStreamProperties,
   },
   required: ["durationSeconds"],
   additionalProperties: false,
@@ -344,15 +351,16 @@ const analyzeAudioArgsSchema = objectSchema({
       maximum: 30,
     })),
     expectedSidwave: optionalSchema(sidwaveSourceSchema),
+    ...soundStreamProperties,
   },
   additionalProperties: false,
 });
 
 /** Highest frequency the SID's 16-bit frequency register can produce (about 3848 Hz PAL, 3995 Hz NTSC). */
 /**
- * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, read the KERNAL
- * PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC; Mapping the Commodore 64) from the active machine, which
- * works the same on Ultimate hardware and VICE, and say where the value came from.
+ * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, take the clock of the
+ * System Mode on a C64U or Ultimate 64. Elsewhere read the KERNAL PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC;
+ * Mapping the Commodore 64), which is set at a reset only. Say where the value came from.
  */
 export async function resolveSidSystem(
   ctx: ToolExecutionContext,
@@ -360,6 +368,8 @@ export async function resolveSidSystem(
   facade?: PinnedFacade,
 ): Promise<{ system: "PAL" | "NTSC"; source: string }> {
   if (given) return { system: given, source: "given" };
+  const clock = await ctx.client.readClockSystem?.(facade);
+  if (clock) return { system: clock.system, source: `System Mode ${clock.mode}` };
   try {
     const flag = (await ctx.client.readMemoryRaw(0x02a6, 1, facade))[0];
     if (flag === 0) return { system: "NTSC", source: "read from the machine ($02A6 = 0)" };
@@ -407,6 +417,7 @@ type AudioAnalyzer = (options: {
   durationSeconds: number;
   expectedSidwave?: string | Record<string, unknown>;
   signal?: AbortSignal;
+  stream?: StreamOptions;
 }) => Promise<Awaited<ReturnType<typeof recordAndAnalyzeAudio>>>;
 
 function resolveAnalyzer(ctx: ToolExecutionContext): AudioAnalyzer {
@@ -486,6 +497,7 @@ function pitchVerdict(pitch: PitchFinding | undefined, voices: any[], metrics: R
     case "other_notes":
       return `✗ The music shows significant pitch deviation: most measured pitches are not in the score${others}. Check SID programming or playback.`;
     case "undecided":
+      if (pitch.reason?.startsWith("no sound")) return `N${pitch.reason.slice(1)}, so there is no verdict on the music. Record again, or use interface "ethernet".`;
       return `Sound is present, but there is no verdict on the pitch: ${pitch.reason}. This does not mean that the music is wrong. ${VOICE_CHECK}`;
   }
   // An analysis without a pitch finding: only the metrics are known.
@@ -735,7 +747,7 @@ export const audioModule = defineToolModule({
             frequencyHz: parsed.frequencyHz ?? null,
             system,
             systemSource,
-            systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC",
+            ...(systemSource.includes("$02A6") ? { systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC" } : {}),
             waveform: parsed.waveform ?? "pulse",
             pulseWidth: parsed.pulseWidth,
             envelope: {
@@ -1087,7 +1099,7 @@ export const audioModule = defineToolModule({
             throw new ToolValidationError("Provide sidwave or cpg source", { path: "$.sidwave" });
           }
 
-          const outputFormat = parsed.output ?? "prg";
+          const outputFormat = parsed.output === "sid" ? "sid" : "prg";
           const platform = ctx.platform?.id ?? getPlatformStatus().id;
           if (outputFormat === "sid" && !parsed.dryRun && platform === "vice") {
             throw new ToolUnsupportedPlatformError("sidplay_attachment (use output: prg or dryRun: true on VICE)", platform, ["c64u", "u2"]);
@@ -1099,15 +1111,14 @@ export const audioModule = defineToolModule({
           });
 
           const reads = new Set<string>();
-          const document = parseSidwave(source, hostSidwaveReadOptionsFor(undefined, reads));
-          if (!parsed.dryRun && platform === "vice") validateViceSidwaveMap(document);
-          const compiled = compileSidwaveToPrg(document);
-          const sidFile = outputFormat === "sid" ? compileSidwaveToSid(document, compiled.prg, { entryAddress: compiled.entryAddress }) : undefined;
+          const score = parseSidwave(source, hostSidwaveReadOptionsFor(undefined, reads));
+          if (!parsed.dryRun && platform === "vice") validateViceSidwaveMap(score);
+          const { document, compiled, sid, warnings: compileWarnings } = compileSidwaveForPlayback(score, outputFormat);
           let outputFile: string | undefined;
           if (parsed.outputPath) {
             outputFile = resolveHostPath(parsed.outputPath, { purpose: "write" });
             refuseInputAsOutput([outputFile], reads, "$.outputPath");
-            await storeArtifact(outputFile, sidFile ? sidFile.sid : compiled.prg, parsed.overwrite === true);
+            await storeArtifact(outputFile, sid ?? compiled.prg, parsed.overwrite === true);
           }
 
           let ranOnC64 = false;
@@ -1117,7 +1128,7 @@ export const audioModule = defineToolModule({
             await cancelGeneratedSidPlayback(ctx.client);
             const result = await startCompiledSidwave(ctx.client, document, compiled, platform, {
               configure: parsed.configure,
-              sid: sidFile?.sid,
+              sid,
             });
             if (!result.success) throw new ToolExecutionError("C64 backend reported failure while playing SIDWAVE", {
               details: normaliseFailure(result.details),
@@ -1126,7 +1137,7 @@ export const audioModule = defineToolModule({
             ranOnC64 = true;
             runDetails = toRecord(result.details) ?? null;
           }
-          const warnings = [...compiled.warnings, ...playbackSetupWarnings(document, platform, !parsed.dryRun && parsed.configure)];
+          const warnings = [...compileWarnings, ...playbackSetupWarnings(document, platform, !parsed.dryRun && parsed.configure)];
 
           const durationSeconds = Math.round((compiled.totalFrames / compiled.framesPerSecond) * 10) / 10;
           const entry = `$${compiled.entryAddress.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -1147,7 +1158,7 @@ export const audioModule = defineToolModule({
             dryRun: parsed.dryRun,
             format: outputFormat,
             prgSize: compiled.prg.length,
-            ...(sidFile ? { sidSize: sidFile.sid.length } : {}),
+            ...(sid ? { sidSize: sid.length } : {}),
             ...(outputFile ? { outputPath: outputFile } : {}),
             totalFrames: compiled.totalFrames,
             framesPerSecond: compiled.framesPerSecond,
@@ -1203,6 +1214,7 @@ export const audioModule = defineToolModule({
           const result = await analyzer({
             durationSeconds: parsed.durationSeconds,
             expectedSidwave: normaliseSidwaveInput(parsed.expectedSidwave),
+            ...streamArgument(parsed),
           });
 
           return jsonResult(result, {
@@ -1250,6 +1262,7 @@ export const audioModule = defineToolModule({
 
           let analysis: Awaited<ReturnType<AudioAnalyzer>>;
           const expected = normaliseSidwaveInput(parsed.expectedSidwave);
+          const stream = streamArgument(parsed);
           if (parsed.wavPath) {
             const { data, rate } = readPcmFile(parsed.wavPath, undefined, hostSidwaveFileReader);
             if (!data.length) throw new ToolValidationError("WAV contains no audio frames");
@@ -1257,9 +1270,10 @@ export const audioModule = defineToolModule({
             analysis = await analyzePcm(Float32Array.from(data.subarray(0, limit)), rate, "wav", expected, undefined, ctx.signal);
           } else {
             try {
-              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected });
+              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected, ...stream });
             } catch (error) {
               if (ctx.signal?.aborted) return cancelledResult("Audio recording was cancelled by the client.");
+              if (error instanceof ToolValidationError) throw error;
               return audioMeasurementError(ctx, error);
             }
           }
@@ -1296,3 +1310,12 @@ export const audioModule = defineToolModule({
     },
   ],
 });
+
+export function compileSidwaveForPlayback(document: ParsedSidwave, format: "prg" | "sid") {
+  const plan = format === "sid" ? planSidwaveSidExport(document) : undefined;
+  const score = plan?.doc ?? document;
+  const compiled = compileSidwaveToPrg(score);
+  const sid = plan ? compileSidwaveToSid(score, compiled.prg, { plan, startSong: compiled.startSong }).sid : undefined;
+  const warnings = [...compiled.warnings, ...(plan?.notes ?? []).map(({ code, message }) => `${code}: ${message}`)];
+  return { document: score, compiled, sid, warnings };
+}

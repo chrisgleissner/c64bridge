@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/chrisgleissner/c64bridge",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "c64bridge",
-      "version": "1.9.1",
+      "version": "1.10.0",
       "transport": {
         "type": "stdio"
       },
@@ -63,6 +63,11 @@
           "description": "Number of diagnostics files kept at startup (files older than 30 days are always removed).",
           "format": "number",
           "default": "200"
+        },
+        {
+          "name": "C64BRIDGE_STREAM_TAKEOVER",
+          "description": "Set to 1 to let a capture or a stream start replace a stream that another program receives when no link is free.",
+          "format": "string"
         },
         {
           "name": "C64BRIDGE_STRUCTURED_CONTENT",

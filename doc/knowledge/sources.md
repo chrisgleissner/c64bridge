@@ -14,13 +14,14 @@ evidence stays reproducible.
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
 | `1541U-125B` | same repository, the master merge of pull request 1016 (2026-12-04), read for `OPEN_UDP_LOCAL` and the READ_SOCKET code after it | `125b90bdc051c6bc43073eb40affdef809e69308` |
+| `1541U-1223` | same repository, head of pull request 1223 (branch `feature/wifi-stream`, open), read for the Wi-Fi streams, the stream list and the screenshot call | `4c498fcc47073411ef5806fc24cd039baca4bac0` (2026-12-25) |
 | `1541U-3.11` | same repository, tag `v3.11`; read only for the READ_SOCKET receive timeout of older firmware (lwIP 1.4.1 in `software/lwip-1.4.1`) | `f283e1ec2c18b4d684f9d595767f089b8fa26f37` |
 | `1541U-3.12` | same repository, tag `v3.12`; as above | `2a97c79e91258826e1b85cb3ec57ffa7ffba3284` |
 | `1541U-3.12a` | same repository, tag `v3.12a`; as above | `c8bf2f826fb47c6d7caec4395e1218855dea6b58` |
 | `LWIP-FBD` | GideonZ/lwip, the `software/lwip` submodule of tag `v3.12` | `fbd597e4500bbd51c8872f1ab11e50dba075f291` |
-| `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
-| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.14.1 |
-| `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
+| `VICE` | VICE 3.11 release source, `vice-3.11.tar.gz` | SHA-256 `e1a01e74b277e651b18a15a51d9a9c635bc976ce76ce678ca0009a1739250c96` |
+| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.15.0 |
+| `LSPF` | libsidplayfp 3.3.0 (the engine of libsidplayfp-wasm 1.3.0, with libresidfp 1.3.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `3531a6847dc75eb7c1dd2df7e5c80afa2cb37331` |
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
 | `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |
 | `OSCAR64` | drmortalwombat/oscar64 (local clone) | `f38a1f20acd0280ed65588cad5d71fcca52fa38d` (2026-09-06) |
@@ -55,6 +56,7 @@ evidence therefore names the build by the commit the device reports in
 | `u64@3.15` | Ultimate 64 Elite | firmware 3.15 as named in a maintainer report; no build, data or device of ours is recorded |
 | `c64u@1.1.0` | C64 Ultimate | firmware 1.1.0 of a reporter's device (issue 239); build commit not recorded |
 | `vice@3.10.0.0` | VICE x64sc on the bench host | VICE 3.10 as reported by the binary monitor (`Version` 3.10.0.0), the release of the `VICE` source; run on Linux under Xvfb; the server launcher adds `-sounddev dummy`, the command-line cases use their own sound arguments. The binary is `/usr/local/bin/x64sc`, SHA-256 `e486db09073c91b92fce4afe665798dba0ad68e7740432e28f6c7e1f9747450d`. The CPU-history build check uses a second x64sc built from the same release tarball with `--disable-cpuhistory`; its SHA-256 is in the ledger row |
+| `vice@3.11.0.0` | VICE x64sc built from the `VICE` release in a container | VICE 3.11 as reported by the binary monitor (`Version` 3.11.0.0); built with `--enable-gtk3ui --disable-arch --without-pulse --without-alsa --without-oss --without-residfp` and run on Ubuntu 24.04 under Xvfb; the server launcher adds `-sounddev dummy`, the command-line cases use their own sound arguments. The binary is `/usr/local/bin/x64sc`, SHA-256 `ba79de6d2550dc3b24e2c4345dc08a99cca01062fbcb4bea21ee19b238c54ced`. VICE 3.11 configured with `--disable-cpuhistory` does not compile, so MON-141 rests on the source |
 
 The build identity of the 45 ledger rows of 2026-12-03 written before the
 runner recorded `git_commit_hash` (U64 `ea0ec5432`, C64U `3811a3e2`, not the published 1.2.1 build) was added

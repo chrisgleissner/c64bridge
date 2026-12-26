@@ -7,7 +7,7 @@ import { startViceMockServer } from "../src/vice/mockServer.js";
 import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 // Observed Display Get of x64sc 3.10 PAL (the READY screen): header values and the rectangles in the buffer.
-const recorded = JSON.parse(fs.readFileSync(new URL("./fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json", import.meta.url), "utf8")).display;
+const recorded = JSON.parse(fs.readFileSync(new URL("./fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json", import.meta.url), "utf8")).display;
 
 // HARD06 VICE-6: a VICE frame is cropped to the inner area VICE reports, so its size does not
 // depend on what the screen shows (a black border used to change it). VICE-8: only an empty frame

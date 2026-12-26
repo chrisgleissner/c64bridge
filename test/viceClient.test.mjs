@@ -558,7 +558,7 @@ test("displayGet decodes the VICE mock server display with the real VICE layout"
   await client.connect(server.port);
 
   const display = await client.displayGet();
-  // x64sc 3.10 PAL: 504 x 312 pixels; the response body is 4 bytes shorter than its own length fields say, and the client
+  // x64sc 3.11 PAL: 504 x 312 pixels. The client
   // must decode the first byte as pixel 0, not as the low byte of the BL field.
   assert.equal(display.pixels.length, 504 * 312);
   assert.equal(display.pixels[0], 0, "outside the displayed area");

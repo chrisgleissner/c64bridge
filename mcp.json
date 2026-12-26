@@ -1,6 +1,6 @@
 {
   "name": "c64bridge",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "description": "Stdio-based Model Context Protocol (MCP) server that bridges Commodore 64 Ultimate hardware with AI agents.",
   "entry": "dist/index.js",
   "type": "stdio",
@@ -51,6 +51,10 @@
     "C64BRIDGE_DIAGNOSTICS_KEEP": {
       "description": "Number of diagnostics files kept at startup; files older than 30 days are always removed",
       "default": "200"
+    },
+    "C64BRIDGE_STREAM_TAKEOVER": {
+      "description": "Set to 1 to let a capture or a stream start replace a stream that another program receives when no link is free; a capture gives it back afterwards. By default such a call is refused",
+      "default": ""
     },
     "C64BRIDGE_STRUCTURED_CONTENT": {
       "description": "Set to 1 to add the data of a tool result as structuredContent, for scripts that read fields; the text of a result states every fact",

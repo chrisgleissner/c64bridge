@@ -12,7 +12,7 @@ SWV-012	design	bridge	src:BRIDGE:test/sidwaveDataSync.test.mjs:19-37	2026-12-12	
 SWV-013	test	bridge	src:BRIDGE:data/sound/examples/drum_and_bass.yaml:2 ; src:BRIDGE:data/sound/examples/acid_line.yaml:1-3	2026-12-03	the example headers state techniques; speed 2 for drum_and_bass
 SWV-014	test	bridge	src:BRIDGE:data/sound/examples/stereo_echo.yaml:1 ; src:BRIDGE:data/sound/examples/ultisid_orchestra.yaml:1	2026-12-03	
 SWV-015	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339	2026-12-03	
-SWV-016	test	bridge	src:SIDWAVE:data/sound/sidwave.md:461-480	2026-12-23	each lib name occurs in the sidwave 0.14.0 specification
+SWV-016	test	bridge	src:SIDWAVE:data/sound/sidwave.md:464-481	2026-12-26	built-in instrument names
 SWV-017	test	any	calc:SID-030	2026-12-03	ring modulation produces the sum and difference frequencies; the difference of A#5 and B4 is 438.4 Hz, 6 cents below A4; any inferred from the SID register map and clock arithmetic, not measured on a target
 SWV-018	test	bridge	src:BRIDGE:mcp/tools.json:1	2026-12-03	operations compile_play, generate and pipeline exist in the c64_sound schema
 SWV-020	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-30 ; src:BRIDGE:src/tools/sidwaveOperations.ts:113-114	2026-12-03	
@@ -29,7 +29,7 @@ SWV-032	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:279-299	2026-12-
 SWV-033	design	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-21 ; src:BRIDGE:src/c64Client.ts:740-784	2026-12-03	
 SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:280-284	2026-12-03	
 SWV-035	design	bridge	src:BRIDGE:src/audio/record_and_analyze_audio.ts:68-106 ; src:BRIDGE:src/audio/record_and_analyze_audio.ts:170	2026-12-03	
-SWV-036	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: the text was wrong. -sounddev wav records; -soundrecdev wav alone, behind the -sounddev dummy that the server adds, writes only the 44-byte header; with -sounddev dump added it records; no audio is recorded while warp mode is on (sound.c:1573; with SoundWarpMode 0 at sound.c:1390), also while -autostart loads
+SWV-036	physical	vice	ledger:2026-12-26T18:13:33.977Z ; hil:knowledge/vice-runtime ; src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-26 vice 3.11.0.0	VICE 3.10 x64sc: the text was wrong. -sounddev wav records; -soundrecdev wav alone, behind the -sounddev dummy that the server adds, writes only the 44-byte header; with -sounddev dump added it records; no audio is recorded while warp mode is on (sound.c:1573; with SoundWarpMode 0 at sound.c:1390), also while -autostart loads
 SWV-037	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:114-129	2026-12-03	
 SWV-038	test	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-40,140 ; src:BRIDGE:src/device.ts:2492-2510 ; test:test/sidwavePlay.test.mjs	2026-12-03	the warning is given unless VICE_ARGS, or the args of the vice profile when VICE_ARGS is unset, contain -sounddev; managed launch passes -sounddev dummy first (src/vice/process.ts:330) so a later -sounddev wins (not tested against a real VICE)
 SWV-040	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:64-65 ; src:BRIDGE:src/tools/sidwaveOperations.ts:86-87	2026-12-03	op names formats and inspect; the op-name existence is tested by test/knowledge/soundSkill.test.mjs
@@ -66,9 +66,9 @@ SWV-101	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-25 ; src:BRIDGE:src
 SWV-102	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:280-284	2026-12-03	
 SWV-103	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:46-60	2026-12-03	rendering time not measured here
 SWV-104	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:113-141 ; src:BRIDGE:src/tools/sidwavePlay.ts:119-131	2026-12-03	outcome of the prompt; not run end to end here
-SWV-105	design	bridge	src:SIDWAVE:dist/interchange/modImport.js:149-158	2026-12-03	loss text names the dropped channels and their note counts; not run end to end here
-SWV-106	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:48-53	2026-12-03	entry point labels of the game include; not run end to end here
-SWV-107	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:256-259	2026-12-03	SidwaveGameCycleLimitError when the measured worst case (the estimate if none was measured) exceeds maxCycles; not run end to end here
+SWV-105	design	bridge	src:SIDWAVE:dist/interchange/modImport.js:149-158	2026-12-26	loss text names the dropped channels and their note counts; not run end to end here
+SWV-106	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:48-55	2026-12-26	entry point labels of the game include; not run end to end here
+SWV-107	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:256-259	2026-12-26	SidwaveGameCycleLimitError when the measured worst case (the estimate if none was measured) exceeds maxCycles; not run end to end here
 SWV-108	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:228-232	2026-12-03	the statement that the audio check does not separate voices is a limitation of the prompt outcome, not verified in code here
 SWV-109	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:21 ; src:BRIDGE:src/tools/sidwavePlay.ts:129-131 ; src:BRIDGE:src/tools/sidwaveArchive.ts:171-184	2026-12-03	VICE reconstructs the first 30 s (SID_HORIZON_SECONDS), the Ultimate plays the original (warning text); bundle contents not verified here
 SWV-120	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
@@ -94,31 +94,31 @@ SWV-153	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:130-135 ; src:BRIDGE:sr
 SWV-154	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:184-200	2026-12-03	
 SWV-155	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:104-109	2026-12-03	
 SWV-156	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:87 ; src:BRIDGE:scripts/sidwave-hil.mjs:95-99	2026-12-03	
-SWV-160	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.11.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
-SWV-161	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.11.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
-SWV-162	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.11.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
-SWV-163	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-04	"default 4000", "best 8", "48 frames", 0.7 and the half-of-best filter read by hand from sidwave 0.11.0 sidwaveSimilarity.js:123,151-152; test/knowledge/soundSkill.test.mjs additionally compares thresholds and frame and hop sizes with the package constants
+SWV-160	source	bridge	src:SIDWAVE:dist/audio/sidwaveReference.js:56-115 ; src:SIDWAVE:dist/sidwaveCompiler.js:1007-1034	2026-12-26	reference stems, panning and warning for CIA2 NMI samples
+SWV-161	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:19-59 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:154-211 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:263-284	2026-12-26	onset feature extraction and alignment
+SWV-162	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-9 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:60-115 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:219-254 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:283-312	2026-12-26	chroma, onset and stereo similarity
+SWV-163	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:218 ; src:SIDWAVE:dist/audio/sidwaveSimilarity.js:289-323	2026-12-26	test/knowledge/soundSkill.test.mjs compares thresholds and frame and hop sizes with the package constants
 SWV-164	retired	bridge		2026-12-12	replaced by SWV-291: the statement counted passes of the whole similarity gate for composer 1 presets; the ranges and the outcome of the onset margin criterion differ for the composer 2 fixtures
-SWV-165	design	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:215-323	2026-12-03	
+SWV-165	design	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:263-288 ; src:SIDWAVE:dist/audio/sidwaveReference.js:62-91	2026-12-26	alignment and reference rendering; example chroma change is not a current measurement
 SWV-166	retired	bridge		2026-12-12	replaced by SWV-292: the presence rates at delay 0 changed and no longer differ by delay for the composer 2 fixtures
-SWV-170	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
-SWV-171	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
-SWV-172	source	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:347-375	2026-12-04	read by hand in sidwave 0.11.0 sidwaveFidelity.js:347,360-375 (middle 60 %, Hann 40-500 ms, -20/0/+20 cents, +-2 semitones, 20-cent grid, +-30 cents exclusion, 0.002 amplitude floor); test/knowledge/soundSkill.test.mjs additionally checks that the 6 dB threshold equals DEFAULT_THRESHOLD_DB; the 20 to 60 dB and 0 to 3 dB ranges were observed during development and are not retained
-SWV-173	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
-SWV-174	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
-SWV-175	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-461	2026-12-03	
-SWV-176	source	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-461	2026-12-04	window = min(0.5 s, max(0.04 s, 0.6 x duration)), centred on the note (sidwaveFidelity.js:347); 30 / f <= 0.5 s needs f >= 60 Hz; read by hand, sidwave 0.11.0
-SWV-177	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-461	2026-12-03	
-SWV-180	design	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	
-SWV-181	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-182	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-183	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-184	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-185	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-186	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-187	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-188	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
-SWV-189	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.11.0
+SWV-170	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:9-81	2026-12-26	arrangement timing, gate-off and percussion schedule
+SWV-171	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:201-233 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:283-330	2026-12-26	spectral flux and playback offset
+SWV-172	source	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:344-380	2026-12-26	analysis window, frequency grid and amplitude floor; test/knowledge/soundSkill.test.mjs compares the 6 dB threshold with DEFAULT_THRESHOLD_DB; the example power ranges have no retained measurements
+SWV-173	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:201-204 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:270 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:440-456	2026-12-26	percussion window and energy thresholds
+SWV-174	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:271-282 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:424-470	2026-12-26	reported offset, presence rates, RMS and stereo separation
+SWV-175	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:331-343 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:382-424	2026-12-26	overlapping notes within 50 cents
+SWV-176	source	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-239 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:344-357 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:382-424 ; src:SIDWAVE:dist/audio/sidwaveFidelity.js:458-462	2026-12-26	window = min(0.5 s, max(0.04 s, 0.6 x duration)), centred on the note; 30 / f <= 0.5 s needs f >= 60 Hz
+SWV-177	design	bridge	src:BRIDGE:scripts/lib/ultimateAudioStream.mjs:108-116	2026-12-26	sequence gaps under 1000 packets are filled with silence
+SWV-180	design	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	default review thresholds
+SWV-181	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-182	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-183	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-184	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-185	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-186	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-187	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-188	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
+SWV-189	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS
 SWV-190	retired	bridge		2026-12-12	replaced by SWV-293: the quality table figures changed with the composer 2 fixtures (funk verdict FAIL)
 SWV-191	retired	bridge		2026-12-12	replaced by SWV-294: chiptune and ambient have no glitch events, funk has 16 to 18 in every signal, and dynamics is no longer WARN everywhere
 SWV-200	test	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:40-42	2026-12-03	14 public examples
@@ -162,7 +162,7 @@ SWV-270	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:28-41	2026-12-03	tes
 SWV-271	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:172-200	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; labels advertised by the device, 1541U speed_regs at u64_config.cc:328
 SWV-272	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:65-88 ; src:BRIDGE:src/tools/audio.ts:1138-1139	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs
 SWV-273	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:258-282	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: resources set through a monitor double and restored
-SWV-274	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sid/sid-cmdline-options.c:290-312	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: -sidextra 7 sets SidStereo 7; -sid2address to -sid8address 0xd420 to 0xd4e0 set Sid2AddressStart to Sid8AddressStart; the -sidextra help text says (0..3) but 7 is accepted
+SWV-274	physical	vice	ledger:2026-12-26T18:13:33.977Z ; hil:knowledge/vice-runtime ; src:VICE:src/sid/sid-cmdline-options.c:306-328	2026-12-26 vice 3.11.0.0	VICE 3.10 x64sc: -sidextra 7 sets SidStereo 7; -sid2address to -sid8address 0xd420 to 0xd4e0 set Sid2AddressStart to Sid8AddressStart; the -sidextra help text says (0..3) but 7 is accepted
 SWV-275	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:41	2026-12-03	advice; the server limits only the size of a response (2 MiB for capture_samples), not tool arguments
 SWV-276	design	bridge	src:BRIDGE:src/sidwaveHost.ts:12-16	2026-12-03	the file: reader resolves host paths with resolveHostPath
 SWV-277	test	bridge	src:BRIDGE:src/tools/registry/sidwave.ts:19-38	2026-12-03	
@@ -171,11 +171,11 @@ SWV-279	design	bridge	src:BRIDGE:src/tools/audio.ts:1262-1266	2026-12-03	analyze
 SWV-280	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:325-330	2026-12-03	play_preset takes the example names; not tested
 SWV-281	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:91 ; src:BRIDGE:src/tools/meta/audio.ts:460	2026-12-03	includeScore; not tested
 SWV-282	design	bridge	src:BRIDGE:data/sound/examples/wall_of_sid.yaml:1-12	2026-12-03	every example except fuer_elise has Techniques and Learn header comments; ten of the 14 original examples have a Form outline (the 15th file, fuer_elise, has none) (counted by grep); not tested
-SWV-283	test	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339 ; src:BRIDGE:src/sidwavePlaybackConfig.ts:249-252	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: play_preset refuses wall_of_sid without configure and on VICE (nine SIDs, limit 8); the fitted socket chip is checked by the playback setup (sidwavePlaybackConfig.ts:163-170)
-SWV-284	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18 ; src:SIDWAVE:dist/audio/sidwaveQuality.js:92-108	2026-12-04	thresholds equal DEFAULT_QUALITY_THRESHOLDS (preRollWarnDb, preRollFailDb) of sidwave 0.11.0
+SWV-283	test	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339 ; src:BRIDGE:src/sidwavePlaybackConfig.ts:249-252	2026-12-26	test/knowledge/soundSidwaveLaunch.test.mjs: play_preset refuses wall_of_sid on an Ultimate without configure and plays it on VICE (nine SIDs); the fitted socket chip is checked by the playback setup (sidwavePlaybackConfig.ts:163-170)
+SWV-284	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-19 ; src:SIDWAVE:dist/audio/sidwaveQuality.js:92-108	2026-12-26	thresholds equal DEFAULT_QUALITY_THRESHOLDS (preRollWarnDb, preRollFailDb)
 SWV-285	physical	u64@7dfaa155	hil:knowledge/sidwave-playback ; ledger:2026-12-12T16:19:24.448Z ; ledger:2026-12-12T16:21:55.642Z ; ledger:2026-12-12T16:24:26.637Z	2026-12-12 u64 7dfaa155/1.50	$D41C (voice 3 envelope readback) was nonzero in every scenario whose emulated $D412 gate turns on and 0 for the two-voice control, whose gate never turns on; a nonzero reading is accepted whatever the request time; replaces SWV-131
 SWV-286	test	bridge	src:BRIDGE:src/tools/audio.ts:1005-1043 ; src:BRIDGE:src/sidwaveComposer.ts:13-15	2026-12-12	test/knowledge/soundSkill.test.mjs: generate and compose return a composer 2 result (sections); test/audioModule.test.mjs runs the op
-SWV-287	test	bridge	src:SIDWAVE:dist/audio/generateSidwave.js:9-13,16-20	2026-12-12	tempos and default composer 2 profiles read from the package generator and the generated pieces
+SWV-287	test	bridge	src:SIDWAVE:dist/audio/generateSidwave.js:9-13,16-20	2026-12-26	tempos and default composer 2 profiles read from the package generator and the generated pieces
 SWV-288	test	bridge	src:BRIDGE:src/tools/audio.ts:253-254	2026-12-12	test/audioGenerateTiming.test.mjs: root sets the key and system sets the mode of the score
 SWV-289	test	bridge	src:BRIDGE:src/tools/audio.ts:1005-1043 ; src:BRIDGE:src/tools/sidwaveOperations.ts:433-444	2026-12-12	both call sites call composeScore, which calls generateSidwave with composer 2 (test/knowledge/soundSkill.test.mjs)
 SWV-290	physical	u64@7dfaa155	hil:knowledge/sidwave-playback ; ledger:2026-12-12T16:19:24.448Z ; ledger:2026-12-12T16:21:55.642Z ; ledger:2026-12-12T16:24:26.637Z	2026-12-12 u64 7dfaa155/1.50	seed 3 chiptune fixture (composer 2, 32 bars) with jump and pickup: player $8000-$9A04, variables $9A05-$9B7A, worst 4771 cycles, upper bound 5893; state matched in 24 of 24 snapshots across two fire presses; pickup started once per press; replaces SWV-136
@@ -183,8 +183,8 @@ SWV-291	physical	u64@7dfaa155	hil:knowledge/sidwave-audio ; ledger:2026-12-12T16
 SWV-292	physical	u64@7dfaa155	hil:knowledge/sidwave-audio ; ledger:2026-12-12T16:02:02.696Z ; ledger:2026-12-12T16:09:26.516Z ; ledger:2026-12-12T16:16:48.862Z	2026-12-12 u64 7dfaa155/1.50	schedule-based presence rate of the sidplayfp renderings of chiptune, funk and ambient is 1.00, 1.00 and 0.71 at each of the delays 0, 2000, 4000 and 8000; two renderings at one delay repeat to 1e-3 of full scale (0.000173 measured); the capture rates are recorded only; renderings of the composer 1 presets (sidwave 0.11.0) rated 0.78, 0.74 and 0.97 at delay 0 and differed by delay; replaces SWV-166
 SWV-293	physical	u64@7dfaa155	hil:knowledge/sidwave-audio ; ledger:2026-12-12T16:02:02.696Z ; ledger:2026-12-12T16:09:26.516Z ; ledger:2026-12-12T16:16:48.862Z	2026-12-12 u64 7dfaa155/1.50	one saw voice: with UltiSID 2 muted the level repeats to 0.05 dB (0.01 dB measured); with both UltiSIDs mapped at $D400 it is 0 to +6 dB above that; starting both oscillators with the TEST bit gave +5.97 to +5.98 dB (the case requires a repeat within 0.05 dB; two equal signals in phase would give +6.02 dB, the gap of 0.04 to 0.05 dB is unexplained and not checked); table figures are ranges over the six runs named in SWV-291, checked per capture; replaces SWV-190
 SWV-294	physical	u64@7dfaa155	hil:knowledge/sidwave-audio ; ledger:2026-12-12T16:02:02.696Z ; ledger:2026-12-12T16:09:26.516Z ; ledger:2026-12-12T16:16:48.862Z	2026-12-12 u64 7dfaa155/1.50	no clipping, dropouts or bass-free bar in any capture or rendering; chiptune and ambient have no glitch event, funk has 16 to 18 in every capture and 17 in the renderings at all four delays, so its glitches check is FAIL and its verdict FAIL; dynamics WARN in chiptune and ambient (no two sections differ by 3 dB) and in the funk renderings (RMS -31.2 dBFS, below -30), PASS in the funk captures; pitch stability SKIP for chiptune and funk; by-hand analysis of the funk rendering at delay 0 (sidwave 0.12.1, not part of the case): each of the 17 events starts 15 to 17 ms after the start of a bass note (instrument lib:bass_pluck, a pulse wave an octave up in its first frame, then a triangle), 17 of 56 bass notes; whether they are audible clicks or a false positive of the quality gate is not established; replaces SWV-191
-SWV-295	source	bridge	src:SIDWAVE:data/sound/sidwave.md:739	2026-12-23	the specification of sidwave 0.14.0 describes top-level `effects` without a version; it reads sidwave 1.7 and 1.8 (sidwave.md:56); replaces SWV-061
-SWV-296	source	bridge	src:SIDWAVE:data/sound/sidwave.md:488-600 ; src:SIDWAVE:data/sound/sidwave-quick.md:46	2026-12-23	the specification has the chapters "Form" (line 488) and "Dynamics" (line 600), and the quick card has the section "Form and dynamics" (line 46); replaces SWV-080
+SWV-295	source	bridge	src:SIDWAVE:data/sound/sidwave.md:736-740	2026-12-26	top-level effects
+SWV-296	source	bridge	src:SIDWAVE:data/sound/sidwave.md:487-599 ; src:SIDWAVE:data/sound/sidwave-quick.md:46	2026-12-26	form and dynamics sections
 SWV-297	test	bridge	test:test/knowledge/soundAnalyze.test.mjs	2026-12-22	synthetic signals with known notes: one voice, a wrong voice, an A minor chord and its three voices one at a time; test/audioPitchVerdict.test.mjs covers all intervals and 16 chords
 SWV-298	test	bridge	test:test/knowledge/soundAnalyze.test.mjs	2026-12-22	eighth notes at 120 BPM; test/audioTempo.test.mjs covers quarter, eighth and sixteenth notes at 80, 120 and 165 BPM
 SWV-299	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	the walkthrough program on a 6502 emulator with a raster model; ratio of 985248/(63*312) and 1022727/(65*263) frames per second (6569, 6567R8)
@@ -195,6 +195,6 @@ SWV-303	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	acid_
 SWV-304	test	bridge	test:test/sidwaveSampleScores.test.mjs	2026-12-23	`play` of an RSID on VICE warns that samples are missing; the plain recovery keeps notes only
 SWV-305	test	bridge	test:test/sidwaveAudible.test.mjs	2026-12-23	a score with known kick samples compiled to an RSID: the recovered score has samples and sidwave 1.8; 30 s of three example tunes took 11 to 49 s (5 to 20 s of CPU time), against 7 to 29 s without audible, on a loaded 8-core computer (2026-12-23)
 SWV-306	test	bridge	test:test/sidwaveAudible.test.mjs	2026-12-23	the original against itself is identical, against its recovery transparent, against a score with one changed note audible at that note; the library calls the score a calculation from hearing thresholds, not checked with listeners
-SWV-307	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1378-1392	2026-12-23	specification of sidwave 0.14.0; the display is off while the player runs
-SWV-308	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1329-1333	2026-12-23	specification of sidwave 0.14.0
+SWV-307	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1377-1391	2026-12-26	the display is off while the player runs
+SWV-308	source	bridge	src:SIDWAVE:data/sound/sidwave.md:1328-1332	2026-12-26	volume_fast rate and playback requirements
 SWV-309	test	bridge	test:test/sidwavePlaybackConfig.test.mjs	2026-12-23	in-memory device: both methods enter their interrupts through $FFFA and $FFFE with the KERNAL off, so $0314 and $0318 do not reach them

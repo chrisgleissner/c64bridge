@@ -94,7 +94,7 @@ Before you start, read only the first document of the row, the section of the ge
 | `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |
 | `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 11.3, 8.2, 9.9 |
 | `c64://assembly/6510-spec` | opcodes, cycles, addressing | 27.7 |
-| `c64://vice/binary-monitor-spec` | wire protocol, only for maintainers of a VICE client | 37.9 |
+| `c64://vice/binary-monitor-spec` | wire protocol, only for maintainers of a VICE client | 40.3 |
 | `c64://drive/spec` | tested code for files, status, directory, next part; DOS commands and errors, disk layout | 18.5 |
 | `c64://assembly/recipes` | text input, numbers, fill, copy, compare, two-word parser | 4.8 |
 | `c64://kernal/rom-routines` | KERNAL entry points and what they return | 28.5 |

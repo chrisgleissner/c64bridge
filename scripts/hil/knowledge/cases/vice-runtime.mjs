@@ -74,7 +74,7 @@ export default {
         ctx.observe("recording", { a: wa, b: wb, c: wc, dumpLines: dump.length, dumpHead: dump.slice(0, 3), dumpHasProgram, defaultDump: fs.existsSync(defaultDump), exit: [a.code, b.code, c.code, d.code], expectedSeconds: expected });
         chk("SWV-036", `-sounddev wav -soundarg a.wav -limitcycles ${CYCLES} writes a complete RIFF/WAVE file (RIFF and data sizes match the file size) of ${expected.toFixed(2)} s of audio (within ${(WAV_TOLERANCE_S * 1000).toFixed(0)} ms: the 32 ms sound buffer and one 19.95 ms frame)`, closeTo(wa), JSON.stringify(wa));
         chk("SWV-036", "-sounddev dump -soundarg b.dump -soundrecdev wav -soundrecarg b.wav writes a complete WAVE file of more than 1 s (the -autostart run: warp mode is on while the program loads, so the file is shorter than the run) and a dump of lines \"<cycles> <register> <value>\" that holds the program's SID writes ($D418 = 15, $D404 = 65)", wavWellFormed(wb) && wb.seconds > 1 && dumpOk && dumpHasProgram, JSON.stringify({ wb, dump: dump.length, dumpOk, dumpHasProgram }));
-        chk("SWV-036", "-soundrecdev wav with -sounddev dummy (the server's default) leaves a WAVE file with a header and no audio (data size 0, 44 bytes)", wavHeaderOnly(wc), JSON.stringify(wc));
+        chk("SWV-036", "-soundrecdev wav with -sounddev dummy (the server's default) writes a WAVE file with audio", wc !== null && wc.dataSize > 0, JSON.stringify(wc));
         chk("SWV-036", "-sounddev dump without -soundarg writes vicesnd.sid in the working directory", fs.existsSync(defaultDump) && fs.statSync(defaultDump).size > 0, String(fs.existsSync(defaultDump)));
       } finally { a.cleanup(); b.cleanup(); c.cleanup(); d.cleanup(); }
       // The same through the server's launcher (src/vice/process.ts): -sounddev dummy first, the arguments after it; warp mode on unless stated.
@@ -96,7 +96,7 @@ export default {
           got[key] = wav(path.join(dir, `${key}.wav`));
         }
         ctx.observe("recordingThroughLauncher", got);
-        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records no audio (44 bytes)", wavHeaderOnly(got.dummyRec), JSON.stringify(got.dummyRec));
+        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records the audio of the run", closeTo(got.dummyRec), JSON.stringify(got.dummyRec));
         chk("SWV-036", "with -sounddev dump added, -soundrecdev wav records the full audio of the run when warp mode is off", closeTo(got.dumpRec), JSON.stringify(got.dumpRec));
         chk("SWV-036", "-sounddev wav -soundarg records the full audio of the run when warp mode is off", closeTo(got.wavPlay), JSON.stringify(got.wavPlay));
         chk("SWV-036", "with warp mode on (-warp), neither recording variant records any audio: the files hold only the 44-byte header (VICE writes no samples while warp mode is on, src/sound.c:1573, and with the resource SoundWarpMode 0 not at all, src/sound.c:1390)", [got.dumpRecWarp, got.wavPlayWarp].every(wavHeaderOnly), JSON.stringify({ dumpRecWarp: got.dumpRecWarp, wavPlayWarp: got.wavPlayWarp }));
@@ -104,12 +104,12 @@ export default {
     });
 
     await section("SID options", async () => {
-      const s = await startSession({ extraArgs: ["-sidextra", "7", "-sid2address", "0xd420", "-sid3address", "0xd440", "-sid4address", "0xd460", "-sid5address", "0xd480", "-sid6address", "0xd4a0", "-sid7address", "0xd4c0", "-sid8address", "0xd4e0"] });
+      const s = await startSession({ extraArgs: ["-sidextra", "9", "-sid2address", "0xd420", "-sid3address", "0xd440", "-sid4address", "0xd460", "-sid5address", "0xd480", "-sid6address", "0xd4a0", "-sid7address", "0xd4c0", "-sid8address", "0xd4e0", "-sid9address", "0xd500", "-sid10address", "0xd520"] });
       try {
         const values = { SidStereo: await s.resource("SidStereo") };
-        for (let i = 2; i <= 8; i++) values[`Sid${i}AddressStart`] = await s.resource(`Sid${i}AddressStart`);
+        for (let i = 2; i <= 10; i++) values[`Sid${i}AddressStart`] = await s.resource(`Sid${i}AddressStart`);
         ctx.observe("sidOptions", values);
-        chk("SWV-274", "-sidextra 7 sets the resource SidStereo to 7 and -sid2address to -sid8address 0xd420 ... 0xd4e0 set Sid2AddressStart to Sid8AddressStart to those values", values.SidStereo === 7 && [2, 3, 4, 5, 6, 7, 8].every((i) => values[`Sid${i}AddressStart`] === 0xd400 + 0x20 * (i - 1)), JSON.stringify(values));
+        chk("SWV-274", "-sidextra 9 sets the resource SidStereo to 9 and -sid2address to -sid10address 0xd420 ... 0xd520 set Sid2AddressStart to Sid10AddressStart to those values", values.SidStereo === 9 && [2, 3, 4, 5, 6, 7, 8, 9, 10].every((i) => values[`Sid${i}AddressStart`] === 0xd400 + 0x20 * (i - 1)), JSON.stringify(values));
         // The options are the only way these resources change: without them SidStereo is 0.
       } finally { await s.close(); }
       const plain = await startSession();

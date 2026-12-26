@@ -3,6 +3,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { registerSecret } from "./redact.js";
 import { homeDirectory } from "./hostPaths.js";
+import { parseStreamDefaults, type StreamOptions } from "./streamLink.js";
 
 export interface C64BridgeConfig {
   c64_host: string;
@@ -16,6 +17,8 @@ export interface C64BridgeConfig {
   /** True when the config document uses the legacy top-level endpoint fields
    * (baseUrl, c64_host, c64_ip, c64_port) instead of a c64u section. */
   legacyUltimateEndpoint: boolean;
+  /** Defaults for the video and audio streams of the C64U profile (`c64u.stream`). */
+  streamDefaults: StreamOptions;
   /** Parsed selected config document, retained so all facade construction uses
    * the exact same authoritative source and precedence decision. */
   backendConfig: {
@@ -31,6 +34,8 @@ export interface UltimateSectionConfig {
   baseUrl?: string;
   port?: number | string;
   networkPassword?: string;
+  /** Defaults for video and audio streams: interface, channelMode, sampleRate, frameInterval, palette. */
+  stream?: unknown;
 }
 
 export interface ResolvedUltimateEndpoint {
@@ -135,6 +140,7 @@ export function loadConfig(): C64BridgeConfig {
     ) ?? false,
     ultimate,
     legacyUltimateEndpoint,
+    streamDefaults: parseStreamDefaults(c64u?.stream, "c64u.stream"),
     backendConfig: {
       ...(c64u ? { c64u } : {}),
       ...(u2 ? { u2 } : {}),

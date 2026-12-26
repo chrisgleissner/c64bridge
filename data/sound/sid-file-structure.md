@@ -1,12 +1,11 @@
-# SID File Structure (PSID/RSID) — Concise Overview
+# SID File Structure (PSID/RSID)
 
 This guide summarizes the High Voltage SID Collection (HVSC) "SID file format" header used by classic SID tunes. A SID file consists of:
 
 - A header containing metadata and playback parameters
 - The actual 6502 machine code and data that the player runs on the C64
 
-The header layout below is the HVSC description of PSID/RSID versions 1 to 4. libsidplayfp 3.1.1 reads exactly these versions and rejects others. <!-- A:FMT-001 -->
-A 2026-11-19 reading of the online HVSC text says that version 5 also exists and redefines `+7A` and `+7B`; the HVSC copy and the parsers checked here define and accept versions 1 to 4 only, so the version 5 layout is not verified. <!-- A:FMT-066 -->
+The tables cover the classic HVSC headers. See "Version 5" for fields that change meaning.
 
 You can play a SID file that is stored on the Ultimate's filesystem with the MCP tool `c64_sound` and `op: "play_sid_file"`. <!-- A:FMT-002 -->
 This operation is available on the `c64u` and `u2` backends. <!-- A:FMT-003 -->
@@ -42,7 +41,7 @@ Offsets are hexadecimal bytes from the start of the file. All multi-byte numbers
 Field rules:
 
 - magic: `PSID` files are the PlaySID-compatible format. `RSID` files require a real C64 environment (see "RSID restrictions"). <!-- A:FMT-022 -->
-- version: 1 to 4 for `PSID`; 2 to 4 for `RSID`. Versions 2 to 4 add the extended header below. <!-- A:FMT-023 -->
+- version: 1 to 5 for `PSID`; 2 to 5 for `RSID`. Versions 2 to 5 use an extended header. <!-- A:FMT-092 -->
 - dataOffset: `$0076` (118) for version 1 and `$007C` (124) for versions 2 to 4. <!-- A:FMT-024 -->
 - loadAddress: the C64 address of the data. If 0, the first two bytes of the data block hold the load address in little-endian order, and the data follows them. <!-- A:FMT-025 -->
 - initAddress: the routine that selects a song. If 0, it equals the effective load address. <!-- A:FMT-026 -->
@@ -51,9 +50,9 @@ Field rules:
 - songs: 1 to 256. startSong: the default song, counted from 1. <!-- A:FMT-029 -->
 - speed: bit 0 is song 1. A 0 bit selects the vertical blank interrupt (50 Hz PAL, 60 Hz NTSC), a 1 bit selects the CIA 1 timer interrupt (60 Hz by default). <!-- A:FMT-030 -->
 - speed beyond 32 songs: libsidplayfp reuses the bits cyclically for a version 1 file and for a file with the PlaySID-specific flag (song 33 uses bit 0); for other files, every song above 32 uses the bit of song 32. HVSC also applies the cyclic rule to version 2; libsidplayfp does not, so timing of a version 2 file with more than 32 songs differs between players. <!-- A:FMT-031 -->
-- strings: 32 bytes each, not zero-terminated when all 32 bytes are used. <!-- A:FMT-032 -->
+- strings in versions 1 to 4: 32 bytes each, not zero-terminated when all 32 bytes are used. <!-- A:FMT-032 -->
 
-For version 1 the header ends at `+76`, where the data begins; for version 2 and later the data begins at `+7C`. <!-- A:FMT-033 -->
+For version 1 the header ends at `+76`, where the data begins; for versions 2 to 4 the data begins at `+7C`. <!-- A:FMT-033 -->
 
 ## Extended header (versions 2–4)
 
@@ -72,7 +71,7 @@ flags bits:
 - b1: for `PSID`, 0 = C64 compatible, 1 = PlaySID specific. For `RSID`, 0 = no BASIC, 1 = C64 BASIC flag. <!-- A:FMT-051 -->
 - b2–b3 (video): `01` = PAL, `10` = NTSC, `11` = both, `00` = unknown <!-- A:FMT-052 -->
 - b4–b5 (primary SID model): `00` = unknown, `01` = 6581, `10` = 8580, `11` = both <!-- A:FMT-053 -->
-- b6–b7 (second SID model): same encoding, version 3 and later <!-- A:FMT-054 -->
+- b6–b7 (second SID model): same encoding, versions 3 and 4 <!-- A:FMT-054 -->
 - b8–b9 (third SID model): same encoding, version 4 <!-- A:FMT-055 -->
 - b10–b15: reserved, set to 0. <!-- A:FMT-056 -->
 - An unknown model of the second or third SID means the model of the first SID. <!-- A:FMT-057 -->
@@ -93,9 +92,16 @@ Notes:
 - Multi-SID use follows the version: version 2 describes one SID, version 3 up to two, version 4 up to three. <!-- A:FMT-065 -->
 - PAL vs NTSC differences and SID model (6581/8580) materially affect sound; consult `flags`.
 
+## Version 5
+
+- The low nibble of `+7A` is the SID count and the high nibble selects the address layout. The first SID is at `$D400`. A valid value at `+7B` gives the second SID's address using the encoding above. Otherwise the layout starts from `$D400`. <!-- A:FMT-094 -->
+- In `flags`, bits 4 to 5 select one model for every SID, bits 6 to 7 select the stereo layout, and bits 8 to 9 select the panning mode. Bit 10 indicates a song length table at the end of the file, and bit 11 reserves `$DF00` to `$DFFF` for the FM chip. <!-- A:FMT-095 -->
+- The name, author and release text share 96 bytes from `+16`. Zero bytes separate the strings. libsidplayfp uses the three fixed-width fields if it cannot read three nonempty strings from this area. <!-- A:FMT-096 -->
+- SIDWave writes version 5 for scores with more than three SIDs or without a SID at `$D400`. It exports up to ten SIDs and can move them to fit the file's address layout. Export warnings report moves and details the file cannot store. <!-- A:FMT-097 -->
+
 ## RSID restrictions
 
-- `RSID` requires version 2 to 4, loadAddress 0, playAddress 0 and speed 0. A player must reject a file that differs. <!-- A:FMT-070 -->
+- `RSID` requires version 2 to 5, loadAddress 0, playAddress 0 and speed 0. A player must reject a file that differs. <!-- A:FMT-093 -->
 - The load address in the data must not be below `$07E8`. initAddress must not lie in `$A000`–`$BFFF` or `$D000`–`$FFFF`, and must not be below `$07E8`. initAddress must lie inside the load image. <!-- A:FMT-071 -->
 - With the C64 BASIC flag set, initAddress must be 0 and the file starts through its BASIC program. The song number minus one is passed in `$030C` (`$00` is song 1). <!-- A:FMT-072 -->
 
@@ -108,7 +114,7 @@ Notes:
 
 ## Song length database (Songlengths.md5)
 
-SID files do not embed duration. HVSC ships a `Songlengths.md5` database mapping each file's MD5 to its song lengths:
+HVSC ships a `Songlengths.md5` database mapping each file's MD5 to its song lengths:
 
 - Format: INI-style. The first line is `[Database]`. A line starting with `;` holds the file name. The next line is `<md5>=<length> <length> ...`, one `m:ss[.SSS]` length per song, separated by spaces. <!-- A:FMT-090 -->
 - To obtain a length: compute the MD5 of the full SID file (header and data), look up the matching line, and take the length of the song (milliseconds are optional). <!-- A:FMT-091 -->

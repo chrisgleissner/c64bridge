@@ -1,0 +1,173 @@
+{
+  "source": "libsidplayfp 3.3.0, commit 3531a6847dc75eb7c1dd2df7e5c80afa2cb37331, src/sidtune/PSID.cpp (the revision inside libsidplayfp-wasm 1.3.0); numbered lines are verbatim and fields describe the classic header",
+  "readHeader": [
+    "490:     hdr.id               = endian_big32(&dataBuf[0]);",
+    "491:     hdr.version          = endian_big16(&dataBuf[4]);",
+    "492:     hdr.data             = endian_big16(&dataBuf[6]);",
+    "493:     hdr.load             = endian_big16(&dataBuf[8]);",
+    "494:     hdr.init             = endian_big16(&dataBuf[10]);",
+    "495:     hdr.play             = endian_big16(&dataBuf[12]);",
+    "496:     hdr.songs            = endian_big16(&dataBuf[14]);",
+    "497:     hdr.start            = endian_big16(&dataBuf[16]);",
+    "498:     hdr.speed            = endian_big32(&dataBuf[18]);",
+    "499: ",
+    "500:     std::memcpy(hdr.name,     &dataBuf[22], PSID_MAXSTRLEN);",
+    "501:     std::memcpy(hdr.author,   &dataBuf[54], PSID_MAXSTRLEN);",
+    "502:     std::memcpy(hdr.released, &dataBuf[86], PSID_MAXSTRLEN);",
+    "503:     std::memcpy(hdr.metadata, &dataBuf[22], PSID_V5_METADATALEN);",
+    "504: ",
+    "505:     if (hdr.version >= 2)",
+    "506:     {",
+    "507:         if (dataBuf.size() < (psidv2_headerSize + 2))",
+    "508:         {",
+    "509:             throw loadError(ERR_TRUNCATED);",
+    "510:         }",
+    "511: ",
+    "512:         // Read v2/3/4 fields",
+    "513:         hdr.flags            = endian_big16(&dataBuf[118]);",
+    "514:         hdr.relocStartPage   = dataBuf[120];",
+    "515:         hdr.relocPages       = dataBuf[121];",
+    "516:         hdr.sidChipBase2     = dataBuf[122];",
+    "517:         hdr.sidChipBase3     = dataBuf[123];"
+  ],
+  "validateAddress": [
+    "148: bool validateAddress(uint_least8_t address)",
+    "149: {",
+    "150:     // Only even values are valid.",
+    "151:     if (address & 1)",
+    "152:         return false;",
+    "153: ",
+    "154:     // Ranges $00-$41 ($D000-$D410) and $80-$DF ($D800-$DDF0) are invalid.",
+    "155:     // Any invalid value means that no second SID is used, like $00.",
+    "156:     if (address <= 0x41",
+    "157:             || (address >= 0x80 && address <= 0xdf))",
+    "158:         return false;",
+    "159: ",
+    "160:     return true;",
+    "161: }"
+  ],
+  "versionSwitch": [
+    "525:     // Require a valid ID and version number.",
+    "526:     if (pHeader.id == PSID_ID)",
+    "527:     {",
+    "528:        switch (pHeader.version)",
+    "529:        {",
+    "530:        case 1:",
+    "531:            compatibility = SidTuneInfo::COMPATIBILITY_PSID;",
+    "532:            break;",
+    "533:        case 2:",
+    "534:        case 3:",
+    "535:        case 4:",
+    "536:        case 5:",
+    "537:            break;",
+    "538:        default:",
+    "539:            throw loadError(TXT_UNKNOWN_PSID);",
+    "540:        }",
+    "541:        info->m_formatString = TXT_FORMAT_PSID;",
+    "542:     }",
+    "543:     else if (pHeader.id == RSID_ID)",
+    "544:     {",
+    "545:        switch (pHeader.version)",
+    "546:        {",
+    "547:        case 2:",
+    "548:        case 3:",
+    "549:        case 4:",
+    "550:        case 5:",
+    "551:            break;",
+    "552:        default:",
+    "553:            throw loadError(TXT_UNKNOWN_RSID);",
+    "554:        }",
+    "555:        info->m_formatString = TXT_FORMAT_RSID;",
+    "556:        compatibility = SidTuneInfo::COMPATIBILITY_R64;",
+    "557:     }",
+    "558: ",
+    "559:     m_fileOffset           = pHeader.data;"
+  ],
+  "fields": [
+    {
+      "name": "id",
+      "offset": 0,
+      "size": 4
+    },
+    {
+      "name": "version",
+      "offset": 4,
+      "size": 2
+    },
+    {
+      "name": "data",
+      "offset": 6,
+      "size": 2
+    },
+    {
+      "name": "load",
+      "offset": 8,
+      "size": 2
+    },
+    {
+      "name": "init",
+      "offset": 10,
+      "size": 2
+    },
+    {
+      "name": "play",
+      "offset": 12,
+      "size": 2
+    },
+    {
+      "name": "songs",
+      "offset": 14,
+      "size": 2
+    },
+    {
+      "name": "start",
+      "offset": 16,
+      "size": 2
+    },
+    {
+      "name": "speed",
+      "offset": 18,
+      "size": 4
+    },
+    {
+      "name": "name",
+      "offset": 22,
+      "size": 32
+    },
+    {
+      "name": "author",
+      "offset": 54,
+      "size": 32
+    },
+    {
+      "name": "released",
+      "offset": 86,
+      "size": 32
+    },
+    {
+      "name": "flags",
+      "offset": 118,
+      "size": 2
+    },
+    {
+      "name": "relocStartPage",
+      "offset": 120,
+      "size": 1
+    },
+    {
+      "name": "relocPages",
+      "offset": 121,
+      "size": 1
+    },
+    {
+      "name": "sidChipBase2",
+      "offset": 122,
+      "size": 1
+    },
+    {
+      "name": "sidChipBase3",
+      "offset": 123,
+      "size": 1
+    }
+  ]
+}

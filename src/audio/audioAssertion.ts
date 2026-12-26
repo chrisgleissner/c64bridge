@@ -21,12 +21,18 @@ export interface AudioObservation {
   readonly level?: number;
   readonly clicks?: number;
   readonly voices?: readonly boolean[];
+  /** Milliseconds of the samples that the C64 did not play; a click cannot be told from the edge of a gap then. */
+  readonly filledMs?: number;
+  /** Share (0 to 1) of the samples that is filled. */
+  readonly filledShare?: number;
 }
 
 export interface CapturedAudio {
   /** Mono samples in the range -1 to 1. */
   readonly samples: Float32Array;
   readonly sampleRate: number;
+  /** Sound that was lost over Wi-Fi and filled by the receiver. */
+  readonly filledMs?: number;
 }
 
 /** Registers $D400 to $D418 (25 bytes) of one SID. */
@@ -58,6 +64,8 @@ export function observeRegisters(registers: Uint8Array, voice?: number): AudioOb
 
 /** RMS above this (about -46 dBFS) counts as sound. */
 export const ACTIVE_RMS = 0.005;
+/** With more than this share of the sound lost and filled, sound that was not seen may have been in the lost part. */
+export const MAX_FILLED_SHARE = 0.1;
 const CLICK_MIN_STEP = 0.1;
 const CLICK_RATIO = 8;
 /** Half-width of the window for the local rms of sample steps. */
@@ -137,7 +145,7 @@ export function analyzeCapturedAudio(audio: CapturedAudio): AudioObservation {
     peak = Math.max(peak, Math.abs(value));
   }
   const rms = samples.length === 0 ? 0 : Math.sqrt(sum / samples.length);
-  return { source: "samples", active: rms >= ACTIVE_RMS, level: Math.round(peak * 100), clicks: countClicks(samples, audio.sampleRate) };
+  return { source: "samples", active: rms >= ACTIVE_RMS, level: Math.round(peak * 100), ...(audio.filledMs ? { filledMs: audio.filledMs, filledShare: Math.min(1, (audio.filledMs * audio.sampleRate) / (1000 * Math.max(1, samples.length))) } : { clicks: countClicks(samples, audio.sampleRate) }) };
 }
 
 export interface AudioVerdict {
@@ -150,13 +158,21 @@ export function judgeAudio(expect: AudioExpectation, observation: AudioObservati
   if (observation.level !== undefined) observed.level = observation.level;
   if (observation.clicks !== undefined) observed.clicks = observation.clicks;
   if (observation.voices !== undefined) observed.voices = observation.voices;
+  if (observation.filledMs !== undefined) observed.filledMs = observation.filledMs;
   let passed = true;
   const unmeasurable: string[] = [];
   if (expect.voice !== undefined && observation.source === "samples") unmeasurable.push("voice (captured audio is the mix of all voices)");
-  if (expect.active !== undefined && observation.active !== expect.active) passed = false;
-  if (expect.levelMin !== undefined && (observation.level ?? -1) < expect.levelMin) passed = false;
+  // A fill repeats sound that the C64 played, so sound that was seen counts. Sound that was not seen can be in the lost part.
+  const share = observation.filledShare ?? 0;
+  const unseen = (field: string): boolean => {
+    if (share <= MAX_FILLED_SHARE) return false;
+    unmeasurable.push(`${field} (${Math.round(share * 100)} % of the sound was lost over Wi-Fi; run again, or use Ethernet)`);
+    return true;
+  };
+  if (expect.active !== undefined && !(observation.active === false && unseen("active")) && observation.active !== expect.active) passed = false;
+  if (expect.levelMin !== undefined && (observation.level ?? -1) < expect.levelMin && !unseen("levelMin")) passed = false;
   if (expect.clicksMax !== undefined) {
-    if (observation.clicks === undefined) unmeasurable.push("clicksMax (needs captured audio)");
+    if (observation.clicks === undefined) unmeasurable.push(observation.filledMs ? "clicksMax (sound was lost over Wi-Fi; run again, or use Ethernet)" : "clicksMax (needs captured audio)");
     else if (observation.clicks > expect.clicksMax) passed = false;
   }
   if (unmeasurable.length > 0) {

@@ -37,7 +37,8 @@ function cia(data: Buffer): CiaState {
 /** Undefined when the snapshot has another layout, so a newer VICE loses this detail and nothing else. */
 export function parseChipState(file: Uint8Array): ChipState | undefined {
   const all = modules(file);
-  const [vic, cia1, cia2] = [all.get("VIC-II"), all.get("CIA1"), all.get("CIA2")];
+  // VICE 3.11 names the VIC-II module of x64sc VIC-IISC; the data is laid out alike.
+  const [vic, cia1, cia2] = [all.get("VIC-IISC") ?? all.get("VIC-II"), all.get("CIA1"), all.get("CIA2")];
   if (!vic || !cia1 || !cia2 || vic.major !== 1 || cia1.major !== 2 || cia2.major !== 2 || vic.data.length < 83 || cia1.data.length < 21) return undefined;
   // Model byte, 64 registers, cycle, flags and line (4 bytes each), start-of-frame flag, IRQ status, compare line.
   return { vicMask: vic.data[1 + 0x1a]! & 0x0f, vicPending: vic.data[78]! & 0x0f, rasterLine: vic.data.readUInt32LE(79), cia1: cia(cia1.data), cia2: cia(cia2.data) };

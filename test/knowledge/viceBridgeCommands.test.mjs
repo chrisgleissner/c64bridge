@@ -10,7 +10,7 @@ import { toolRegistry } from "../../src/tools/registry/index.js";
 import { context, withMocks } from "../helpers/gd2Mocks.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-// Command bytes from the VICE 3.10 command table (monitor_binary.h, test/fixtures/knowledge/vice/monitor-binary-3.10.json); only the three the document says are not sent.
+// Command bytes from the VICE 3.10 command table (monitor_binary.h, test/fixtures/knowledge/vice/monitor-binary-3.11.json); only the three the document says are not sent.
 const PING = 0x81, PALETTE_GET = 0x91, USERPORT_SET = 0xb2, RESET = 0xcc;
 
 test("[A:MON-088 A:MON-139] reset, reboot and drive reset send Reset types 0 and 8, and never Ping, Palette Get or Userport Set", async () => {

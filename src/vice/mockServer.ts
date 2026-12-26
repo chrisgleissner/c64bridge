@@ -35,7 +35,7 @@ interface MockRegisterMetadata {
 }
 
 // Register IDs, names, sizes and order of x64sc 3.10 as listed by 0x83 (recorded in
-// test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json). Memspace 0 is the main CPU.
+// test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json). Memspace 0 is the main CPU.
 const MAIN_CPU_REGISTERS: readonly MockRegisterMetadata[] = Object.freeze([
   { id: 3, name: "PC", bits: 16, settable: true },
   { id: 0, name: "A", bits: 8, settable: true },
@@ -145,7 +145,7 @@ function requiredBodyLength(cmd: number, body: Buffer, apiVersion: number): numb
     case 0x71: return 3;
     case 0x72: return apiVersion < 2 ? null : withLength(1, 0); // the API version is checked first
     case 0x84: return apiVersion < 2 ? null : 2;
-    case 0x86: return 5;
+    case 0x74: case 0xa3: case 0x86: return 5;
     case 0xa2: return 4;
     case 0xb2: return 2;
     case 0xdd: return withLength(4, 3);
@@ -241,7 +241,7 @@ export class ViceMockServer {
   private autoloadTimer: NodeJS.Timeout | null = null;
   private resources = new Map<string, number | string>();
   /** Output lines of VICE's I/O simulation joyport device per port (0 = port 1). */
-  private joyportOutput = [0, 0];
+  private joyportOutput = [0xff, 0xff];
   private readonly sockets = new Set<net.Socket>();
   /** Test hook: number of monitor connections accepted. */
   connectionsOpened = 0;
@@ -560,8 +560,8 @@ export class ViceMockServer {
     switch (cmd) {
       case 0x81: // ping
         return buildResponse(cmd, reqId);
-      case 0x85: // info: ML | MV (main version 3.10.0.0) | SL | SV (SVN revision 0)
-        return buildResponse(cmd, reqId, Buffer.from([4, 3, 10, 0, 0, 4, 0, 0, 0, 0]));
+      case 0x85: // info: ML | MV (main version 3.11.0.0) | SL | SV (SVN revision 0)
+        return buildResponse(cmd, reqId, Buffer.from([4, 3, 11, 0, 0, 4, 0, 0, 0, 0]));
       case 0x82: { // banks available (x64sc 3.10 list, recorded)
         const entries = BANKS.map(({ id, name }) => {
           const nameBytes = Buffer.from(name, "utf8");
@@ -758,6 +758,10 @@ export class ViceMockServer {
         }
         return buildResponse(cmd, reqId);
       }
+      case 0x74: case 0xa3: { // keyboard matrix set, joystick set (VICE 3.11): accepted, no effect in the mock
+        const invalid = cmd === 0x74 ? (body[2]! > 1 || (body[0] !== 0xff && (body[0]! > 7 || body[1]! > 7))) : (body[0]! < 1 || body[0]! > 2 || body.readUInt16LE(1) > 0x0fff);
+        return buildResponse(cmd, reqId, Buffer.alloc(0), invalid ? 0x81 : 0);
+      }
       case 0x72: { // keyboard feed (API version 2 only, as in VICE)
         if (apiVersion < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x82);
         const len = body[0] ?? 0;
@@ -825,8 +829,7 @@ export class ViceMockServer {
       }
       case 0x51: { // resource get
         const nameLen = body[0] ?? 0;
-        // monitor_binary.c:929 sends CMD_INVALID_LENGTH for an empty name but does not return; the lookup of "" then sends OBJECT_MISSING.
-        if (nameLen < 1) socket.write(buildResponse(cmd, reqId, Buffer.alloc(0), 0x80));
+        if (nameLen < 1) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
         const name = body.subarray(1, 1 + nameLen).toString("utf8");
         const value = this.resources.get(this.resourceKey(name));
         if (value === undefined) {
@@ -897,7 +900,7 @@ export class ViceMockServer {
         if (port > 1) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01);
         }
-        this.joyportOutput[port] = value & 0x1f;
+        this.joyportOutput[port] = (value & 0x1f) | 0xe0; // VICE 3.11 drives the five joystick lines only
         return buildResponse(cmd, reqId);
       }
       case 0xAA: // exit monitor: the response comes first, then the Resumed event
@@ -1018,9 +1021,7 @@ export class ViceMockServer {
     header[16] = 8;
     const pixelLength = Buffer.alloc(4);
     pixelLength.writeUInt32LE(pixels.length, 0);
-    // VICE 3.9/3.10 send a body of 4 + FL + BL bytes, which drops the last 4 pixel bytes.
-    const full = Buffer.concat([header, pixelLength, pixels]);
-    return full.subarray(0, full.length - 4);
+    return Buffer.concat([header, pixelLength, pixels]);
   }
 
   /** Applies the items of a Registers Set body; returns the error code (0 on success). Items before a failing one stay applied. */
@@ -1070,7 +1071,7 @@ export class ViceMockServer {
       this.registerValues.set(meta.id, 0);
     }
     this.driveRegisterValues = new Map([1, 2, 3, 4].map((memspace) => [memspace, new Map(DRIVE_CPU_REGISTERS.map((meta) => [meta.id, 0]))]));
-    this.joyportOutput = [0, 0];
+    this.joyportOutput = [0xff, 0xff];
   }
 
   /** The screen shows READY. and the BASIC pointers are initialised, as when the KERNAL has booted. */
@@ -1136,6 +1137,8 @@ export class ViceMockServer {
       ["Sid6AddressStart", 57152],
       ["Sid7AddressStart", 56896],
       ["Sid8AddressStart", 57280],
+      ["Sid9AddressStart", 57312],
+      ["Sid10AddressStart", 57344],
       ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
       ["CartridgeFile", ""],

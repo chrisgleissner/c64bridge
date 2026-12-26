@@ -63,6 +63,12 @@ export function attachHttpSession(server: Server): void {
   };
 }
 
+/** The MCP session of the running call: "" on stdio, which has one client, and null for an HTTP client that names none. */
+export function currentMcpSession(): string | null {
+  const exchange = exchanges.getStore();
+  return exchange ? exchange.sessionId ?? null : "";
+}
+
 function cancelCalls(sessionId: string, requestId: RequestId): void {
   for (const controller of runningCalls.get(callKey(sessionId, requestId)) ?? []) {
     controller.abort(new DOMException("The client cancelled the request.", "AbortError"));

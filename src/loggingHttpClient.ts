@@ -123,6 +123,15 @@ export function isTransportFailure(error: unknown): boolean {
   return typeof error.code === "string" && TRANSPORT_FAILURE_CODES.has(error.code);
 }
 
+const UNSENT_CODES = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "ENETDOWN", "ENOTFOUND", "EAI_AGAIN"]);
+
+/** True when the request never reached the device: it is held back here, or no connection came about. */
+export function isUnsentRequest(error: unknown): boolean {
+  if (error instanceof DeviceUnreachableError) return true;
+  if (!axios.isAxiosError(error) || error.response) return false;
+  return UNSENT_CODES.has(error.code ?? "") || (error.cause as Error | undefined)?.name === CONNECT_TIMEOUT_NAME;
+}
+
 /**
  * First-in first-out gate that lets one operation run at a time. The Ultimate
  * firmware serves REST requests on a single thread, so every request to one
@@ -151,11 +160,35 @@ export class RequestQueue {
   private tail: Promise<void> = Promise.resolve();
   private downUntil = 0;
   private downBaseUrl: string | undefined;
+  private firmware: string | undefined;
+  /**
+   * Calls that the firmware does not have, with its answer and the version that was known then. They are not asked again
+   * until the device was away or shows another version.
+   */
+  readonly missingCalls = new Map<string, { readonly error: unknown; readonly firmware?: string }>();
+
+  /** The firmware version that the device reported last. */
+  get firmwareVersion(): string | undefined { return this.firmware; }
+
+  noteMissing(name: string, error: unknown): void {
+    this.missingCalls.set(name, { error, firmware: this.firmware });
+  }
+
+  missingCall(name: string): { readonly error: unknown } | undefined {
+    const missing = this.missingCalls.get(name);
+    return missing?.firmware === this.firmware ? missing : undefined;
+  }
+
+  /** Notes the firmware version that the device reports. */
+  noteFirmware(version: unknown): void {
+    if (typeof version === "string") this.firmware = version;
+  }
 
   /** Mark the device down for the back-off period after a transport-level failure. */
   markDown(baseUrl?: string, backoffMs = DEVICE_DOWN_BACKOFF_MS): void {
     this.downUntil = Date.now() + backoffMs;
     this.downBaseUrl = baseUrl;
+    this.missingCalls.clear();
   }
 
   /** Clear the down state after a response or a successful probe. */
@@ -273,6 +306,8 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
   const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, httpAgent: deviceHttpAgent(), ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
   const totalDeadlineMs = limits?.totalDeadlineMs ?? REST_TOTAL_DEADLINE_MS;
   registerSecret(readPasswordHeader(config?.headers));
+  // Bun repeats a request, also a PUT, when a connection that it uses again closes without an answer.
+  if (process.versions.bun) http.instance.defaults.headers.common.Connection = "close";
 
   http.instance.interceptors.request.use((request) => {
     const method = (request.method ?? "get").toUpperCase();

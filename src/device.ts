@@ -33,6 +33,8 @@ import { withoutRedraw } from "./testing/viceRunAhead.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
+import { isMissingCall, type WifiStreamOptions } from "./streamLink.js";
+import { ToolExecutionError } from "./tools/errors.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -344,8 +346,14 @@ export interface C64Facade {
   driveOff(drive: string): Promise<RunResult>;
   driveSetMode(drive: string, mode: "1541" | "1571" | "1581"): Promise<RunResult>;
   driveLoadRom(drive: string, romPath: string): Promise<RunResult>;
-  streamStart(stream: "video" | "audio" | "debug", ip: string): Promise<RunResult>;
+  streamStart(stream: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult>;
   streamStop(stream: "video" | "audio" | "debug"): Promise<RunResult>;
+  /** GET /v1/streams. Optional, like the next three: only the C64U backend has them, and older firmware answers 404 or 501. */
+  streamsList?(again?: boolean): Promise<unknown>;
+  streamStartWifi?(stream: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult>;
+  streamStopWifi?(stream: "video" | "audio"): Promise<RunResult>;
+  /** The next complete VIC picture, two pixels per byte, 192 bytes per line. */
+  screenshotRaw?(): Promise<Uint8Array>;
   configsList(): Promise<unknown>;
   configGet(category: string, item?: string): Promise<unknown>;
   configSet(category: string, item: string, value: string): Promise<RunResult>;
@@ -535,7 +543,7 @@ const VICE_CONFIG_INVENTORY = [
   "VICIIBorderMode", "VICIIFullscreen", "MachineVideoStandard", "SidModel",
   // Touched by a machine profile (src/machineProfile.ts), so that snapshot and restore cover them.
   "REU", "REUsize", "SidStereo", "Sid2AddressStart", "Sid3AddressStart", "Sid4AddressStart", "Sid5AddressStart",
-  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart",
+  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart", "Sid9AddressStart", "Sid10AddressStart",
 ] as const;
 
 /** c64_config on VICE follows the same resource policy as c64_vice. */
@@ -771,7 +779,11 @@ class C64uBackend implements C64Facade {
   async debugregRead(): Promise<{ success: boolean; value?: string; details?: unknown }> { this.requireC64u("debugregRead"); const res = await this.api.v1.machineDebugregList(":debugreg"); return { success: true, value: (res.data as any).value, details: res.data }; }
   async debugregWrite(value: string): Promise<{ success: boolean; value?: string; details?: unknown }> { this.requireC64u("debugregWrite"); const res = await this.api.v1.machineDebugregUpdate(":debugreg", { value }); return { success: true, value: (res.data as any).value, details: res.data }; }
   async version(): Promise<unknown> { const res = await this.api.v1.versionList(); return res.data; }
-  async info(): Promise<unknown> { const res = await this.api.v1.infoList(); return res.data; }
+  async info(): Promise<unknown> {
+    const res = await this.api.v1.infoList();
+    this.requestQueue.noteFirmware((res.data as { firmware_version?: unknown } | undefined)?.firmware_version);
+    return res.data;
+  }
   private async driveEntries(): Promise<Array<[string, Record<string, unknown>]>> {
     const res = await this.api.v1.drivesList();
     const raw = res.data as { drives?: Array<Record<string, Record<string, unknown>>> | Record<string, Record<string, unknown>> };
@@ -842,8 +854,70 @@ class C64uBackend implements C64Facade {
   async driveOff(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOffUpdate(await this.resolveDriveId(d), ":off"); return this.actionResult(res.data); }
   async driveSetMode(d: string, mode: "1541" | "1571" | "1581"): Promise<RunResult> { const res = await this.api.v1.drivesSetModeUpdate(await this.resolveDriveId(d), ":set_mode", { mode }); return this.actionResult(res.data); }
   async driveLoadRom(d: string, romPath: string): Promise<RunResult> { assertNoDotSegments(romPath, "ROM path"); const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
-  async streamStart(s: "video" | "audio" | "debug", ip: string): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip }); return this.actionResult(res.data); }
+  async streamStart(s: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip, ...(options?.palette ? { palette: 1 as const } : {}) }); return this.actionResult(res.data); }
   async streamStop(s: "video" | "audio" | "debug"): Promise<RunResult> { this.requireC64u("streamStop"); const res = await this.api.v1.streamsStopUpdate(s, ":stop"); return this.actionResult(res.data); }
+  /** Runs a call that older firmware does not have. Its first answer stands for the next ones too, unless `again` is true. */
+  private async optionalCall<T>(name: string, run: () => Promise<T>, again = false): Promise<T> {
+    const missing = again ? undefined : this.requestQueue.missingCall(name);
+    if (missing) throw missing.error;
+    try {
+      const result = await run();
+      this.requestQueue.missingCalls.delete(name);
+      return result;
+    } catch (error) {
+      if (isMissingCall(error)) this.requestQueue.noteMissing(name, error);
+      throw error;
+    }
+  }
+
+  /** The firmware version that answered with the list of the streams. */
+  private streamsListedBy: string | null = null;
+
+  async streamsList(again = false): Promise<unknown> {
+    this.requireC64u("streamsList");
+    const version = async () => {
+      await this.info().catch(() => undefined);
+      return this.requestQueue.firmwareVersion ?? "";
+    };
+    try {
+      const { data } = await this.optionalCall("streams", () => this.api.v1.streamsList(), again);
+      this.streamsListedBy ??= this.requestQueue.firmwareVersion ?? await version();
+      return data;
+    } catch (error) {
+      if (this.streamsListedBy === null || !isMissingCall(error)) throw error;
+      // Other firmware may run by now. The one that had the list has it still.
+      const listedBy = this.streamsListedBy;
+      this.requestQueue.missingCalls.delete("streams");
+      if (await version() === listedBy) {
+        throw new ToolExecutionError("The device answered that it has no list of its streams, but it gave the list before. Nothing was started. Try again, and restart C64 Bridge if the firmware was replaced.", { cause: error });
+      }
+      this.streamsListedBy = null;
+      this.requestQueue.noteMissing("streams", error);
+      throw error;
+    }
+  }
+  async streamStartWifi(s: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult> {
+    this.requireC64u("streamStartWifi");
+    const res = await this.api.v1.streamsStartWifiUpdate(s, ":start_wifi", {
+      ip,
+      ...(options.channelMode !== undefined ? { channel_mode: options.channelMode } : {}),
+      ...(options.sampleRate !== undefined ? { sample_rate: options.sampleRate } : {}),
+      ...(options.frameInterval !== undefined ? { frame_interval: options.frameInterval } : {}),
+      ...(options.palette ? { palette: 1 as const } : {}),
+    });
+    return this.actionResult(res.data);
+  }
+  async streamStopWifi(s: "video" | "audio"): Promise<RunResult> { this.requireC64u("streamStopWifi"); const res = await this.api.v1.streamsStopWifiUpdate(s, ":stop_wifi"); return this.actionResult(res.data); }
+  async screenshotRaw(): Promise<Uint8Array> {
+    this.requireC64u("screenshotRaw");
+    const response = await this.optionalCall("screenshot", () => this.api.v1.machineScreenshotList(
+      ":screenshot",
+      { format: "raw" },
+      { format: "arraybuffer", headers: { Accept: "application/octet-stream, application/json" } as any },
+    ));
+    const body = response.data as unknown;
+    return body instanceof ArrayBuffer ? new Uint8Array(body) : extractBytes(body);
+  }
   async configsList(): Promise<unknown> { const res = await this.api.v1.configsList(); return res.data; }
   // The generated client interpolates path parameters unencoded and the firmware
   // splits the path on "/" before decoding, so names such as "Bus Sharing - I/O1"
@@ -2844,7 +2918,7 @@ export class ViceBackend implements C64Facade {
       categories: [
         {
           name: "VICE",
-          // Only resources that exist in VICE 3.10; checked against a running x64sc.
+          // Resources of VICE 3.11; configGet reports the ones an older VICE lacks as unavailable.
           // VICE has no warp, drive-enable or attached-image resources.
           items: [...VICE_CONFIG_INVENTORY],
         },

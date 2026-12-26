@@ -6,7 +6,7 @@ This document is a concise implementation reference for C64 Bridge maintainers a
 
 For normal MCP use, agents should call the existing C64 Bridge tools instead of constructing VICE packets directly.
 
-Scope: the facts below describe VICE 3.10 (`x64sc`, C64). They follow the 3.10 source file `src/monitor/monitor_binary.c` and experiments on `x64sc` 3.10. The VICE manual (`vice.texi`) differs in places; this document names those places. Other VICE versions are not verified.
+Scope: the facts below describe VICE 3.11 (`x64sc`, C64). They follow the 3.11 source file `src/monitor/monitor_binary.c` and experiments on `x64sc` 3.11. The VICE manual (`vice.texi`) differs in places; this document names those places. Other VICE versions are not verified.
 
 Recommended C64 Bridge entry points:
 
@@ -61,9 +61,9 @@ Recommended C64 Bridge entry points:
 - Only one client is served at a time. A second TCP connection is accepted by the operating system but receives nothing until the first client has disconnected. <!-- A:MON-027 -->
 - Keyboard text fed while the CPU is stopped is typed only after the CPU runs again; `kbdbuf_feed` writes the first 10 characters into the KERNAL keyboard buffer ($0277, count at $C6) at once, the rest follows at the next frames, and nothing is written before the KERNAL has run its start-up cycles. <!-- A:MON-028 -->
 
-### x64sc 3.10 register and bank IDs
+### x64sc 3.11 register and bank IDs
 
-Measured on `x64sc` 3.10 (main CPU, memspace 0). Other machines and VICE versions assign other IDs; resolve them with `0x83` and `0x82`. <!-- A:MON-029 -->
+Measured on `x64sc` 3.11 (main CPU, memspace 0). Other machines and VICE versions assign other IDs; resolve them with `0x83` and `0x82`. <!-- A:MON-029 -->
 
 | Register | ID | Bits |
 |---|---:|---:|
@@ -78,7 +78,7 @@ Measured on `x64sc` 3.10 (main CPU, memspace 0). Other machines and VICE version
 | `00` | 0x37 | 8 |
 | `01` | 0x38 | 8 |
 
-Bank IDs of `x64sc` 3.10 (`0x82`): `default` 0, `cpu` 0, `ram` 1, `rom` 2, `io` 3, `cart` 4. Two bank names share ID 0. <!-- A:MON-030 -->
+Bank IDs of `x64sc` 3.11 (`0x82`): `default` 0, `cpu` 0, `ram` 1, `rom` 2, `io` 3, `cart` 4. Two bank names share ID 0. <!-- A:MON-030 -->
 
 A bank ID that is not in the list is rejected with `0x81` for memspace 0. Drive memspaces ignore the bank ID. <!-- A:MON-031 -->
 
@@ -134,11 +134,11 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 
 `0x82` is sent only by `0x72 Keyboard Feed` and `0x84 Display Get` when the command header has API version `0x01`. <!-- A:MON-037 -->
 
-`0x51 Resource Get` with a name length of 0 sends two error responses with the same request ID: `0x80`, then `0x01`. <!-- A:MON-038 -->
+`0x51 Resource Get` with a name length of 0 answers `0x80`. <!-- A:MON-038 -->
 
-`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE reads the name from stale buffer contents: it then answers a second time, with the value of the name the previous command left in its buffer. <!-- A:MON-134 -->
+`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name answers `0x80` once. VICE 3.11 then answers a second time, with the value of the name that the previous command left in its buffer. <!-- A:MON-134 -->
 
-Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
+Errors by command (VICE 3.11 `monitor_binary.c`): <!-- A:MON-039 -->
 
 | Command | Error codes it can return |
 |---|---|
@@ -159,6 +159,7 @@ Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 | `0x71` Advance Instructions | `0x80` |
 | `0x72` Keyboard Feed | `0x80`, `0x82` |
 | `0x73` Execute Until Return | none |
+| `0x74` Keymatrix Set | `0x80`, `0x81` |
 | `0x81` Ping | none |
 | `0x82` Banks Available | `0x8f` |
 | `0x83` Registers Available | `0x02`, `0x80` |
@@ -167,6 +168,7 @@ Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 | `0x86` CPU History | `0x02`, `0x80`, `0x81` |
 | `0x91` Palette Get | `0x80`, `0x8f` |
 | `0xa2` Joyport Set | `0x01`, `0x80`, `0x81`, `0x8f` |
+| `0xa3` Joystick Set | `0x80`, `0x81` |
 | `0xb2` Userport Set | `0x80`, `0x81`, `0x8f` |
 | `0xaa` Exit | none |
 | `0xbb` Quit | none |
@@ -618,6 +620,21 @@ On VICE, both operations send their PETSCII bytes with BM `0x72`; `run_prg` and 
 
 ---
 
+## `0x74` - Keymatrix Set
+
+Presses or releases one key of the keyboard matrix (VICE 3.11).
+
+```text
+cmd: RW:u8 | CL:u8 | ST:u8 | FR:u16
+rsp: 0x74 | empty
+```
+
+`RW` is the matrix row and `CL` the column, both 0 to 7 on a C64; `RW` `0xff` selects RESTORE. `ST` 1 presses and 0 releases. `FR` is the number of frames after which VICE releases a pressed key; 0 holds it until it is released. A state above 1 or a position outside the matrix is rejected with `0x81`. <!-- A:MON-143 -->
+
+C64 Bridge does not send it. <!-- A:MON-046 -->
+
+---
+
 ## `0x73` - Execute Until Return
 
 Continues execution until just after the next `RTS` or `RTI`.
@@ -712,9 +729,9 @@ Wire layout as shown. <!-- A:MON-092 -->
 
 Requires API version `0x02` in the command header (otherwise `0x82`). <!-- A:MON-037 -->
 
-In VICE 3.10 the response body is 4 bytes shorter than this layout: `BL` is `DW * DH`, but the last 4 bytes of `BD` are missing. <!-- A:MON-094 -->
+`BL` is `DW * DH` and the response body holds all `BL` bytes of `BD` (VICE 3.11). A VICE 3.9 or 3.10 body ends 4 bytes before the end of `BD`. <!-- A:MON-094 -->
 
-Measured on `x64sc` 3.10 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
+Measured on `x64sc` 3.11 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
 
 The 320 x 200 inner area does not start at buffer row `YO` but one row above it, at row 50: `XO` is the column of its first pixel, `YO - 1` is its first row. In the buffer, the pixel at (136, 50) is the first pixel of the inner area and the row 250 is already below it. A crop with `XO`, `YO`, `IW` and `IH` loses the first row of the inner area and takes one row of the border below it. This offset is recorded with `VICIIBorderMode` 0 only; for the other border modes the offset is not verified (the source suggests it differs: the buffer row L shows a different raster line in full-border mode). <!-- A:MON-136 -->
 
@@ -776,7 +793,7 @@ Wire layout as shown. <!-- A:MON-099 -->
 
 `CL` is CPU clock. `IB` is instruction bytes. <!-- A:MON-100 -->
 
-In VICE 3.10 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`. This is the order of the Registers Available (`0x83`) list without the CPU port bytes `00` and `01`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
+In VICE 3.11 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`. This is the order of the Registers Available (`0x83`) list without the CPU port bytes `00` and `01`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
 
 `IL` is 4: opcode, two operand bytes and `0xff`. <!-- A:MON-102 -->
 
@@ -802,7 +819,7 @@ Wire layout as shown. <!-- A:MON-104 -->
 
 `VC` has the same C128 VIC-II/VDC meaning as `DISPLAY_GET`. <!-- A:MON-105 -->
 
-`x64sc` 3.10 returns 16 entries with `IS = 3`. <!-- A:MON-106 -->
+`x64sc` 3.11 returns 16 entries with `IS = 3`. <!-- A:MON-106 -->
 
 C64 Bridge does not send it; it converts frames with its own fixed C64 palette. <!-- A:MON-088 -->
 
@@ -830,6 +847,21 @@ C64 Bridge mapping: <!-- A:MON-046 -->
 | `c64_input` | `joystick` |
 
 On VICE, `c64_input` `joystick` first sets the resource `JoyPortNDevice` to the I/O simulation device, then sends BM `0xa2`, and restores the previous device on release. <!-- A:MON-111 -->
+
+---
+
+## `0xa3` - Joystick Set
+
+Sets the joystick lines of a control port (VICE 3.11).
+
+```text
+cmd: PN:u8 | JV:u16 | FR:u16
+rsp: 0xa3 | empty
+```
+
+`PN` is 1-based: 1 is control port 1, 2 is control port 2. Bits 0 to 4 of `JV` are up, down, left, right and fire, and a set bit is pressed. `FR` is the number of frames after which VICE releases the lines; 0 holds them until they are changed. An unknown port or a value above `0x0fff` is rejected with `0x81`. <!-- A:MON-144 -->
+
+C64 Bridge does not send it. <!-- A:MON-046 -->
 
 ---
 
@@ -981,7 +1013,7 @@ item: IS:u8 | RI:u8 | RV:u16
 body: empty
 ```
 
-Emitted with `request_id = 0xffffffff`. The VICE manual lists a `PC:u16` body; VICE 3.10 sends none. <!-- A:MON-125 -->
+Emitted with `request_id = 0xffffffff`. The VICE manual lists a `PC:u16` body; VICE 3.11 sends none. <!-- A:MON-125 -->
 
 ---
 
@@ -1026,6 +1058,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | Advance Instructions | `0x71` |                   `0x71` | `c64_debug.step`                                                                    |
 | Keyboard Feed        | `0x72` |                   `0x72` | `c64_input.write_text`, `c64_input.key`                                             |
 | Execute Until Return | `0x73` |                   `0x73` | `c64_debug.step_return`                                                             |
+| Keymatrix Set        | `0x74` |                   `0x74` | not used                                                                            |
 | Ping                 | `0x81` |                   `0x81` | not used                                                                            |
 | Banks Available      | `0x82` |                   `0x82` | `c64_memory.read` with `bank`                                                       |
 | Registers Available  | `0x83` |                   `0x83` | `c64_debug.list_registers`                                                          |
@@ -1034,6 +1067,7 @@ Emitted with `request_id = 0xffffffff`. <!-- A:MON-127 -->
 | CPU History          | `0x86` |                   `0x86` | `c64_debug` history in `diagnose`, `profile_frame`, `trace`, `try_run`               |
 | Palette Get          | `0x91` |                   `0x91` | not used                                                                            |
 | Joyport Set          | `0xa2` |                   `0xa2` | `c64_input.joystick`                                                                |
+| Joystick Set         | `0xa3` |                   `0xa3` | not used                                                                            |
 | Userport Set         | `0xb2` |                   `0xb2` | not used                                                                            |
 | Exit                 | `0xaa` |                   `0xaa` | `c64_debug.continue_execution`                                                      |
 | Quit                 | `0xbb` |                   `0xbb` | managed VICE lifecycle                                                              |
@@ -1114,7 +1148,7 @@ After connecting to the VICE binary monitor:
 
 # Attribution
 
-This reference is derived from the VICE binary monitor documentation and the VICE 3.10 source.
+This reference is derived from the VICE binary monitor documentation and the VICE 3.11 source.
 
 VICE is licensed under GPL v2 or later. Copyright belongs to the VICE authors as listed here:
 
@@ -1124,4 +1158,4 @@ The VICE manual describes the protocol:
 
 [https://vice-emu.sourceforge.io/vice_13.html](https://vice-emu.sourceforge.io/vice_13.html)
 
-When this document and the manual disagree, this document follows the 3.10 source and experiments, and names the difference.
+When this document and the manual disagree, this document follows the 3.11 source and experiments, and names the difference.

@@ -1,7 +1,8 @@
 // Oracles for the SID and SID file documents: extracts of pinned third-party sources, and the code that re-reads them.
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -48,17 +49,15 @@ export function parsePsidSource(text) {
 }
 
 /** PSID.cpp from the complete source archive shipped in the libsidplayfp-wasm package, or null. */
-export function psidSourceFromPackage() {
-  try {
-    const archive = path.join(root, "node_modules/libsidplayfp-wasm/dist/complete-source.tar.gz");
-    if (!fs.existsSync(archive)) return null;
-    const names = execFileSync("tar", ["-tzf", archive], { maxBuffer: 1 << 28 }).toString().split("\n");
-    const name = names.find((n) => /libsidplayfp\/src\/sidtune\/PSID\.cpp$/.test(n));
-    if (!name) return null;
-    return execFileSync("tar", ["-xzOf", archive, name], { maxBuffer: 1 << 26 }).toString();
-  } catch {
-    return null;
-  }
+export async function psidSourceFromPackage() {
+  const archive = path.join(root, "node_modules/libsidplayfp-wasm/dist/complete-source.tar.gz");
+  if (!fs.existsSync(archive)) return null;
+  const run = promisify(execFile);
+  const { stdout: listing } = await run("tar", ["-tzf", archive], { maxBuffer: 1 << 28 });
+  const name = listing.split("\n").find((n) => /libsidplayfp\/src\/sidtune\/PSID\.cpp$/.test(n));
+  if (!name) throw new Error("PSID.cpp is missing from the libsidplayfp-wasm source archive");
+  const { stdout } = await run("tar", ["-xzOf", archive, name], { maxBuffer: 1 << 26 });
+  return stdout;
 }
 
 /** Rows of the Markdown table that follows the first line matching `heading`. */

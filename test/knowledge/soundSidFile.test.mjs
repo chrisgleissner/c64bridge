@@ -1,5 +1,5 @@
-// data/sound/sid-file-structure.md against the libsidplayfp 3.1.1 PSID loader (commit 732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc):
-// 1. the header tables are compared with the offsets read by PSID::readHeader (fixture psid-libsidplayfp-3.1.1.json, checked
+// data/sound/sid-file-structure.md against the libsidplayfp 3.3.0 PSID loader (commit 3531a6847dc75eb7c1dd2df7e5c80afa2cb37331):
+// 1. the header tables are compared with the offsets read by PSID::readHeader (fixture psid-libsidplayfp-3.3.0.json, checked
 //    against the source archive inside the libsidplayfp-wasm package when it is present);
 // 2. headers built from the offsets in the document are parsed by libsidplayfp-wasm and the parsed values are compared.
 import test from "#test/runner";
@@ -10,7 +10,7 @@ import { SonglengthDatabase, loadLibsidplayfp } from "libsidplayfp-wasm";
 import { parsePsidSource, psidSourceFromPackage, read, readFixture, tableAfter } from "./soundOracles.mjs";
 
 const doc = read("data/sound/sid-file-structure.md");
-const fixture = readFixture("psid-libsidplayfp-3.1.1.json");
+const fixture = readFixture("psid-libsidplayfp-3.3.0.json");
 
 const DOC_TO_SOURCE = {
   magic: "id", version: "version", dataOffset: "data", loadAddress: "load", initAddress: "init", playAddress: "play", songs: "songs",
@@ -52,7 +52,7 @@ export function compareHeader(rows, fields) {
   return problems;
 }
 
-const sourceText = psidSourceFromPackage();
+const sourceText = await psidSourceFromPackage();
 
 test("the PSID fixture is a faithful extract of PSID.cpp from the libsidplayfp-wasm source archive", { skip: !sourceText && "source archive not found" }, () => {
   assert.deepEqual(parsePsidSource(sourceText), fixture.fields);
@@ -114,13 +114,12 @@ function parse(bytes) {
   }
 }
 
-knowledgeTest(["FMT-001", "FMT-023"], "versions 1 to 4 load as PSID, versions 2 to 4 as RSID, everything else is rejected", () => {
-  for (const version of [1, 2, 3, 4]) assert.equal(parse(build({ version })).ok, true, `PSID v${version}`);
-  for (const version of [0, 5, 6]) assert.equal(parse(build({ version })).ok, false, `PSID v${version}`);
-  for (const version of [2, 3, 4]) assert.equal(parse(build({ magic: "RSID", version, initAddress: 0x1000, playAddress: 0, loadAddress: 0 })).ok, true, `RSID v${version}`);
+knowledgeTest(["FMT-092"], "versions 1 to 5 load as PSID and versions 2 to 5 as RSID", () => {
+  for (const version of [1, 2, 3, 4, 5]) assert.equal(parse(build({ version })).ok, true, `PSID v${version}`);
+  for (const version of [0, 6]) assert.equal(parse(build({ version })).ok, false, `PSID v${version}`);
+  for (const version of [2, 3, 4, 5]) assert.equal(parse(build({ magic: "RSID", version, initAddress: 0x1000, playAddress: 0, loadAddress: 0 })).ok, true, `RSID v${version}`);
   assert.equal(parse(build({ magic: "RSID", version: 1, playAddress: 0 })).ok, false, "RSID v1");
-  assert.match(doc, /1 to 4 for `PSID`; 2 to 4 for `RSID`/);
-  assert.ok(!/version 5 is also defined/.test(doc) && /version 5 layout is not verified/.test(doc), "version 5 is stated as not verified");
+  assert.match(doc, /1 to 5 for `PSID`; 2 to 5 for `RSID`/);
 });
 
 knowledgeTest(["FMT-024", "FMT-033"], "the data starts at $76 for version 1 and $7C for versions 2 to 4", () => {
@@ -262,13 +261,15 @@ knowledgeTest(["FMT-044", "FMT-064", "FMT-065"], "the second address needs versi
   assert.match(doc, /A third address equal to the second is ignored/);
 });
 
-knowledgeTest(["FMT-070", "FMT-071"], "an RSID with a load address, play address or speed other than 0 is rejected", () => {
-  const ok = { magic: "RSID", loadAddress: 0, playAddress: 0, speed: 0 };
-  assert.equal(parse(build(ok)).ok, true);
-  assert.equal(parse(build({ ...ok, loadAddress: 0x1000 })).ok, false);
-  assert.equal(parse(build({ ...ok, playAddress: 0x1003 })).ok, false);
-  assert.equal(parse(build({ ...ok, speed: 1 })).ok, false);
-  assert.match(doc, /`RSID` requires version 2 to 4, loadAddress 0, playAddress 0 and speed 0/);
+knowledgeTest(["FMT-093", "FMT-071"], "an RSID with a load address, play address or speed other than 0 is rejected", () => {
+  for (const version of [2, 5]) {
+    const ok = { magic: "RSID", version, loadAddress: 0, playAddress: 0, speed: 0 };
+    assert.equal(parse(build(ok)).ok, true);
+    assert.equal(parse(build({ ...ok, loadAddress: 0x1000 })).ok, false);
+    assert.equal(parse(build({ ...ok, playAddress: 0x1003 })).ok, false);
+    assert.equal(parse(build({ ...ok, speed: 1 })).ok, false);
+  }
+  assert.match(doc, /`RSID` requires version 2 to 5, loadAddress 0, playAddress 0 and speed 0/);
 });
 
 knowledgeTest(["FMT-090", "FMT-091"], "the Songlengths.md5 format of the document is read by the libsidplayfp-wasm database parser", () => {

@@ -183,6 +183,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     unlisted: [
       "encoding", "contactSheet", "area", "detail", "fps", "overwrite", "includePixels", "borderColor", "backgroundColor", "gif", "sprites", "scroll", "region",
+      "interface",
     ],
     help: {
       cellWidth: "Pixels of one sprite in the sheet; default 24.",
@@ -337,7 +338,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     unlisted: [
       "restoreActiveBackend", "from", "song", "voices", "sids", "system", "root", "style", "hard", "format", "dryRun", "outputPath", "overwrite", "cpg", "verifySilenceBefore", "verifySilenceAfter", "silenceDurationSeconds", "silenceRmsThreshold", "postSilenceWaitMs", "silenceWaitMs",
       "analysisDurationSeconds", "waitBeforeCaptureMs", "grid", "configure", "outputDir", "verify", "seed", "output", "platforms", "expectedSidwave", "request", "effect", "voice", "durationSeconds",
-      "play_preset.includeScore",
+      "play_preset.includeScore", "interface", "channelMode", "sampleRate", "exact",
     ],
   },
   c64_sidwave: {
@@ -370,11 +371,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     words: { SCORE: ["sidwave", "inputPath"] },
   },
   c64_stream: {
-    description: "Video, audio and debug streams of the Ultimate.",
-    searchHint: "stream video audio debug over UDP network",
-    ops: { status: "", start: "Unencrypted UDP to target.", stop: "" },
+    description: "Video, audio, debug streams of the Ultimate, by Ethernet or else Wi-Fi.",
+    searchHint: "stream video audio debug over UDP network, wifi wireless ethernet",
+    ops: { status: "", start: "Unencrypted UDP.", stop: "" },
     params: bare("stream", "target"),
-    unlisted: ["listenMs"],
+    unlisted: ["listenMs", "interface", "stop.target", "channelMode", "sampleRate", "frameInterval", "palette"],
+    rare: [["status", "stop"]],
   },
   c64_debug: {
     description: "Find why a program crashes, hangs or behaves wrongly; breakpoints; raster time.",
@@ -412,6 +414,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     unlisted: [
       "mode", "pollMs", "expectedPC", "memspace", "registers", "stopOnHit", "label", "create_checkpoint.enabled", "samples", "sampleIntervalMs", "stackDepth",
       "frameCounter", "history", "maxHits", "timeoutMs", "endAddress", "temporary", "length", "entry", "keep", "trace.frames",
+      "interface",
     ],
     rare: [
       ["delete_checkpoint"], ["get_checkpoint"], ["toggle_checkpoint"], ["set_condition"], ["list_registers"], ["set_registers"], ["get_monitor_state"], ["nuclear_reset"], ["profile_border"],

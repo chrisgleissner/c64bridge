@@ -1,3 +1,4 @@
+import type { StreamOptions } from "../streamLink.js";
 import { parseSidwave, midiToHz, noteNameToMidi } from "sidwave/sidwave";
 import { arrangeSidwave } from "sidwave/compiler";
 import { hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
@@ -21,6 +22,8 @@ export interface RecordAndAnalyzeParams {
   durationSeconds: number;
   expectedSidwave?: unknown;
   signal?: AbortSignal;
+  /** Interface and options of the stream of the Ultimate; the host microphone ignores them. */
+  stream?: StreamOptions;
 }
 
 export interface DetectedNote {
@@ -76,6 +79,17 @@ export interface AnalysisResult {
       average_rms: number | null;
       max_rms: number | null;
     };
+  };
+  /** How the sound came from the Ultimate: interface, format and, over Wi-Fi, what was lost and filled. */
+  capture?: {
+    interface?: "ethernet" | "wifi";
+    streamFormat?: string;
+    packetsLost?: number;
+    filledMs?: number;
+    /** Sound at the end that did not come. */
+    missingMs?: number;
+    warnings?: readonly string[];
+    [key: string]: unknown;
   };
 }
 

@@ -10,15 +10,18 @@ import { readDoc, readJson, readRepo, section, tableRows } from "../helpers/know
 
 const MASTER = readJson("test/fixtures/knowledge/rest/route-table-8094c166.json");
 const V315A = readJson("test/fixtures/knowledge/rest/route-table-v3.15a.json");
+/** The firmware of pull request 1223 (Wi-Fi streams, stream list, screenshot), which is in no release. */
+const WIFI = readJson("test/fixtures/knowledge/rest/route-table-4c498fcc.json");
+const WIFI_ROUTES = ["GET machine:screenshot", "GET streams:", "PUT streams:start_wifi", "PUT streams:stop_wifi"];
 const DOC = readDoc("doc/c64u/c64-rest-api.md");
 
 const routeKey = (method, route, command) => `${method} ${route}:${command}`;
 const names = (params) => params.map((p) => `${p.name}${p.required ? "!" : "?"}`).sort().join(",");
 
 /** Parses `| Method | Path | Parameters | Action |` rows of the document into route descriptions. */
-export function docRoutes(doc) {
+export function docRoutes(doc, titles = ["### About", "### Runners", "### Configuration", "### Machine", "### Floppy Drives", "### Data Streams", "### File Manipulation"]) {
   const out = [];
-  for (const title of ["### About", "### Runners", "### Configuration", "### Machine", "### Floppy Drives", "### Data Streams", "### File Manipulation"]) {
+  for (const title of titles) {
     for (const cells of tableRows(section(doc, title))) {
       if (cells.length < 4 || !/^(GET|PUT|POST)( \/ (GET|PUT|POST))*$/.test(cells[0])) continue;
       const path = cells[1].replace(/`/g, "");
@@ -89,7 +92,7 @@ function yamlRoutes() {
   const resolve = (p) => (p.$ref ? p.$ref.split("/").slice(1).reduce((o, k) => o[k], y) : p);
   const out = new Map();
   for (const [path, item] of Object.entries(y.paths)) {
-    const m = /^\/v1\/(\w+)(?:\/\{[^}]+\})*(?::(\w+))?$/.exec(path);
+    const m = /^\/v1\/(\w+)(?:\/(?:\{[^}]+\}|video|audio))*(?::(\w+))?$/.exec(path);
     assert.ok(m, path);
     const route = m[1];
     const command = m[2] ?? "";
@@ -110,10 +113,24 @@ knowledgeTest(["REST-110"], "OpenAPI file and firmware table differ only in the 
   const onlyFw = [...fw.keys()].filter((k) => !yaml.has(k)).sort();
   const paramDiffs = [...yaml.keys()].filter((k) => fw.has(k) && names(yaml.get(k)) !== names(fw.get(k))).map((k) => `${k} yaml=${names(yaml.get(k)) || "none"} firmware=${names(fw.get(k)) || "none"}`).sort();
   // Known differences, listed in the audit report: the file describes firmware 3.15-alpha and was written by hand.
-  assert.deepEqual(onlyYaml, []);
+  assert.deepEqual(onlyYaml, WIFI_ROUTES);
   assert.deepEqual(onlyFw, []);
   assert.deepEqual(paramDiffs, [
     // the file lists the two- and the three-element PUT form as separate paths that share one route
     "PUT configs: yaml=none firmware=value?",
   ]);
+});
+
+knowledgeTest(["REST-140", "STRM-036", "STRM-040"], "the Wi-Fi stream, stream list and screenshot calls match the route table of pull request 1223, in the document and the OpenAPI file", () => {
+  const table = { routes: WIFI.routes.filter((r) => WIFI_ROUTES.includes(routeKey(r.method, r.route, r.command))) };
+  assert.equal(table.routes.length, WIFI_ROUTES.length);
+  const rows = docRoutes(DOC, ["### Wi-Fi Streams, Stream List and Screenshot"]);
+  assert.deepEqual(routeProblems(rows, table), []);
+  assert.ok(routeProblems(rows.slice(1), table).length > 0, "a missing row is found");
+  // The OpenAPI file has one path per stream, so each lists its own options.
+  const yaml = YAML.parse(readRepo("doc/c64u/c64-openapi.yaml")).paths;
+  const listed = (path, method) => names((yaml[path][method].parameters ?? []).filter((p) => p.in === "query").map((p) => ({ name: p.name, required: Boolean(p.required) })));
+  assert.equal(listed("/v1/streams/video:start_wifi", "put"), "frame_interval?,ip!,palette?");
+  assert.equal(listed("/v1/streams/audio:start_wifi", "put"), "channel_mode?,ip!,sample_rate?");
+  assert.equal(listed("/v1/machine:screenshot", "get"), "format?");
 });

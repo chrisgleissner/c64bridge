@@ -465,8 +465,8 @@ export const tools: ToolDefinition[] = [
             let preparedCaptureSession = false;
             const client = ctx.client as ToolExecutionContext["client"] & {
               renderGreetingScreen?: (options: { message: string }) => Promise<{ success: boolean; details?: unknown }>;
-              prepareVideoCapture?: (options?: { keepAliveMs?: number }) => Promise<void>;
-              releaseVideoCapture?: () => Promise<void>;
+              prepareVideoCapture?: (options?: { keepAliveMs?: number; count?: number }) => Promise<void>;
+              releaseVideoCapture?: () => Promise<unknown>;
               captureFrames: (options?: { count?: number; reuseSession?: boolean; keepAliveMs?: number }) => Promise<{ frames: readonly CapturedFrame[] }>;
             };
             const timedStep = async <T>(name: string, fn: () => Promise<T> | T): Promise<T> => {
@@ -494,7 +494,7 @@ export const tools: ToolDefinition[] = [
             let prepareCapturePromise: Promise<void> | undefined;
             if (backendCaptureScreenshot && backend === "c64u" && typeof client.prepareVideoCapture === "function") {
               prepareCapturePromise = timedStep("prepare_capture", async () => {
-                await client.prepareVideoCapture?.({ keepAliveMs: Math.max(500, timeoutMs) });
+                await client.prepareVideoCapture?.({ keepAliveMs: Math.max(500, timeoutMs), count: 1 });
                 preparedCaptureSession = true;
               }).catch(() => {
                 preparedCaptureSession = false;

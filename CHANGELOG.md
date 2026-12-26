@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.0 - 2026-12-26
+
+### Features
+
+- VICE plays scores with up to ten SIDs, up from eight. This needs VICE 3.11; an older VICE gets an error that names the version it needs
+- `output: sid` writes scores with more than three SIDs, up to ten, as SID files of version 5, the format of HVSC 86. SIDs move to addresses that the format allows, and a warning names everything that the file cannot hold. The Ultimate cannot play these files yet, so play such a score with `output: prg`
+- the Docker image has VICE 3.11, and the built-in knowledge on VICE is checked against it
+- sidwave 0.15.0 and libsidplayfp-wasm 1.3.0: version 5 files and tunes for the FM chip can be read, rendered and traced
+
+### Bug Fixes
+
+- with VICE 3.11, the debugger names the sources of interrupts again, and a program recovers from a CPU jam
+
 ## 1.9.1 - 2026-12-23
 
 ### Features

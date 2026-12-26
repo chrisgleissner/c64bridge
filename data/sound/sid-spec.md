@@ -35,7 +35,7 @@
 
 Registers $D400–$D418 are write-only. <!-- A:SID-024 -->
 A read of a write-only register returns the last value that was on the SID data bus, which fades to $00 after a while. reSID models this: the value is kept for about 7,400 cycles on a 6581 and about 660,000 cycles on an 8580; real chips vary. <!-- A:SID-025 -->
-U64 `ea0ec543` UltiSID: $D400 read after writing $FF to $D404 fades ($FE, ..., $3E) to $00 within about 7,000 to 8,000 cycles, close to reSID 6581. In a headless VICE 3.10 run with default SID settings, `$D400` stayed `$FF` for 2.7 M cycles; sound output state and engine were not recorded, and this has not been verified with an audible sound device. <!-- A:SID-025b -->
+U64 `ea0ec543` UltiSID: $D400 read after writing $FF to $D404 fades ($FE, ..., $3E) to $00 within about 7,000 to 8,000 cycles, close to reSID 6581. x64sc 3.11 with default settings (reSID, 8580, dummy sound device) reads `$FF` at about 0.39 M cycles and `$00` from about 0.73 M cycles. <!-- A:SID-025b -->
 Writing to $D419–$D41C has no effect. <!-- A:SID-026 -->
 Reads of the unused addresses $D41D–$D41F return $FF according to Mapping the C64 (not verified on a real 6581 or 8580) and the last bus value in reSID. U64 `ea0ec543` UltiSID returns the last bus value, not $FF: after a write of $0F to $D418 they read $0F, $0E after 2 ms and $00 after 2 s. In the VICE 3.10 run (x64sc, default settings) they stayed `$0F`. <!-- A:SID-027 -->
 

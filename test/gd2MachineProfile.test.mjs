@@ -437,6 +437,22 @@ test("run_scenario refuses machine together with snapshot", async () => {
   });
 });
 
+test("a VICE profile takes ten SIDs and not eleven", () => {
+  const sids = Array.from({ length: 10 }, (_, i) => ({ address: 0xd400 + i * 0x20 }));
+  const { VICE } = planViceProfile(parseMachineProfile({ sids })).settings;
+  assert.deepEqual([VICE.SidStereo, VICE.Sid10AddressStart], [9, 0xd520]);
+  assert.throws(() => parseMachineProfile({ sids: [...sids, { address: 0xd540 }] }), /1 to 10/);
+});
+
+test("a ten-SID profile on a VICE without the ninth SID names the needed VICE version", async () => {
+  await withMocks("vice", async (client, vice) => {
+    vice.removeResource("Sid9AddressStart");
+    vice.removeResource("Sid10AddressStart");
+    const sids = Array.from({ length: 10 }, (_, i) => ({ address: 0xd400 + i * 0x20 }));
+    await assert.rejects(() => config(client, "vice", { op: "apply_profile", machine: { sids } }), /10 SIDs need VICE 3\.11 or later/);
+  });
+});
+
 test("VICE configGet skips a resource the build lacks and lists it", async () => {
   await withMocks("vice", async (client, vice) => {
     vice.removeResource("Sid8AddressStart");

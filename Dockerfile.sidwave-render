@@ -1,7 +1,7 @@
 ARG BUILDER_IMAGE
 FROM ${BUILDER_IMAGE}
 
-# Reuse the project builder's VICE installation (x64sc 3.10 built from the release source, see Dockerfile) and install
+# Reuse the project builder's VICE installation (x64sc 3.11 built from the release source, see Dockerfile) and install
 # only the offline renderers.
 USER root
 RUN apt-get update && \

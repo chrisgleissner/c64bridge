@@ -62,7 +62,7 @@ test("mock follows the specification: memory set validation, checkpoint list cou
     assert.equal(last.readUInt32LE(12), 1, "CC is the total checkpoint count");
     frames.length = 0;
     await client.info();
-    assert.deepEqual([...Buffer.concat(frames).subarray(-10)], [4, 3, 10, 0, 0, 4, 0, 0, 0, 0]);
+    assert.deepEqual([...Buffer.concat(frames).subarray(-10)], [4, 3, 11, 0, 0, 4, 0, 0, 0, 0]);
     void server;
   });
 });
@@ -477,8 +477,8 @@ test("VICE-10 client methods: version, banks, bank read, snapshot dump and undum
   const snapshotName = Buffer.from(snapshotPath, "utf8");
 
   await withMock(async (client) => {
-    assert.deepEqual(await client.versionInfo(), { version: "3.10.0.0", svnRevision: 0 });
-    // The bank list of x64sc 3.10 (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json); "default" and "cpu" share ID 0.
+    assert.deepEqual(await client.versionInfo(), { version: "3.11.0.0", svnRevision: 0 });
+    // The bank list of x64sc 3.11 (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json); "default" and "cpu" share ID 0.
     assert.deepEqual(await client.banksAvailable(), [{ id: 0, name: "default" }, { id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }, { id: 4, name: "cart" }]);
     await client.memSet(0xa000, Buffer.from([1, 2, 3]));
     const sent = [];
