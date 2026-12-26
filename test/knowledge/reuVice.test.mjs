@@ -35,7 +35,7 @@ function run(name) {
 // $DF00..$DF0A as read after the last step
 const reg = (r) => ({ status: r[0], command: r[1], c64: r[2] | (r[3] << 8), reu: r[4] | (r[5] << 8), bank: r[6], length: r[7] | (r[8] << 8), irq: r[9], control: r[10] });
 
-viceKnowledgeTest(["REU-072", "REU-073"], "VICE 3.10 wraps a transfer inside its 512 KB block like the Ultimate model", {}, () => {
+viceKnowledgeTest(["REU-072", "REU-073"], "VICE 3.11 wraps a transfer inside its 512 KB block like the Ultimate model", {}, () => {
   const { image } = run('wrap');
   const model = Buffer.alloc(1024 * 1024);
   for (let i = 0; i < 8; i++) model[ultimateOffset(1024, 0x7fffc, i)] = i + 1;
@@ -43,7 +43,7 @@ viceKnowledgeTest(["REU-072", "REU-073"], "VICE 3.10 wraps a transfer inside its
   assert.deepEqual([...image.subarray(0, 4)], [5, 6, 7, 8]);
   assert.equal(Buffer.compare(image.subarray(0, 0x1f000), model.subarray(0, 0x1f000)), 0, "bytes 0 to 0x1efff equal the model");
   assert.equal(Buffer.compare(image.subarray(0x80000), model.subarray(0x80000)), 0, "the block above 512 KB is untouched");
-  assert.match(DOC, /VICE 3\.10 does the same/);
+  assert.match(DOC, /VICE 3\.11 does the same/);
 });
 
 viceKnowledgeTest(["REU-090", "REU-079"], "VICE with 256 KB drops a write to bank 4 and aliases bank 8, where the Ultimate model aliases both", {}, () => {

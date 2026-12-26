@@ -294,7 +294,7 @@ knowledgeTest(["MON-123", "MON-124", "MON-092", "MON-097"], "fixed layout sizes 
   assert.notEqual(sum(cp.replace("HC:u32", "HC:u16")), fixture.checkpointInfoBytes);
 });
 
-// ---------- experiments on x64sc 3.10 ----------
+// ---------- experiments on x64sc 3.11 ----------
 async function freePort() {
   return await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -326,11 +326,11 @@ async function withVice(vice, fn) {
 
 /** Register table of the document: name -> { id, bits }. */
 function docRegisterTable() {
-  const rows = tableAfter(docLines, /^### x64sc 3\.10 register and bank IDs$/);
+  const rows = tableAfter(docLines, /^### x64sc 3\.11 register and bank IDs$/);
   return Object.fromEntries(rows.map((r) => [cell(r[0]), { id: /^0x/i.test(cell(r[1])) ? hex(r[1]) : Number(cell(r[1])), bits: Number(cell(r[2])) }]));
 }
 function docBankTable() {
-  const line = docLines.find((l) => l.startsWith("Bank IDs of `x64sc` 3.10"));
+  const line = docLines.find((l) => l.startsWith("Bank IDs of `x64sc` 3.11"));
   return [...line.matchAll(/`([a-z]+)` (\d+)/g)].map((m) => ({ name: m[1], id: Number(m[2]) }));
 }
 const parseRegisterAvailable = (body) => {
