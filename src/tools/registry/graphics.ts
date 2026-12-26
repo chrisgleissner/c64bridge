@@ -38,11 +38,12 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "../errors.js";
+import { linkResult, streamLinkProperties, streamOptionsOf } from "../streamArgs.js";
 
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture frames; reuses a running stream, else starts one (write).",
+  description: "Capture frames: one with the screenshot call of the firmware, else from a running stream or one it starts (write).",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
@@ -69,6 +70,7 @@ const captureFrameArgsSchema = objectSchema({
       enum: ["canvas", "displayed"],
       default: "canvas",
     }), "canvas"),
+    ...streamLinkProperties,
   },
   required: ["op"],
   additionalProperties: false,
@@ -229,6 +231,7 @@ const recordArgsSchema = objectSchema({
     fps: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: RECORD_MAX_FPS, default: 10 }), 10),
     outputPath: optionalSchema(stringSchema({})),
     overwrite: optionalSchema(booleanSchema({})),
+    ...streamLinkProperties,
   },
   required: ["op"],
   additionalProperties: false,
@@ -260,6 +263,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
           durationMs,
           fps,
           maxFrames: RECORD_MAX_FRAMES,
+          stream: streamOptionsOf(parsed),
           signal: ctx.signal,
           onProgress: (elapsed, total) => ctx.reportProgress?.(elapsed, total, "recording"),
         });
@@ -282,6 +286,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
         const data = {
           backend: recording.backend,
           source: recording.source,
+          ...linkResult(recording),
           ...(recording.stream ? { stream: recording.stream } : {}),
           path: artifact.outputPath,
           bytes: artifact.bytes,
@@ -323,7 +328,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
         }
 
         // VICE's default inner-area crop hides border effects; return its full display canvas unless the displayed area is requested.
-        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area === "displayed" ? "displayed" : "canvas" });
+        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area === "displayed" ? "displayed" : "canvas", stream: streamOptionsOf(parsed) });
         const includePixels = parsed.includePixels === true;
         const encoding = parsed.encoding ?? "base64";
         if (includePixels) {
@@ -367,6 +372,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
           {
             backend: capture.backend,
             ...(capture.source ? { source: capture.source } : {}),
+            ...linkResult(capture),
             ...(capture.stream ? { stream: capture.stream } : {}),
             count: frames.length,
             frames,

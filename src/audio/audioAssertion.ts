@@ -21,12 +21,16 @@ export interface AudioObservation {
   readonly level?: number;
   readonly clicks?: number;
   readonly voices?: readonly boolean[];
+  /** Milliseconds of the samples that the C64 did not play; a click cannot be told from the edge of a gap then. */
+  readonly filledMs?: number;
 }
 
 export interface CapturedAudio {
   /** Mono samples in the range -1 to 1. */
   readonly samples: Float32Array;
   readonly sampleRate: number;
+  /** Sound that was lost over Wi-Fi and filled by the receiver. */
+  readonly filledMs?: number;
 }
 
 /** Registers $D400 to $D418 (25 bytes) of one SID. */
@@ -137,7 +141,7 @@ export function analyzeCapturedAudio(audio: CapturedAudio): AudioObservation {
     peak = Math.max(peak, Math.abs(value));
   }
   const rms = samples.length === 0 ? 0 : Math.sqrt(sum / samples.length);
-  return { source: "samples", active: rms >= ACTIVE_RMS, level: Math.round(peak * 100), clicks: countClicks(samples, audio.sampleRate) };
+  return { source: "samples", active: rms >= ACTIVE_RMS, level: Math.round(peak * 100), ...(audio.filledMs ? { filledMs: audio.filledMs } : { clicks: countClicks(samples, audio.sampleRate) }) };
 }
 
 export interface AudioVerdict {
@@ -150,13 +154,14 @@ export function judgeAudio(expect: AudioExpectation, observation: AudioObservati
   if (observation.level !== undefined) observed.level = observation.level;
   if (observation.clicks !== undefined) observed.clicks = observation.clicks;
   if (observation.voices !== undefined) observed.voices = observation.voices;
+  if (observation.filledMs !== undefined) observed.filledMs = observation.filledMs;
   let passed = true;
   const unmeasurable: string[] = [];
   if (expect.voice !== undefined && observation.source === "samples") unmeasurable.push("voice (captured audio is the mix of all voices)");
   if (expect.active !== undefined && observation.active !== expect.active) passed = false;
   if (expect.levelMin !== undefined && (observation.level ?? -1) < expect.levelMin) passed = false;
   if (expect.clicksMax !== undefined) {
-    if (observation.clicks === undefined) unmeasurable.push("clicksMax (needs captured audio)");
+    if (observation.clicks === undefined) unmeasurable.push(observation.filledMs ? "clicksMax (sound was lost over Wi-Fi; run again, or use Ethernet)" : "clicksMax (needs captured audio)");
     else if (observation.clicks > expect.clicksMax) passed = false;
   }
   if (unmeasurable.length > 0) {

@@ -16,6 +16,8 @@ import {
   SEQUENCE_MANIFEST, SEQUENCE_MAX_FRAMES, composeContactSheet, gifDelays, contactSheetThumbWidth, frameFileName, indexedToRgba,
   streamGaps, thumbnail, type SequenceManifest,
 } from "../assets/sequence.js";
+import type { StreamOptions } from "../streamLink.js";
+import { linkResult, streamLinkProperties, streamOptionsOf } from "./streamArgs.js";
 
 
 const captureSequenceArgs = objectSchema({
@@ -28,6 +30,7 @@ const captureSequenceArgs = objectSchema({
     gif: optionalSchema(booleanSchema()),
     overwrite: optionalSchema(booleanSchema()),
     area: optionalSchema(stringSchema({ enum: ["canvas", "displayed"] })),
+    ...streamLinkProperties,
   },
   required: ["op", "frames", "outputDir"],
   additionalProperties: false,
@@ -63,6 +66,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         ...Array.from({ length: total }, (_, i) => frameFileName(i)), SEQUENCE_MANIFEST,
         ...(args.contactSheet ? ["contact_sheet.png"] : []), ...(args.gif ? ["sequence.gif"] : []),
       ];
+      const stream = streamOptionsOf(args);
       const { dir } = checkOutputTargets(args.outputDir, names, { overwrite: args.overwrite });
 
       const thumbs: RgbaImage[] = [];
@@ -70,14 +74,14 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       const incomplete: number[] = [];
       const warnings = new Set<string>();
       const cancelled = () => cancelledResult("capture_sequence was cancelled; no file was written.");
-      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number }) => Promise<void>; releaseVideoCapture?: () => Promise<void> };
+      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number; stream?: StreamOptions }) => Promise<void>; releaseVideoCapture?: () => Promise<void> };
       const hardware = ctx.platform.id === "c64u" && typeof client.prepareVideoCapture === "function";
       let capture;
       try {
-        if (hardware) await client.prepareVideoCapture!({ keepAliveMs: 2_000 });
+        if (hardware) await client.prepareVideoCapture!({ keepAliveMs: 2_000, stream });
         if (ctx.signal?.aborted) return cancelled();
         // One continuous capture for the whole sequence, so that gaps in the frame numbers are real stream loss.
-        capture = await client.captureFrames({ count: total, area: args.area === "displayed" ? "displayed" : "canvas", sequence: true, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
+        capture = await client.captureFrames({ count: total, area: args.area === "displayed" ? "displayed" : "canvas", sequence: true, stream, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
       } catch (error) {
         if (ctx.signal?.aborted) return cancelled();
         throw error;
@@ -121,7 +125,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
 
       const loss = streamGaps(numbers);
       const manifest: SequenceManifest = {
-        version: 1, backend, ...(source ? { source } : {}), width, height, frameCount: count,
+        version: 1, backend, ...(source ? { source } : {}), ...linkResult(capture), width, height, frameCount: count,
         files: files.map((file) => file.name), frameNumbers: numbers,
         framesMissingInStream: loss.missing, streamGaps: loss.gaps, incompleteFrames: incomplete,
         ...(args.contactSheet ? { contactSheet: "contact_sheet.png" } : {}), ...(args.gif ? { gif: "sequence.gif" } : {}),
@@ -142,11 +146,11 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
           if (/^frame_\d{4,}\.png$/.test(entry) && !keep.has(entry)) { fs.rmSync(path.join(dir, entry), { force: true }); stale.push(entry); }
         }
       }
-      if (loss.missing) warnings.add(`${loss.missing} video frame number(s) were skipped between captured frames: lost in the stream.`);
+      if (loss.missing) warnings.add(`${loss.missing} video frame number(s) were skipped between captured frames: ${capture.interface === "wifi" ? "lost over Wi-Fi or left out by the device" : "lost in the stream"}.`);
       if (incomplete.length > 0) warnings.add(`${incomplete.length} frame(s) are incomplete; missing pixels are drawn black.`);
       return jsonResult(
         {
-          backend, ...(source ? { source } : {}), outputDir: dir,
+          backend, ...(source ? { source } : {}), ...linkResult(capture), outputDir: dir,
           frames: count, width, height, manifest: SEQUENCE_MANIFEST,
           ...(args.contactSheet ? { contactSheet: "contact_sheet.png" } : {}), ...(args.gif ? { gif: "sequence.gif" } : {}),
           ...(stale.length > 0 ? { removedStaleFrames: stale.length } : {}),
@@ -167,7 +171,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       }
       const golden = await loadRgbaImage(args.goldenPath, "goldenPath");
       let frame: RgbaImage;
-      let captured: { backend: string; source?: string } | undefined;
+      let captured: { backend: string; source?: string; interface?: string; streamFormat?: string } | undefined;
       if (args.capture === true) {
         const capture = await ctx.client.captureFrames({ count: 1, includeBorder: true });
         const first = capture.frames[0];
@@ -175,7 +179,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
           throw new ToolValidationError("The capture returned no indexed frame.", { path: "$.capture" });
         }
         frame = { width: first.width, height: first.height, data: indexedToRgba(first.pixels, first.width, first.height) };
-        captured = { backend: capture.backend, ...(capture.source ? { source: capture.source } : {}) };
+        captured = { backend: capture.backend, ...(capture.source ? { source: capture.source } : {}), ...linkResult(capture) };
       } else {
         frame = await loadRgbaImage(args.framePath!, "framePath");
       }

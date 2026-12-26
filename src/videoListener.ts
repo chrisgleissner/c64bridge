@@ -153,6 +153,8 @@ export class VideoListener {
 
   /** Video packets received from the device so far. */
   get packetCount(): number { return this.packets; }
+  /** Packets of a Wi-Fi stream that did not arrive. */
+  get packedPacketsLost(): number { return this.assembler.packedPacketsLost; }
   /** Address of the device that sent the packets, once one arrived. */
   get sourceAddress(): string | null { return this.fromAddress; }
   /** Milliseconds since the newest video packet, or null before the first. */

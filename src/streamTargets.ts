@@ -1,20 +1,32 @@
-export type UserStreamKind = "video" | "audio" | "debug";
+import type { StreamInterface, StreamKind, WifiStreamOptions } from "./streamLink.js";
 
-const userTargets = new Map<UserStreamKind, string>();
+export type UserStreamKind = StreamKind;
+
+/** A stream that the user started with c64_stream start. */
+export interface UserStream {
+  readonly stream: StreamKind;
+  readonly interface: StreamInterface;
+  readonly target: string;
+  /** The receiver as the device lists it; the target can be a host name. */
+  readonly receiver: string;
+  readonly options: WifiStreamOptions;
+}
+
+const userStreams = new Map<string, UserStream>();
 const lockTails = new Map<UserStreamKind, Promise<unknown>>();
+const keyOf = (stream: StreamKind, link: StreamInterface): string => `${stream} ${link}`;
 
-/** Remembers the target of a stream the user started with c64_stream start. */
-export function rememberUserStream(stream: UserStreamKind, target: string): void {
-  userTargets.set(stream, target);
+export function rememberUserStream(entry: UserStream): void {
+  userStreams.set(keyOf(entry.stream, entry.interface), entry);
 }
 
-/** Forgets the remembered target once the user stopped that stream. */
-export function forgetUserStream(stream: UserStreamKind): void {
-  userTargets.delete(stream);
+/** Forgets the remembered stream once the user stopped it. */
+export function forgetUserStream(stream: StreamKind, link: StreamInterface): void {
+  userStreams.delete(keyOf(stream, link));
 }
 
-export function userStreamTarget(stream: UserStreamKind): string | undefined {
-  return userTargets.get(stream);
+export function userStream(stream: StreamKind, link: StreamInterface): UserStream | undefined {
+  return userStreams.get(keyOf(stream, link));
 }
 
 /** Runs captures that use the same device stream one after another. */

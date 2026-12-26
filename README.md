@@ -547,7 +547,7 @@ Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultim
 | `list_checkpoints` | List all active VICE checkpoints (breakpoints). | — | — |  |  | ✅ |
 | `list_registers` | List available registers (metadata). | — | `memspace` |  |  | ✅ |
 | `nuclear_reset` | Kill and restart the VICE process (managed instances only). | — | — |  |  | ✅ |
-| `profile_border` | Raster lines per $D020 marker colour; cycles approximate. | `markers`, `idleColor` | `frames`, `column`, `standard` | ✅ |  | ✅ |
+| `profile_border` | Raster lines per $D020 marker colour; cycles approximate. | `markers`, `idleColor` | `frames`, `column`, `standard`, `interface`, `takeOver` | ✅ |  | ✅ |
 | `profile_frame` | Raster timeline and cycles per routine; frameClock: statistics. | — | `frameClock`, `frames`, `routines`, `mainLoop` |  |  | ✅ |
 | `set_condition` | Attach a conditional expression to a checkpoint. | `id`, `expression` | — |  |  | ✅ |
 | `set_registers` | Write register values. | `writes` | `memspace` |  |  | ✅ |
@@ -606,8 +606,8 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze_motion` | Task-capable. Rows that change, flicker, stand still or scroll; judder, stalls, tearing, sprite visibility. | `sequenceDir` | `sprites`, `scroll`, `region`, `detail` | ✅ | ✅ | ✅ |
-| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
-| `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area` | ✅ |  | ✅ |
+| `capture_frame` | Capture frames: one with the screenshot call of the firmware, else from a running stream or one it starts (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"`, `interface`, `takeOver` | ✅ |  | ✅ |
+| `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area`, `interface`, `takeOver` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
 | `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
@@ -616,7 +616,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
 | `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
-| `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite` | ✅ |  |  |
+| `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite`, `interface`, `takeOver` | ✅ |  |  |
 | `render_bitmap` | Convert an image to VIC-II bitmap, write it to RAM and display it. | `imagePath`, `format` | `bitmapAddress=8192`, `screenAddress=1024`, `borderColor=0`, `backgroundColor=0`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `overwrite` | ✅ | ✅ | ✅ |
 | `render_petscii_art` | Create PETSCII art from a prompt, text or bitmap, optionally displaying it. | — | `prompt`, `text`, `maxWidth`, `maxHeight`, `borderColor`, `backgroundColor`, `foregroundColor`, `dryRun=false`, `bitmap` | ✅ | ✅ | ✅ |
 | `render_petscii_text` | Display PETSCII text with optional border and background colours. | `text` | `borderColor`, `backgroundColor` | ✅ | ✅ | ✅ |
@@ -744,9 +744,9 @@ Play supported music files (op play, host file in inputPath). SID control, sound
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
+| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave`, `interface`, `takeOver`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
 | `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
-| `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"` | ✅ |  |  |
+| `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"`, `exact`, `interface`, `takeOver`, `channelMode`, `sampleRate` | ✅ |  |  |
 | `compile_play` | Compile and optionally play SIDWAVE. | — | `configure`, `sidwave`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `convert_sample` | WAV to sampler PCM. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `sampleRate`, `bits`, `channels`, `reuOffset`, `platform` | ✅ | ✅ | ✅ |
 | `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
@@ -757,7 +757,7 @@ Play supported music files (op play, host file in inputPath). SID control, sound
 | `play_mod_file` | Play an Ultimate MOD file. | `path` | — | ✅ | ✅ |  |
 | `play_preset` | Compile and play a built-in SID preset. Supports verification. | — | `includeScore`, `configure`, `preset="chiptune_drive"`, `platforms`, `verify=false`, `analysisDurationSeconds=4`, `waitBeforeCaptureMs=400`, `restoreActiveBackend=true` | ✅ | ✅ | ✅ |
 | `play_sid_file` | Play an Ultimate SID file. | `path` | `songnr` | ✅ | ✅ |  |
-| `record_analyze` | Analyze a recording from the Ultimate stream or host microphone on other backends. | `durationSeconds` | `expectedSidwave` | ✅ | ✅ | ✅ |
+| `record_analyze` | Analyze a recording from the Ultimate stream or host microphone on other backends. | `durationSeconds` | `expectedSidwave`, `interface`, `takeOver`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
 | `reset` | Reset SID registers. | — | `hard=false` | ✅ | ✅ | ✅ |
 | `set_volume` | Set SID volume ($D418). | `volume` | `filterMode` | ✅ | ✅ | ✅ |
 | `silence_all` | Silence all SID voices. Supports verification. | — | `verify=false` | ✅ | ✅ | ✅ |
@@ -768,9 +768,9 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start` | Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). | `stream`, `target` | — | ✅ |  |  |
+| `start` | Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). | `stream`, `target` | `interface`, `takeOver`, `channelMode`, `sampleRate`, `frameInterval`, `palette` | ✅ |  |  |
 | `status` | Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
-| `stop` | Stop an active Ultimate streaming session. | `stream` | — | ✅ |  |  |
+| `stop` | Stop an active Ultimate streaming session. | `stream` | `interface` | ✅ |  |  |
 
 #### c64_system
 

@@ -1,5 +1,5 @@
 import { defineToolModule } from "./types.js";
-import { objectSchema, stringSchema } from "./schema.js";
+import { objectSchema, optionalSchema, stringSchema } from "./schema.js";
 import { textResult } from "./responses.js";
 import {
   ToolError,
@@ -9,7 +9,8 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 
-type StreamKind = "video" | "audio" | "debug";
+import type { StreamInterface, StreamKind } from "../streamLink.js";
+import { linkResult, soundStreamProperties, streamOptionsOf, videoStreamProperties } from "./streamArgs.js";
 
 const streamIdentifierSchema = stringSchema({
   description: "Stream type to control (video/audio/debug).",
@@ -24,6 +25,8 @@ const streamStartArgsSchema = objectSchema({
       description: "UDP stream destination: IPv4 address or hostname, optional :port (1-65535), e.g. 192.168.1.10:11000. Sent unencrypted.",
       minLength: 1,
     }),
+    ...soundStreamProperties,
+    ...videoStreamProperties,
   },
   required: ["stream", "target"],
   additionalProperties: false,
@@ -33,10 +36,16 @@ const streamStopArgsSchema = objectSchema({
   description: "Arguments for stopping an Ultimate streaming session.",
   properties: {
     stream: streamIdentifierSchema,
+    interface: optionalSchema(stringSchema({
+      description: "Default: the stream that this server started, else the one over Ethernet.",
+      enum: ["ethernet", "wifi"],
+    })),
   },
   required: ["stream"],
   additionalProperties: false,
 });
+
+const INTERFACE_NAMES: Record<StreamInterface, string> = { ethernet: "Ethernet", wifi: "Wi-Fi" };
 
 const STREAM_TARGET_FORMS = "an IPv4 address or hostname with an optional :port (1-65535), e.g. 192.168.1.10, 192.168.1.10:11000 or pc.local:11000";
 const HOST_LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
@@ -122,17 +131,21 @@ export const streamingModule = defineToolModule({
             target: parsed.target,
           });
 
-          const result = await ctx.client.streamStart(parsed.stream as StreamKind, parsed.target);
+          const result = await ctx.client.streamStart(parsed.stream as StreamKind, parsed.target, streamOptionsOf(parsed));
           if (!result.success) {
             throw new ToolExecutionError(withFailureReason("C64 backend reported failure while starting stream", result.details), {
               details: toRecord(result.details),
             });
           }
 
-          return textResult(`Stream ${parsed.stream} started toward ${parsed.target}.`, {
+          const { link } = result;
+          const over = link ? ` over ${INTERFACE_NAMES[link.interface]} (${link.format})` : "";
+          return textResult([`Stream ${parsed.stream} started toward ${parsed.target}${over}.`, ...(link?.notes ?? [])].join(" "), {
             success: true,
             stream: parsed.stream,
             target: parsed.target,
+            ...(link ? linkResult(link) : {}),
+            ...(link && link.notes.length > 0 ? { warnings: link.notes } : {}),
             details: toRecord(result.details) ?? null,
           });
         } catch (error) {
@@ -163,16 +176,22 @@ export const streamingModule = defineToolModule({
             stream: parsed.stream,
           });
 
-          const result = await ctx.client.streamStop(parsed.stream as StreamKind);
+          const result = await ctx.client.streamStop(parsed.stream as StreamKind, parsed.interface as StreamInterface | undefined);
           if (!result.success) {
             throw new ToolExecutionError(withFailureReason("C64 backend reported failure while stopping stream", result.details), {
               details: toRecord(result.details),
             });
           }
 
-          return textResult(`Stream ${parsed.stream} stop requested.`, {
+          const { stillRunning, interfaces } = result;
+          const rest = stillRunning
+            ? ` The ${stillRunning.stream} stream over ${INTERFACE_NAMES[stillRunning.interface]} toward ${stillRunning.receiver} still runs; interface "${stillRunning.interface}" stops it.`
+            : "";
+          return textResult(`Stream ${parsed.stream} stop requested.${rest}`, {
             success: true,
             stream: parsed.stream,
+            ...(interfaces ? { interfaces } : {}),
+            ...(stillRunning ? { stillRunning } : {}),
             details: toRecord(result.details) ?? null,
           });
         } catch (error) {

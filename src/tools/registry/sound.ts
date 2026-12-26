@@ -8,12 +8,15 @@ import {
 import { audioModule, MUSIC_GENERATE_DESCRIPTION } from "../audio.js";
 import { metaModule } from "../meta/index.js";
 import {
+  booleanSchema,
   literalSchema,
   numberSchema,
   objectSchema,
   optionalSchema,
   stringSchema,
 } from "../schema.js";
+import { linkResult, soundStreamProperties, streamOptionsOf } from "../streamArgs.js";
+import { soundLossReport } from "../../wifiStream.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -56,6 +59,8 @@ const captureSamplesArgsSchema = objectSchema({
       enum: ["base64", "hex"],
       default: "base64",
     }), "base64"),
+    exact: optionalSchema(booleanSchema({ description: "Fail when sound was lost over Wi-Fi; asks for stereo at 48 kHz." })),
+    ...soundStreamProperties,
   },
   required: ["op"],
   additionalProperties: false,
@@ -78,7 +83,7 @@ const soundOperations: GroupedOperationConfig[] = [
           encoding: parsed.encoding,
         });
 
-        const capture = await ctx.client.captureSamples({ count: parsed.count, signal: ctx.signal });
+        const capture = await ctx.client.captureSamples({ count: parsed.count, exact: parsed.exact, stream: streamOptionsOf(parsed), signal: ctx.signal });
         const samplesBuffer = Buffer.from(
           capture.samples.buffer,
           capture.samples.byteOffset,
@@ -99,6 +104,8 @@ const soundOperations: GroupedOperationConfig[] = [
             channels: capture.channels,
             sampleRateHz: capture.sampleRateHz,
             samplePairs: capture.samplePairs,
+            ...linkResult(capture),
+            ...(capture.loss ? soundLossReport(capture.loss, capture.sampleRateHz) : {}),
             byteLength: samplesBuffer.length,
             ...(capture.warnings && capture.warnings.length > 0 ? { warnings: [...capture.warnings] } : {}),
             samples: {

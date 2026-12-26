@@ -263,7 +263,7 @@ test("with no stream running, read-only mode refuses to record and starts nothin
 test("with no stream running, full mode starts a stream, records it, stops it and restores the user's stream", async () => {
   const clock = { now: 0 };
   const events = [];
-  rememberUserStream("video", "192.168.1.10:11000");
+  rememberUserStream({ stream: "video", interface: "ethernet", target: "192.168.1.10:11000", receiver: "192.168.1.10:11000", options: {} });
   try {
     const client = clientFor(events, { openVideoSource: fakeStream({ frames: 20, clock, only: "unicast" }).open, clock: () => clock.now });
     const recording = await withAccess("full", () => client.recordVideo({ durationMs: 200, fps: 10 }));
@@ -272,7 +272,7 @@ test("with no stream running, full mode starts a stream, records it, stops it an
     assert.deepEqual(events, ["start video 127.0.0.1:0", "stop video", "start video 192.168.1.10:11000"]);
     assert.match(recording.warnings.join(" "), /restarted toward 192\.168\.1\.10:11000/);
   } finally {
-    forgetUserStream("video");
+    forgetUserStream("video", "ethernet");
   }
 });
 

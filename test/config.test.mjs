@@ -635,3 +635,21 @@ test("loadConfig reads ~/.c64bridge.json from $HOME on every runtime", (t) => {
   });
   assert.equal(loadConfig().c64_host, "home-only.example");
 });
+
+test("loadConfig reads the stream defaults of c64u and refuses a wrong value", (t) => {
+  const originalEnv = process.env.C64BRIDGE_CONFIG;
+  const good = writeTempConfig({ c64u: { host: "c64u", stream: { interface: "wifi", sampleRate: 24000 } } });
+  const bad = writeTempConfig({ c64u: { host: "c64u", stream: { interface: "wlan" } } });
+  t.after(() => {
+    __resetConfigCacheForTests();
+    if (originalEnv === undefined) delete process.env.C64BRIDGE_CONFIG;
+    else process.env.C64BRIDGE_CONFIG = originalEnv;
+    for (const { dir } of [good, bad]) rmSync(dir, { recursive: true, force: true });
+  });
+  process.env.C64BRIDGE_CONFIG = good.file;
+  __resetConfigCacheForTests();
+  assert.deepEqual(loadConfig().streamDefaults, { interface: "wifi", sampleRate: 24000 });
+  process.env.C64BRIDGE_CONFIG = bad.file;
+  __resetConfigCacheForTests();
+  assert.throws(() => loadConfig(), /Invalid c64u\.stream\.interface "wlan"/);
+});

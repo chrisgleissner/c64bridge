@@ -261,6 +261,7 @@ async function main() {
   const client = await withDiagnosticSpan("startup", "create_client", { baseUrl }, async () => new C64Client(baseUrl, {
     networkPassword: config.networkPassword,
     forceC64uFacade: false,
+    streamDefaults: config.streamDefaults,
   }));
   const initialBackendType = await withDiagnosticSpan("startup", "resolve_active_backend", {}, () => client.getActiveBackendType());
   setPlatform(initialBackendType);

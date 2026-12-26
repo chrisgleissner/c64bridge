@@ -5,6 +5,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { Buffer } from "node:buffer";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createWifiRoutes, createWifiState } from "./mockWifiStreams.mjs";
 
 const moduleDir = new URL(".", import.meta.url);
 
@@ -595,6 +596,9 @@ export async function startMockC64Server(options = {}) {
   const findCategoryExact = (name) => Object.keys(state.configs).find((c) => c.toLowerCase() === name.toLowerCase());
   const findItemExact = (category, name) => Object.keys(state.configs[category]).find((i) => i.toLowerCase() === name.toLowerCase());
   const streamRuntime = createStreamRuntime();
+  // Firmware with Wi-Fi streams, a stream list and screenshots: option `wifiStreams`, true or the fields of createWifiState.
+  state.wifiStreams = options.wifiStreams ? createWifiState(options.wifiStreams) : null;
+  const wifiRoutes = createWifiRoutes({ state, sendJson, parseTarget: parseStreamTarget, soundPair: (index) => mockSoundPair(index, state.audioSignal) });
   state.configWrites = [];
   state.faults = options.faults ?? null;
   state.faultCounts = { hangup: 0, error: 0, truncate: 0, stall: 0 };
@@ -644,6 +648,7 @@ export async function startMockC64Server(options = {}) {
     for (const stream of Object.keys(streamRuntime)) {
       stopStreamEmitter(stream);
     }
+    wifiRoutes.stopAll();
   }
 
   function stopStreamEmitter(stream) {
@@ -667,6 +672,7 @@ export async function startMockC64Server(options = {}) {
       return;
     }
 
+    if (state.wifiStreams?.wiredArrives === false) return;
     const runtime = streamRuntime[stream];
     const { host, port } = parseStreamTarget(target, stream === "video" ? 11000 : 11001);
     const socket = dgram.createSocket("udp4");
@@ -932,6 +938,8 @@ export async function startMockC64Server(options = {}) {
       sendJson(res, { result: "menu", target });
       return;
     }
+
+    if (wifiRoutes.handle(method, url, res)) return;
 
     if (method === "GET" && url === "/v1/machine:menu_screen") {
       // The firmware answers 404 while no Ultimate menu is shown (C64U 1.2.1, recorded in test/fixtures/knowledge/rest).
@@ -1820,17 +1828,21 @@ function buildMockVideoFramePackets(frameNumber, sequenceStart) {
   return packets;
 }
 
+function mockSoundPair(index, signal) {
+  // Both channels carry the same sawtooth plus a different constant offset, like the real stream.
+  const wave = signal ? Math.sin(2 * Math.PI * signal.frequency * index / signal.sampleRate) : ((index % 256) - 128) * 128;
+  const left = signal ? Math.round(wave * signal.amplitude + signal.leftOffset) : wave + 8000;
+  const right = signal ? Math.round(wave * signal.amplitude * signal.rightGain + signal.rightOffset) : wave + 5000;
+  return [left, right];
+}
+
 function buildMockAudioPacket(sequence, sampleIndex, signal = null) {
   const header = Buffer.alloc(2);
   header.writeUInt16LE(sequence & 0xffff, 0);
 
   const payload = Buffer.alloc(768);
   for (let index = 0; index < 192; index += 1) {
-    const phase = ((sampleIndex + index) % 256) - 128;
-    // Both channels carry the same sawtooth plus a different constant offset, like the real stream.
-    const wave = signal ? Math.sin(2 * Math.PI * signal.frequency * (sampleIndex + index) / signal.sampleRate) : phase * 128;
-    const left = signal ? Math.round(wave * signal.amplitude + signal.leftOffset) : wave + 8000;
-    const right = signal ? Math.round(wave * signal.amplitude * signal.rightGain + signal.rightOffset) : wave + 5000;
+    const [left, right] = mockSoundPair(sampleIndex + index, signal);
     payload.writeInt16LE(left, index * 4);
     payload.writeInt16LE(right, index * 4 + 2);
   }

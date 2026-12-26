@@ -31,14 +31,14 @@ test("frame capture restarts the stream the user started with stream_start", asy
     await assert.rejects(() => client.captureFrames({ count: 1 }), /Timed out/);
     assert.equal(events.some((event) => event.includes("192.168.1.10")), false, events.join("|"));
   } finally {
-    forgetUserStream("video");
+    forgetUserStream("video", "ethernet");
   }
 });
 
 test("audio captures of the same stream run one after another", async () => {
   const events = [];
   const client = clientWithStubFacade(events);
-  rememberUserStream("audio", "192.168.1.10:11001");
+  rememberUserStream({ stream: "audio", interface: "ethernet", target: "192.168.1.10:11001", receiver: "192.168.1.10:11001", options: {} });
   try {
     const results = await Promise.allSettled([client.captureSamples({ count: 16 }), client.captureSamples({ count: 16 })]);
     assert.equal(results.every((r) => r.status === "rejected"), true);
@@ -46,7 +46,7 @@ test("audio captures of the same stream run one after another", async () => {
     const kinds = events.map((event) => (isCaptureTarget(event) ? "capture" : event.includes("192.168.1.10") ? "user" : "stop"));
     assert.deepEqual(kinds, ["capture", "stop", "user", "capture", "stop", "user"], events.join("|"));
   } finally {
-    forgetUserStream("audio");
+    forgetUserStream("audio", "ethernet");
   }
 });
 
@@ -110,7 +110,7 @@ for (const operation of ["start", "stop"]) {
       release.resolve();
       await client.streamStop("video");
       await mock.close();
-      forgetUserStream("video");
+      forgetUserStream("video", "ethernet");
     }
   });
 }
@@ -137,7 +137,7 @@ test("one-shot capture invalidates and recreates a prepared reusable video sessi
   } finally {
     await client.releaseVideoCapture();
     await mock.close();
-    forgetUserStream("video");
+    forgetUserStream("video", "ethernet");
   }
 });
 
@@ -157,7 +157,7 @@ test("a failed reusable capture disposes the session and restores the user's str
   } finally {
     await client.releaseVideoCapture();
     await client.streamStop("video");
-    forgetUserStream("video");
+    forgetUserStream("video", "ethernet");
   }
 });
 
@@ -173,7 +173,7 @@ test("reusable capture cleanup retains the original collection failure", async (
     assert.equal(client.c64uVideoCaptureSession, null);
   } finally {
     await client.releaseVideoCapture();
-    forgetUserStream("video");
+    forgetUserStream("video", "ethernet");
   }
 });
 

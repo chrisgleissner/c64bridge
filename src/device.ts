@@ -33,6 +33,7 @@ import { withoutRedraw } from "./testing/viceRunAhead.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
+import type { WifiStreamOptions } from "./streamLink.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -344,8 +345,14 @@ export interface C64Facade {
   driveOff(drive: string): Promise<RunResult>;
   driveSetMode(drive: string, mode: "1541" | "1571" | "1581"): Promise<RunResult>;
   driveLoadRom(drive: string, romPath: string): Promise<RunResult>;
-  streamStart(stream: "video" | "audio" | "debug", ip: string): Promise<RunResult>;
+  streamStart(stream: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult>;
   streamStop(stream: "video" | "audio" | "debug"): Promise<RunResult>;
+  /** GET /v1/streams. Optional, like the next three: only the C64U backend has them, and older firmware answers 404 or 501. */
+  streamsList?(): Promise<unknown>;
+  streamStartWifi?(stream: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult>;
+  streamStopWifi?(stream: "video" | "audio"): Promise<RunResult>;
+  /** The next complete VIC picture, two pixels per byte, 192 bytes per line. */
+  screenshotRaw?(): Promise<Uint8Array>;
   configsList(): Promise<unknown>;
   configGet(category: string, item?: string): Promise<unknown>;
   configSet(category: string, item: string, value: string): Promise<RunResult>;
@@ -842,8 +849,31 @@ class C64uBackend implements C64Facade {
   async driveOff(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOffUpdate(await this.resolveDriveId(d), ":off"); return this.actionResult(res.data); }
   async driveSetMode(d: string, mode: "1541" | "1571" | "1581"): Promise<RunResult> { const res = await this.api.v1.drivesSetModeUpdate(await this.resolveDriveId(d), ":set_mode", { mode }); return this.actionResult(res.data); }
   async driveLoadRom(d: string, romPath: string): Promise<RunResult> { assertNoDotSegments(romPath, "ROM path"); const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
-  async streamStart(s: "video" | "audio" | "debug", ip: string): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip }); return this.actionResult(res.data); }
+  async streamStart(s: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip, ...(options?.palette ? { palette: 1 as const } : {}) }); return this.actionResult(res.data); }
   async streamStop(s: "video" | "audio" | "debug"): Promise<RunResult> { this.requireC64u("streamStop"); const res = await this.api.v1.streamsStopUpdate(s, ":stop"); return this.actionResult(res.data); }
+  async streamsList(): Promise<unknown> { this.requireC64u("streamsList"); const res = await this.api.v1.streamsList(); return res.data; }
+  async streamStartWifi(s: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult> {
+    this.requireC64u("streamStartWifi");
+    const res = await this.api.v1.streamsStartWifiUpdate(s, ":start_wifi", {
+      ip,
+      ...(options.channelMode !== undefined ? { channel_mode: options.channelMode } : {}),
+      ...(options.sampleRate !== undefined ? { sample_rate: options.sampleRate } : {}),
+      ...(options.frameInterval !== undefined ? { frame_interval: options.frameInterval } : {}),
+      ...(options.palette ? { palette: 1 as const } : {}),
+    });
+    return this.actionResult(res.data);
+  }
+  async streamStopWifi(s: "video" | "audio"): Promise<RunResult> { this.requireC64u("streamStopWifi"); const res = await this.api.v1.streamsStopWifiUpdate(s, ":stop_wifi"); return this.actionResult(res.data); }
+  async screenshotRaw(): Promise<Uint8Array> {
+    this.requireC64u("screenshotRaw");
+    const response = await this.api.v1.machineScreenshotList(
+      ":screenshot",
+      { format: "raw" },
+      { format: "arraybuffer", headers: { Accept: "application/octet-stream, application/json" } as any },
+    );
+    const body = response.data as unknown;
+    return body instanceof ArrayBuffer ? new Uint8Array(body) : extractBytes(body);
+  }
   async configsList(): Promise<unknown> { const res = await this.api.v1.configsList(); return res.data; }
   // The generated client interpolates path parameters unencoded and the firmware
   // splits the path on "/" before decoding, so names such as "Bus Sharing - I/O1"
