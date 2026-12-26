@@ -390,8 +390,7 @@ function operationLines(operations: readonly OperationInputMetadata[], text: Lis
     }
     const listed = operation.optional.filter((name) => !text?.unlisted?.includes(name) && !text?.unlisted?.includes(`${operation.op}.${name}`));
     return [{
-      operations: [operation], parameters: [...operation.required, ...listed.map((name) => `${name}?`)],
-      more: operation.optional.some((name) => !listed.includes(name) && !text?.explained?.includes(`${operation.op}.${name}`)),
+      operations: [operation], parameters: [...operation.required, ...listed.map((name) => `${name}?`)], more: listed.length < operation.optional.length,
     }];
   });
 }
