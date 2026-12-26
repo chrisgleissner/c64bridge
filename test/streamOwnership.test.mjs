@@ -51,7 +51,7 @@ for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mon
     assert.deepEqual([state.streams[stream].active, state.streams[stream].target], [true, target]);
   }));
 
-  test(`stop leaves the ${stream} stream of a client that took it over, and says so; a second stop ends it`, () => withDevice(WIFI_ONLY, async ({ call, wifi, log }) => {
+  test(`[A:TOOL-766d] stop leaves the ${stream} stream of a client that took it over, and says so; a second stop ends it`, () => withDevice(WIFI_ONLY, async ({ call, wifi, log }) => {
     await call("c64_stream", { op: "start", stream, target: `127.0.0.1:${await closedPort()}` });
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const stopped = await call("c64_stream", { op: "stop", stream });
@@ -222,7 +222,7 @@ test("exact finds a missing packet over Ethernet too", async () => {
   }
 });
 
-test("a stream that is redirected after its first packets is named the same way by every kind of capture", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
+test("[A:TOOL-766d] a stream that is redirected after its first packets is named the same way by every kind of capture", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
   const captures = {
     samples: ["audio", () => client.captureSamples({ count: 40_000 })],
     frames: ["video", () => client.captureFrames({ count: 30 })],

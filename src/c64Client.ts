@@ -299,6 +299,12 @@ export function readSystemMode(response: unknown): string | null {
   return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
 }
 
+/** The clock that a System Mode gives the CPU and the SID, or null for an unknown one. */
+export function clockOfSystemMode(mode: string | null): "PAL" | "NTSC" | null {
+  if (mode === null || !/^(PAL|NTSC)(-|$)/i.test(mode)) return null;
+  return NTSC_CLOCK_SYSTEM_MODES.has(mode.toUpperCase()) ? "NTSC" : "PAL";
+}
+
 export function audioSampleRateForSystemMode(mode: string | null): number {
   return mode !== null && NTSC_CLOCK_SYSTEM_MODES.has(mode.toUpperCase())
     ? C64U_NTSC_AUDIO_SAMPLE_RATE
@@ -3544,6 +3550,19 @@ export class C64Client {
     }
     if (stopError) throw stopError;
     return notes.length > 0 ? { ...result, warnings: notes } : result;
+  }
+
+  /** System Mode of a C64U or Ultimate 64 and the clock it gives; null for other backends and when it cannot be read. */
+  async readClockSystem(pinnedFacade?: C64Facade): Promise<{ readonly mode: string; readonly system: "PAL" | "NTSC" } | null> {
+    const facade = pinnedFacade ?? await this.facadePromise;
+    if (facade.type !== "c64u") return null;
+    try {
+      const mode = readSystemMode(await facade.configGet(C64U_SYSTEM_MODE_CATEGORY, C64U_SYSTEM_MODE_ITEM));
+      const system = clockOfSystemMode(mode);
+      return mode && system ? { mode, system } : null;
+    } catch {
+      return null;
+    }
   }
 
   private async getC64uAudioSampleRate(facade: C64Facade): Promise<number> {

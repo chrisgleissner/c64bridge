@@ -158,7 +158,7 @@ const sidNoteOnArgsSchema = objectSchema({
       minimum: 1,
     })),
     system: optionalSchema(stringSchema({
-      description: "Default: the machine's ($02A6).",
+      description: "Default: the machine's.",
       enum: ["PAL", "NTSC"],
     })),
     waveform: stringSchema({
@@ -354,9 +354,9 @@ const analyzeAudioArgsSchema = objectSchema({
 
 /** Highest frequency the SID's 16-bit frequency register can produce (about 3848 Hz PAL, 3995 Hz NTSC). */
 /**
- * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, read the KERNAL
- * PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC; Mapping the Commodore 64) from the active machine, which
- * works the same on Ultimate hardware and VICE, and say where the value came from.
+ * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, take the clock of the
+ * System Mode on a C64U or Ultimate 64. Elsewhere read the KERNAL PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC;
+ * Mapping the Commodore 64), which is set at a reset only. Say where the value came from.
  */
 export async function resolveSidSystem(
   ctx: ToolExecutionContext,
@@ -364,6 +364,8 @@ export async function resolveSidSystem(
   facade?: PinnedFacade,
 ): Promise<{ system: "PAL" | "NTSC"; source: string }> {
   if (given) return { system: given, source: "given" };
+  const clock = await ctx.client.readClockSystem?.(facade);
+  if (clock) return { system: clock.system, source: `System Mode ${clock.mode}` };
   try {
     const flag = (await ctx.client.readMemoryRaw(0x02a6, 1, facade))[0];
     if (flag === 0) return { system: "NTSC", source: "read from the machine ($02A6 = 0)" };
