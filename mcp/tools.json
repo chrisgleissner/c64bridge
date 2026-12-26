@@ -953,7 +953,7 @@
     {
       "name": "c64_stream",
       "title": "Start or stop audio/video/debug streaming in a single tool.",
-      "description": "Video, audio, debug streams of the Ultimate, by Ethernet or else Wi-Fi. [c64u] op:\n- start(stream, target, ...): Unencrypted UDP.\n- status(...); stop(stream, ...)",
+      "description": "Video, audio, debug streams of the Ultimate, by Ethernet or else Wi-Fi. [c64u] op:\n- start(stream, target, ...): Unencrypted UDP.\n- status, stop(...)",
       "inputSchema": {
         "type": "object",
         "properties": {

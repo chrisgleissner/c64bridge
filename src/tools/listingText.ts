@@ -376,6 +376,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ops: { status: "", start: "Unencrypted UDP.", stop: "" },
     params: bare("stream", "target"),
     unlisted: ["listenMs", "interface", "takeOver", "channelMode", "sampleRate", "frameInterval", "palette"],
+    rare: [["status", "stop"]],
   },
   c64_debug: {
     description: "Find why a program crashes, hangs or behaves wrongly; breakpoints; raster time.",

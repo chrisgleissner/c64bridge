@@ -136,7 +136,7 @@
     "c64_extract.firmware_health": 19,
     "c64_stream.status": 15,
     "c64_stream.start": 82,
-    "c64_stream.stop": 21,
+    "c64_stream.stop": 16,
     "c64_debug.list_checkpoints": 20,
     "c64_debug.get_checkpoint": 22,
     "c64_debug.create_checkpoint": 212,
