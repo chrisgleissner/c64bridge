@@ -276,7 +276,35 @@ Read `c64://platform/status` before relying on a native firmware endpoint. The s
   For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
 - **Menu capture** uses `machine:menu_screen` and needs C64U firmware 1.2.1 (earlier versions not checked) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
   C64U and Ultimate 64 Elite II `power_cycle` uses this endpoint to verify Tool Menu navigation; the Ultimate 64 Elite (MK1) has no Power Cycle menu item, so the operation stops with an error there. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
+- **Screenshots** of one frame use the `machine:screenshot` call where the firmware has it, and a short video stream otherwise. <!-- A:TOOL-763b -->
+- **Streams over Wi-Fi** and `machine:screenshot` need the firmware of pull request GideonZ/1541ultimate#1223 (open, in no release) and its FPGA image. Update the firmware of the Wi-Fi module of the device too if packets are lost. <!-- A:STRM-036 -->
 - **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2 (power-off not run). <!-- A:TOOL-007 -->
+
+### Ethernet or Wi-Fi for streams
+
+Every operation that receives video or sound from a C64U or Ultimate 64 uses Ethernet when the device reaches this computer over it, and Wi-Fi otherwise. <!-- A:TOOL-764b -->
+You need no setting for that. Pictures are the same on both, pixel for pixel, and so is stereo sound at 48 kHz; each result names the `interface` that carried the stream. <!-- A:TOOL-764c -->
+To choose yourself, pass `interface: "ethernet"` or `"wifi"` in a call, or set a default. The other settings apply to Wi-Fi, except `palette`, which applies to video on both: <!-- A:TOOL-764d -->
+
+```json
+{
+  "c64u": {
+    "host": "c64u",
+    "stream": { "interface": "auto", "channelMode": "auto", "sampleRate": 48000, "frameInterval": 1, "palette": false }
+  }
+}
+```
+
+| Setting | Values | Effect |
+| --- | --- | --- |
+| `interface` | `auto` (default), `ethernet`, `wifi` | How the device sends video and sound. |
+| `channelMode` | `auto` (default), `stereo`, `mono` | `auto` sends one channel while left and right are practically the same. `stereo` is exact. |
+| `sampleRate` | `48000` (default), `24000` | Half the rate needs about half the data. |
+| `frameInterval` | 1 (default) to 255 | `c64_stream` `start` only: send at most one frame in this many. Captures take every frame. |
+| `palette` | `false` (default), `true` | `c64_stream` `start` only: also send the VIC palette. |
+
+Sound that is lost over Wi-Fi is replaced by similar sound of the same length. The result then has `packetsLost`, `filledMs` and the positions; `exact: true` in `c64_sound` `capture_samples` makes the call fail instead. <!-- A:TOOL-766b -->
+The device serves one receiver over Wi-Fi. When its stream goes to another one, the call fails and names it; `takeOver: true` redirects the stream and gives it back after a capture. <!-- A:TOOL-766c -->
 
 ### Operation and file access
 

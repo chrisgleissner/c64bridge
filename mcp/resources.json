@@ -83,7 +83,7 @@
     {
       "name": "Ultimate hardware",
       "uri": "c64://ultimate/hardware",
-      "description": "Turbo, SIDs, video, configuration, detection on C64U, U64, U2. 40 KB. Also c64://ultimate/{bench,converters}."
+      "description": "Turbo, SIDs, video, configuration, detection on C64U, U64, U2. 41 KB. Also c64://ultimate/{bench,converters}."
     },
     {
       "name": "LEDs",
