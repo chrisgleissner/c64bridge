@@ -395,6 +395,9 @@ function isMissingEndpoint(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
 }
 
+/** So many starts of sound captures in a row have different ports. */
+const REMEMBERED_SOUND_PORTS = 10;
+
 type CaptureStreamHooks = Pick<OpenStreamRequest, "onAttempt" | "openPort" | "onUnlisted" | "onSource" | "packetArrived" | "strangePackets" | "signal">;
 
 /** A stream that a capture on this host started. */
@@ -3424,8 +3427,8 @@ export class C64Client {
   }
 
   /** `pairsAt` gives the number of stereo pairs to collect at 48000 or 24000 Hz; the interface decides which rate it is. */
-  /** Where the last start of a sound capture sent its packets. */
-  private lastSoundEndpoint: string | undefined;
+  /** Where the last starts of sound captures sent their packets. */
+  private soundEndpoints: string[] = [];
 
   private async captureC64uAudioSamplesOnce(facade: C64Facade, pairsAt: (sampleRate: number) => number, options: AudioCaptureOptions): Promise<SampleCaptureResult> {
     options.signal?.throwIfAborted();
@@ -3510,15 +3513,22 @@ export class C64Client {
         await this.bindCaptureSocket(socket, bindAddress);
         return this.socketEndpoint(socket, bindAddress);
       };
-      let endpoint = await open();
-      if (endpoint === this.lastSoundEndpoint) {
-        // The system can give the port of the capture before again. It stays taken until there is another one.
-        const taken = socket!;
-        taken.off("message", onMessage);
-        endpoint = await open().finally(() => closeQuietly(taken));
+      // The system can give a port of an earlier capture again. It stays taken until there is another one.
+      const known: Socket[] = [];
+      try {
+        for (;;) {
+          const endpoint = await open();
+          if (!this.soundEndpoints.includes(endpoint)) {
+            this.soundEndpoints = [...this.soundEndpoints, endpoint].slice(-REMEMBERED_SOUND_PORTS);
+            return endpoint;
+          }
+          socket!.off("message", onMessage);
+          known.push(socket!);
+          if (known.length > 2 * REMEMBERED_SOUND_PORTS) throw new Error("The system gives no free UDP port for the capture.");
+        }
+      } finally {
+        known.forEach(closeQuietly);
       }
-      this.lastSoundEndpoint = endpoint;
-      return endpoint;
     };
     const strangePackets = () => (strangers > 0
       ? `${strangers} packet(s) came from ${stranger}, but the device sends this stream from ${source}. A proxy, NAT or a container on the way can change the address. Their sound is not used, because the sender decides how it is read.`

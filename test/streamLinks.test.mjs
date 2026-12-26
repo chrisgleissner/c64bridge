@@ -156,6 +156,27 @@ test("[A:TOOL-766c] a capture leaves the stream that the user started with c64_s
   assert.deepEqual(receivers("audio"), { ethernet: "127.0.0.1:19", wifi: "127.0.0.1:29" });
 }));
 
+test("a port that cannot be opened leaves every running stream alone", () => withTakeOver("1", () => withDevice(async ({ client, call, other, receivers, starts }) => {
+  const wired = await other("audio", "ethernet");
+  const wifi = await other("audio", "wifi");
+  const before = starts();
+  client.bindCaptureSocket = async () => { throw new Error("bind EADDRINUSE"); };
+  assert.match((await call(...CAPTURE.audio)).text, /EADDRINUSE/);
+  assert.equal(starts(), before);
+  assert.deepEqual(receivers("audio"), { ethernet: wired.target, wifi: wifi.target });
+})));
+
+test("a link that another client takes while the other link is stopped is not used", () => withDevice(async ({ call, state, receivers }) => {
+  const taker = "127.0.0.2:9";
+  state.wifiStreams.stopAnswer = (_stream, link) => {
+    if (link === "ethernet") state.wifiStreams.redirect("audio", taker, { sampleRate: 48000, channelMode: "auto" });
+    return "ok";
+  };
+  const { failed, text } = await call(...CAPTURE.audio);
+  assert.ok(failed && text.includes(`over Wi-Fi goes to ${taker}`), text);
+  assert.deepEqual(receivers("audio"), { ethernet: null, wifi: taker });
+}, { wiredArrives: false }));
+
 test("stop ends the stream that a capture could not stop, and does not call it a stream of somebody else", () => withDevice(async ({ call, state, receivers }) => {
   state.wifiStreams.stopAnswer = () => ({ status: 503, text: "Busy" });
   assert.match((await call(CAPTURE.audio[0], { ...CAPTURE.audio[1], interface: "wifi" })).text, /could not be stopped/);

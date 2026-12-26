@@ -224,6 +224,27 @@ test("[A:TOOL-766n] when both links have the same address, late packets of the l
   assert.equal(new Set(back.ports).size, 2);
 });
 
+test("ten starts in a row have different ports, also when the system gives the same one again", async () => {
+  const client = new C64Client("http://127.0.0.1:1");
+  const bind = client.bindCaptureSocket.bind(client);
+  let first = 0;
+  let again = false;
+  client.bindCaptureSocket = async (socket, address) => {
+    // Every start gets the port of the first one first.
+    again = first > 0 && !again;
+    if (again) return new Promise((resolve) => socket.bind(first, address, resolve));
+    await bind(socket, address);
+    first ||= socket.address().port;
+  };
+  const targets = [];
+  client.facadePromise = Promise.resolve({
+    type: "c64u", async configGet() { return {}; }, async streamStop() { return { success: true }; },
+    async streamStart(_stream, target) { targets.push(target); throw new Error("no start"); },
+  });
+  for (let i = 0; i < 10; i += 1) await assert.rejects(() => client.captureSamples({ count: 384 }), /no start/);
+  assert.equal(new Set(targets).size, 10, String(targets));
+});
+
 test("[A:TOOL-766o] sound in an encoding that the list names otherwise, or not at all, is not used", async () => {
   for (const [link, encoding, said] of [["ethernet", "rice", 'format "rice"'], ["wifi", "pcm", 'format "pcm"'], ["wifi", "opus", 'format "opus"'], ["ethernet", null, "does not say how"]]) {
     await assert.rejects(() => capture({ encoding, packets: (_link, number) => (link === "wifi" ? wifiPackets(number) : [wiredPacket(number)]), stream: { interface: link } }), new RegExp(said));
