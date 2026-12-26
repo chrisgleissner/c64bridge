@@ -190,10 +190,10 @@ export function checkRequestLayouts(lines, fx) {
 }
 
 // ---------- always-run tests ----------
-test("fixture monitor-binary-3.11.json equals the extract of monitor_binary.c when the VICE 3.10 source is installed", (t) => {
-  const candidates = [process.env.VICE_SOURCE_DIR, "/home/chris/dev/c64/vice-src/vice-3.10"].filter(Boolean).map((d) => path.join(d, "src/monitor/monitor_binary.c"));
+test("fixture monitor-binary-3.11.json equals the extract of monitor_binary.c when the VICE 3.11 source is installed", (t) => {
+  const candidates = [process.env.VICE_SOURCE_DIR, "/home/chris/dev/c64/vice-src/vice-3.11"].filter(Boolean).map((d) => path.join(d, "src/monitor/monitor_binary.c"));
   const file = candidates.find((f) => fs.existsSync(f));
-  if (!file) { t.skip("VICE 3.10 source not installed (set VICE_SOURCE_DIR)"); return; }
+  if (!file) { t.skip("VICE 3.11 source not installed (set VICE_SOURCE_DIR)"); return; }
   const text = fs.readFileSync(file, "utf8");
   assert.equal(sha256(text), fixture.sha256, "monitor_binary.c is not the revision recorded in the fixture");
   const { source, viceVersion, file: f, sha256: h, lines, note, ...definitions } = fixture;
