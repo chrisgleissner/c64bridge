@@ -769,7 +769,7 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `start` | Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). | `stream`, `target` | `interface`, `takeOver`, `channelMode`, `sampleRate`, `frameInterval`, `palette` | ✅ |  |  |
-| `status` | Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
+| `status` | Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped), and every stream the device sends, where the firmware lists them. | — | `listenMs=500` | ✅ |  |  |
 | `stop` | Stop an active Ultimate streaming session. | `stream` | `interface` | ✅ |  |  |
 
 #### c64_system
