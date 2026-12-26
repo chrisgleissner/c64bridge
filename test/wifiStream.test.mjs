@@ -24,7 +24,7 @@ const bytesOf = (samples) => Buffer.from(samples.buffer, samples.byteOffset, sam
 
 test("the vector file has every kind of picture and sound", () => {
   assert.equal(vectors.filter((v) => v.kind === "picture").length, 3);
-  assert.equal(vectors.filter((v) => v.kind === "sound").length, 6);
+  assert.equal(vectors.filter((v) => v.kind === "sound").length, 7);
 });
 
 for (const vector of vectors) {
@@ -77,6 +77,14 @@ test("[A:STRM-042] every channel mode and both rates decode to what was sent", (
       assert.ok(pieces.every((piece) => piece.mono === (mode === "mono") && piece.sampleRate === (half ? 24000 : 48000)));
     }
   }
+});
+
+test("a sound packet has one more byte of 0 where it would have the 770 bytes of an Ethernet packet", () => {
+  const packet = Buffer.from(vectors.find((v) => v.name === "reserved").data[0], "hex");
+  assert.equal(packet.length, 771);
+  assert.equal(decodeWifiSoundPacket(packet).samples.length, 768);
+  assert.throws(() => decodeWifiSoundPacket(packet.subarray(0, 770)), /770 bytes/);
+  assert.throws(() => decodeWifiSoundPacket(Buffer.concat([packet.subarray(0, 770), Buffer.from([1])])), /after its last sample/);
 });
 
 test("malformed sound packets are refused", () => {

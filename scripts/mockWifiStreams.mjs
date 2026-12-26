@@ -151,7 +151,8 @@ export function encodeSoundBlock(pairs, { mode = "auto", block = 0, half = false
     });
     index += 1;
     if (n + 1 === pairs.length || (n & 1 && bits.bytes >= FULL_PACKET)) {
-      packets.push(bits.end());
+      const packet = bits.end();
+      packets.push(packet.length === 770 ? Buffer.concat([packet, Buffer.alloc(1)]) : packet); // 770 bytes are Ethernet sound
       bits = null;
     }
   });

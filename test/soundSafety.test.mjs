@@ -40,15 +40,16 @@ const wifiPackets = (() => {
 const flipped = (packet, bit) => { const copy = Buffer.from(packet); copy[bit >> 3] ^= 1 << (bit & 7); return copy; };
 const numbered = (packet, number) => { const copy = Buffer.from(packet); copy.writeUInt16LE(number & 0xffff, 0); return copy; };
 
-/** A Wi-Fi packet of exactly the size of a wired one. Read as plain sound it is full-scale noise. */
-const packed770 = (() => {
+/** A Wi-Fi packet that would have the size of a wired one, so it has one more byte. Read as plain sound it is full-scale noise. */
+const packed771 = (() => {
   for (let peak = 8_000; peak < 32_000; peak += 25) {
     const next = random(peak);
     const [packet] = encodeSoundBlock(Array.from({ length: 384 }, () => { const value = next(2 * peak) - peak; return [value, value]; }), { mode: "mono" }).packets;
-    if (packet.length === PLAIN_SOUND_BYTES) return packet;
+    if (packet.length === PLAIN_SOUND_BYTES + 1) return packet;
   }
-  throw new Error("no packet of 770 bytes found");
+  throw new Error("no packet of 771 bytes found");
 })();
+const packed770 = packed771.subarray(0, PLAIN_SOUND_BYTES);
 const picture = picturePackets(encodePicture(mockPicture(0)), 1)[0];
 const rawPicture = (() => { const packet = Buffer.alloc(780, 0x9e); packet.writeUInt16LE(384, 6); packet[8] = 4; packet[9] = 4; packet.writeUInt16LE(0, 10); return packet; })();
 
@@ -221,7 +222,7 @@ test("sound from an address that is not the one in the list is not used, and the
 });
 
 test("[A:TOOL-766n] when both links have the same address, late packets of the link before are not in the sound", async () => {
-  const loud = (link, number) => (link === "wifi" ? [[WIRED_ADDRESS, numbered(packed770, number)]] : [[WIRED_ADDRESS, wiredPacket(number, 20_000)]]);
+  const loud = (link, number) => (link === "wifi" ? [[WIRED_ADDRESS, numbered(packed771, number)]] : [[WIRED_ADDRESS, wiredPacket(number, 20_000)]]);
   const captured = await capture({ address: WIRED_ADDRESS, before: "wifi", stream: { interface: "ethernet" }, packets: (link, number) => (link === "wifi" ? loud(link, number) : [wiredPacket(number)]) });
   assert.equal(quiet(captured).loss, undefined);
   assert.equal(new Set(captured.ports).size, 2);

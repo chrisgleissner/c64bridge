@@ -110,6 +110,8 @@ export function decodeWifiPicture(code: Uint8Array, lines: number = WIFI_PICTURE
 export const WIFI_SOUND_BLOCK_PAIRS = 384;
 const SOUND_HEADER_BYTES = 4;
 const SOUND_MAX_BYTES = 1440;
+/** Bytes of an Ethernet sound packet. A Wi-Fi packet that would have as many ends with one more byte of 0. */
+const WIRED_SOUND_BYTES = 770;
 /** A packet that has this many complete bytes ends after an even number of pairs, and the block goes on in a second one. */
 const SOUND_FULL_BYTES = 1424;
 /** A step of up to this many blocks is the next block or a gap; one of up to BLOCKS_BEHIND back is a late packet. */
@@ -194,7 +196,10 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
   }
   if (firstPair + pairs !== blockPairs && (firstPair > 0 || !divisible)) throw new Error("Wi-Fi sound packet ends before its block");
   if ((at & 7) !== 0 && data[at >> 3]! >> (at & 7) !== 0) throw new Error("Wi-Fi sound packet has bits after its last sample");
-  if ((at + 7) >> 3 !== data.length) throw new Error(`Wi-Fi sound packet has ${data.length} bytes, but its samples end at byte ${(at + 7) >> 3}`);
+  const used = (at + 7) >> 3;
+  const size = used === WIRED_SOUND_BYTES ? used + 1 : used;
+  if (size !== data.length) throw new Error(`Wi-Fi sound packet has ${data.length} bytes, but its samples end at byte ${used}`);
+  if (size > used && data[used] !== 0) throw new Error("Wi-Fi sound packet has bits after its last sample");
   return {
     block: data[0]! | (data[1]! << 8),
     sampleRate: (flags & 8) !== 0 ? 24000 : 48000,
