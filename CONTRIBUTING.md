@@ -402,7 +402,7 @@ evidence. The rules are in
   check without an ID leaves no `pass` verdict in its run. A `physical` row
   names a measurement: a `ledger:`, `legacy:` or `issue:<n>@<target>` code.
 - VICE experiments (files that call `viceKnowledgeTest` or `gateVice`) run
-  locally with `KNOWLEDGE_VICE=1`. They need x64sc 3.10, the ROM images
+  locally with `KNOWLEDGE_VICE=1`. They need x64sc 3.11, the ROM images
   (`node scripts/fetch-vice-roms.mjs`) and, for the gamedev tests, 64tass
   1.60. Add a new experiment file to the `KNOWLEDGE_VICE: "1"` step of the
   `knowledge-vice` job in `.github/workflows/build-and-test.yaml`, which runs

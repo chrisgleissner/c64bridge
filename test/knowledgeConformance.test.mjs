@@ -507,9 +507,9 @@ test("HIL cases: every listed assertion ID is backed by a named check or a notAp
   }
 });
 
-test("knowledgeVice: under KNOWLEDGE_VICE=1 an x64sc older than the registered 3.10 is a failure", () => {
-  assert.match(viceVersionProblem({ version: "3.7.1", binary: "x64sc" }, "require"), /VICE 3\.7\.1; the registry names VICE 3\.10/);
-  assert.equal(viceVersionProblem({ version: "3.10", binary: "x64sc" }, "require"), "");
+test("knowledgeVice: under KNOWLEDGE_VICE=1 an x64sc older than the registered 3.11 is a failure", () => {
+  assert.match(viceVersionProblem({ version: "3.7.1", binary: "x64sc" }, "require"), /VICE 3\.7\.1; the registry names VICE 3\.11/);
+  assert.equal(viceVersionProblem({ version: "3.11", binary: "x64sc" }, "require"), "");
   assert.equal(viceVersionProblem({ version: "3.7.1", binary: "x64sc" }, "auto"), "");
   assert.match(viceVersionProblem({ version: null, binary: "x64sc" }, "require"), /unknown version/);
 });
@@ -1224,12 +1224,12 @@ test("knowledgeVice: the required VICE version comes from sources.md, and anothe
   const env = process.env.KNOWLEDGE_VICE_MIN;
   delete process.env.KNOWLEDGE_VICE_MIN;
   try {
-    assert.equal(requiredViceVersion(), "3.10");
-    assert.equal(requiredViceVersion("| `VICE` | VICE 3.11 release source, `vice-3.11.tar.gz` | SHA-256 `x` |"), "3.11");
+    assert.equal(requiredViceVersion(), "3.11");
+    assert.equal(requiredViceVersion("| `VICE` | VICE 3.12 release source, `vice-3.12.tar.gz` | SHA-256 `x` |"), "3.12");
     assert.throws(() => requiredViceVersion("| `VICE` | an emulator | x |"), /no `VICE` row that names a release/);
-    assert.match(viceVersionProblem({ version: "3.11", binary: "x64sc" }, "require"), /VICE 3\.11; the registry names VICE 3\.10/);
-    assert.equal(viceVersionProblem({ version: "3.10.0.0", binary: "x64sc" }, "require"), "");
-    assert.equal(viceVersionProblem({ version: "3.11", binary: "x64sc" }, "auto"), "");
+    assert.match(viceVersionProblem({ version: "3.10", binary: "x64sc" }, "require"), /VICE 3\.10; the registry names VICE 3\.11/);
+    assert.equal(viceVersionProblem({ version: "3.11.0.0", binary: "x64sc" }, "require"), "");
+    assert.equal(viceVersionProblem({ version: "3.10", binary: "x64sc" }, "auto"), "");
   } finally { if (env !== undefined) process.env.KNOWLEDGE_VICE_MIN = env; }
 });
 

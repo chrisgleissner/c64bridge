@@ -135,3 +135,12 @@ test("HARD06 SOUND-15 play_preset and pipeline do not record audio unless asked"
   assert.equal(pipeline.isError, undefined, JSON.stringify(pipeline.content));
   assert.equal(captures, 1, "only the analysis capture, no silence checks");
 });
+
+test("play_preset plays the nine-SID wall_of_sid on VICE without configure", async () => {
+  const played = [];
+  const client = playbackClient("vice", silentAnalysis);
+  client.playSidwave = async (doc, _compiled, options) => { played.push([doc.sids.length, options.configure]); return { success: true }; };
+  const result = await toolRegistry.invoke("c64_sound", { op: "play_preset", preset: "wall_of_sid", platforms: ["vice"] }, context("vice", client));
+  assert.equal(result.isError, undefined, JSON.stringify(result));
+  assert.deepEqual(played.map(([sids]) => sids), [9]);
+});

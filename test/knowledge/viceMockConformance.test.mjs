@@ -1,5 +1,5 @@
 // src/vice/mockServer.ts (the VICE binary monitor mock) against observations of x64sc 3.10
-// (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json) and the extract of monitor_binary.c.
+// (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json) and the extract of monitor_binary.c.
 // Out-of-scope differences (no CPU, no character ROM) are listed in the last test and asserted, so the list stays true.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -11,9 +11,9 @@ import { startViceMockServer } from "../../src/vice/mockServer.js";
 import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json"), "utf8"));
+const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json"), "utf8"));
 // Error codes of the extract of VICE 3.10 monitor_binary.c (oracle for the behaviours that are read from source, not recorded).
-const extract = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.10.json"), "utf8"));
+const extract = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.11.json"), "utf8"));
 const ERR = (name) => extract.errors[`e_MON_ERR_${name}`];
 
 async function withMock(fn) {
@@ -28,7 +28,7 @@ const parseAvail = (body) => { const out = []; let at = 2; for (let i = 0; i < b
 const parseInfo = (body) => { const out = []; let at = 2; for (let i = 0; i < body.readUInt16LE(0); i += 1) { out.push({ id: body[at + 1], size: body[at], value: body.readUInt16LE(at + 2) }); at += body[at] + 1; } return out; };
 const withId = (name) => recorded.registers[name];
 
-test("mock answers like x64sc 3.10: unknown command, ping, info, error form, API versions, validation", async () => {
+test("mock answers like x64sc 3.11: unknown command, ping, info, error form, API versions, validation", async () => {
   await withMock(async (m) => {
     const unknown = await m.call(0x77);
     assert.deepEqual([unknown.type, unknown.err, unknown.body.length], [recorded.unknownCommand.responseType, recorded.unknownCommand.error, recorded.unknownCommand.bodyLength]);
@@ -164,7 +164,7 @@ test("mock sends the events of Exit, Reset, Autostart, step and JAM in the order
   });
 });
 
-test("mock Display Get has the geometry, the byte count and the colour regions of x64sc 3.10 PAL", async () => {
+test("mock Display Get has the geometry, the byte count and the colour regions of x64sc 3.11 PAL", async () => {
   await withMock(async (m) => {
     const d = recorded.display;
     const b = (await m.call(0x84, [0, 0])).body;
@@ -249,13 +249,14 @@ test("mock answers a body that is too short with CMD_INVALID_LENGTH and keeps th
   });
 });
 
-test("mock models Resource Get with an empty name and the checks of Resource Set like monitor_binary.c 3.10", async () => {
+test("mock models Resource Get with an empty name and the checks of Resource Set like monitor_binary.c 3.11", async () => {
   await withMock(async (m) => {
     const name = text("JAMAction");
-    // :929 an empty name sends CMD_INVALID_LENGTH without returning, then the lookup of "" sends OBJECT_MISSING (both with the request ID)
+    // an empty name is one CMD_INVALID_LENGTH response
     const id = m.send(0x51, [0]);
-    await m.waitFor((f) => f.id === id && f.err === ERR("OBJECT_MISSING"));
-    assert.deepEqual(m.frames.filter((f) => f.id === id).map((f) => f.err), [ERR("CMD_INVALID_LENGTH"), ERR("OBJECT_MISSING")]);
+    await m.waitFor((f) => f.id === id);
+    await m.call(0x81);
+    assert.deepEqual(m.frames.filter((f) => f.id === id).map((f) => f.err), [ERR("CMD_INVALID_LENGTH")]);
     // :981 NL and VL of 0 are rejected; :1013 an integer value must have 1, 2 or 4 bytes (checked before the resource is looked up)
     assert.equal((await m.call(0x52, [1, 0, 0, 1, 1])).err, ERR("CMD_INVALID_LENGTH"));
     assert.equal((await m.call(0x52, [1, name.length, ...name, 0])).err, ERR("CMD_INVALID_LENGTH"));

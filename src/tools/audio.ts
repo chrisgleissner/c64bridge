@@ -2,7 +2,7 @@ import { SIDWAVE_EXAMPLES_URI } from "sidwave/examples";
 import { DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle } from "sidwave/generate";
 import { composeScore } from "../sidwaveComposer.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult } from "sidwave/compiler";
+import { compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport, type CompileResult } from "sidwave/compiler";
 import { midiToHz, noteNameToMidi, parseSidwave, type ParsedSidwave } from "sidwave/sidwave";
 import {
   analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
@@ -62,6 +62,10 @@ export async function startCompiledSidwave(
   options: { configure?: boolean; sid?: Uint8Array; facade?: PinnedFacade } = {},
 ) {
   if (backend === "vice") validateViceSidwaveMap(document);
+  // The Ultimate firmware reads a version 5 header as version 4 and maps the SIDs wrongly.
+  if (options.sid?.[5] === 5) {
+    throw new ToolValidationError("The Ultimate cannot play a SID file of version 5, which this score needs. Play it with output: prg, or write the file with dryRun: true.", { path: "$.output" });
+  }
   if (typeof client.playSidwave === "function") return client.playSidwave(document, compiled, options);
   // Lightweight clients used by callers for a plain one-SID playback.
   if (options.configure) throw new ToolExecutionError("This client does not support SIDWAVE configuration");
@@ -1095,7 +1099,7 @@ export const audioModule = defineToolModule({
             throw new ToolValidationError("Provide sidwave or cpg source", { path: "$.sidwave" });
           }
 
-          const outputFormat = parsed.output ?? "prg";
+          const outputFormat = parsed.output === "sid" ? "sid" : "prg";
           const platform = ctx.platform?.id ?? getPlatformStatus().id;
           if (outputFormat === "sid" && !parsed.dryRun && platform === "vice") {
             throw new ToolUnsupportedPlatformError("sidplay_attachment (use output: prg or dryRun: true on VICE)", platform, ["c64u", "u2"]);
@@ -1107,15 +1111,14 @@ export const audioModule = defineToolModule({
           });
 
           const reads = new Set<string>();
-          const document = parseSidwave(source, hostSidwaveReadOptionsFor(undefined, reads));
-          if (!parsed.dryRun && platform === "vice") validateViceSidwaveMap(document);
-          const compiled = compileSidwaveToPrg(document);
-          const sidFile = outputFormat === "sid" ? compileSidwaveToSid(document, compiled.prg, { entryAddress: compiled.entryAddress }) : undefined;
+          const score = parseSidwave(source, hostSidwaveReadOptionsFor(undefined, reads));
+          if (!parsed.dryRun && platform === "vice") validateViceSidwaveMap(score);
+          const { document, compiled, sid, warnings: compileWarnings } = compileSidwaveForPlayback(score, outputFormat);
           let outputFile: string | undefined;
           if (parsed.outputPath) {
             outputFile = resolveHostPath(parsed.outputPath, { purpose: "write" });
             refuseInputAsOutput([outputFile], reads, "$.outputPath");
-            await storeArtifact(outputFile, sidFile ? sidFile.sid : compiled.prg, parsed.overwrite === true);
+            await storeArtifact(outputFile, sid ?? compiled.prg, parsed.overwrite === true);
           }
 
           let ranOnC64 = false;
@@ -1125,7 +1128,7 @@ export const audioModule = defineToolModule({
             await cancelGeneratedSidPlayback(ctx.client);
             const result = await startCompiledSidwave(ctx.client, document, compiled, platform, {
               configure: parsed.configure,
-              sid: sidFile?.sid,
+              sid,
             });
             if (!result.success) throw new ToolExecutionError("C64 backend reported failure while playing SIDWAVE", {
               details: normaliseFailure(result.details),
@@ -1134,7 +1137,7 @@ export const audioModule = defineToolModule({
             ranOnC64 = true;
             runDetails = toRecord(result.details) ?? null;
           }
-          const warnings = [...compiled.warnings, ...playbackSetupWarnings(document, platform, !parsed.dryRun && parsed.configure)];
+          const warnings = [...compileWarnings, ...playbackSetupWarnings(document, platform, !parsed.dryRun && parsed.configure)];
 
           const durationSeconds = Math.round((compiled.totalFrames / compiled.framesPerSecond) * 10) / 10;
           const entry = `$${compiled.entryAddress.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -1155,7 +1158,7 @@ export const audioModule = defineToolModule({
             dryRun: parsed.dryRun,
             format: outputFormat,
             prgSize: compiled.prg.length,
-            ...(sidFile ? { sidSize: sidFile.sid.length } : {}),
+            ...(sid ? { sidSize: sid.length } : {}),
             ...(outputFile ? { outputPath: outputFile } : {}),
             totalFrames: compiled.totalFrames,
             framesPerSecond: compiled.framesPerSecond,
@@ -1307,3 +1310,12 @@ export const audioModule = defineToolModule({
     },
   ],
 });
+
+export function compileSidwaveForPlayback(document: ParsedSidwave, format: "prg" | "sid") {
+  const plan = format === "sid" ? planSidwaveSidExport(document) : undefined;
+  const score = plan?.doc ?? document;
+  const compiled = compileSidwaveToPrg(score);
+  const sid = plan ? compileSidwaveToSid(score, compiled.prg, { plan, startSong: compiled.startSong }).sid : undefined;
+  const warnings = [...compiled.warnings, ...(plan?.notes ?? []).map(({ code, message }) => `${code}: ${message}`)];
+  return { document: score, compiled, sid, warnings };
+}

@@ -284,6 +284,9 @@ done: jmp done
 
 // ---- Eight SIDs at $D400 + $20 * n: noise on voice 3 of SID k only; OSC3 ($1B) of every SID read eight times.
 // Results at $C400 + 64 * k + 8 * i + r.
+const SID_BASES = Array.from({ length: 10 }, (_, i) => 0xd400 + 0x20 * i);
+
+// For each SID in turn: noise on its voice 3 only, then eight reads of OSC3 of every SID to $C400.
 const SID_MATRIX = `* = $c000
  sei
  lda #$00
@@ -292,27 +295,43 @@ const SID_MATRIX = `* = $c000
  sta $fd
  lda #$00
  sta $fa
-kloop: ldx #$00
-init: lda #$ff
- sta $d40e,x
- sta $d40f,x
+kloop: ldx #$09
+init: lda lo,x
+ sta $fe
+ lda hi,x
+ sta $ff
+ lda #$ff
+ ldy #$0e
+ sta ($fe),y
+ iny
+ sta ($fe),y
  lda #$00
- sta $d412,x
- txa
- clc
- adc #$20
- tax
- bne init
+ ldy #$12
+ sta ($fe),y
+ dex
+ bpl init
  ldx $fa
+ lda lo,x
+ sta $fe
+ lda hi,x
+ sta $ff
  lda #$81
- sta $d412,x
+ ldy #$12
+ sta ($fe),y
  ldy #$ff
 wk: dey
  bne wk
  ldx #$00
-sid: lda #$08
+sid: lda lo,x
+ clc
+ adc #$1b
+ sta rd+1
+ lda hi,x
+ adc #$00
+ sta rd+2
+ lda #$08
  sta $fb
-rd: lda $d41b,x
+rd: lda $d41b
  ldy #$00
  sta ($fc),y
  inc $fc
@@ -323,25 +342,24 @@ dl: dey
  bne dl
  dec $fb
  bne rd
- txa
- clc
- adc #$20
- tax
+ inx
+ cpx #$0a
  bne sid
+ inc $fa
  lda $fa
- clc
- adc #$20
- sta $fa
+ cmp #$0a
  bne kloop
  lda #$a5
  sta $c2ff
 done: jmp done
+lo: .byte ${SID_BASES.map((base) => base & 0xff).join(",")}
+hi: .byte ${SID_BASES.map((base) => base >> 8).join(",")}
 `;
 
 export default {
   assertions: ["A:MEM-003", "A:REU-096", "A:ULT-125", "A:ULT-126", "A:ULT-127", "A:ULT-128", "A:TCH-033", "A:TCH-034"],
   targets: ["vice"],
-  description: "x64sc 3.10: CPU port bits 6-7 fall-off, REU DMA cost and block wrap and image size rule, 6551 ACIA, eight SIDs, no turbo registers, UCI, Ultimate Audio or LED registers",
+  description: "x64sc 3.11: CPU port bits 6-7 fall-off, REU DMA cost and block wrap and image size rule, 6551 ACIA, ten SIDs, no turbo registers, UCI, Ultimate Audio or LED registers",
   timeoutMs: 900000,
   async run(ctx) {
     const chk = (ids, key, ok, detail) => ctx.check(key, ok, detail, ids);
@@ -456,31 +474,31 @@ export default {
       } finally { await s.close(); }
     });
 
-    // ------------------------------------------------------------------ eight SIDs
-    await section('eight SIDs', async () => {
+    // ------------------------------------------------------------------ ten SIDs
+    await section('ten SIDs', async () => {
 
       // The dummy sound device does not clock the SID between register writes (OSC3 stays constant); the dump device does.
       const s = await startSession({ extraArgs: ["-sounddev", "dump", "-soundarg", path.join(ctx.workDir, `sid-${process.pid}.dump`)] });
       try {
         await s.waitReady();
-        const set7 = await s.setResource("SidStereo", 7);
+        const set9 = await s.setResource("SidStereo", 9);
         const addrErrs = [];
-        for (let i = 2; i <= 8; i++) addrErrs.push((await s.setResource(`Sid${i}AddressStart`, 0xd400 + 0x20 * (i - 1))).err);
-        const set8 = await s.setResource("SidStereo", 8);
+        for (let i = 2; i <= 10; i++) addrErrs.push((await s.setResource(`Sid${i}AddressStart`, SID_BASES[i - 1])).err);
+        const set10 = await s.setResource("SidStereo", 10);
         const stereo = await s.resource("SidStereo");
         const addrs = [];
-        for (let i = 2; i <= 8; i++) addrs.push(await s.resource(`Sid${i}AddressStart`));
-        const r = await run(s, SID_MATRIX, { at: 0xc400, length: 512, flag: 0xc2ff });
+        for (let i = 2; i <= 10; i++) addrs.push(await s.resource(`Sid${i}AddressStart`));
+        const r = await run(s, SID_MATRIX, { at: 0xc400, length: 800, flag: 0xc2ff });
         const matrix = [];
-        for (let k = 0; k < 8; k++) {
+        for (let k = 0; k < 10; k++) {
           const row = [];
-          for (let i = 0; i < 8; i++) { const v = [...r.subarray(64 * k + 8 * i, 64 * k + 8 * i + 8)]; row.push({ constant: v.every((x) => x === v[0]), first: v[0] }); }
+          for (let i = 0; i < 10; i++) { const v = [...r.subarray(80 * k + 8 * i, 80 * k + 8 * i + 8)]; row.push({ constant: v.every((x) => x === v[0]), first: v[0] }); }
           matrix.push(row);
         }
-        ctx.observe("sids", { set7: set7.err, addrErrs, set8: set8.err, stereo, addrs, varying: matrix.map((row) => row.map((c) => (c.constant ? "." : "v")).join("")) });
-        chk("ULT-127", "SidStereo 7 (eight SIDs) is accepted, SidStereo 8 is refused and the value stays 7", set7.err === 0 && set8.err !== 0 && stereo === 7, JSON.stringify({ set7: set7.err, set8: set8.err, stereo }));
-        chk("ULT-127", "Sid2AddressStart to Sid8AddressStart accept $D420, $D440 ... $D4E0 and read them back", addrErrs.every((e) => e === 0) && addrs.every((a, n) => a === 0xd420 + 0x20 * n), JSON.stringify({ addrErrs, addrs }));
-        chk("ULT-127", "with noise on voice 3 of one SID at a time, only that SID's OSC3 register ($1B) varies, for each of the eight SIDs at its own address (none mirrors another)", matrix.every((row, k) => row.every((c, i) => (i === k) === !c.constant)), matrix.map((row) => row.map((c) => (c.constant ? "." : "v")).join("")).join(" "));
+        ctx.observe("sids", { set9: set9.err, addrErrs, set10: set10.err, stereo, addrs, varying: matrix.map((row) => row.map((c) => (c.constant ? "." : "v")).join("")) });
+        chk("ULT-127", "SidStereo 9 (ten SIDs) is accepted, SidStereo 10 is refused and the value stays 9", set9.err === 0 && set10.err !== 0 && stereo === 9, JSON.stringify({ set9: set9.err, set10: set10.err, stereo }));
+        chk("ULT-127", "Sid2AddressStart to Sid10AddressStart accept $D420, $D440 ... $D520 and read them back", addrErrs.every((e) => e === 0) && addrs.every((a, n) => a === SID_BASES[n + 1]), JSON.stringify({ addrErrs, addrs }));
+        chk("ULT-127", "with noise on voice 3 of one SID at a time, only that SID's OSC3 register ($1B) varies, for each of the ten SIDs at its own address (none mirrors another)", matrix.every((row, k) => row.every((c, i) => (i === k) === !c.constant)), matrix.map((row) => row.map((c) => (c.constant ? "." : "v")).join("")).join(" "));
       } finally { await s.close(); }
     });
 

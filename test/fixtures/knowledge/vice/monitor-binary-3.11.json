@@ -1,10 +1,10 @@
 {
   "source": "VICE",
-  "viceVersion": "3.10",
+  "viceVersion": "3.11",
   "file": "src/monitor/monitor_binary.c",
-  "sha256": "c70aa68399b1d31ff6dcb882e069ecf297a98b622f0d40784384a7533f2b0c4f",
-  "lines": 2168,
-  "note": "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.10 release source (SHA-256 of vice-3.10.tar.gz is in doc/knowledge/sources.md).",
+  "sha256": "82133ec08d7df38bdb94a6926be42c5b008e4e0200cb19515dc688f81e6b5d61",
+  "lines": 2268,
+  "note": "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.11 release source (SHA-256 of vice-3.11.tar.gz is in doc/knowledge/sources.md).",
   "apiVersion": 2,
   "apiAccepted": [
     1,
@@ -39,6 +39,7 @@
     "e_MON_CMD_ADVANCE_INSTRUCTIONS": 113,
     "e_MON_CMD_KEYBOARD_FEED": 114,
     "e_MON_CMD_EXECUTE_UNTIL_RETURN": 115,
+    "e_MON_CMD_KEYMATRIX_SET": 116,
     "e_MON_CMD_PING": 129,
     "e_MON_CMD_BANKS_AVAILABLE": 130,
     "e_MON_CMD_REGISTERS_AVAILABLE": 131,
@@ -47,6 +48,7 @@
     "e_MON_CMD_CPUHISTORY_GET": 134,
     "e_MON_CMD_PALETTE_GET": 145,
     "e_MON_CMD_JOYPORT_SET": 162,
+    "e_MON_CMD_JOYSTICK_SET": 163,
     "e_MON_CMD_USERPORT_SET": 178,
     "e_MON_CMD_EXIT": 170,
     "e_MON_CMD_QUIT": 187,
@@ -73,6 +75,7 @@
     "e_MON_RESPONSE_ADVANCE_INSTRUCTIONS": 113,
     "e_MON_RESPONSE_KEYBOARD_FEED": 114,
     "e_MON_RESPONSE_EXECUTE_UNTIL_RETURN": 115,
+    "e_MON_RESPONSE_KEYMATRIX_SET": 116,
     "e_MON_RESPONSE_PING": 129,
     "e_MON_RESPONSE_BANKS_AVAILABLE": 130,
     "e_MON_RESPONSE_REGISTERS_AVAILABLE": 131,
@@ -81,6 +84,7 @@
     "e_MON_RESPONSE_CPUHISTORY_GET": 134,
     "e_MON_RESPONSE_PALETTE_GET": 145,
     "e_MON_RESPONSE_JOYPORT_SET": 162,
+    "e_MON_RESPONSE_JOYSTICK_SET": 163,
     "e_MON_RESPONSE_USERPORT_SET": 178,
     "e_MON_RESPONSE_EXIT": 170,
     "e_MON_RESPONSE_QUIT": 187,
@@ -416,6 +420,25 @@
         "item": []
       }
     },
+    "e_MON_CMD_KEYMATRIX_SET": {
+      "responses": [
+        "e_MON_RESPONSE_KEYMATRIX_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:1",
+          "2:1",
+          "3:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
     "e_MON_CMD_PALETTE_GET": {
       "responses": [
         "e_MON_RESPONSE_PALETTE_GET"
@@ -446,6 +469,24 @@
         "fields": [
           "0:2",
           "2:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_JOYSTICK_SET": {
+      "responses": [
+        "e_MON_RESPONSE_JOYSTICK_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2",
+          "3:2"
         ],
         "tail": -1,
         "item": []

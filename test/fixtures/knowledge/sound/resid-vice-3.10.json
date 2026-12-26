@@ -64,7 +64,7 @@
     "ntsc": 1022730
   },
   "libsidplayfpClocks": {
-    "source": "libsidplayfp 3.1.1 732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc src/c64/c64.cpp:55-56",
+    "source": "libsidplayfp 3.3.0 3531a6847dc75eb7c1dd2df7e5c80afa2cb37331 src/c64/c64.cpp:55-56,69-77",
     "pal": {
       "colorBurst": 4433618.75,
       "divider": 18

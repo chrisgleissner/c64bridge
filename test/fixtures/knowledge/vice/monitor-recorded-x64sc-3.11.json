@@ -1,6 +1,6 @@
 {
-  "device": "x64sc 3.10 (VICE 3.10, Linux, Xvfb), started with -binarymonitor -warp -config /dev/null",
-  "recorded": "2026-12-03",
+  "device": "x64sc 3.11 (VICE 3.11, Linux, Xvfb), started with -binarymonitor -warp -config /dev/null",
+  "recorded": "2026-12-26",
   "how": "raw socket client, see test/knowledge/viceMonitorProtocol.test.mjs; every value below was observed, not read from source",
   "unknownCommand": {
     "request": "0x77",
@@ -16,7 +16,7 @@
   "info": [
     4,
     3,
-    10,
+    11,
     0,
     0,
     4,
@@ -281,7 +281,7 @@
     "0x62"
   ],
   "display": {
-    "bodyLength": 157265,
+    "bodyLength": 157269,
     "FL": 13,
     "DW": 504,
     "DH": 312,

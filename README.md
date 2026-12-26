@@ -6,7 +6,7 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/chrisgleissner/c64bridge/ci.yaml)](https://github.com/chrisgleissner/c64bridge/actions/workflows/ci.yaml)
 [![codecov](https://codecov.io/github/chrisgleissner/c64bridge/graph/badge.svg?token=AS9D41Y5EG)](https://codecov.io/github/chrisgleissner/c64bridge)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](doc/developer.md)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](https://github.com/chrisgleissner/c64bridge/releases)
 
 C64 Bridge is a Model Context Protocol (MCP) server that connects coding agents such as Claude Code and Codex to the VICE emulator or to Ultimate hardware.
 
@@ -266,7 +266,7 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | Headless | `VICE_VISIBLE=false`. On Linux, the managed launch runs VICE in console mode, without a window and without Xvfb. When VICE crashes in it, it is started again with a window on Xvfb, which must then be installed. Warp defaults to on. |
 
 `VICE_WARP` overrides the default for any mode. On Linux, VICE runs without a window with `VICE_VISIBLE=false` and when no graphical session exists. `DISABLE_XVFB=1` makes it use the current display in both cases, and `FORCE_XVFB=1` gives it a window on Xvfb in every case, also with `DISABLE_XVFB=1`. The software renderer of Xvfb slows VICE down. <!-- A:TOOL-998 -->
-`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option is reported and VICE exits; measured on the installed 3.10, which has no headless UI). <!-- A:TOOL-899 -->
+`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.11 has no `-headless` command-line option (an unknown option is reported and VICE exits; measured on the installed 3.11, which has no headless UI). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
 
@@ -657,7 +657,7 @@ Cross-platform PETSCII typing plus native Ultimate keyboard and joystick events.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
+| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device: port 1 produces phantom keys, and before 3.11 lines 5-7 read low. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
 | `key` | Press one key one or more times, optionally with a delay. | `key` | `durationMs=0`, `count=1` | ✅ | ✅ | ✅ |
 | `keyboard` | Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). | `inputs`, `transition` | — | ✅ |  |  |
 | `release_all` | Release every key and joystick control injected through machine:input. | — | — | ✅ |  |  |

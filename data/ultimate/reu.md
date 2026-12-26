@@ -48,7 +48,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 - Swap: both memories read, then both written. <!-- A:REU-043 -->
   Verify stops at the first mismatch: FAULT is set and END OF BLOCK is not. <!-- A:REU-044 -->
   On a mismatch the Ultimate REU leaves the C64 and REU address registers at the mismatching byte, leaves the length at the bytes not yet verified including the mismatching one, and does not apply autoload (C64U: a mismatch at byte 3 of 8 left status `$30`, C64 address `$C103`, REU address `$0103` (bank register `$F8`) and length 5, with and without autoload). <!-- A:REU-045 -->
-  A real REU and VICE 3.10 point one byte past the mismatching byte and apply autoload; a program must not depend on either behaviour (VICE experiment below the table of differences). <!-- A:REU-046 -->
+  A real REU and VICE 3.11 point one byte past the mismatching byte and apply autoload; a program must not depend on either behaviour (VICE experiment below the table of differences). <!-- A:REU-046 -->
   Clear FAULT first by reading `$DF00`. <!-- A:REU-047 -->
 - C64 address wraps at `$FFFF`. <!-- A:REU-048 -->
   `$DF0A = $80` (fix C64 address): a fetch writes every REU byte to one location, at DMA speed (too fast to play samples). <!-- A:REU-049 -->
@@ -77,7 +77,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   Each transfer has a fixed overhead of 3 to 15 PHI2 ticks (1-byte transfers: 15 at 1 MHz, 3 at top speed). <!-- A:REU-070 -->
 - At 64 MHz an unrolled `sta abs` fill (4 cycles per byte at 63 CPU cycles per microsecond) stores 15.75 bytes per microsecond, twice the REU stash rate of 7.8: fill memory with the CPU at top speed. <!-- A:REU-071 -->
 - **512 KB wrap:** without the extended registers the REU address bits 23-19 stay at the value written to `$DF06` for the whole transfer while bits 18-0 count, so a transfer that crosses a 512 KB boundary (`$080000` multiple) wraps inside that block (`REU Size` 2 MB: an 8-byte stash at `$07FFFC` put bytes 5-8 at `$000000` and left `$080000` unchanged). <!-- A:REU-072 -->
-  VICE 3.10 does the same (experiment below). <!-- A:REU-073 -->
+  VICE 3.11 does the same (experiment below). <!-- A:REU-073 -->
   Rule: split every DMA so `(addr & $07FFFF) + len <= $080000`; length 0 means 64 KB. <!-- A:REU-074 -->
   Extended builds count all 24 bits and mask them to the configured size. <!-- A:REU-075 -->
 - **Size detection** (no UCI command reports it): fetch the byte at REU offset 0, stash back `a^$A5`, fetch again (no REU if it does not hold; restore it). <!-- A:REU-076 -->
@@ -97,7 +97,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 
 ## Differences between the Ultimate REU, real REUs and VICE
 
-| Behaviour | Ultimate (`reu.vhd`, source) | VICE 3.10 | Real 1700 / 1764 / 1750 |
+| Behaviour | Ultimate (`reu.vhd`, source) | VICE 3.11 | Real 1700 / 1764 / 1750 |
 |---|---|---|---|
 | Address bits above the configured size | an address value above the configured size is masked, so it aliases at the configured size; a transfer running across the end wraps inside its 512 KB block, not at the size, for sizes of 1 MB and above | 256 KB: addresses 256 KB to 512 KB are not backed (writes dropped, reads return the floating bus), wrap at 512 KB; 128 KB wraps at 128 KB; larger sizes as the Ultimate | 1764 has 256 KB of DRAM and wraps at 512 KB (VICE source comments) | <!-- A:REU-090 -->
 | Status b4 | 1 for 256 KB and larger | 1 for 256 KB and larger, 0 for 128 KB (emulator experiment) | 1764/1750 1, 1700 0 (VICE source comment) | <!-- A:REU-091 -->
@@ -107,11 +107,11 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 | DMA cost per byte | stash, fetch, verify 1 CPU cycle per byte, swap 2 (1-3 MHz; 1 PHI2 tick per byte at 1 MHz), see Timing for turbo | stash, fetch and verify 1 cycle, swap 2, plus cycles stolen while the VIC holds BA | 1 cycle (stash/fetch) | <!-- A:REU-095 -->
 | Image file for preload | any size up to `REU Size` minus the offset | must have exactly the configured size | not applicable | <!-- A:REU-096 -->
 
-VICE (x64sc 3.10, `test/knowledge/reuVice.test.mjs`), 512 KB: verifying 8 bytes whose fourth byte differs left the C64 address at `$C004`, the REU address at `$0104` and the length at 4 with status `$30` (FAULT plus the size bit); with autoload (`$B3`) the registers were restored to `$C000`, `$0100` and 8. <!-- A:REU-097 -->
+VICE (x64sc 3.11, `test/knowledge/reuVice.test.mjs`), 512 KB: verifying 8 bytes whose fourth byte differs left the C64 address at `$C004`, the REU address at `$0104` and the length at 4 with status `$30` (FAULT plus the size bit); with autoload (`$B3`) the registers were restored to `$C000`, `$0100` and 8. <!-- A:REU-097 -->
 With 128 KB the status after a stash was `$40`, with 256 KB `$50`. <!-- A:REU-098 -->
 With 256 KB a stash to bank 4 did not change the REU image, and a stash across `$07FFFC` with 1 MB wrote 4 bytes at `$07FFFC-$07FFFF` and 4 bytes at `$000000-$000003`. <!-- A:REU-099 -->
 
-## Recipes (ca65 and 64tass; the first ran in VICE 3.10 x64sc with `-reu -reusize 128`)
+## Recipes (ca65 and 64tass; the first ran in VICE 3.11 x64sc with `-reu -reusize 128`)
 
 Load a level from the REU into `$4000` (8192 bytes at REU offset `$010000`): write every register first, `$DF01` last.
 ```

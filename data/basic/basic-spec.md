@@ -183,7 +183,7 @@ Changing the length and pointer of the 7-byte entry of a string variable (found 
 | 7 | `AND` | Logical AND / bitwise AND |
 | 8 | `OR` | Logical OR / bitwise OR |
 
-Parentheses can nest at least 30 levels (measured on VICE 3.10); the limit was not determined above 30 (probably stack depth), and it is not 10. <!-- A:BAS-015 -->
+Parentheses can nest at least 30 levels (measured on VICE 3.11); the limit was not determined above 30 (probably stack depth), and it is not 10. <!-- A:BAS-015 -->
 Division by 0 → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 `AND`, `OR` and `NOT` convert their operands to signed 16-bit integers and act bitwise on them (`NOT 5` is −6). <!-- A:BAS-029 -->
 
@@ -554,4 +554,4 @@ Result: smooth, responsive gameplay within BASIC’s limits.
 ### 11.11 Bundled Examples
 
 `data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher, and the notes are timed by `FOR` loops that run about 4 % faster on NTSC, so the tempo rises too; the loops are for demonstration only): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
-`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 stars are printed on rows 1 to 23, the cursor ends on row 24 and the screen does not scroll (measured in VICE 3.10). <!-- A:BAS-066 -->
+`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 stars are printed on rows 1 to 23, the cursor ends on row 24 and the screen does not scroll (measured in VICE 3.11). <!-- A:BAS-066 -->

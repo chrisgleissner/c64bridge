@@ -254,8 +254,8 @@ async function prepareUltimate(facade: C64Facade, doc: ParsedSidwave): Promise<S
 }
 
 export function validateViceSidwaveMap(doc: ParsedSidwave): void {
-  if (doc.sids.length > 8) {
-    throw new ToolValidationError("VICE 3.10 supports at most 8 SIDs", { path: "$.sids" });
+  if (doc.sids.length > 10) {
+    throw new ToolValidationError("VICE 3.11 supports at most 10 SIDs", { path: "$.sids" });
   }
   if (!doc.sids.some((sid) => sid.address === 0xd400)) {
     throw new ToolValidationError("VICE requires a primary SID at $D400", { path: "$.sids" });
@@ -264,7 +264,7 @@ export function validateViceSidwaveMap(doc: ParsedSidwave): void {
 
 async function prepareVice(facade: ViceBackend, doc: ParsedSidwave): Promise<SidwaveSetup> {
   validateViceSidwaveMap(doc);
-  // VICE 3.10 src/sid/sid-cmdline-options.c maps -sidextra to SidStereo
+  // VICE 3.11 src/sid/sid-cmdline-options.c maps -sidextra to SidStereo
   // and -sidNaddress to SidNAddressStart. Probe the resources before writing.
   const extras = doc.sids.filter(({ address }) => address !== 0xd400);
   const count = "SidStereo";
@@ -272,7 +272,11 @@ async function prepareVice(facade: ViceBackend, doc: ParsedSidwave): Promise<Sid
   const original = await facade.withMonitor(async (monitor) => {
     const values = new Map<string, string | number>();
     for (const name of [count, ...addresses.map(([name]) => name)]) {
-      const { value } = await monitor.resourceGet(name);
+      // VICE before 3.11 has no ninth and tenth SID.
+      const { value } = await monitor.resourceGet(name).catch((error: unknown) => {
+        if (!/^Sid(9|10)AddressStart$/.test(name) || !String(error).includes("object does not exist")) throw error;
+        throw new ToolValidationError(`${doc.sids.length} SIDs need VICE 3.11 or later; this VICE supports at most 8`, { path: "$.sids" });
+      });
       if (typeof value !== "number") throw new Error(`VICE resource ${name} did not report an integer`);
       values.set(name, value);
     }

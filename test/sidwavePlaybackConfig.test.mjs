@@ -189,7 +189,7 @@ test("a partially applied configuration is rolled back when setup fails", async 
   assert.ok(!calls.some(([op]) => op === "run"));
 });
 
-test("VICE probes and sets exact Binary Monitor resources and refuses more than eight SIDs", async () => {
+test("VICE probes and sets exact Binary Monitor resources for eight SIDs", async () => {
   const calls = [];
   const state = { SidStereo: 1, ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`Sid${2 + i}AddressStart`, 0xd420 + i * 32])) };
   const before = { ...state };
@@ -212,8 +212,47 @@ test("VICE probes and sets exact Binary Monitor resources and refuses more than 
   ]);
   await client.stopSidwavePlayback();
   assert.deepEqual(state, before);
-  const large = parseSidwave(score({ layout: "ultisid8+socket1" }));
-  await assert.rejects(() => client.playSidwave(large, compileSidwaveToPrg(large)), /VICE 3.10 supports at most 8 SIDs/);
+});
+
+/** A VICE whose Binary Monitor has Sid2AddressStart up to Sid<sids>AddressStart. */
+function viceWithSids(sids) {
+  const state = { SidStereo: 0, ...Object.fromEntries(Array.from({ length: sids - 1 }, (_, i) => [`Sid${2 + i}AddressStart`, 0xd420 + i * 32])) };
+  const calls = [];
+  const facade = {
+    type: "vice",
+    withMonitor: (fn) => fn({
+      async resourceGet(name) {
+        if (!(name in state)) throw new Error("BM error 0x1 (object does not exist) in resource get 0x51");
+        return { value: state[name] };
+      },
+      async resourceSet(name, value) { calls.push(["set", name, value]); state[name] = value; },
+    }),
+    async runPrg() { calls.push(["run"]); return ok; },
+    async readMemory() { return new Uint8Array(2); },
+  };
+  return { facade, state, calls };
+}
+
+test("VICE plays ten SIDs and restores the SID resources", async () => {
+  const { facade, state, calls } = viceWithSids(10);
+  const before = { ...state };
+  const client = clientFor(facade);
+  const doc = parseSidwave(score({ layout: "ultisid8+sockets" }));
+  assert.equal(doc.sids.length, 10);
+  await client.playSidwave(doc, compileSidwaveToPrg(doc));
+  assert.equal(state.SidStereo, 9);
+  assert.deepEqual([state.Sid9AddressStart, state.Sid10AddressStart], [doc.sids[8].address, doc.sids[9].address]);
+  assert.ok(calls.some(([op]) => op === "run"));
+  await client.stopSidwavePlayback();
+  assert.deepEqual(state, before);
+});
+
+test("a VICE with at most eight SIDs refuses nine or more with the needed VICE version and writes nothing", async () => {
+  const { facade, calls } = viceWithSids(8);
+  const client = clientFor(facade);
+  const doc = parseSidwave(score({ layout: "ultisid8+socket1" }));
+  await assert.rejects(() => client.playSidwave(doc, compileSidwaveToPrg(doc)), /9 SIDs need VICE 3\.11 or later/);
+  assert.deepEqual(calls, []);
 });
 
 test("compile_play warns about the map and turbo when configure is omitted", async () => {

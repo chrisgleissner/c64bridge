@@ -49,7 +49,7 @@ export function repairSnapshot(file: Buffer): Buffer {
   return repaired;
 }
 
-/** MAINCPU module (mainc64cpu.c): clock (8), A, X, Y, SP, PC (2), P and three words of 4 come before the JAM flag. */
+/** CPU module of x64sc (mainc64cpu.c; MAINC64CPU, before VICE 3.11 MAINCPU): clock (8), A, X, Y, SP, PC (2), P and three words of 4 come before the JAM flag. */
 const JAM_FLAG = 27;
 
 /**
@@ -58,7 +58,7 @@ const JAM_FLAG = 27;
  * Without the flag the CPU executes the JAM again and halts there.
  */
 export function clearJam(file: Buffer): boolean {
-  const cpu = snapshotModules(file).find(({ name, major }) => name === "MAINCPU" && major === 1);
+  const cpu = snapshotModules(file).find(({ name, major }) => (name === "MAINC64CPU" || name === "MAINCPU") && major === 1);
   if (!cpu || cpu.data.length < JAM_FLAG + 4 || cpu.data.readUInt32LE(JAM_FLAG) === 0) return false;
   cpu.data.writeUInt32LE(0, JAM_FLAG);
   return true;

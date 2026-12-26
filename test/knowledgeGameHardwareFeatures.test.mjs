@@ -26,8 +26,8 @@ test("opticalFailures wants both items and exactly the seven ACIA values", () =>
   assert.equal(opticalFailures({}, { values: [...ACIA_VALUES, "DE80/NMI"] }).length, 1, "an extra value");
 });
 
-test("joystickFailures: bits 5-7 must read 0 and the five lines 1", () => {
-  assert.deepEqual(joystickFailures(0x1f), []);
-  assert.equal(joystickFailures(0xff).length, 1);
-  assert.equal(joystickFailures(0x1e).length, 1);
+test("joystickFailures: bits 5-7 and the five lines must read 1", () => {
+  assert.deepEqual(joystickFailures(0xff), []);
+  assert.equal(joystickFailures(0x1f).length, 1);
+  assert.equal(joystickFailures(0xfe).length, 1);
 });
