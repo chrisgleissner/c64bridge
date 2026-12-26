@@ -300,7 +300,11 @@ test("a capture gives a stream that c64_stream started back, on its interface an
   const frames = await call("c64_graphics", { op: "capture_frame", count: 2 });
   assert.equal(frames.error, null, frames.error);
   assert.match(frames.data.warnings.join(" "), /started with c64_stream was restarted/);
-  assert.deepEqual([state.wifiStreams.streams.video.receiver, state.wifiStreams.streams.video.frameInterval], [`127.0.0.1:${port}`, 5]);
+  const kept = () => [state.wifiStreams.streams.video.receiver, state.wifiStreams.streams.video.frameInterval];
+  assert.deepEqual(kept(), [`127.0.0.1:${port}`, 5]);
+  state.wifiStreams.drop = () => true;
+  assert.match((await call("c64_graphics", { op: "capture_frame", count: 2 })).error, /no packet arrives here/);
+  assert.deepEqual(kept(), [`127.0.0.1:${port}`, 5], "also after a capture that failed");
 }));
 
 test("the debug stream needs Ethernet, and both links down give both reasons", () => withDevice(WIFI_ONLY, async ({ call, state }) => {

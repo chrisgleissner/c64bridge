@@ -158,6 +158,13 @@ export interface OpenStreamRequest {
   readonly signal?: AbortSignal;
 }
 
+/** The options with which a listed Wi-Fi stream runs, to start it again. */
+export function wifiOptionsOf(entry: RunningStream): WifiStreamOptions {
+  return entry.stream === "audio"
+    ? { channelMode: entry.channelMode as ChannelMode | undefined, sampleRate: entry.sampleRate as StreamSampleRate | undefined }
+    : { frameInterval: entry.frameInterval, palette: entry.palette };
+}
+
 /** The running streams, or null when the firmware has no such list. */
 export async function listRunningStreams(device: StreamDevice): Promise<RunningStream[] | null> {
   if (!device.streamsList) return null;
@@ -170,7 +177,8 @@ export async function listRunningStreams(device: StreamDevice): Promise<RunningS
 }
 
 export async function stopStreamOn(device: StreamDevice, stream: StreamKind, link: StreamInterface): Promise<StartResult> {
-  if (link === "ethernet" || stream === "debug") return device.streamStop(stream);
+  if (link === "ethernet") return device.streamStop(stream);
+  if (stream === "debug") throw new ToolValidationError("The debug stream is sent over Ethernet only; leave interface out.", { path: "$.interface" });
   if (!device.streamStopWifi) throw new ToolExecutionError(`Wi-Fi streams need ${WIFI_STREAM_FIRMWARE}.`);
   return device.streamStopWifi(stream);
 }
@@ -323,6 +331,7 @@ async function openWifiStream(request: OpenStreamRequest): Promise<StreamLink> {
     };
   } catch (error) {
     await device.streamStopWifi?.(stream).catch(() => undefined);
+    if (foreign) await device.streamStartWifi(stream, foreign.receiver, wifiOptionsOf(foreign)).catch(() => undefined);
     throw error;
   }
 }

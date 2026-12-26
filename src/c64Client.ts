@@ -89,6 +89,7 @@ import {
   stopStreamOn,
   streamFailure,
   streamFormat,
+  wifiOptionsOf,
   type OpenStreamRequest,
   type RunningStream,
   type StartResult,
@@ -2896,12 +2897,10 @@ export class C64Client {
 
   /** Restarts what a capture replaced on its interface: a stream started with c64_stream, or that of another receiver. */
   private async restoreStream(facade: C64Facade, stream: "video" | "audio", link: StreamInterface, displaced?: RunningStream): Promise<string[]> {
-    const own = userStream(stream, link);
+    const own = displaced ? undefined : userStream(stream, link);
     if (!own && !displaced) return [];
     const target = own?.target ?? displaced!.receiver;
-    const options: StreamOptions = own?.options ?? (stream === "audio"
-      ? { channelMode: displaced!.channelMode as StreamOptions["channelMode"], sampleRate: displaced!.sampleRate as StreamOptions["sampleRate"] }
-      : { frameInterval: displaced!.frameInterval, palette: displaced!.palette });
+    const options: StreamOptions = own?.options ?? wifiOptionsOf(displaced!);
     const name = `The ${stream} stream${own ? " started with c64_stream" : ""}`;
     try {
       await this.openStreamLink(facade, stream, target, { ...options, interface: link, takeOver: true });
@@ -2943,7 +2942,7 @@ export class C64Client {
     hooks: CaptureStreamHooks,
     exact = false,
   ): Promise<CaptureStream> {
-    let wired = false;
+    const attempts = new Set<StreamInterface>();
     let link: StreamLink;
     try {
       // A capture takes every picture; leaving some out is for viewers of a running stream.
@@ -2951,18 +2950,18 @@ export class C64Client {
       link = await this.openStreamLink(facade, stream, target, options, { ...this.streamDefaults, ...fixed }, {
         ...hooks,
         onAttempt: (attempted, sampleRate) => {
-          if (attempted === "ethernet") wired = true;
+          attempts.add(attempted);
           hooks.onAttempt?.(attempted, sampleRate);
         },
       });
     } catch (error) {
       // A start that failed or got no answer may have started the stream over Ethernet; openStream cleans up over Wi-Fi.
-      if (wired) {
+      if (attempts.has("ethernet")) {
         await facade.streamStop(stream).catch((stopError: unknown) => {
           writeDiagnosticEvent(`${stream}_capture_stop_failed`, { error: this.normaliseError(stopError) });
         });
-        await this.restoreStream(facade, stream, "ethernet");
       }
+      for (const attempted of attempts) await this.restoreStream(facade, stream, attempted);
       throw error;
     }
     const stop = async () => {

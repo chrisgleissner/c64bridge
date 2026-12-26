@@ -154,6 +154,12 @@ test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on req
   assert.equal(own.displaced, undefined);
 });
 
+test("a stream that was taken over goes back when no packet arrives here", async () => {
+  const dev = device({ running: [entry("audio", "wifi", "10.0.0.7:11001", { sample_rate: 24000, channel_mode: "mono" })] });
+  await assert.rejects(() => open(dev, { stream: "audio", options: { interface: "wifi", takeOver: true }, packetArrived: () => false }), /no packet arrives here/);
+  assert.equal(dev.calls.at(-1), 'start_wifi audio 10.0.0.7:11001 {"channelMode":"mono","sampleRate":24000}');
+});
+
 test("the debug stream exists only over Ethernet", async () => {
   await assert.rejects(() => open(device(), { stream: "debug", options: { interface: "wifi" } }), /debug stream is sent over Ethernet only/);
   const dev = device({ wired: httpError(503, LINK_DOWN) });
@@ -199,6 +205,7 @@ test("stopStreamOn uses the call of the interface", async () => {
   await stopStreamOn(dev, "video", "wifi");
   await stopStreamOn(dev, "video", "ethernet");
   assert.deepEqual(dev.calls, ["stop_wifi video", "stop video"]);
+  await assert.rejects(() => stopStreamOn(dev, "debug", "wifi"), /debug stream is sent over Ethernet only/);
   await assert.rejects(() => stopStreamOn(device({ old: true }), "video", "wifi"), /need firmware/);
   assert.equal(streamFormat("audio", "ethernet"), "48 kHz stereo, uncompressed");
 });
