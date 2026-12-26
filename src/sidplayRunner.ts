@@ -168,9 +168,12 @@ function parseWavHeader(buffer: Buffer): WavInfo {
       const numChannels = buffer.readUInt16LE(offset + 2);
       const sampleRate = buffer.readUInt32LE(offset + 4);
       const bitsPerSample = buffer.readUInt16LE(offset + 14);
+      const frameBytes = buffer.readUInt16LE(offset + 12);
+      if (numChannels < 1 || numChannels > 2 || frameBytes !== (numChannels * bitsPerSample) / 8) throw new Error("WAV header has a frame size that does not fit its channels");
       fmt = { audioFormat, numChannels, sampleRate, bitsPerSample, dataBytes: 0 };
     } else if (id === "data") {
       dataBytes = size;
+      if (offset + size > buffer.length) throw new Error("WAV data is shorter than its header says");
     }
     offset += size;
   }
@@ -270,8 +273,16 @@ export async function runSidToWav(params: RunSidToWavParams): Promise<RunSidToWa
   }
 
   const header = fs.readFileSync(full.wavPath);
-  const info = parseWavHeader(header);
+  let info: WavInfo;
+  try {
+    info = parseWavHeader(header);
+  } catch (error) {
+    // A player would read the samples as the header says, which can be loud noise.
+    fs.rmSync(full.wavPath, { force: true });
+    throw error;
+  }
   if (info.audioFormat !== 1 || info.sampleRate !== 44100 || info.bitsPerSample !== 16) {
+    fs.rmSync(full.wavPath, { force: true });
     throw new SidplayExecutionError({
       message: `Unexpected WAV format (expected PCM 16-bit @ 44100 Hz); got format=${info.audioFormat}, bits=${info.bitsPerSample}, rate=${info.sampleRate}`,
       command: display,
