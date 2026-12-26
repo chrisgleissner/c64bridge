@@ -10,6 +10,8 @@ import { recordOlderFirmware } from "./helpers/olderFirmware.mjs";
 
 const expected = JSON.parse(fs.readFileSync(new URL("./fixtures/older-firmware-requests.json", import.meta.url), "utf8"));
 const NEW_CALLS = ["GET /v1/streams", "GET /v1/machine:screenshot?format=raw"];
+/** The text of Bun for a connection that closed without an answer, in the words of Node. */
+const wordsOfNode = (text) => text?.replace(/The socket connection was closed unexpectedly\..*?to fetch\(\)/g, "socket hang up");
 
 test("[A:TOOL-766i] firmware without the stream list gets the same requests, and gives the same errors and warnings", async () => {
   const recorded = await recordOlderFirmware({ C64Client, toolRegistry, startMockC64Server });
@@ -20,7 +22,7 @@ test("[A:TOOL-766i] firmware without the stream list gets the same requests, and
       assert.ok(count <= 1, `${scenario}: ${count} times ${call}`);
     }
     steps.forEach((step, index) => {
-      const known = { ...step, requests: step.requests.filter((request) => !NEW_CALLS.includes(request)) };
+      const known = { ...step, ...(typeof step.error !== "string" ? {} : { error: wordsOfNode(step.error) }), requests: step.requests.filter((request) => !NEW_CALLS.includes(request)) };
       assert.deepEqual(known, expected[scenario][index], `${scenario}, step ${index + 1}: ${step.call}`);
     });
   }

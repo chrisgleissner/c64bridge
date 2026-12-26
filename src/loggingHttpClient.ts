@@ -167,6 +167,9 @@ export class RequestQueue {
    */
   readonly missingCalls = new Map<string, { readonly error: unknown; readonly firmware?: string }>();
 
+  /** The firmware version that the device reported last. */
+  get firmwareVersion(): string | undefined { return this.firmware; }
+
   noteMissing(name: string, error: unknown): void {
     this.missingCalls.set(name, { error, firmware: this.firmware });
   }
@@ -303,12 +306,12 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
   const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, httpAgent: deviceHttpAgent(), ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
   const totalDeadlineMs = limits?.totalDeadlineMs ?? REST_TOTAL_DEADLINE_MS;
   registerSecret(readPasswordHeader(config?.headers));
+  // Bun repeats a request, also a PUT, when a connection that it uses again closes without an answer.
+  if (process.versions.bun) http.instance.defaults.headers.common.Connection = "close";
 
   http.instance.interceptors.request.use((request) => {
     const method = (request.method ?? "get").toUpperCase();
     const path = resolvePath(request);
-    // Bun repeats a request, also a PUT, when a connection that it uses again closes without an answer.
-    if (process.versions.bun) request.headers.set("Connection", "close");
 
     const meta: RequestMeta = {
       startedAt: Date.now(),
