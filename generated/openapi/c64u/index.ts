@@ -9,6 +9,30 @@
  * ---------------------------------------------------------------
  */
 
+export interface StreamsResponse {
+  streams: RunningStream[];
+  errors: string[];
+}
+
+export interface RunningStream {
+  stream: "video" | "audio" | "debug";
+  interface: "ethernet" | "wifi";
+  /** Address of the interface that sends the packets. */
+  source_ip: string;
+  /** Receiver, address:port. */
+  ip: string;
+  /** 0 for a stream without a time limit. */
+  stops_in_ms?: number;
+  /** Video raw or context, audio pcm or rice. */
+  encoding?: string;
+  frame_interval?: number;
+  palette?: 0 | 1;
+  sample_rate?: number;
+  channel_mode?: "auto" | "stereo" | "mono";
+  /** Debug stream only. */
+  bus_mode?: string;
+}
+
 export interface ErrorList {
   errors: string[];
 }
@@ -368,7 +392,8 @@ export class HttpClient<SecurityDataType = unknown> {
  *
  * A call the product cannot perform answers
  * 501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
- * `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
+ * `machine:measure` without a bus-measure unit). Calls that only the firmware of
+ * GideonZ/1541ultimate#1223 has say so in their description. The C64 Ultimate runs closed
  * firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
  *
  * The response lists are not complete. They include the statuses that the
@@ -1181,6 +1206,35 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call. Returns the next complete VIC picture, with or without a running stream: 384 x 272 pixels in PAL and 384 x 240 in NTSC. `format=raw` returns VIC colour numbers, 192 bytes a line, top line first; a byte holds two pixels, the left one in the low nibble.
+     *
+     * @tags Machine
+     * @name TakeScreenshot
+     * @summary Take a screenshot of the VIC picture.
+     * @request GET:/v1/machine:screenshot
+     * @secure
+     */
+    takeScreenshot: (
+      screenshot: string,
+      query?: {
+        /**
+         * png for a PNG file with the active VIC palette, raw for colour numbers.
+         * @default "png"
+         */
+        format?: "png" | "raw";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.http.request<File, ErrorList>({
+        path: `/v1/machine${screenshot}`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "blob",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Machine
@@ -1513,6 +1567,113 @@ export class Api<SecurityDataType extends unknown> {
         path: `/v1/drives/${drive}${setMode}`,
         method: "PUT",
         query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call. Lists every running stream, however it was started: video, audio, debug, each with Ethernet before Wi-Fi.
+     *
+     * @tags Streams
+     * @name ListDataStreams
+     * @summary List the running data streams.
+     * @request GET:/v1/streams
+     * @secure
+     */
+    listDataStreams: (params: RequestParams = {}) =>
+      this.http.request<StreamsResponse, ErrorList>({
+        path: `/v1/streams`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call. Can run beside the wired video stream. A start while the stream runs replaces its receiver and options.
+     *
+     * @tags Streams
+     * @name StartVideoWifi
+     * @summary Start the video stream over Wi-Fi.
+     * @request PUT:/v1/streams/video:start_wifi
+     * @secure
+     */
+    startVideoWifi: (
+      startWifi: string,
+      query: {
+        /** Address or host name of one receiver, optionally with :port (default 11000). A multicast group or broadcast address answers 400. */
+        ip: string;
+        /**
+         * Send at most one frame in this many.
+         * @min 1
+         * @max 255
+         * @default 1
+         */
+        frame_interval?: number;
+        /**
+         * 1 also sends the VIC palette, in packets of its own.
+         * @default 0
+         */
+        palette?: 0 | 1;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ActionResponse, ErrorList>({
+        path: `/v1/streams/video${startWifi}`,
+        method: "PUT",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call. Can run beside the wired audio stream. A start while the stream runs replaces its receiver and options.
+     *
+     * @tags Streams
+     * @name StartAudioWifi
+     * @summary Start the audio stream over Wi-Fi.
+     * @request PUT:/v1/streams/audio:start_wifi
+     * @secure
+     */
+    startAudioWifi: (
+      startWifi: string,
+      query: {
+        /** Address or host name of one receiver, optionally with :port (default 11001). A multicast group or broadcast address answers 400. */
+        ip: string;
+        /**
+         * auto sends one channel while left and right are practically the same, stereo both without loss, mono their mean.
+         * @default "auto"
+         */
+        channel_mode?: "auto" | "stereo" | "mono";
+        /**
+         * Sample rate in Hz.
+         * @default 48000
+         */
+        sample_rate?: 48000 | 24000;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ActionResponse, ErrorList>({
+        path: `/v1/streams/audio${startWifi}`,
+        method: "PUT",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call. The wired stream keeps running. Video sends the pictures it has stored first, so the call can take up to a second.
+     *
+     * @tags Streams
+     * @name StopStreamWifi
+     * @summary Stop a data stream over Wi-Fi.
+     * @request PUT:/v1/streams/{stream}:stop_wifi
+     * @secure
+     */
+    stopStreamWifi: (stream: "video" | "audio", stopWifi: string, params: RequestParams = {}) =>
+      this.http.request<ActionResponse, ErrorList>({
+        path: `/v1/streams/${stream}${stopWifi}`,
+        method: "PUT",
         secure: true,
         ...params,
       }),
