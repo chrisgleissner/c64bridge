@@ -136,7 +136,7 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 
 `0x51 Resource Get` with a name length of 0 answers `0x80`. <!-- A:MON-038 -->
 
-`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE reads the name from stale buffer contents: it then answers a second time, with the value of the name the previous command left in its buffer. <!-- A:MON-134 -->
+`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name answers `0x80` once. VICE 3.10 then answers a second time, with the value of the name that the previous command left in its buffer. <!-- A:MON-134 -->
 
 Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 

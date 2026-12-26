@@ -27,7 +27,7 @@ export default {
   assertions: ["A:MON-001", "A:MON-004", "A:MON-007", "A:MON-008", "A:MON-011", "A:MON-012", "A:MON-013", "A:MON-015", "A:MON-028", "A:MON-060",
     "A:MON-064", "A:MON-083", "A:MON-084", "A:MON-110", "A:MON-131", "A:MON-134", "A:MON-141"],
   targets: ["vice"],
-  description: "VICE 3.10 binary monitor: framing, byte order, booleans, ID resolution, item sizes, frame-granular handling, keyboard feed, conditions, joyport, integer resources, stale-buffer Resource Get, CPU history",
+  description: "VICE 3.11 binary monitor: framing, byte order, booleans, ID resolution, item sizes, frame-granular handling, keyboard feed, conditions, joyport, integer resources, short Resource Get, CPU history",
   timeoutMs: 600000,
   async run(ctx) {
     const chk = (ids, key, ok, detail) => ctx.check(key, ok, detail, ids);
@@ -109,15 +109,15 @@ export default {
         await delay(300);
         const answers = m.frames.slice(mark).filter((f) => f.id === id).map((f) => ({ type: f.type, err: f.err, body: hex(f.body) }));
         ctx.observe("shortResourceGet", { full: hex(full.body), answers });
-        chk("MON-134", "a Resource Get whose body is shorter than the name length gets 0x80, then a second answer for the name left in the buffer by the previous command", answers.length === 2 && answers[0].type === 0 && answers[0].err === 0x80 && answers[1].type === 0x51 && answers[1].err === 0 && answers[1].body === hex(full.body), JSON.stringify(answers));
-        // Another previous command gives another name: Resource Get for a name that does not exist leaves that name behind.
+        chk("MON-134", "a Resource Get whose body is shorter than the name length gets 0x80 and no second answer", answers.length === 1 && answers[0].type === 0 && answers[0].err === 0x80, JSON.stringify(answers));
+        // The same after another previous command: no name left in the buffer is answered.
         await m.call(0x51, name("Speed"));
         const mark2 = m.mark();
         const id2 = m.send(0x51, [5]);
         await delay(500);
         const answers2 = m.frames.slice(mark2).filter((f) => f.id === id2).map((f) => ({ type: f.type, err: f.err, body: hex(f.body) }));
         ctx.observe("shortResourceGetSpeed", answers2);
-        chk("MON-134", "the stale name follows the previous command (Speed)", answers2.length === 2 && answers2[1].type === 0x51 && answers2[1].body === hex((await m.call(0x51, name("Speed"))).body), JSON.stringify(answers2));
+        chk("MON-134", "no stale name is answered after a Resource Get of Speed", answers2.length === 1 && answers2[0].err === 0x80, JSON.stringify(answers2));
 
         const speed = async (len, bytes) => { const r = await m.call(0x52, [1, ...name("Speed"), len, ...bytes]); return { err: r.err, value: await s.resource("Speed") }; };
         const results = { one: await speed(1, [0xff]), oneHigh: await speed(1, [0x80]), two: await speed(2, [0xff, 0xff]), twoHigh: await speed(2, [0x00, 0x80]), four: await speed(4, [0xff, 0xff, 0xff, 0xff]), fourSmall: await speed(4, [0x10, 0, 0, 0]) };
