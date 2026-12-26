@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { clearJam, repairSnapshot, repairSnapshotFile, snapshotModules } from "../src/vice/snapshotFile.js";
+import { parseChipState } from "../src/debugger/chips.js";
 
 /** A VICE snapshot file: 58 bytes of header, then modules with name, version and size. */
 function snapshot(...modules) {
@@ -61,5 +62,19 @@ test("a snapshot file is repaired in place; one that cannot be read here is left
     assert.deepEqual(fs.readdirSync(directory), ["machine.vsf"]);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the JAM flag and the interrupt state are read from the module names of VICE 3.11 x64sc", () => {
+  const file = snapshot(["MAINC64CPU", cpu(true)]);
+  assert.equal(clearJam(file), true);
+  const vicData = Buffer.alloc(83);
+  vicData[1 + 0x1a] = 1; // $D01A: raster interrupt enabled
+  vicData.writeUInt32LE(100, 79);
+  const cia = Buffer.alloc(63);
+  cia[13] = 1; // timer A enabled
+  for (const vic of ["VIC-II", "VIC-IISC"]) {
+    const state = parseChipState(Buffer.concat([Buffer.from("VICE Snapshot File"), snapshot([vic, vicData], ["CIA1", cia, 2], ["CIA2", cia, 2]).subarray(18)]));
+    assert.deepEqual([state?.vicMask, state?.rasterLine, state?.cia1.mask], [1, 100, 1], vic);
   }
 });
