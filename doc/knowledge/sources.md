@@ -14,6 +14,7 @@ evidence stays reproducible.
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
 | `1541U-125B` | same repository, the master merge of pull request 1016 (2026-12-04), read for `OPEN_UDP_LOCAL` and the READ_SOCKET code after it | `125b90bdc051c6bc43073eb40affdef809e69308` |
+| `1541U-1223` | same repository, head of pull request 1223 (branch `feature/wifi-stream`, open), read for the Wi-Fi streams, the stream list and the screenshot call | `4c498fcc47073411ef5806fc24cd039baca4bac0` (2026-12-25) |
 | `1541U-3.11` | same repository, tag `v3.11`; read only for the READ_SOCKET receive timeout of older firmware (lwIP 1.4.1 in `software/lwip-1.4.1`) | `f283e1ec2c18b4d684f9d595767f089b8fa26f37` |
 | `1541U-3.12` | same repository, tag `v3.12`; as above | `2a97c79e91258826e1b85cb3ec57ffa7ffba3284` |
 | `1541U-3.12a` | same repository, tag `v3.12a`; as above | `c8bf2f826fb47c6d7caec4395e1218855dea6b58` |

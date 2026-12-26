@@ -25,6 +25,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
+import { linkResult, streamLinkProperties, streamOptionsOf } from "./streamArgs.js";
 import { clearViceSymbols, getProgramImage, getProgramSegments, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
@@ -365,6 +366,7 @@ const profileBorderArgsSchema = objectSchema({
     frames: optionalInteger(1, 32, 8),
     column: listed(optionalSchema(stringSchema({ enum: ["left", "right"] }), "left"), { enum: ["left", "right"] }),
     standard: listed(optionalSchema(stringSchema({ enum: ["pal", "ntsc"] })), { enum: ["pal", "ntsc"] }),
+    ...streamLinkProperties,
   },
   required: ["op", "markers", "idleColor"],
   additionalProperties: false,
@@ -870,7 +872,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       }
       const requested = (parsed.frames as number | undefined) ?? 8;
       // The same capture as c64_graphics capture_frame, on both backends.
-      const capture = await ctx.client.captureFrames({ count: requested, includeBorder: true });
+      const capture = await ctx.client.captureFrames({ count: requested, includeBorder: true, stream: streamOptionsOf(parsed), signal: ctx.signal });
       const frames = capture.frames.filter((frame) => frame.complete && frame.pixels.length >= frame.width * frame.height);
       if (frames.length === 0) {
         throw new ToolExecutionError("No complete video frame was captured.");
@@ -885,7 +887,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       ];
       return jsonResult(
         {
-          source: capture.backend === "vice" ? "vice" : "video-stream",
+          source: capture.backend === "vice" ? "vice" : capture.source === "screenshot" ? "screenshot" : "video-stream",
+          ...linkResult(capture),
           standard,
           standardSource: given ? "argument" : `detected from the frame height (${frames[0]!.height} rows)`,
           framesCaptured: frames.length,

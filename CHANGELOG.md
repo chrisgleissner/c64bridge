@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0 - 2026-12-27
+
+### Features
+
+- streams over Wi-Fi: `capture_frame`, `capture_sequence`, `record`, `record_analyze` and `c64_stream` work without an Ethernet cable. `auto`, the default, uses Ethernet when it is free and reaches this computer, and Wi-Fi otherwise. This needs firmware with the Wi-Fi streams of GideonZ/1541ultimate#1223, which is in no firmware release yet. With older firmware, streams use Ethernet as before
+- `capture_frame` takes a screenshot without a stream when the firmware has `machine:screenshot`, and uses the Ethernet stream otherwise
+- a stream that another program receives is not interrupted when the firmware lists its streams. The error names the receiver; `C64BRIDGE_STREAM_TAKEOVER=1` replaces it
+- sound is used only when its sender and format are known, so a packet in another format cannot become loud noise
+
 ## 1.10.0 - 2026-12-26
 
 ### Features

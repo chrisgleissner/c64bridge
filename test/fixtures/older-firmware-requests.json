@@ -1,0 +1,742 @@
+{
+ "captures": [
+  {
+   "call": "capture_frame",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "record",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "profile_border",
+   "error": null,
+   "warnings": [
+    "Marker \"a\" appears in separate runs of rows in 2 frame(s); lines and approxCycles cover only the longest run."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "record_analyze",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "captures with a stream of the user": [
+  {
+   "call": "start video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame",
+   "error": null,
+   "warnings": [
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "record",
+   "error": null,
+   "warnings": [
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": null,
+   "warnings": [
+    "The audio stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "record_analyze",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "stop video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "stop video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "stop audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "other target": [
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "stop audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "debug": [
+  {
+   "call": "start debug",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/debug:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "stop debug",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/debug:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "stops are refused": [
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "Request failed with status code 500: boom",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "Request failed with status code 500: boom",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [
+    "Video stream stop failed after the capture: Request failed with status code 500: boom",
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [
+    "Video stream stop failed after the capture: Request failed with status code 500: boom",
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [
+    "Video stream stop failed after the capture: Request failed with status code 500: boom",
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "record",
+   "error": null,
+   "warnings": [
+    "Video stream stop failed after the recording: Request failed with status code 500: boom",
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "stop audio",
+   "error": "C64 backend reported failure while stopping stream: boom: Request failed with status code 500: boom",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "stop video",
+   "error": "C64 backend reported failure while stopping stream: boom: Request failed with status code 500: boom",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": null,
+   "warnings": [
+    "The audio stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "stop audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "no cable": [
+  {
+   "call": "start audio",
+   "error": "C64 backend reported failure while starting stream: No Operational Network Interface: Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "record_analyze",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT"
+   ]
+  },
+  {
+   "call": "record",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "start debug",
+   "error": "C64 backend reported failure while starting stream: No Operational Network Interface: Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/debug:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "stop audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "no cable, with streams of the user": [
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT"
+   ]
+  },
+  {
+   "call": "record",
+   "error": "Request failed with status code 500: No Operational Network Interface",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": null,
+   "warnings": [
+    "The audio stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "GET /v1/configs/U64 Specific Settings/System Mode",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": null,
+   "warnings": [
+    "The video stream started with c64_stream was restarted toward 127.0.0.1:9 after the capture."
+   ],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "receiver not found": [
+  {
+   "call": "start audio",
+   "error": "C64 backend reported failure while starting stream: The Ultimate at 127.0.0.1 could not resolve stream target 127.0.0.1:9 (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "capture_sequence",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:start?ip=HOST:PORT"
+   ]
+  },
+  {
+   "call": "record",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "receiver not found, with streams of the user": [
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:start?ip=HOST:PORT",
+    "PUT /v1/streams/audio:stop",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9",
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": "The Ultimate at 127.0.0.1 could not resolve stream target HOST:PORT (Network Host Resolve Error) even after pinging it from this host. Check that this host is on the same network as the device, or use a multicast target.",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:start?ip=HOST:PORT",
+    "PUT /v1/streams/video:stop",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9",
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ],
+ "the device goes away": [
+  {
+   "call": "start audio",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "start video",
+   "error": null,
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/video:start?ip=127.0.0.1:9"
+   ]
+  },
+  {
+   "call": "capture_samples",
+   "error": "socket hang up",
+   "warnings": [],
+   "requests": [
+    "PUT /v1/streams/audio:start?ip=HOST:PORT"
+   ]
+  },
+  {
+   "call": "capture_frame 2",
+   "error": "Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "warnings": [],
+   "requests": []
+  },
+  {
+   "call": "start audio",
+   "error": "C64 backend reported failure while starting stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "warnings": [],
+   "requests": []
+  },
+  {
+   "call": "stop audio",
+   "error": "C64 backend reported failure while stopping stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "warnings": [],
+   "requests": []
+  },
+  {
+   "call": "end",
+   "error": null,
+   "warnings": [],
+   "requests": []
+  }
+ ]
+}

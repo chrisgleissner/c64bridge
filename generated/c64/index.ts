@@ -968,6 +968,23 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Returns the next complete VIC picture. Needs firmware of GideonZ/1541ultimate#1223 and an FPGA image with the Wi-Fi stream block.
+     *
+     * @name MachineScreenshotList
+     * @summary Take a screenshot of the VIC picture
+     * @request GET:/v1/machine:screenshot
+     * @secure
+     */
+    machineScreenshotList: (screenshot: string, query?: { format?: "png" | "raw" }, params: RequestParams = {}) =>
+      this.http.request<File, ErrorResponse>({
+        path: `/v1/machine${screenshot}`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @name MachineInputList
@@ -1254,6 +1271,74 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Lists every running stream. Needs firmware of GideonZ/1541ultimate#1223.
+     *
+     * @name StreamsList
+     * @summary List the running data streams
+     * @request GET:/v1/streams
+     * @secure
+     */
+    streamsList: (params: RequestParams = {}) =>
+      this.http.request<{ streams: object[]; errors: string[] }, any>({
+        path: `/v1/streams`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Needs firmware of GideonZ/1541ultimate#1223 and an FPGA image with the Wi-Fi stream block.
+     *
+     * @name StreamsStartWifiUpdate
+     * @summary Start data stream over Wi-Fi
+     * @request PUT:/v1/streams/{stream}:start_wifi
+     * @secure
+     */
+    streamsStartWifiUpdate: (
+      stream: "video" | "audio",
+      startWifi: string,
+      query: {
+        /** Address or host name of one receiver with optional port (ip[:port]). */
+        ip: string;
+        /** Audio only. */
+        channel_mode?: "auto" | "stereo" | "mono";
+        /** Audio only. */
+        sample_rate?: 48000 | 24000;
+        /** Video only: send at most one frame in this many, 1 to 255. */
+        frame_interval?: number;
+        /** Video only: 1 also sends the VIC palette. */
+        palette?: 0 | 1;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ErrorResponse, any>({
+        path: `/v1/streams/${stream}${startWifi}`,
+        method: "PUT",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Needs firmware of GideonZ/1541ultimate#1223.
+     *
+     * @name StreamsStopWifiUpdate
+     * @summary Stop data stream over Wi-Fi
+     * @request PUT:/v1/streams/{stream}:stop_wifi
+     * @secure
+     */
+    streamsStopWifiUpdate: (stream: "video" | "audio", stopWifi: string, params: RequestParams = {}) =>
+      this.http.request<ErrorResponse, any>({
+        path: `/v1/streams/${stream}${stopWifi}`,
+        method: "PUT",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @name StreamsStartUpdate
@@ -1267,6 +1352,8 @@ export class Api<SecurityDataType extends unknown> {
       query: {
         /** Target IP address with optional port (ip[:port]). */
         ip: string;
+        /** 1 also sends the VIC palette; video only. C64 Ultimate 1.2.1 answers 400. */
+        palette?: 0 | 1;
       },
       params: RequestParams = {},
     ) =>

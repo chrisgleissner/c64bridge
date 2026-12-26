@@ -15,6 +15,9 @@ export interface SequenceManifest {
   readonly version: 1;
   readonly backend: "c64u" | "vice";
   readonly source?: string;
+  /** Interface that carried the stream (c64u only) and what was sent. */
+  readonly interface?: "ethernet" | "wifi";
+  readonly streamFormat?: string;
   readonly width: number;
   readonly height: number;
   readonly frameCount: number;

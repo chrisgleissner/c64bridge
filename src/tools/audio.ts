@@ -32,6 +32,8 @@ import { readPcmFile } from "sidwave/pcm";
 import { hostSidwaveFileReader, hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
 import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { storeArtifact } from "./hostOutput.js";
+import type { StreamOptions } from "../streamLink.js";
+import { soundStreamProperties, streamArgument } from "./streamArgs.js";
 
 export const NOTE_PATTERN = /^([A-Ga-g])([#b]?)(-?\d+)$/;
 
@@ -160,7 +162,7 @@ const sidNoteOnArgsSchema = objectSchema({
       minimum: 1,
     })),
     system: optionalSchema(stringSchema({
-      description: "Default: the machine's ($02A6).",
+      description: "Default: the machine's.",
       enum: ["PAL", "NTSC"],
     })),
     waveform: stringSchema({
@@ -329,6 +331,7 @@ const recordAndAnalyzeArgsSchema = objectSchema({
       maximum: 30,
     }),
     expectedSidwave: optionalSchema(sidwaveSourceSchema),
+    ...soundStreamProperties,
   },
   required: ["durationSeconds"],
   additionalProperties: false,
@@ -348,15 +351,16 @@ const analyzeAudioArgsSchema = objectSchema({
       maximum: 30,
     })),
     expectedSidwave: optionalSchema(sidwaveSourceSchema),
+    ...soundStreamProperties,
   },
   additionalProperties: false,
 });
 
 /** Highest frequency the SID's 16-bit frequency register can produce (about 3848 Hz PAL, 3995 Hz NTSC). */
 /**
- * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, read the KERNAL
- * PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC; Mapping the Commodore 64) from the active machine, which
- * works the same on Ultimate hardware and VICE, and say where the value came from.
+ * The SID frequency tables differ for PAL and NTSC. When the caller gives no system, take the clock of the
+ * System Mode on a C64U or Ultimate 64. Elsewhere read the KERNAL PAL/NTSC flag at $02A6 (1 = PAL, 0 = NTSC;
+ * Mapping the Commodore 64), which is set at a reset only. Say where the value came from.
  */
 export async function resolveSidSystem(
   ctx: ToolExecutionContext,
@@ -364,6 +368,8 @@ export async function resolveSidSystem(
   facade?: PinnedFacade,
 ): Promise<{ system: "PAL" | "NTSC"; source: string }> {
   if (given) return { system: given, source: "given" };
+  const clock = await ctx.client.readClockSystem?.(facade);
+  if (clock) return { system: clock.system, source: `System Mode ${clock.mode}` };
   try {
     const flag = (await ctx.client.readMemoryRaw(0x02a6, 1, facade))[0];
     if (flag === 0) return { system: "NTSC", source: "read from the machine ($02A6 = 0)" };
@@ -411,6 +417,7 @@ type AudioAnalyzer = (options: {
   durationSeconds: number;
   expectedSidwave?: string | Record<string, unknown>;
   signal?: AbortSignal;
+  stream?: StreamOptions;
 }) => Promise<Awaited<ReturnType<typeof recordAndAnalyzeAudio>>>;
 
 function resolveAnalyzer(ctx: ToolExecutionContext): AudioAnalyzer {
@@ -490,6 +497,7 @@ function pitchVerdict(pitch: PitchFinding | undefined, voices: any[], metrics: R
     case "other_notes":
       return `✗ The music shows significant pitch deviation: most measured pitches are not in the score${others}. Check SID programming or playback.`;
     case "undecided":
+      if (pitch.reason?.startsWith("no sound")) return `N${pitch.reason.slice(1)}, so there is no verdict on the music. Record again, or use interface "ethernet".`;
       return `Sound is present, but there is no verdict on the pitch: ${pitch.reason}. This does not mean that the music is wrong. ${VOICE_CHECK}`;
   }
   // An analysis without a pitch finding: only the metrics are known.
@@ -739,7 +747,7 @@ export const audioModule = defineToolModule({
             frequencyHz: parsed.frequencyHz ?? null,
             system,
             systemSource,
-            systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC",
+            ...(systemSource.includes("$02A6") ? { systemReminder: "$02A6 holds the KERNAL PAL/NTSC flag: 1 = PAL, 0 = NTSC" } : {}),
             waveform: parsed.waveform ?? "pulse",
             pulseWidth: parsed.pulseWidth,
             envelope: {
@@ -1206,6 +1214,7 @@ export const audioModule = defineToolModule({
           const result = await analyzer({
             durationSeconds: parsed.durationSeconds,
             expectedSidwave: normaliseSidwaveInput(parsed.expectedSidwave),
+            ...streamArgument(parsed),
           });
 
           return jsonResult(result, {
@@ -1253,6 +1262,7 @@ export const audioModule = defineToolModule({
 
           let analysis: Awaited<ReturnType<AudioAnalyzer>>;
           const expected = normaliseSidwaveInput(parsed.expectedSidwave);
+          const stream = streamArgument(parsed);
           if (parsed.wavPath) {
             const { data, rate } = readPcmFile(parsed.wavPath, undefined, hostSidwaveFileReader);
             if (!data.length) throw new ToolValidationError("WAV contains no audio frames");
@@ -1260,9 +1270,10 @@ export const audioModule = defineToolModule({
             analysis = await analyzePcm(Float32Array.from(data.subarray(0, limit)), rate, "wav", expected, undefined, ctx.signal);
           } else {
             try {
-              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected });
+              analysis = await resolveAnalyzer(ctx)({ durationSeconds: duration, expectedSidwave: expected, ...stream });
             } catch (error) {
               if (ctx.signal?.aborted) return cancelledResult("Audio recording was cancelled by the client.");
+              if (error instanceof ToolValidationError) throw error;
               return audioMeasurementError(ctx, error);
             }
           }

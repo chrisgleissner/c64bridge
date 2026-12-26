@@ -22,7 +22,7 @@ export const VIDEO_LISTEN_WINDOW_MS = 300;
 
 /** Packets of incomplete frames kept while assembling (same bound as a reusable capture session). */
 const MAX_RETAINED_PACKETS = 4096;
-/** Complete frames kept; a capture asks for at most 32. */
+/** Complete frames kept while nobody waits for more. */
 const MAX_KEPT_FRAMES = 64;
 
 export interface DatagramSourceRequest {
@@ -153,6 +153,8 @@ export class VideoListener {
 
   /** Video packets received from the device so far. */
   get packetCount(): number { return this.packets; }
+  /** Packets of a Wi-Fi stream that did not arrive. */
+  get packedPacketsLost(): number { return this.assembler.packedPacketsLost; }
   /** Address of the device that sent the packets, once one arrived. */
   get sourceAddress(): string | null { return this.fromAddress; }
   /** Milliseconds since the newest video packet, or null before the first. */
@@ -228,7 +230,8 @@ export class VideoListener {
       const entry = { frame: assembled.frame, receivedAtMs: at };
       this.kept.push(entry);
       for (const listener of [...this.frameListeners]) listener(entry);
-      if (this.kept.length > MAX_KEPT_FRAMES) this.kept.splice(0, this.kept.length - MAX_KEPT_FRAMES);
+      const limit = Math.max(MAX_KEPT_FRAMES, ...[...this.waiters].map((waiter) => waiter.count));
+      if (this.kept.length > limit) this.kept.splice(0, this.kept.length - limit);
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));
       return;

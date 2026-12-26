@@ -34,3 +34,10 @@ STRM-032	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-033	physical	u2,u64,c64u	src:1541U:software/io/command_interface/command_intf.cc:210-221 ; hil:knowledge/uci-stream-reload ; ledger:2026-12-11T10:29:33.466Z ; ledger:2026-12-11T09:23:40.060Z ; ledger:2026-12-11T09:34:55.687Z	2026-12-11 c64u 1.2.1/1.50	measured by uci-stream-reload on U2+L bc1e47f8, U64 Elite ea0ec543, C64U 1.2.1
 STRM-034	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-035	reference	u64,u64e2	ref:U-DOCS:data_streams.rst:202-207	2026-12-03	PAL stream cropped to 384 x 272, NTSC 384 x 240 (official stream documentation); the PAL size is measured on the U64 (STRM-015); NTSC and the C64U not measured (sweep-1 m1)
+STRM-036	source	u64,u64e2	src:1541U-1223:software/api/route_streams.cc:130-243	2026-12-26	pull request 1223 is open; the call is in no release; u64 also run on the Ultimate 64 Elite build 4c498fcc4 (2026-12-26, no ledger row)
+STRM-037	source	u64,u64e2	src:1541U-1223:software/api/route_streams.cc:130-243 ; src:1541U-1223:software/infra/subsys.h:192-194	2026-12-26	pull request 1223 is open; the call is in no release
+STRM-038	source	u64,u64e2	src:1541U-1223:software/api/route_streams.cc:166-197 ; src:1541U-1223:software/infra/subsys.h:192-194	2026-12-26	pull request 1223 is open; the call is in no release
+STRM-039	source	u64,u64e2	src:1541U-1223:software/api/route_streams.cc:68-128	2026-12-26	pull request 1223 is open; the call is in no release; a link that is down was not measured
+STRM-040	source	u64,u64e2	src:1541U-1223:software/api/route_streams.cc:41-66	2026-12-26	pull request 1223 is open; the call is in no release
+STRM-041	test	u64,u64e2	src:1541U-1223:doc/stream_formats.md:22-205 ; test:test/wifiStream.test.mjs	2026-12-26	the test decodes the vectors of the firmware; pull request 1223 is open; the call is in no release
+STRM-042	test	u64,u64e2	src:1541U-1223:doc/stream_formats.md:232-351 ; test:test/wifiStream.test.mjs	2026-12-26	the test decodes the vectors of the firmware; pull request 1223 is open; the call is in no release

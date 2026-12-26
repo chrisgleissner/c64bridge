@@ -17,7 +17,8 @@ info:
 
     A call the product cannot perform answers
     501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
-    `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
+    `machine:measure` without a bus-measure unit). Calls that only the firmware of
+    GideonZ/1541ultimate#1223 has say so in their description. The C64 Ultimate runs closed
     firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
 
     The response lists are not complete. They include the statuses that the
@@ -147,6 +148,53 @@ components:
         minimum: 1
         maximum: 255
   schemas:
+    StreamsResponse:
+      type: object
+      properties:
+        streams:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunningStream"
+        errors:
+          type: array
+          items:
+            type: string
+      required: [streams, errors]
+    RunningStream:
+      type: object
+      properties:
+        stream:
+          type: string
+          enum: [video, audio, debug]
+        interface:
+          type: string
+          enum: [ethernet, wifi]
+        source_ip:
+          type: string
+          description: Address of the interface that sends the packets.
+        ip:
+          type: string
+          description: Receiver, address:port.
+        stops_in_ms:
+          type: integer
+          description: 0 for a stream without a time limit.
+        encoding:
+          type: string
+          description: Video raw or context, audio pcm or rice.
+        frame_interval:
+          type: integer
+        palette:
+          type: integer
+          enum: [0, 1]
+        sample_rate:
+          type: integer
+        channel_mode:
+          type: string
+          enum: [auto, stereo, mono]
+        bus_mode:
+          type: string
+          description: Debug stream only.
+      required: [stream, interface, source_ip, ip]
     ErrorList:
       type: object
       required: [errors]
@@ -1109,6 +1157,58 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/machine:screenshot:
+    get:
+      tags: [Machine]
+      operationId: takeScreenshot
+      summary: Take a screenshot of the VIC picture.
+      description: |
+        Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call.
+
+        Returns the next complete VIC picture, with or without a running stream: 384 x 272 pixels in PAL and
+        384 x 240 in NTSC. `format=raw` returns VIC colour numbers, 192 bytes a line, top line first; a byte holds
+        two pixels, the left one in the low nibble.
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [png, raw]
+            default: png
+          description: png for a PNG file with the active VIC palette, raw for colour numbers.
+      responses:
+        "200":
+          description: The picture, as image/png for format=png and as application/octet-stream for format=raw.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "501":
+          description: The FPGA image has no Wi-Fi stream block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
+        "503":
+          description: The picture did not complete in time, or an earlier screenshot is still pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
   /v1/machine:debugreg:
     get:
       tags: [Machine]
@@ -1393,6 +1493,162 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/streams:
+    get:
+      tags: [Streams]
+      operationId: listDataStreams
+      summary: List the running data streams.
+      description: |
+        Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call.
+
+        Lists every running stream, however it was started: video, audio, debug, each with Ethernet before Wi-Fi.
+      responses:
+        "200":
+          description: The running streams; the list is empty when none runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StreamsResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/streams/video:start_wifi:
+    put:
+      tags: [Streams]
+      operationId: startVideoWifi
+      summary: Start the video stream over Wi-Fi.
+      description: |
+        Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call.
+
+        Can run beside the wired video stream. A start while the stream runs replaces its receiver and options.
+      parameters:
+        - name: ip
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Address or host name of one receiver, optionally with :port (default 11000). A multicast group or broadcast address answers 400.
+        - name: frame_interval
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 255
+            default: 1
+          description: Send at most one frame in this many.
+        - name: palette
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 0
+          description: 1 also sends the VIC palette, in packets of its own.
+      responses:
+        "200":
+          $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "501":
+          description: The FPGA image has no Wi-Fi stream block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
+        "503":
+          description: The Wi-Fi link is down or has no IP address, or the stream hardware has not released its buffer yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
+  /v1/streams/audio:start_wifi:
+    put:
+      tags: [Streams]
+      operationId: startAudioWifi
+      summary: Start the audio stream over Wi-Fi.
+      description: |
+        Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call.
+
+        Can run beside the wired audio stream. A start while the stream runs replaces its receiver and options.
+      parameters:
+        - name: ip
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Address or host name of one receiver, optionally with :port (default 11001). A multicast group or broadcast address answers 400.
+        - name: channel_mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [auto, stereo, mono]
+            default: auto
+          description: auto sends one channel while left and right are practically the same, stereo both without loss, mono their mean.
+        - name: sample_rate
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [48000, 24000]
+            default: 48000
+          description: Sample rate in Hz.
+      responses:
+        "200":
+          $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "501":
+          description: The FPGA image has no Wi-Fi stream block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
+        "503":
+          description: The Wi-Fi link is down or has no IP address, or the stream hardware has not released its buffer yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorList"
+  /v1/streams/{stream}:stop_wifi:
+    put:
+      tags: [Streams]
+      operationId: stopStreamWifi
+      summary: Stop a data stream over Wi-Fi.
+      description: |
+        Firmware of GideonZ/1541ultimate#1223 (REST API version 1.1) with an FPGA image that has the Wi-Fi stream block; C64 Ultimate 1.2.1 and Ultimate 3.15a do not have this call.
+
+        The wired stream keeps running. Video sends the pictures it has stored first, so the call can take up to a second.
+      parameters:
+        - name: stream
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, audio]
+      responses:
+        "200":
+          $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/streams/{stream}:start:
     put:
       tags: [Streams]

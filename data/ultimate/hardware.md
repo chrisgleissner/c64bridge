@@ -222,9 +222,9 @@ The U2 firmware registers the `Data Streams` store (debug stream) only with the 
 - REST `PUT /v1/streams/{video|audio|debug}:start?ip=<addr[:port]>` and `:stop`. <!-- A:STRM-004 -->
   Without a port: 11000 video, 11001 audio, 11002 debug. <!-- A:STRM-005 -->
   `ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast (C64U 1.2.1: `224.1.2.3` and a host name gave 200 in one run, 404 in another; cause unknown). <!-- A:STRM-006 -->
-  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source; 500 not measured; the ARP clause only on the U64). <!-- A:STRM-007 -->
+  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source, master; 500 not measured; the ARP clause only on the U64). <!-- A:STRM-007 -->
   `:stop` on a stopped stream returns 200. <!-- A:STRM-008 -->
-- The streams leave through the wired Ethernet port even when WiFi carried the request (public source). C64U 1.2.1, WiFi on the same subnet: multicast streams had the wired source address for a request to either address; unicast starts answered 404 in most runs and 200 in one (cause unknown; WiFi never off). Use a 232.x or 239.x group. <!-- A:STRM-009 -->
+- Streams started with `:start` leave through the wired Ethernet port even when WiFi carried the request (public source). C64U 1.2.1, WiFi on the same subnet: multicast streams had the wired source address for a request to either address; unicast starts answered 404 in most runs and 200 in one (cause unknown; WiFi never off). Use a 232.x or 239.x group. <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
 - `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
   C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1`. <!-- A:REST-113 -->
@@ -232,6 +232,13 @@ The U2 firmware registers the `Data Streams` store (debug stream) only with the 
   U64 `ea0ec543` accepts `palette=1` for video. <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
+- Wi-Fi: Firmware of pull request GideonZ/1541ultimate#1223 (open, in no release) sends video and sound over Wi-Fi too, beside the wired streams: `PUT /v1/streams/video:start_wifi?ip=<host[:port]>[&frame_interval=1..255][&palette=0|1]`, `PUT /v1/streams/audio:start_wifi?ip=<host[:port]>[&channel_mode=auto|stereo|mono][&sample_rate=48000|24000]` and `:stop_wifi`. <!-- A:STRM-036 -->
+  One receiver each, no multicast or broadcast (400); a second start replaces the receiver and the options. No debug stream over Wi-Fi (400). <!-- A:STRM-037 -->
+  501 when the FPGA image has no Wi-Fi stream block, 503 when the Wi-Fi link is down or has no IP address. <!-- A:STRM-038 -->
+  The same firmware answers 503 instead of 500 to a wired start without an Ethernet link. <!-- A:STRM-039 -->
+- `GET /v1/streams` of that firmware lists every running stream with `stream`, `interface` (`ethernet`, `wifi`), `source_ip`, `ip` (receiver with port) and its options. <!-- A:STRM-040 -->
+- Video over Wi-Fi has encoding 2: the line field is the number of the packet within its picture, and the code of a whole picture (up to 1,440 bytes per packet) gives every pixel exactly. A picture with a lost packet cannot be decoded. <!-- A:STRM-041 -->
+- Sound over Wi-Fi comes in blocks of 384 stereo pairs at 48 kHz or 192 at 24 kHz (8 ms), packed without loss; a loud block takes two packets. <!-- A:STRM-042 -->
 - Stream figures: measured on the U64 (3.15a, `ea0ec543`, PAL).
 - Video header (12 bytes, little-endian): sequence u16, frame u16, line u16 (bit 15 = last packet of the frame), pixels per line u16, lines per packet u8, bits per pixel u8, encoding u16. <!-- A:STRM-014 -->
   Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50.12 frames per second (to within 0.02 percent), encoding 0. <!-- A:STRM-015 -->

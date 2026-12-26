@@ -449,3 +449,30 @@ exit 0
     }
   );
 });
+
+test("sidplayRunner: a WAV whose header does not fit its data is refused and removed", async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sidplay-test-"));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const sidPath = path.join(tmpDir, "test.sid");
+  const wavPath = path.join(tmpDir, "out.wav");
+  fs.writeFileSync(sidPath, Buffer.from([0x50, 0x53, 0x49, 0x44, 0x00, 0x01, 0x00, 0x7C]));
+  const wav = (change) => {
+    const file = Buffer.alloc(44 + 400);
+    file.write("RIFF", 0); file.writeUInt32LE(436, 4); file.write("WAVEfmt ", 8); file.writeUInt32LE(16, 16); file.writeUInt16LE(1, 20); file.writeUInt16LE(1, 22);
+    file.writeUInt32LE(44100, 24); file.writeUInt32LE(88200, 28); file.writeUInt16LE(2, 32); file.writeUInt16LE(16, 34); file.write("data", 36); file.writeUInt32LE(400, 40);
+    change?.(file);
+    return file;
+  };
+  const run = async (file) => {
+    fs.writeFileSync(path.join(tmpDir, "source.wav"), file);
+    const scriptPath = path.join(tmpDir, "fake-sidplayfp.sh");
+    fs.writeFileSync(scriptPath, `#!/bin/sh\nfor arg in "$@"; do case "$arg" in -w*) cp "${path.join(tmpDir, "source.wav")}" "\${arg#-w}" ;; esac; done\n`, { mode: 0o755 });
+    return runSidToWav({ sidPath, wavPath, binary: scriptPath });
+  };
+  assert.equal((await run(wav())).wavInfo.dataBytes, 400);
+  for (const [name, change] of [["length", (file) => file.writeUInt32LE(4_000, 40)], ["channels", (file) => file.writeUInt16LE(2, 22)], ["no channel", (file) => file.writeUInt16LE(0, 22)],
+    ["rate", (file) => file.writeUInt32LE(11_025, 24)], ["bits", (file) => { file.writeUInt16LE(8, 34); file.writeUInt16LE(1, 32); }]]) {
+    await assert.rejects(() => run(wav(change)), Error, name);
+    assert.ok(!fs.existsSync(wavPath), name);
+  }
+});

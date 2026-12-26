@@ -540,7 +540,7 @@ async function execute(
       // The same audio stream that c64_sound capture_samples reads; never the SID registers over DMA.
       captureAudio: async () => {
         const capture = await ctx.client.captureSamples({ count: 12_000, ...(ctx.signal ? { signal: ctx.signal } : {}) });
-        return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz };
+        return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz, ...(capture.loss?.filledPairs ? { filledMs: Math.max(1, Math.round((capture.loss.filledPairs * 1000) / capture.sampleRateHz)) } : {}) };
       },
     });
     registerProgram(symbols, segments);

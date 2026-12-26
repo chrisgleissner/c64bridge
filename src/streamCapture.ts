@@ -1,4 +1,7 @@
 import { Buffer } from "node:buffer";
+import {
+  PacketCounter, WIFI_PICTURE_LINES, WIFI_PICTURE_MAX_PACKETS, WIFI_PICTURE_PAYLOAD_BYTES, WIFI_PICTURE_WIDTH, decodeWifiPicture,
+} from "./wifiStream.js";
 
 export const VIDEO_STREAM_HEADER_BYTES = 12;
 export const AUDIO_STREAM_HEADER_BYTES = 2;
@@ -24,6 +27,9 @@ export interface ParsedVideoPacket {
   readonly payload: Buffer;
 }
 
+/** Encoding field of a packet that holds a part of a packed picture, as the device sends it over Wi-Fi. */
+export const VIDEO_ENCODING_PACKED = 2;
+
 export interface ParsedAudioPacket {
   readonly sequence: number;
   readonly samples: Int16Array;
@@ -48,6 +54,10 @@ export const VIDEO_MAX_WIDTH = 512;
 export const VIDEO_MAX_HEIGHT = 512;
 const VIDEO_ENCODING_PIXELS = 0;
 
+/**
+ * Reads and checks the header of a video packet. In a packet of a packed picture `lineNumber` is the number of the
+ * packet within its picture, and `linesPerPacket` of the last packet is half the number of lines of the picture.
+ */
 export function parseVideoPacket(payload: Buffer): ParsedVideoPacket {
   if (payload.length < VIDEO_STREAM_HEADER_BYTES) {
     throw new Error(`Video packet too small: ${payload.length}`);
@@ -64,6 +74,21 @@ export function parseVideoPacket(payload: Buffer): ParsedVideoPacket {
   const encodingType = payload.readUInt16LE(10);
 
   // The device is untrusted input: bound the geometry before anything is allocated from it.
+  if (encodingType === VIDEO_ENCODING_PACKED) {
+    const codeBytes = payload.length - VIDEO_STREAM_HEADER_BYTES;
+    if (bitsPerPixel !== 4 || pixelsPerLine !== WIFI_PICTURE_WIDTH) {
+      throw new Error(`Packed video packet has ${pixelsPerLine} pixels per line at ${bitsPerPixel} bits`);
+    }
+    if (lineNumber >= WIFI_PICTURE_MAX_PACKETS) throw new Error(`Packed video packet number ${lineNumber} is outside a picture`);
+    if (codeBytes < 1 || codeBytes > WIFI_PICTURE_PAYLOAD_BYTES || (!isLastPacket && codeBytes !== WIFI_PICTURE_PAYLOAD_BYTES)) {
+      throw new Error(`Packed video packet holds ${codeBytes} bytes of code`);
+    }
+    if (isLastPacket && 2 * linesPerPacket > WIFI_PICTURE_LINES) throw new Error(`Packed picture has ${2 * linesPerPacket} lines`);
+    return {
+      sequence, frameNumber, lineNumber, isLastPacket, pixelsPerLine, linesPerPacket, bitsPerPixel, encodingType,
+      payload: payload.subarray(VIDEO_STREAM_HEADER_BYTES),
+    };
+  }
   if (encodingType !== VIDEO_ENCODING_PIXELS) {
     throw new Error(`Video packet encoding ${encodingType} is not a pixel packet`);
   }
@@ -243,6 +268,35 @@ interface PendingVideoFrame {
   covered: number;
 }
 
+/** A picture of a Wi-Fi stream of which some packets are missing. */
+interface PendingPackedPicture {
+  readonly parts: Map<number, ParsedVideoPacket>;
+  readonly firstPacketIndex: number;
+  /** Number of packets, known once the last one arrived. */
+  count: number | null;
+  halfLines: number;
+}
+
+/** Lines of a complete picture in PAL and NTSC. */
+const PAL_LINES = 272;
+const NTSC_LINES = 240;
+/** So many pictures of 240 lines in a row are NTSC, also when the start of the NTSC stream was lost. */
+const NTSC_RUN = 3;
+/** Finished pictures that are remembered, so that a repeated packet does not deliver one twice. */
+const REMEMBERED_PICTURES = 16;
+
+/**
+ * A frame whose pixels are decoded when they are first read, in about 4 ms. A recording that samples the stream and a
+ * session that waits for the next capture receive many more pictures than they use.
+ */
+function packedFrame(frameNumber: number, height: number, code: Uint8Array): CapturedFrame {
+  let pixels: Uint8Array | undefined;
+  return {
+    frameNumber, width: WIFI_PICTURE_WIDTH, height, bitsPerPixel: 4, complete: true,
+    get pixels() { return (pixels ??= decodeWifiPicture(code, height)); },
+  };
+}
+
 export interface AssembledVideoFrame {
   readonly frame: CapturedFrame;
   /** Index (counted from the first packet given to the assembler) of the frame's first packet. */
@@ -256,6 +310,11 @@ export interface AssembledVideoFrame {
  */
 export class VideoFrameAssembler {
   private readonly pending = new Map<number, PendingVideoFrame>();
+  private readonly packed = new Map<number, PendingPackedPicture>();
+  private readonly finished: number[] = [];
+  private readonly numbers = new PacketCounter();
+  private palSeen = false;
+  private ntscRun = 0;
   private retained = 0;
   private seen = 0;
 
@@ -267,10 +326,14 @@ export class VideoFrameAssembler {
   /** Packets given to the assembler so far. */
   get packetsSeen(): number { return this.seen; }
 
+  /** Packets of a Wi-Fi stream that did not arrive. */
+  get packedPacketsLost(): number { return this.numbers.lost; }
+
   /** Adds one packet. Returns the frame it completed, or null. Throws when a completed frame's geometry is not supported. */
   add(packet: ParsedVideoPacket): AssembledVideoFrame | null {
     const index = this.seen;
     this.seen += 1;
+    if (packet.encodingType === VIDEO_ENCODING_PACKED) return this.addPacked(packet, index);
     let frame = this.pending.get(packet.frameNumber);
     if (!frame) {
       frame = {
@@ -310,11 +373,64 @@ export class VideoFrameAssembler {
     return null;
   }
 
+  /** Pictures over Wi-Fi are whole or lost: one missing packet makes the rest of the code useless. */
+  private addPacked(packet: ParsedVideoPacket, index: number): AssembledVideoFrame | null {
+    // The packet number of the first packet tells two pictures with the same frame number apart.
+    const start = (packet.sequence - packet.lineNumber + 0x10000) % 0x10000;
+    const key = start * 0x10000 + packet.frameNumber;
+    const known = this.packed.has(key) || this.finished.includes(key);
+    // A stream begins at packet 0, also after a change between PAL and NTSC.
+    if (this.numbers.note(packet.sequence) || (packet.sequence === 0 && !known)) this.palSeen = false;
+    if (this.finished.includes(key)) return null;
+    let picture = this.packed.get(key);
+    if (!picture) {
+      picture = { parts: new Map(), firstPacketIndex: index, count: null, halfLines: 0 };
+      this.packed.set(key, picture);
+    }
+    if (picture.parts.has(packet.lineNumber)) return null;
+    picture.parts.set(packet.lineNumber, packet);
+    this.retained += 1;
+    if (packet.isLastPacket) {
+      picture.count = packet.lineNumber + 1;
+      picture.halfLines = packet.linesPerPacket;
+    }
+    if (picture.count === null || picture.parts.size < picture.count) {
+      this.evict();
+      return null;
+    }
+    this.packed.delete(key);
+    this.retained -= picture.parts.size;
+    this.finished.push(key);
+    if (this.finished.length > REMEMBERED_PICTURES) this.finished.shift();
+    const parts: Uint8Array[] = [];
+    for (let part = 0; part < picture.count; part += 1) {
+      const found = picture.parts.get(part);
+      if (!found) return null; // a packet numbered beyond the last one took the place of this part
+      parts.push(found.payload);
+    }
+    const height = 2 * picture.halfLines;
+    if (!this.isWholePicture(height)) return null;
+    return { frame: packedFrame(packet.frameNumber, height, Buffer.concat(parts)), firstPacketIndex: picture.firstPacketIndex };
+  }
+
+  /** False for a picture that the device could not store completely in time. */
+  private isWholePicture(height: number): boolean {
+    this.ntscRun = height === NTSC_LINES ? this.ntscRun + 1 : 0;
+    if (height > NTSC_LINES) this.palSeen = true;
+    else if (this.ntscRun >= NTSC_RUN) this.palSeen = false;
+    return height === PAL_LINES || (height === NTSC_LINES && !this.palSeen);
+  }
+
   private evict(): void {
     for (const [frameNumber, frame] of this.pending) {
       if (this.retained <= this.maxRetainedPackets) return;
       this.pending.delete(frameNumber);
       this.retained -= frame.packets.length;
+    }
+    for (const [key, picture] of this.packed) {
+      if (this.retained <= this.maxRetainedPackets) return;
+      this.packed.delete(key);
+      this.retained -= picture.parts.size;
     }
   }
 }

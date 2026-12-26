@@ -170,7 +170,18 @@ C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have par
 `palette=0` reportedly gives the same answer (issue 240; not verified). <!-- A:REST-138 -->
 Ultimate 64 Elite build `ea0ec543` (reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream. <!-- A:REST-113b -->
 `ip` is an address, host name or multicast group; the route help names 232.0.0.0-239.255.255.255; the streamer sends 224.0.0.0-239.255.255.255 as multicast and 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
-The streams leave through the wired Ethernet port only (public source; C64U with WiFi: `c64://ultimate/hardware`, Data streams). <!-- A:REST-114 -->
+Streams started with `:start` leave through the wired Ethernet port only (public source; C64U with WiFi: `c64://ultimate/hardware`, Data streams). <!-- A:REST-114 -->
+
+### Wi-Fi Streams, Stream List and Screenshot
+
+These calls exist in the firmware of pull request GideonZ/1541ultimate#1223 (open, in no release), whose REST API version is 1.1. C64 Ultimate 1.2.1 and Ultimate 3.15a do not have them.
+
+| Method | Path | Parameters | Action |
+| --- | --- | --- | --- |
+| GET | `/v1/streams` | – | Lists the running streams: `stream`, `interface`, `source_ip`, `ip`, `stops_in_ms` and the options. | <!-- A:STRM-040 -->
+| PUT | `/v1/streams/{stream}:start_wifi` | `ip`, `[frame_interval]`, `[palette]`, `[channel_mode]`, `[sample_rate]` | Starts `video` or `audio` over Wi-Fi to one receiver. `frame_interval` and `palette` are for video, `channel_mode` and `sample_rate` for audio. | <!-- A:STRM-036 -->
+| PUT | `/v1/streams/{stream}:stop_wifi` | – | Stops `video` or `audio` over Wi-Fi. The wired stream keeps running. | <!-- A:STRM-036 -->
+| GET | `/v1/machine:screenshot` | `[format]` | Returns the next complete VIC picture, 384 x 272 pixels in PAL and 384 x 240 in NTSC: `png` (default) or `raw`, 192 bytes per line with the left pixel in the low nibble. | <!-- A:REST-140 -->
 
 ### File Manipulation
 
