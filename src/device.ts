@@ -33,7 +33,7 @@ import { withoutRedraw } from "./testing/viceRunAhead.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
-import { isMissingCall, streamFailure, type WifiStreamOptions } from "./streamLink.js";
+import { isMissingCall, type WifiStreamOptions } from "./streamLink.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -348,7 +348,7 @@ export interface C64Facade {
   streamStart(stream: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult>;
   streamStop(stream: "video" | "audio" | "debug"): Promise<RunResult>;
   /** GET /v1/streams. Optional, like the next three: only the C64U backend has them, and older firmware answers 404 or 501. */
-  streamsList?(): Promise<unknown>;
+  streamsList?(again?: boolean): Promise<unknown>;
   streamStartWifi?(stream: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult>;
   streamStopWifi?(stream: "video" | "audio"): Promise<RunResult>;
   /** The next complete VIC picture, two pixels per byte, 192 bytes per line. */
@@ -855,18 +855,21 @@ class C64uBackend implements C64Facade {
   async driveLoadRom(d: string, romPath: string): Promise<RunResult> { assertNoDotSegments(romPath, "ROM path"); const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
   async streamStart(s: "video" | "audio" | "debug", ip: string, options?: { palette?: boolean }): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip, ...(options?.palette ? { palette: 1 as const } : {}) }); return this.actionResult(res.data); }
   async streamStop(s: "video" | "audio" | "debug"): Promise<RunResult> { this.requireC64u("streamStop"); const res = await this.api.v1.streamsStopUpdate(s, ":stop"); return this.actionResult(res.data); }
-  /** Runs a call that older firmware does not have. Its first answer stands for the next ones too. */
-  private async optionalCall<T>(name: string, run: () => Promise<T>): Promise<T> {
-    if (this.requestQueue.missingCalls.has(name)) throw this.requestQueue.missingCalls.get(name);
+  /** Runs a call that older firmware does not have. Its first answer stands for the next ones too, unless `again` is true. */
+  private async optionalCall<T>(name: string, run: () => Promise<T>, again = false): Promise<T> {
+    const missing = again ? undefined : this.requestQueue.missingCall(name);
+    if (missing) throw missing.error;
     try {
-      return await run();
+      const result = await run();
+      this.requestQueue.missingCalls.delete(name);
+      return result;
     } catch (error) {
-      if (isMissingCall(error) || (name === "streams" && streamFailure(error).status === 400)) this.requestQueue.missingCalls.set(name, error);
+      if (isMissingCall(error)) this.requestQueue.noteMissing(name, error);
       throw error;
     }
   }
 
-  async streamsList(): Promise<unknown> { this.requireC64u("streamsList"); return this.optionalCall("streams", async () => (await this.api.v1.streamsList()).data); }
+  async streamsList(again = false): Promise<unknown> { this.requireC64u("streamsList"); return this.optionalCall("streams", async () => (await this.api.v1.streamsList()).data, again); }
   async streamStartWifi(s: "video" | "audio", ip: string, options: WifiStreamOptions): Promise<RunResult> {
     this.requireC64u("streamStartWifi");
     const res = await this.api.v1.streamsStartWifiUpdate(s, ":start_wifi", {

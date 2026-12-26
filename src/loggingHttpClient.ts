@@ -161,14 +161,24 @@ export class RequestQueue {
   private downUntil = 0;
   private downBaseUrl: string | undefined;
   private firmware: string | undefined;
-  /** Calls that this firmware does not have, with its answer. They are not asked again until the device was away or has other firmware. */
-  readonly missingCalls = new Map<string, unknown>();
+  /**
+   * Calls that the firmware does not have, with its answer and the version that was known then. They are not asked again
+   * until the device was away or shows another version.
+   */
+  readonly missingCalls = new Map<string, { readonly error: unknown; readonly firmware?: string }>();
+
+  noteMissing(name: string, error: unknown): void {
+    this.missingCalls.set(name, { error, firmware: this.firmware });
+  }
+
+  missingCall(name: string): { readonly error: unknown } | undefined {
+    const missing = this.missingCalls.get(name);
+    return missing?.firmware === this.firmware ? missing : undefined;
+  }
 
   /** Notes the firmware version that the device reports. */
   noteFirmware(version: unknown): void {
-    if (typeof version !== "string") return;
-    if (this.firmware !== undefined && this.firmware !== version) this.missingCalls.clear();
-    this.firmware = version;
+    if (typeof version === "string") this.firmware = version;
   }
 
   /** Mark the device down for the back-off period after a transport-level failure. */
@@ -297,6 +307,8 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
   http.instance.interceptors.request.use((request) => {
     const method = (request.method ?? "get").toUpperCase();
     const path = resolvePath(request);
+    // Bun repeats a request, also a PUT, when a connection that it uses again closes without an answer.
+    if (process.versions.bun) request.headers.set("Connection", "close");
 
     const meta: RequestMeta = {
       startedAt: Date.now(),

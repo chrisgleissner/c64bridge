@@ -1773,9 +1773,12 @@ export async function startMockC64Server(options = {}) {
     baseUrl: `http://127.0.0.1:${address.port}`,
     state,
     async close() {
+      if (!server.listening) return;
       stopAllStreams();
+      const closed = once(server, "close");
       server.close();
-      await once(server, "close");
+      server.closeAllConnections();
+      await closed;
     },
     reset: resetState,
   };
