@@ -1,13 +1,16 @@
 // The record of each stream that this server started: what ends it, what is given back, and what a result says about it.
 import { spawn } from "node:child_process";
 import dgram from "node:dgram";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
+import { runHttpExchange } from "../src/mcp/httpCancellation.js";
 import { forgetUserStream } from "../src/streamTargets.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
@@ -16,7 +19,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const noop = () => {};
 const logger = { debug: noop, info: noop, warn: noop, error: noop };
 const WIFI_ONLY = { ethernet: false };
-const OTHER = "127.0.0.1:9";
+const OTHER = "127.0.0.2:9";
 const THIRD = "127.0.0.1:19";
 const FAILED = { status: 503, text: "The WiFi stream hardware has not released its buffer yet" };
 const OPTIONS = { audio: { sampleRate: 48000, channelMode: "auto" }, video: { frameInterval: 1, palette: 0 } };
@@ -71,12 +74,12 @@ test("a give-back that fails is reported by capture_sequence and by the next res
   wifi.redirect("video", OTHER, OPTIONS.video);
   const sequence = await call("c64_graphics", { op: "capture_sequence", frames: 3, outputDir: path.join(dir, "a"), takeOver: true });
   assert.equal(sequence.error, null);
-  assert.match(sequence.data.warnings.join(" "), /could not be restarted toward 127\.0\.0\.1:9: .*not released its buffer/);
+  assert.match(sequence.data.warnings.join(" "), /could not be restarted toward 127\.0\.0\.2:9: .*not released its buffer/);
   wifi.redirect("video", OTHER, OPTIONS.video);
   await client.captureFrames({ count: 2, reuseSession: true, keepAliveMs: 1, stream: { takeOver: true } });
   await until(() => client.c64uVideoCaptureSession === null);
   const next = await call("c64_graphics", { op: "capture_frame" });
-  assert.match(next.data.warnings.join(" "), /could not be restarted toward 127\.0\.0\.1:9/);
+  assert.match(next.data.warnings.join(" "), /could not be restarted toward 127\.0\.0\.2:9/);
   assert.equal((await call("c64_graphics", { op: "capture_frame" })).data.warnings, undefined, "a note is shown once");
 }));
 
@@ -95,14 +98,18 @@ for (const [name, answer] of [["an error", FAILED], ["no answer", "none"]]) {
     let failures = 9;
     wifi.stopAnswer = () => (failures-- > 0 ? answer : "ok");
     const [tool, args] = CAPTURE[stream];
+    // The start of the other stream would end this one as well, so it fails too.
+    if (typeof answer === "object") wifi.startAnswer = (_stream, target) => (target === OTHER && failures > 0 ? answer : "ok");
     const first = await call(tool, { ...args, takeOver: true });
     if (typeof answer === "object") {
       // Sound whose stream goes on is an error, a picture has a warning.
       assert.match(stream === "audio" ? first.error : first.data.warnings.join(" "), /over Wi-Fi could not be stopped/);
+      assert.match(stream === "audio" ? first.error : first.data.warnings.join(" "), /toward 127\.0\.0\.2:9 does not run until then/);
+      assert.equal((stream === "audio" ? first.error : first.data.warnings.join(" ")).split("not released").length, 2, "the reason is given once");
       assert.notEqual(receivers(stream).wifi, OTHER);
       failures = 0;
       const second = await call(tool, args);
-      assert.match(second.error, /goes to 127\.0\.0\.1:9, and the device serves one receiver/, "the stream was given back first");
+      assert.match(second.error, /goes to 127\.0\.0\.2:9, and the device serves one receiver/, "the stream was given back first");
       const third = await call(tool, { ...args, takeOver: true });
       assert.equal(third.error, null, third.error);
     } else assert.equal(first.error, null, first.error);
@@ -131,7 +138,7 @@ test("a wired stream that another client started during a capture is not overwri
   facade.streamStop = async (stream) => { const result = await stop(stream); await until(() => state.streams.audio.target === OTHER); return result; };
   const captured = await client.captureSamples({ count: 384 });
   assert.equal(receivers("audio").wired, OTHER);
-  assert.match(captured.warnings.join(" "), /not restarted toward 127\.0\.0\.1:19, because the device now sends .* to 127\.0\.0\.1:9/);
+  assert.match(captured.warnings.join(" "), /not restarted toward 127\.0\.0\.1:19, because the device now sends .* to 127\.0\.0\.2:9/);
 }));
 
 test("a silent recording with loss does not say that sound is present, and gives no pitch deviation", () => withDevice({ ...WIFI_ONLY, drop: (_stream, number) => number % 5 === 1 }, async ({ call, state }) => {
@@ -157,7 +164,7 @@ test("[A:TOOL-766e] stop names every stream with its receiver, and a stop that f
   await both();
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   const mixed = await call("c64_stream", { op: "stop", stream: "audio" });
-  assert.match(mixed.text, /over Ethernet to 127\.0\.0\.1:19 was stopped\. .*over Wi-Fi goes to 127\.0\.0\.1:9, .*left running/);
+  assert.match(mixed.text, /over Ethernet to 127\.0\.0\.1:19 was stopped\. .*over Wi-Fi goes to 127\.0\.0\.2:9, .*left running/);
   assert.deepEqual(mixed.data.interfaces, ["ethernet"]);
   wifi.redirect("audio", THIRD, OPTIONS.audio);
   await both();
@@ -169,14 +176,14 @@ test("[A:TOOL-766e] stop names every stream with its receiver, and a stop that f
   assert.match((await call("c64_stream", { op: "stop", stream: "audio" })).text, /over Ethernet to 127\.0\.0\.1:19 was stopped/, "the stop that failed is not forgotten");
   // A stream that this server did not start is named on either interface.
   state.streams.audio = { active: true, target: OTHER, address: "127.0.0.1", packetsSent: 0 };
-  assert.match((await call("c64_stream", { op: "stop", stream: "audio", interface: "ethernet" })).text, /over Ethernet went to 127\.0\.0\.1:9 and was stopped/);
+  assert.match((await call("c64_stream", { op: "stop", stream: "audio", interface: "ethernet" })).text, /over Ethernet went to 127\.0\.0\.2:9 and was stopped/);
   assert.match((await call("c64_stream", { op: "stop", stream: "audio" })).text, /over Ethernet was not running/);
 }));
 
 test("[A:TOOL-766f] a wired video start says that it ended the debug stream, and the other way round", () => withDevice({}, async ({ call, state }) => {
   await call("c64_stream", { op: "start", stream: "debug", target: OTHER });
   const frame = await call("c64_graphics", { op: "capture_frame", count: 2 });
-  assert.match(frame.data.warnings.join(" "), /debug stream to 127\.0\.0\.1:9 ended, because the wired video and debug streams share hardware/);
+  assert.match(frame.data.warnings.join(" "), /debug stream to 127\.0\.0\.2:9 ended, because the wired video and debug streams share hardware/);
   assert.equal(state.streams.debug.active, false);
   await call("c64_stream", { op: "start", stream: "video", target: THIRD, interface: "ethernet" });
   assert.match((await call("c64_stream", { op: "start", stream: "debug", target: OTHER })).text, /video stream to 127\.0\.0\.1:19 ended/);
@@ -250,20 +257,127 @@ for (const [name, op] of [["SIGTERM", "record_analyze"], ["SIGTERM", "record"], 
   }));
 }
 
-test("[A:TOOL-766g] the stream that a killed server left is ended by the next start without takeOver, and the one it replaced comes back", () => withDevice(WIFI_ONLY, async ({ mock, call, wifi, receivers }) => {
-  const stateDir = process.env.C64BRIDGE_STATE_DIR;
-  const [stream, args] = LONG(stateDir).record_analyze;
-  const { child, exited } = await serverWithCapture(mock, stream, args, stateDir);
-  const left = receivers(stream).wifi;
-  const refused = await call(...CAPTURE.audio);
-  assert.match(refused.error, /takeOver: true/, "a server that lives keeps its stream");
-  assert.equal(receivers(stream).wifi, left);
-  child.kill("SIGKILL");
-  await exited;
-  assert.equal(receivers(stream).wifi, left);
-  const next = await call(...CAPTURE.audio);
-  assert.match(next.error, /goes to 127\.0\.0\.1:9/, "the stream of the other client is back, and needs takeOver as ever");
-  assert.equal(receivers(stream).wifi, OTHER);
-  wifi.streams.audio = null;
-  assert.equal((await call(...CAPTURE.audio)).error, null);
+test("[A:TOOL-766h] a stream that a killed server left is replaced without takeOver, and nothing is given back", () => withDevice(WIFI_ONLY, async ({ mock, call, wifi, receivers }) => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-stream-"));
+  try {
+    const [stream, args] = LONG(stateDir).record_analyze;
+    const { child, exited } = await serverWithCapture(mock, stream, args, stateDir);
+    const left = receivers(stream).wifi;
+    assert.match((await call(...CAPTURE.audio)).error, /takeOver: true/, "a server that lives keeps its stream");
+    child.kill("SIGKILL");
+    await exited;
+    assert.equal(receivers(stream).wifi, left);
+    assert.ok(!fs.existsSync(path.join(stateDir, "streams")), "no file is written");
+    const next = await call(...CAPTURE.audio);
+    assert.equal(next.error, null, next.error);
+    assert.deepEqual(next.data.warnings, [`The audio stream over Wi-Fi went to ${left}, where no program of this computer receives it, and was replaced.`]);
+    assert.equal(receivers(stream).wifi, null);
+  } finally { fs.rmSync(stateDir, { recursive: true, force: true }); }
 }));
+
+test("[A:TOOL-766h] only a free port of this computer lets a start replace a stream without takeOver", () => withDevice(WIFI_ONLY, async ({ call, wifi }) => {
+  const program = dgram.createSocket("udp4");
+  await new Promise((resolve) => program.bind(0, "0.0.0.0", resolve));
+  const { port } = program.address();
+  wifi.redirect("audio", `127.0.0.1:${port}`, OPTIONS.audio);
+  assert.match((await call(...CAPTURE.audio)).error, /takeOver: true/, "a program receives there");
+  await new Promise((resolve) => program.close(resolve));
+  wifi.redirect("audio", `127.0.0.2:${port}`, OPTIONS.audio);
+  assert.match((await call(...CAPTURE.audio)).error, /takeOver: true/, "the address is none of this computer");
+  wifi.redirect("audio", `127.0.0.1:${port}`, OPTIONS.audio);
+  assert.match((await call("c64_stream", { op: "start", stream: "audio", target: THIRD })).text, /where no program of this computer receives it/);
+}));
+
+for (const [stream, tool, args] of [
+  ["audio", "c64_sound", { op: "capture_samples", count: 384 }], ["video", "c64_graphics", { op: "capture_frame", count: 2 }],
+  ["video", "c64_graphics", { op: "record", durationMs: 1000 }], ["video", "c64_debug", { op: "profile_border", markers: [{ color: 2, name: "a" }], idleColor: 0, frames: 2 }],
+]) {
+  test(`cancelling ${args.op} while auto waits for the first wired packet ends the wired stream and gives the user's one back`, () => withDevice({ wiredArrives: false }, async ({ call, receivers }) => {
+    await call("c64_stream", { op: "start", stream, target: THIRD, interface: "ethernet" });
+    const abort = new AbortController();
+    const running = call(tool, args, { signal: abort.signal });
+    await until(() => receivers(stream).wired !== THIRD);
+    await pause(200);
+    abort.abort();
+    assert.match(JSON.stringify(await running), /cancel|abort/i);
+    assert.deepEqual(receivers(stream), { wired: THIRD, wifi: null });
+  }));
+}
+
+test("a note of a cancelled call is shown once, to its own session, and only while it holds", () => withDevice(WIFI_ONLY, async ({ call, wifi }) => {
+  const as = (session, run) => runHttpExchange({ headers: session ? { "mcp-session-id": session } : {} }, new EventEmitter(), run);
+  const cancelled = async (session) => {
+    wifi.startAnswer = (_stream, target) => (target === THIRD ? FAILED : "ok");
+    const abort = new AbortController();
+    const running = as(session, () => call("c64_sound", { op: "capture_samples", count: 60_000 }, { signal: abort.signal }));
+    await until(() => wifi.streams.audio && wifi.streams.audio.receiver !== THIRD);
+    abort.abort();
+    assert.match((await running).error, /cancel/i);
+    assert.equal(wifi.streams.audio, null);
+  };
+  const start = () => { wifi.startAnswer = () => "ok"; return as("a", () => call("c64_stream", { op: "start", stream: "audio", target: THIRD })); };
+  const capture = (session) => as(session, () => call(...CAPTURE.audio)).then((result) => (result.data.warnings ?? []).join(" "));
+  await start();
+  await cancelled("a");
+  assert.equal(await capture("b"), "");
+  assert.equal(await capture(undefined), "");
+  assert.match(await capture("a"), /could not be restarted toward 127\.0\.0\.1:19/);
+  assert.equal(await capture("a"), "", "it is shown once");
+  await start();
+  await cancelled("a");
+  assert.ok(!/could not/.test((await start()).text), "a start changes what the note says");
+  assert.ok(!/could not/.test(await capture("a")));
+  await cancelled("a");
+  assert.ok(!/could not/.test((await as("a", () => call("c64_stream", { op: "stop", stream: "audio" }))).text));
+  assert.equal(await capture("a"), "");
+  await start();
+  await cancelled(undefined);
+  assert.equal(await capture(undefined), "", "a client without a session cannot be told apart from another one");
+}));
+
+test("a capture that fails names the wired stream of another client that it ended", () => withDevice({ wiredArrives: false, wifi: false }, async ({ call, state }) => {
+  for (const link of ["auto", "ethernet"]) {
+    state.streams.audio = { active: true, target: OTHER, address: "127.0.0.2", packetsSent: 0 };
+    const { error } = await call("c64_sound", { op: "capture_samples", count: 384, interface: link });
+    assert.match(error, /went to 127\.0\.0\.2:9, which gets it no more/, link);
+  }
+}));
+
+test("[A:TOOL-766i] a call that is missing is asked once, and again after the device was away or got other firmware", async () => {
+  const mock = await startMockC64Server();
+  let away = false;
+  let version = "3.14";
+  const requests = [];
+  const proxy = http.createServer(async (request, response) => {
+    requests.push(request.url.replace(/\?.*/, ""));
+    if (away) return response.destroy();
+    if (request.url === "/v1/info") return response.setHeader("Content-Type", "application/json").end(JSON.stringify({ product: "Ultimate 64", firmware_version: version, errors: [] }));
+    const answer = await fetch(mock.baseUrl + request.url, { method: request.method });
+    response.writeHead(answer.status, { "Content-Type": answer.headers.get("content-type") ?? "application/json" }).end(Buffer.from(await answer.arrayBuffer()));
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const client = new C64Client(`http://127.0.0.1:${proxy.address().port}`);
+  const asked = async () => {
+    requests.length = 0;
+    for (let i = 0; i < 2; i += 1) { await client.captureFrames({ count: 1 }); await client.captureSamples({ count: 384 }); }
+    return ["/v1/streams", "/v1/machine:screenshot"].map((url) => requests.filter((each) => each === url).length);
+  };
+  try {
+    await client.info();
+    assert.deepEqual(await asked(), [1, 1]);
+    await client.info();
+    assert.deepEqual(await asked(), [0, 0]);
+    version = "3.15";
+    await client.info();
+    assert.deepEqual(await asked(), [1, 1]);
+    away = true;
+    await assert.rejects(() => client.info());
+    away = false;
+    await pause(3_100);
+    assert.deepEqual(await asked(), [1, 1]);
+  } finally {
+    proxy.closeAllConnections();
+    proxy.close();
+    await mock.close();
+  }
+});

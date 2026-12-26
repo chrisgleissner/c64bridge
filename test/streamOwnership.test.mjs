@@ -10,7 +10,7 @@ import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 const noop = () => {};
 const logger = { debug: noop, info: noop, warn: noop, error: noop };
 const WIFI_ONLY = { ethernet: false };
-const OTHER = "127.0.0.1:9";
+const OTHER = "127.0.0.2:9";
 const OPTIONS = { audio: { sampleRate: 48000, channelMode: "auto" }, video: { frameInterval: 1, palette: 0 } };
 const CAPTURE = { audio: ["c64_sound", { op: "capture_samples", count: 384 }], video: ["c64_graphics", { op: "capture_frame", count: 2 }] };
 
@@ -55,11 +55,11 @@ for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mon
     await call("c64_stream", { op: "start", stream, target: `127.0.0.1:${await closedPort()}` });
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const stopped = await call("c64_stream", { op: "stop", stream });
-    assert.match(stopped.text, /goes to 127\.0\.0\.1:9.*left running/);
+    assert.match(stopped.text, /goes to 127\.0\.0\.2:9.*left running/);
     assert.equal(wifi.streams[stream].receiver, OTHER);
     assert.ok(!log().includes(`stop_wifi ${stream}`));
     const second = await call("c64_stream", { op: "stop", stream, interface: "wifi" });
-    assert.match(second.text, /went to 127\.0\.0\.1:9/);
+    assert.match(second.text, /went to 127\.0\.0\.2:9/);
     assert.equal(wifi.streams[stream], null);
   }));
 
@@ -69,7 +69,7 @@ for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mon
     for (let i = 0; i < 200 && !wifi.streams[stream]; i += 1) await pause(2);
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const message = await failed;
-    assert.match(message, /Another client redirected the (video|audio) stream over Wi-Fi to 127\.0\.0\.1:9/);
+    assert.match(message, /Another client redirected the (video|audio) stream over Wi-Fi to 127\.0\.0\.2:9/);
     assert.ok(!/signal|firewall/.test(message), message);
     assert.equal(wifi.streams[stream].receiver, OTHER);
   }));
@@ -108,13 +108,13 @@ test("a stream that cannot be given back is named in the error", () => withDevic
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   wifi.startAnswer = () => ({ status: 500, text: "Out of memory" });
   const { error } = await call("c64_sound", { op: "capture_samples", count: 384, takeOver: true });
-  assert.match(error, /Out of memory.*stream could not be restarted toward 127\.0\.0\.1:9: .*Out of memory/);
+  assert.match(error, /Out of memory.*stream could not be restarted toward 127\.0\.0\.2:9: .*Out of memory/);
 }));
 
 test("a wired stream that another client redirected is not stopped, on firmware that lists its streams", () => withDevice({}, async ({ call, state }) => {
   await call("c64_stream", { op: "start", stream: "audio", target: `127.0.0.1:${await closedPort()}` });
   state.streams.audio.target = OTHER;
-  assert.match((await call("c64_stream", { op: "stop", stream: "audio" })).text, /over Ethernet goes to 127\.0\.0\.1:9.*left running/);
+  assert.match((await call("c64_stream", { op: "stop", stream: "audio" })).text, /over Ethernet goes to 127\.0\.0\.2:9.*left running/);
   assert.equal(state.streams.audio.active, true);
 }));
 
@@ -145,7 +145,7 @@ test("a one-shot capture, a recording and a start end a prepared session and giv
   await client.recordVideo({ durationMs: 200, fps: 10, stream: { takeOver: true } });
   assert.equal(wifi.streams.video.receiver, OTHER);
   await prepare();
-  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:19" })).error, /goes to 127\.0\.0\.1:9/);
+  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:19" })).error, /goes to 127\.0\.0\.2:9/);
   assert.equal(wifi.streams.video.receiver, OTHER);
 }));
 
@@ -246,7 +246,9 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
   for (let i = 0; i < 200 && !wifi.streams.video; i += 1) await pause(2);
   await pause(300);
   wifi.redirect("video", OTHER, OPTIONS.video);
-  assert.match((await recording).warnings.join(" "), /shorter than requested.*Another client redirected the video stream.*left running/);
+  const warnings = (await recording).warnings.join(" ");
+  assert.match(warnings, /shorter than requested/);
+  assert.match(warnings, /Another client redirected the video stream.*left running/);
   assert.equal(wifi.streams.video.receiver, OTHER);
 }));
 

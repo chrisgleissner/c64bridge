@@ -466,7 +466,7 @@ export const tools: ToolDefinition[] = [
             const client = ctx.client as ToolExecutionContext["client"] & {
               renderGreetingScreen?: (options: { message: string }) => Promise<{ success: boolean; details?: unknown }>;
               prepareVideoCapture?: (options?: { keepAliveMs?: number; count?: number }) => Promise<void>;
-              releaseVideoCapture?: () => Promise<void>;
+              releaseVideoCapture?: () => Promise<unknown>;
               captureFrames: (options?: { count?: number; reuseSession?: boolean; keepAliveMs?: number }) => Promise<{ frames: readonly CapturedFrame[] }>;
             };
             const timedStep = async <T>(name: string, fn: () => Promise<T> | T): Promise<T> => {

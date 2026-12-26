@@ -123,6 +123,15 @@ export function isTransportFailure(error: unknown): boolean {
   return typeof error.code === "string" && TRANSPORT_FAILURE_CODES.has(error.code);
 }
 
+const UNSENT_CODES = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "ENETDOWN", "ENOTFOUND", "EAI_AGAIN"]);
+
+/** True when the request never reached the device: it is held back here, or no connection came about. */
+export function isUnsentRequest(error: unknown): boolean {
+  if (error instanceof DeviceUnreachableError) return true;
+  if (!axios.isAxiosError(error) || error.response) return false;
+  return UNSENT_CODES.has(error.code ?? "") || (error.cause as Error | undefined)?.name === CONNECT_TIMEOUT_NAME;
+}
+
 /**
  * First-in first-out gate that lets one operation run at a time. The Ultimate
  * firmware serves REST requests on a single thread, so every request to one
@@ -151,11 +160,22 @@ export class RequestQueue {
   private tail: Promise<void> = Promise.resolve();
   private downUntil = 0;
   private downBaseUrl: string | undefined;
+  private firmware: string | undefined;
+  /** Calls that this firmware does not have, with its answer. They are not asked again until the device was away or has other firmware. */
+  readonly missingCalls = new Map<string, unknown>();
+
+  /** Notes the firmware version that the device reports. */
+  noteFirmware(version: unknown): void {
+    if (typeof version !== "string") return;
+    if (this.firmware !== undefined && this.firmware !== version) this.missingCalls.clear();
+    this.firmware = version;
+  }
 
   /** Mark the device down for the back-off period after a transport-level failure. */
   markDown(baseUrl?: string, backoffMs = DEVICE_DOWN_BACKOFF_MS): void {
     this.downUntil = Date.now() + backoffMs;
     this.downBaseUrl = baseUrl;
+    this.missingCalls.clear();
   }
 
   /** Clear the down state after a response or a successful probe. */

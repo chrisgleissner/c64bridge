@@ -59,7 +59,7 @@ import {
 } from "./device.js";
 import { captureConsecutiveViceFrames, FramesNotSteppedError } from "./testing/viceFrameCapture.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
-import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
+import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, isUnsentRequest, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
 import {
   analyzeStereoStream,
@@ -81,14 +81,19 @@ import type {
 } from "./vice/viceClient.js";
 import { holdJoystick, type JoystickHold } from "./vice/joystickHold.js";
 import { MAX_FILLED_SHARE } from "./audio/audioAssertion.js";
-import { streamRecords, withStreamLock } from "./streamTargets.js";
+import { currentMcpSession } from "./mcp/httpCancellation.js";
+import { forgetUserStream, streamRecords, withStreamLock } from "./streamTargets.js";
 import {
   WIFI_LOSS_HINT,
+  afterOwnStop,
   isMissingCall,
+  listBefore,
   listRunningStreams,
   lostStreamText,
   openStream,
+  restartUnlisted,
   settleStream,
+  stopOwnStream,
   stopStreamFor,
   streamFailure,
   streamFormat,
@@ -96,6 +101,7 @@ import {
   type OpenStreamRequest,
   type RunningStream,
   type StartResult,
+  type StartRunner,
   type StopOutcome,
   type StreamInterface,
   type StreamKind,
@@ -390,13 +396,16 @@ function isMissingEndpoint(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
 }
 
-type CaptureStreamHooks = Pick<OpenStreamRequest, "onAttempt" | "onSource" | "packetArrived" | "signal">;
+type CaptureStreamHooks = Pick<OpenStreamRequest, "onAttempt" | "onUnlisted" | "onSource" | "packetArrived" | "signal">;
 
 /** A stream that a capture on this host started. */
 interface CaptureStream {
   readonly link: StreamLink;
-  /** Stops the stream and starts again what it replaced. The notes go to the result; it does not throw. False: it still runs. */
-  readonly end: () => Promise<boolean>;
+  /**
+   * Stops the stream and starts again what it replaced, unless `restoreUser` is false and that is the stream of the user. What
+   * there is to say goes to the result. It returns the error of a stop that failed and does not throw.
+   */
+  readonly end: (restoreUser?: boolean) => Promise<unknown>;
   /** The error of a capture that failed, or a better one when the device sends the stream elsewhere or not at all. */
   readonly explain: (error: unknown) => Promise<unknown>;
 }
@@ -407,6 +416,8 @@ interface C64uVideoCaptureSession {
   readonly bindAddress: string;
   /** The running stream; set once the start succeeded. */
   capture: CaptureStream | null;
+  /** What the start has to say, for the first capture that uses the session. */
+  notes: StreamNote[];
   /** Frames being assembled; holds at most VIDEO_SESSION_MAX_PACKETS packets of incomplete frames. */
   readonly assembler: VideoFrameAssembler;
   /** The most recent complete frames, at most VIDEO_SESSION_MAX_FRAMES or what a waiter asked for. */
@@ -570,8 +581,10 @@ export class C64Client {
   private readonly greetingDd00Warmups = new Map<DeviceType, Promise<number>>();
   private readonly machineInputCapabilityProbes = new Map<DeviceType, Promise<NativeEndpointAvailability>>();
   private c64uVideoCaptureSession: C64uVideoCaptureSession | null = null;
-  /** What the end of a stream left to say; the next result of that stream shows it. */
+  /** Notes of the call that holds the lock of the stream. */
   private readonly streamNotes: Record<StreamKind, StreamNote[]> = { video: [], audio: [], debug: [] };
+  /** Problems that a cancelled call or a timer could not report. The next result of that stream in the same MCP session shows them. */
+  private laterNotes: Array<StreamNote & { readonly stream: StreamKind; readonly session: string }> = [];
   private readonly shutdown = new AbortController();
   /** VICE joyport device ids to restore when a joystick press ends. */
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
@@ -2284,14 +2297,15 @@ export class C64Client {
   }
 
   /** Starts a stream toward `target`. The result names the interface that carries it. */
-  async streamStart(stream: StreamKind, target: string, options: StreamOptions = {}): Promise<RunBasicResult & { readonly link?: StreamLink }> {
+  async streamStart(stream: StreamKind, target: string, options: StreamOptions = {}): Promise<RunBasicResult & { readonly link?: Omit<StreamLink, "notes"> & { readonly notes: readonly string[] } }> {
     try {
       const facade = await this.facadePromise;
-      return await withStreamLock(stream, async () => {
-        if (stream === "video") await this.stopC64uVideoCaptureSession();
+      return await this.withStreamNotes(stream, undefined, async () => {
+        if (stream === "video") await this.stopC64uVideoCaptureSession(false);
         const link = await this.openStreamLink(facade, stream, target, options, this.streamDefaults, {}, true);
-        return { success: true, link: { ...link, notes: [...link.notes, ...this.takeStreamNotes(stream)] } };
-      });
+        this.dropLaterNotes(stream);
+        return { success: true, link, warnings: undefined };
+      }).then(({ warnings, ...result }) => ({ ...result, link: { ...result.link, notes: warnings ?? [] } }));
     } catch (error) {
       if (error instanceof ToolValidationError) throw error;
       return { success: false, details: error instanceof ToolExecutionError && error.details ? error.details : this.normaliseError(error) };
@@ -2301,53 +2315,100 @@ export class C64Client {
   /**
    * Stops a stream. Without an interface it stops what this server started, else the stream over Ethernet. `outcomes` has one
    * entry for each interface that was tried; a stream that another client has redirected goes on. `stillRunning` names
-   * another stream of the same kind that goes on.
+   * another stream of the same kind that goes on. Firmware without the stream list gives neither.
    */
   async streamStop(stream: StreamKind, link?: StreamInterface): Promise<RunBasicResult & { readonly outcomes?: readonly StopOutcome[]; readonly stillRunning?: RunningStream; readonly warnings?: readonly string[] }> {
     try {
       const facade = await this.facadePromise;
-      return await withStreamLock(stream, async () => {
+      return await this.withStreamNotes(stream, undefined, async () => {
+        if (!(await listBefore(facade))) return this.stopUnlistedStream(facade, stream, link);
         if (stream === "video") this.closeC64uVideoCaptureSession();
-        await this.settle(facade, stream);
-        const started = streamRecords(stream).map((record) => record.interface);
+        const records = streamRecords(stream);
         const outcomes: StopOutcome[] = [];
-        for (const candidate of link ? [link] : started.length > 0 ? started : ["ethernet" as const]) outcomes.push(await stopStreamFor(facade, stream, candidate));
+        for (const candidate of link ? [link] : records.length > 0 ? records.map((record) => record.interface) : ["ethernet" as const]) {
+          const record = records.find((entry) => entry.interface === candidate);
+          const outcome = await stopStreamFor(facade, stream, candidate);
+          outcomes.push(outcome);
+          // The stream that the user wants to stop does not come back.
+          if (record && !record.user && !record.before?.user && outcome.result !== "failed") this.streamNotes[stream].push(...(await afterOwnStop(facade, record, outcome, this.resolvingStart)));
+        }
+        await this.settleOthers(facade, stream, outcomes);
         const running = link ? null : await listRunningStreams(facade).catch(() => null);
         const stillRunning = running?.find((entry) => entry.stream === stream && !outcomes.some((outcome) => outcome.interface === entry.interface));
         const failed = outcomes.find((outcome) => outcome.result === "failed");
-        const warnings = this.takeStreamNotes(stream);
+        this.dropLaterNotes(stream);
         return {
           success: !failed,
           ...(failed ? { details: failed.error instanceof Error ? this.normaliseError(failed.error) : failed.error } : {}),
-          outcomes, ...(stillRunning ? { stillRunning } : {}), ...(warnings.length > 0 ? { warnings } : {}),
+          outcomes, ...(stillRunning ? { stillRunning } : {}),
         };
       });
     } catch (error) {
+      if (error instanceof ToolValidationError) throw error;
       return { success: false, details: this.normaliseError(error) };
     }
   }
 
-  /** The notes about ended streams that no result has shown yet. */
-  takeStreamNotes(stream: StreamKind): string[] {
-    return this.streamNotes[stream].splice(0).map((note) => note.text);
-  }
-
-  /** Adds the notes about ended streams to a result, or the problems among them to the error of a call that was not cancelled. */
-  private async withStreamNotes<T extends { readonly warnings?: readonly string[] }>(stream: StreamKind, run: () => Promise<T>): Promise<T> {
-    try {
-      const result = await run();
-      const notes = this.takeStreamNotes(stream);
-      return notes.length > 0 ? { ...result, warnings: [...new Set([...(result.warnings ?? []), ...notes])] } : result;
-    } catch (error) {
-      if (error instanceof ToolValidationError || (error instanceof Error && error.name === "AbortError")) throw error;
-      throw withProblems(error, this.streamNotes[stream].splice(0));
+  /** Ends the streams of captures on the interfaces that a stop left out. */
+  private async settleOthers(facade: C64Facade, stream: StreamKind, done: readonly StopOutcome[]): Promise<void> {
+    for (const record of streamRecords(stream)) {
+      if (!record.user && !done.some((outcome) => outcome.interface === record.interface)) this.streamNotes[stream].push(...(await stopOwnStream(facade, record, this.resolvingStart)));
     }
   }
 
-  /** Ends the streams that captures left, and keeps what there is to say about it. */
+  private async stopUnlistedStream(facade: C64Facade, stream: StreamKind, link?: StreamInterface): Promise<RunBasicResult> {
+    if (link === "wifi") throw new ToolExecutionError("This firmware has no streams over Wi-Fi, so there is none to stop.");
+    if (stream === "video") await this.stopC64uVideoCaptureSession(false);
+    const result = await facade.streamStop(stream);
+    if (result.success) forgetUserStream(stream, "ethernet");
+    this.dropLaterNotes(stream);
+    return result;
+  }
+
+  /** Runs `task` alone on a stream. The notes about streams go to its result, and the problems among them to its error. */
+  private async withStreamNotes<T extends object>(stream: StreamKind, signal: AbortSignal | undefined, task: () => Promise<T>): Promise<T & { readonly warnings?: readonly string[] }> {
+    return withStreamLock(stream, async () => {
+      const notes = this.streamNotes[stream];
+      notes.length = 0;
+      try {
+        const result: T & { readonly warnings?: readonly string[] } = await task();
+        const warnings = [...new Set([...this.takeLaterNotes(stream), ...notes].map((note) => note.text).concat(result.warnings ?? []))];
+        return warnings.length > 0 ? { ...result, warnings } : result;
+      } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
+          this.keepForLater(stream, notes);
+          throw error;
+        }
+        throw withProblems(error, [...this.takeLaterNotes(stream), ...notes]);
+      }
+    }, signal);
+  }
+
+  private keepForLater(stream: StreamKind, notes: readonly StreamNote[]): void {
+    const session = currentMcpSession();
+    if (session !== null) this.laterNotes.push(...notes.filter((note) => note.problem).map((note) => ({ ...note, stream, session })));
+  }
+
+  private takeLaterNotes(stream: StreamKind): StreamNote[] {
+    const session = currentMcpSession();
+    const mine = this.laterNotes.filter((note) => note.stream === stream && note.session === session);
+    this.laterNotes = this.laterNotes.filter((note) => !mine.includes(note));
+    return mine;
+  }
+
+  /** A start or a stop by the user, or a repeated stop, changes what a note describes. */
+  private dropLaterNotes(stream: StreamKind, dropped: (note: StreamNote) => boolean = () => true): void {
+    this.laterNotes = this.laterNotes.filter((note) => note.stream !== stream || !dropped(note));
+  }
+
+  private readonly resolvingStart: StartRunner = (run, kind, target) => this.startStreamResolvingHost(run, kind, target);
+
+  /** Ends the streams that captures left. */
   private async settle(facade: C64Facade, stream: StreamKind): Promise<void> {
+    if (!streamRecords(stream).some((record) => !record.user)) return;
+    this.dropLaterNotes(stream, (note) => note.pendingStop === true);
     try {
-      this.streamNotes[stream].push(...(await settleStream(facade, stream, (run, kind, target) => this.startStreamResolvingHost(run, kind, target), this.baseUrl)));
+      this.streamNotes[stream].push(...(await settleStream(facade, stream, this.resolvingStart)));
     } catch (error) {
       writeDiagnosticEvent("stream_settle_failed", { stream, error: this.normaliseError(error) });
     }
@@ -2358,8 +2419,8 @@ export class C64Client {
     this.shutdown.abort(new DOMException("The server is shutting down", "AbortError"));
     const facade = await this.facadePromise;
     await Promise.all((["video", "audio"] as const).map((stream) => withStreamLock(stream, async () => {
-      if (stream === "video") this.closeC64uVideoCaptureSession();
-      if (streamRecords(stream).some((record) => !record.user)) await this.settle(facade, stream);
+      if (stream === "video") await this.stopC64uVideoCaptureSession().catch(() => undefined);
+      await this.settle(facade, stream);
     })));
   }
 
@@ -2374,26 +2435,39 @@ export class C64Client {
     if (facade.type !== "c64u") {
       throw new Error("Reusable video capture is only available on C64 Ultimate");
     }
-    await withStreamLock("video", async () => {
+    await this.withStreamNotes("video", undefined, async () => {
       // A live session of this server is reused as it is, like in captureC64uVideoFrames: no listen window.
       const live = this.c64uVideoCaptureSession;
       if (!(live && this.canReuseSession(live, facade, options?.stream))) {
-        if (options?.count === 1 && "frame" in (await this.takeScreenshot(facade))) return;
+        if (options?.count === 1 && "frame" in (await this.takeScreenshot(facade))) return {};
         // A stream that already runs is captured passively later; no session is needed and the device stays untouched.
         const running = await this.listenForRunningVideoStream(facade, options?.stream);
         if (running) {
           running.listener.close();
-          return;
+          return {};
         }
         this.assertStreamStartAllowed("video");
       }
-      await this.ensureC64uVideoCaptureSession(facade, options?.stream);
+      const session = await this.ensureC64uVideoCaptureSession(facade, options?.stream);
+      session.notes.push(...this.streamNotes.video.splice(0));
       this.scheduleC64uVideoCaptureStop(keepAliveMs);
+      return {};
     });
   }
 
-  async releaseVideoCapture(): Promise<void> {
-    await withStreamLock("video", () => this.stopC64uVideoCaptureSession());
+  /** Ends the session of a capture. Returns what there is to say about it; the next result shows the problems if nobody reads them. */
+  async releaseVideoCapture(): Promise<readonly string[]> {
+    return withStreamLock("video", async () => {
+      const notes = this.streamNotes.video;
+      notes.length = 0;
+      await this.stopC64uVideoCaptureSession().finally(() => this.keepForLater("video", notes));
+      return [...new Set(notes.map((note) => note.text))];
+    });
+  }
+
+  /** The notes of releaseVideoCapture were shown. */
+  dropReleaseNotes(): void {
+    this.takeLaterNotes("video");
   }
 
   /**
@@ -2415,13 +2489,13 @@ export class C64Client {
       if (facade.type !== "c64u") {
         throw new Error("Video frame capture is only available on C64U/U64 and VICE; U2 has no video stream");
       }
-      return this.withStreamNotes("video", () => this.captureC64uVideoFrames(facade, requestedCount, {
+      return this.captureC64uVideoFrames(facade, requestedCount, {
         reuseSession: options?.reuseSession === true,
         keepAliveMs: Math.max(0, Math.trunc(options?.keepAliveMs ?? 0)),
         sequence: options?.sequence === true,
         stream: options?.stream,
         signal: this.captureSignal(options?.signal),
-      }));
+      });
     });
   }
 
@@ -2623,50 +2697,57 @@ export class C64Client {
     options: { readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly sequence?: boolean; readonly stream?: StreamOptions; readonly signal?: AbortSignal } = {},
   ): Promise<FrameCaptureResult> {
     const signal = options.signal ?? this.shutdown.signal;
-    return withStreamLock("video", async () => {
+    return this.withStreamNotes("video", signal, async () => {
       const liveSession = this.c64uVideoCaptureSession;
       const reusable = options.reuseSession === true && !!liveSession && this.canReuseSession(liveSession, facade, options.stream);
       let screenshotProblem: string | undefined;
+      let unreachable: unknown;
       if (!reusable) {
         // One picture needs no stream where the firmware takes screenshots. Whoever names an interface wants the stream.
         if (count === 1 && !options.sequence && (options.stream?.interface ?? "auto") === "auto") {
           const shot = await this.takeScreenshot(facade);
           if ("frame" in shot) return { backend: "c64u", frames: [shot.frame], source: "screenshot" };
           screenshotProblem = shot.problem;
+          unreachable = shot.unreachable;
         }
         // Listen first: a stream somebody already started is received without touching the device.
         const passive = await this.capturePassively(facade, count, options.stream, signal);
         if (passive) return passive;
         signal.throwIfAborted();
+        if (unreachable !== undefined) throw unreachable;
         // Starting a stream changes device state, so it needs the access a write operation needs.
         this.assertStreamStartAllowed("video", screenshotProblem);
       }
       if (options.reuseSession) {
         try {
           const session = await this.ensureC64uVideoCaptureSession(facade, options.stream, signal);
+          this.streamNotes.video.push(...session.notes.splice(0));
           const lostBefore = session.assembler.packedPacketsLost;
           const frames = await this.collectFramesFromC64uVideoCaptureSession(session, count, { fresh: true, signal });
           this.scheduleC64uVideoCaptureStop(options.keepAliveMs ?? 0);
           const { link } = session.capture!;
-          const warnings = [...link.notes, ...videoLossWarnings(session.assembler.packedPacketsLost - lostBefore)];
+          const warnings = [...videoLossWarnings(session.assembler.packedPacketsLost - lostBefore)];
           return { backend: "c64u", frames, source: "started", interface: link.interface, format: link.format, ...(warnings.length > 0 ? { warnings } : {}) };
         } catch (error) {
           const reason = (await this.c64uVideoCaptureSession?.capture?.explain(error)) ?? error;
           // ensureSession cancelled the keepalive timer. A failed collection
           // must close that session rather than leaving its stream alive forever.
-          await this.stopC64uVideoCaptureSession();
+          try { await this.stopC64uVideoCaptureSession(); }
+          catch (cleanupError) {
+            writeDiagnosticEvent("video_capture_stop_failed", { error: this.normaliseError(cleanupError) });
+          }
           throw reason;
         }
       }
       // A one-shot stream replaces the reusable socket's target. Invalidate that
       // session first so the next reusable capture starts a live stream again.
-      await this.stopC64uVideoCaptureSession();
+      await this.stopC64uVideoCaptureSession(false);
       return this.captureC64uVideoFramesOnce(facade, count, options.stream, signal);
-    }, signal);
+    });
   }
 
   /** One picture from the screenshot call, or why there is none. A firmware without the call is no problem worth a word. */
-  private async takeScreenshot(facade: C64Facade): Promise<{ readonly frame: CapturedFrame } | { readonly problem?: string }> {
+  private async takeScreenshot(facade: C64Facade): Promise<{ readonly frame: CapturedFrame } | { readonly problem?: string; readonly unreachable?: unknown }> {
     if (!facade.screenshotRaw) return {};
     try {
       return { frame: screenshotFrame(await facade.screenshotRaw()) };
@@ -2674,7 +2755,7 @@ export class C64Client {
       if (isMissingCall(error)) return {};
       const problem = streamFailure(error).text;
       writeDiagnosticEvent("screenshot_failed", { error: this.normaliseError(error) });
-      return { problem };
+      return { problem, ...(isTransportFailure(error) || isUnsentRequest(error) ? { unreachable: error } : {}) };
     }
   }
 
@@ -2820,7 +2901,7 @@ export class C64Client {
     if (facade.type !== "c64u") throw new Error("Video recording is only available on C64 Ultimate and Ultimate 64");
     const options = { ...request, signal: this.captureSignal(request.signal) };
     options.signal.throwIfAborted();
-    return this.withStreamNotes("video", () => withStreamLock("video", async () => {
+    return this.withStreamNotes("video", options.signal, async () => {
       const found = await this.listenForRunningVideoStream(facade, options.stream);
       if (found) {
         try {
@@ -2835,7 +2916,7 @@ export class C64Client {
       // A cancel during the listen window must not start a stream.
       options.signal?.throwIfAborted();
       this.assertStreamStartAllowed("video");
-      await this.stopC64uVideoCaptureSession();
+      await this.stopC64uVideoCaptureSession(false);
       const { bindAddress, acceptsSource, addSource } = await this.resolveCaptureEndpoint(new URL(this.baseUrl).hostname);
       let port = 0;
       const listener = await VideoListener.open({
@@ -2853,7 +2934,7 @@ export class C64Client {
         options.signal?.throwIfAborted();
         capture = await this.startCaptureStream(facade, "video", `${bindAddress}:${port}`, options.stream, {
           onSource: addSource, packetArrived: () => listener.packetCount > 0, signal: options.signal,
-        });
+        }, { after: "recording" });
         recording = await this.recordFromListener(listener, options);
       } catch (error) {
         throw capture ? await capture.explain(error) : error;
@@ -2862,9 +2943,9 @@ export class C64Client {
         await capture?.end();
       }
       const { link } = capture;
-      const warnings = [...link.notes, ...(recording.warnings ?? []), ...videoLossWarnings(listener.packedPacketsLost)];
+      const warnings = [...(recording.warnings ?? []), ...videoLossWarnings(listener.packedPacketsLost)];
       return { ...recording, source: "started" as const, interface: link.interface, format: link.format, ...(warnings.length > 0 ? { warnings } : {}) };
-    }, options.signal));
+    });
   }
 
   /**
@@ -2984,41 +3065,58 @@ export class C64Client {
     hooks: CaptureStreamHooks = {},
     user = false,
   ): Promise<StreamLink> {
+    const notes = this.streamNotes[stream];
+    // A device that is off says so before the wait for a stop that is still due.
+    if (streamRecords(stream).some((record) => !record.user)) await listBefore(facade);
     await this.settle(facade, stream);
-    return openStream({
-      device: facade,
-      stream,
-      target,
-      options,
-      defaults,
-      user,
-      address: this.baseUrl,
-      keep: (notes) => this.streamNotes[stream].push(...notes),
-      start: (run, kind, to) => this.startStreamResolvingHost(run, kind, to),
-      ...hooks,
-    });
+    const link = await openStream({ device: facade, stream, target, options, defaults, user, keep: (kept) => notes.push(...kept), start: this.resolvingStart, ...hooks });
+    // The stream that the user started before is replaced by this one.
+    if (user) notes.splice(0, notes.length, ...notes.filter((note) => note.pendingStop));
+    notes.push(...link.notes);
+    return link;
   }
 
-  /** Starts a stream for a capture on this host. */
+  /** Starts a stream for a capture on this host. `session`: the stream of a session that did not start needs no stop. */
   private async startCaptureStream(
     facade: C64Facade,
     stream: "video" | "audio",
     target: string,
     options: StreamOptions | undefined,
     hooks: CaptureStreamHooks,
-    exact = false,
+    { exact = false, session = false, after = "capture" }: { readonly exact?: boolean; readonly session?: boolean; readonly after?: string } = {},
   ): Promise<CaptureStream> {
     // A capture takes every picture; leaving some out is for viewers of a running stream.
     const fixed: StreamOptions = stream === "video" ? { frameInterval: 1, palette: false } : exact ? { channelMode: "stereo", sampleRate: 48000 } : {};
-    const link = await this.openStreamLink(facade, stream, target, options, { ...this.streamDefaults, ...fixed }, hooks);
+    const endUnlisted = async (restoreUser = true): Promise<unknown> => {
+      let failure: unknown;
+      try { await this.ensureStreamSuccess(await facade.streamStop(stream), `stop ${stream} stream`); }
+      catch (error) {
+        failure = error;
+        writeDiagnosticEvent(`${stream}_capture_stop_failed`, { error: this.normaliseError(error) });
+        if (stream === "video" && !session) this.streamNotes.video.push({ text: `Video stream stop failed after the ${after}: ${error instanceof Error ? error.message : String(error)}` });
+      }
+      const notes = restoreUser ? await restartUnlisted(facade, stream, this.resolvingStart) : [];
+      if (!session) this.streamNotes[stream].push(...notes);
+      return failure;
+    };
+    let unlisted = false;
+    let link: StreamLink;
+    try {
+      link = await this.openStreamLink(facade, stream, target, options, { ...this.streamDefaults, ...fixed }, { ...hooks, onUnlisted: () => { unlisted = true; } });
+    } catch (error) {
+      if (unlisted && !session) await endUnlisted();
+      throw error;
+    }
     return {
       link,
-      end: async () => {
+      end: async (restoreUser) => {
+        if (link.unlisted) return endUnlisted(restoreUser);
         await this.settle(facade, stream);
-        return !streamRecords(stream).some((record) => !record.user && record.interface === link.interface);
+        return stream === "audio" && streamRecords(stream).some((record) => !record.user && record.interface === link.interface)
+          ? new ToolExecutionError("The sound was captured, but its stream still runs.") : undefined;
       },
       explain: async (error) => {
-        if (error instanceof ToolValidationError || (error instanceof Error && error.name === "AbortError") || hooks.signal?.aborted) return error;
+        if (link.unlisted || error instanceof ToolValidationError || (error instanceof Error && error.name === "AbortError") || hooks.signal?.aborted) return error;
         const reason = await lostStreamText(facade, stream, link.interface);
         return reason ? new ToolExecutionError(`The capture failed. ${reason}`, { cause: error }) : error;
       },
@@ -3084,7 +3182,7 @@ export class C64Client {
         };
         notify();
       });
-      const warnings = [...link.notes, ...videoLossWarnings(assembler.packedPacketsLost)];
+      const warnings = [...videoLossWarnings(assembler.packedPacketsLost)];
       return { backend: "c64u", frames: completed.slice(0, count), source: "started", interface: link.interface, format: link.format, ...(warnings.length > 0 ? { warnings } : {}) };
     } catch (error) {
       throw capture ? await capture.explain(error) : error;
@@ -3129,6 +3227,7 @@ export class C64Client {
       socket,
       bindAddress,
       capture: null,
+      notes: [],
       assembler: new VideoFrameAssembler(VIDEO_SESSION_MAX_PACKETS),
       frames: [],
       waiters: [],
@@ -3166,7 +3265,8 @@ export class C64Client {
     });
 
     try {
-      session.capture = await this.startCaptureStream(facade, "video", target, stream, { onSource: addSource, packetArrived: () => session.assembler.packetsSeen > 0, signal });
+      session.capture = await this.startCaptureStream(facade, "video", target, stream, { onSource: addSource, packetArrived: () => session.assembler.packetsSeen > 0, signal }, { session: true });
+      session.notes.push(...this.streamNotes.video.splice(0));
     } catch (error) {
       session.closed = true;
       socket.close();
@@ -3269,16 +3369,19 @@ export class C64Client {
         // The timer may have expired while another capture held the lock and
         // subsequently extended the session. Do not close its renewed stream.
         if (this.c64uVideoCaptureSession === session && session.stopTimer === timer) {
-          await this.stopC64uVideoCaptureSession();
+          this.streamNotes.video.length = 0;
+          await this.stopC64uVideoCaptureSession().finally(() => this.keepForLater("video", this.streamNotes.video));
         }
       }).catch(() => {});
     }, Math.max(0, keepAliveMs));
     session.stopTimer = timer;
   }
 
-  /** Ends the session and its stream. What the stream replaced runs again, and the next result says so. */
-  private async stopC64uVideoCaptureSession(): Promise<void> {
-    await this.closeC64uVideoCaptureSession()?.end();
+  /** Ends the session and its stream. What the stream replaced runs again, but not the stream of the user when `restoreUser` is false. */
+  private async stopC64uVideoCaptureSession(restoreUser = true): Promise<void> {
+    const session = this.c64uVideoCaptureSession;
+    const error = await this.closeC64uVideoCaptureSession()?.end(restoreUser);
+    if (error !== undefined && session?.capture?.link.unlisted) throw error;
   }
 
   /** Closes the session on this side and returns its stream, which still runs. */
@@ -3292,6 +3395,7 @@ export class C64Client {
       session.stopTimer = null;
     }
     session.socket.close();
+    this.streamNotes.video.push(...session.notes.splice(0).filter((note) => note.problem));
     this.rejectC64uVideoCaptureWaiters(session, new Error("Video capture session closed"));
     return session.capture;
   }
@@ -3363,7 +3467,7 @@ export class C64Client {
     // There is no passive audio capture: it always starts a stream, which needs write access.
     this.assertStreamStartAllowed("audio");
     const signal = this.captureSignal(options.signal);
-    return this.withStreamNotes("audio", () => withStreamLock("audio", () => this.captureC64uAudioSamplesOnce(facade, pairsAt, { ...options, signal }), signal));
+    return this.withStreamNotes("audio", signal, () => this.captureC64uAudioSamplesOnce(facade, pairsAt, { ...options, signal }));
   }
 
   /** `pairsAt` gives the number of stereo pairs to collect at 48000 or 24000 Hz; the interface decides which rate it is. */
@@ -3424,7 +3528,7 @@ export class C64Client {
 
     let capture: CaptureStream | undefined;
     let result: SampleCaptureResult | undefined;
-    let stopped = true;
+    let stopError: unknown;
     try {
       await this.bindCaptureSocket(socket, bindAddress);
       options.signal?.throwIfAborted();
@@ -3441,7 +3545,7 @@ export class C64Client {
         onSource: addSource,
         packetArrived: () => datagramSeen,
         signal: options.signal,
-      }, options.exact);
+      }, { exact: options.exact });
       const { link } = capture;
 
       await new Promise<void>((resolve, reject) => {
@@ -3492,7 +3596,7 @@ export class C64Client {
       }
       const loss = recorder?.loss;
       const baseRateHz = options.sampleRateHz ?? await this.getC64uAudioSampleRate(facade);
-      const notes = [...link.notes, ...(loss ? soundLossWarnings(loss) : [])];
+      const notes = [...(loss ? soundLossWarnings(loss) : [])];
       result = {
         backend: "c64u",
         channels: 2,
@@ -3513,9 +3617,9 @@ export class C64Client {
       socket.off("message", onMessage);
       // Also after a failed bind: the socket still holds a handle under Node.
       closeQuietly(socket);
-      if (capture) stopped = await capture.end();
+      stopError = await capture?.end();
     }
-    if (!stopped) throw new ToolExecutionError("The sound was captured, but its stream still runs.");
+    if (stopError !== undefined) throw stopError;
     return result;
   }
 

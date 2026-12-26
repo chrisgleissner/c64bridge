@@ -16,14 +16,15 @@ const REFUSED = { status: 503, text: "The WiFi stream hardware has not released 
 const OPTIONS = { audio: { sampleRate: 48000, channelMode: "auto" }, video: { frameInterval: 1, palette: 0 } };
 // Receivers: a stream that the user started here, one of another client, and one that the user asks for in the call.
 const OWN = "127.0.0.1:19";
-const OTHER = "127.0.0.1:9";
+const OTHER = "127.0.0.2:9";
 const NEW = "127.0.0.1:29";
 const CAPTURE = "the port of the capture";
 const NONE = null;
-const BACK = /was restarted toward 127\.0\.0\.1:(9|19)/;
-const LOST_BACK = /could not be restarted toward 127\.0\.0\.1:(9|19): .*not released/;
+const BACK = /was restarted toward 127\.0\.0\.[12]:(9|19)/;
+const LOST_BACK = /could not be restarted toward 127\.0\.0\.[12]:(9|19): .*not released/;
 const NOT_STOPPED = /could not be stopped: .*not released/;
-const NO_MORE = /went to 127\.0\.0\.1:9, which gets it no more/;
+const NOT_RUNNING = /could not be stopped: .*not released.* does not run until then/;
+const NO_MORE = /went to 127\.0\.0\.2:9, which gets it no more/;
 const FAILED = /not released/;
 const NO_ANSWER = /hang up|unreachable|no response/i;
 const OK = null;
@@ -50,8 +51,11 @@ const ROWS = [
   ["capture", "no packet", OWN, null, [OWN, /no packet arrives here/]],
   ["capture", "no packet", OTHER, null, [OTHER, /no packet arrives here/]],
   ["capture", "stop refused", NONE, [CAPTURE, NOT_STOPPED, NONE], [CAPTURE, NOT_STOPPED, NONE]],
-  ["capture", "stop refused", OWN, [CAPTURE, NOT_STOPPED, OWN], [CAPTURE, NOT_STOPPED, OWN]],
-  ["capture", "stop refused", OTHER, [CAPTURE, NOT_STOPPED, NONE], [CAPTURE, NOT_STOPPED, OTHER]],
+  ["capture", "stop refused", OWN, [OWN, BACK], [OWN, BACK]],
+  ["capture", "stop refused", OTHER, [CAPTURE, NOT_STOPPED, NONE], [OTHER, BACK]],
+  // A start over Wi-Fi ends the running stream before it is refused.
+  ["capture", "stop refused, give-back refused", OWN, [CAPTURE, NOT_RUNNING, OWN], [NONE, NOT_RUNNING, OWN]],
+  ["capture", "stop refused, give-back refused", OTHER, null, [NONE, NOT_RUNNING, OTHER]],
   ["capture", "*stop unanswered", NONE, [NONE, OK], [NONE, OK]],
   ["capture", "*stop unanswered", OWN, [OWN, BACK], [OWN, BACK]],
   ["capture", "*stop unanswered", OTHER, [NONE, NO_MORE], [OTHER, BACK]],
@@ -71,7 +75,7 @@ const ROWS = [
   // c64_stream start: the stream stays, also after the end of the server.
   ["start", "none", NONE, [NEW, OK, NEW], [NEW, OK, NEW]],
   ["start", "none", OWN, [NEW, OK, NEW], [NEW, OK, NEW]],
-  ["start", "none", OTHER, [NEW, NO_MORE, NEW], [NEW, /went to 127\.0\.0\.1:9 and was redirected here/, NEW]],
+  ["start", "none", OTHER, [NEW, NO_MORE, NEW], [NEW, /went to 127\.0\.0\.2:9 and was redirected here/, NEW]],
   ["start", "start refused", NONE, [NONE, FAILED], [NONE, FAILED]],
   ["start", "start refused, receiver not found", NONE, [NONE, /could not resolve/], null],
   ["start", "start refused, receiver not found", OWN, [OWN, /could not resolve/, OWN], null],
@@ -86,15 +90,48 @@ const ROWS = [
   // c64_stream stop with the interface.
   ["stop", "none", NONE, [NONE, /was not running/], [NONE, /was not running/]],
   ["stop", "none", OWN, [NONE, /to 127\.0\.0\.1:19 was stopped/], [NONE, /to 127\.0\.0\.1:19 was stopped/]],
-  ["stop", "none", OTHER, [NONE, /went to 127\.0\.0\.1:9 and was stopped/], [NONE, /went to 127\.0\.0\.1:9 and was stopped/]],
+  ["stop", "none", OTHER, [NONE, /went to 127\.0\.0\.2:9 and was stopped/], [NONE, /went to 127\.0\.0\.2:9 and was stopped/]],
   ["stop", "stop refused", OWN, [OWN, NOT_STOPPED, OWN], [OWN, NOT_STOPPED, OWN]],
   ["stop", "stop refused", OTHER, [OTHER, NOT_STOPPED], [OTHER, NOT_STOPPED]],
   ["stop", "*stop unanswered", OWN, [NONE, /to 127\.0\.0\.1:19 was stopped/], [NONE, /to 127\.0\.0\.1:19 was stopped/]],
-  ["stop", "taken before", OWN, [OTHER, /goes to 127\.0\.0\.1:9.*left running/], [OTHER, /goes to 127\.0\.0\.1:9.*left running/]],
+  ["stop", "taken before", OWN, [OTHER, /goes to 127\.0\.0\.2:9.*left running/], [OTHER, /goes to 127\.0\.0\.2:9.*left running/]],
 ];
 
-async function run(stream, link, action, fault, before, [runs, says, after = runs === CAPTURE ? NONE : runs]) {
-  const mock = await startMockC64Server({ wifiStreams: { ethernet: true, lateMs: fault === "start later than the wait" ? 5_500 : 500 } });
+// Firmware without the stream list, wired only. It behaves as the server did before it had streams over Wi-Fi.
+const OLD = [
+  ["capture", "none", NONE, [NONE, OK]],
+  ["capture", "none", OWN, [OWN, BACK]],
+  ["capture", "none", OTHER, [NONE, OK]],
+  ["capture", "start refused", NONE, [NONE, FAILED]],
+  ["capture", "start refused", OWN, [OWN, FAILED]],
+  ["capture", "start refused", OTHER, [NONE, FAILED]],
+  ["capture", "*start unanswered", NONE, [CAPTURE, NO_ANSWER, CAPTURE]],
+  ["capture", "*start unanswered", OWN, [CAPTURE, NO_ANSWER, CAPTURE]],
+  ["capture", "stop refused", NONE, [CAPTURE, FAILED, CAPTURE]],
+  ["capture", "stop refused", OWN, [OWN, FAILED]],
+  ["capture", "*stop unanswered", NONE, [NONE, NO_ANSWER]],
+  ["capture", "*stop unanswered", OWN, [NONE, NO_ANSWER]],
+  ["capture", "give-back refused", OWN, [NONE, LOST_BACK]],
+  ["capture", "cancelled", NONE, [NONE, /cancel/i]],
+  ["capture", "cancelled", OWN, [OWN, /cancel/i]],
+  ["capture", "server ends", NONE, [NONE, /shutting down|cancel/i]],
+  ["capture", "server ends", OWN, [OWN, /shutting down|cancel/i]],
+  ["start", "none", NONE, [NEW, OK]],
+  ["start", "none", OWN, [NEW, OK]],
+  ["start", "none", OTHER, [NEW, OK]],
+  ["start", "start refused", NONE, [NONE, FAILED]],
+  ["start", "start refused", OWN, [OWN, FAILED]],
+  ["start", "*start unanswered", OWN, [NEW, NO_ANSWER]],
+  ["stop", "none", NONE, [NONE, /stop requested/]],
+  ["stop", "none", OWN, [NONE, /stop requested/]],
+  ["stop", "none", OTHER, [NONE, /stop requested/]],
+  ["stop", "stop refused", OWN, [OWN, FAILED]],
+  ["stop", "*stop unanswered", OWN, [NONE, NO_ANSWER]],
+  ["stop", "taken before", OWN, [NONE, /stop requested/]],
+];
+
+async function run(stream, link, action, fault, before, [runs, says, after = runs === CAPTURE ? NONE : runs], listed = true) {
+  const mock = await startMockC64Server({ wifiStreams: { listed, ethernet: true, lateMs: fault === "start later than the wait" ? 5_500 : 500 } });
   const client = new C64Client(mock.baseUrl);
   const ctx = { client, rag: {}, logger, platform: { id: "c64u", features: [], limitedFeatures: [] }, setPlatform: noop };
   const { state } = mock;
@@ -124,7 +161,7 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
     };
     if (link === "wifi") wifi.startAnswer = answer; else wifi.wiredStartAnswer = answer;
     let stops = 0;
-    wifi.stopAnswer = () => (fault === "stop refused" ? REFUSED : fault === "stop unanswered" && (stops += 1) === 1 ? "none" : "ok");
+    wifi.stopAnswer = () => (fault.includes("stop refused") ? REFUSED : fault === "stop unanswered" && (stops += 1) === 1 ? "none" : "ok");
     if (fault.includes("packet")) wifi.drop = () => true;
     if (fault === "taken before") other();
 
@@ -136,7 +173,7 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
       stop: () => ["c64_stream", { op: "stop", stream }],
     }[action.split(" ")[0]]();
     const takeOver = before === OTHER && link === "wifi" && action !== "stop" && !action.includes("without");
-    const running = call(args[0], { ...args[1], interface: link, ...(takeOver ? { takeOver } : {}) }, { signal: abort.signal });
+    const running = call(args[0], { ...args[1], ...(listed ? { interface: link } : {}), ...(takeOver ? { takeOver } : {}) }, { signal: abort.signal });
     if (long) {
       await until(() => ![before, null].includes(receiver()));
       await pause(60);
@@ -146,6 +183,7 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
       if (fault.startsWith("server")) await client.endCaptures();
     }
     const said = await running;
+    const left = receiver();
     if (runs === CAPTURE) assert.ok(receiver() && ![OWN, OTHER].includes(receiver()), `${receiver()}: ${said}`);
     else assert.equal(receiver(), runs, said);
     if (says) assert.match(said, says);
@@ -154,13 +192,13 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
     if (fault === "start later than the wait") await until(() => receiver() !== OTHER);
     wifi.stopAnswer = () => "ok";
     wifi.startAnswer = wifi.wiredStartAnswer = () => "ok";
-    if (runs === NONE) {
+    if (runs === NONE && after === NONE && listed) {
       wifi.drop = () => false;
       await call(stream === "audio" ? "c64_sound" : "c64_graphics", { op: stream === "audio" ? "capture_samples" : "capture_frame", count: 2, interface: link });
       assert.equal(receiver(), NONE, "after a further capture");
     }
     await client.endCaptures();
-    assert.equal(receiver(), after, "after the end of the server");
+    assert.equal(receiver(), after === CAPTURE ? left : after, "after the end of the server");
     assert.deepEqual(streamRecords(stream).filter((record) => !record.user), [], "no record of a capture stays");
   } finally {
     await mock.close();
@@ -175,6 +213,135 @@ for (const [index, link] of ["ethernet", "wifi"].entries()) {
     for (const stream of slow ? ["audio"] : ["audio", "video"]) {
       test(`${stream} over ${link}, ${action}, fault: ${fault.replace("*", "")}, before: ${before === OWN ? "own" : before === OTHER ? "another client" : "nothing"}`,
         () => run(stream, link, action, fault.replace("*", ""), before, expected[index]));
+    }
+  }
+}
+
+for (const [action, fault, before, expected] of OLD) {
+  for (const stream of fault.startsWith("*") ? ["audio"] : ["audio", "video"]) {
+    test(`${stream} on older firmware, ${action}, fault: ${fault.replace("*", "")}, before: ${before === OWN ? "own" : before === OTHER ? "another client" : "nothing"}`,
+      () => run(stream, "ethernet", action, fault.replace("*", ""), before, expected, false));
+  }
+}
+
+const NO_CABLE = { ethernet: false };
+const NOTHING_ARRIVES = { wiredArrives: false };
+const FALLBACK = /No packet arrived over Ethernet within 1000 ms, so the stream was started over Wi-Fi/;
+// interface auto: device, action, fault, what ran before on Ethernet and Wi-Fi, what runs afterwards on both, and what the call says.
+const AUTO = [
+  [{}, "capture", "none", [NONE, NONE], [NONE, NONE], [OK]],
+  [{}, "capture", "none", [OWN, OTHER], [OWN, OTHER], [BACK]],
+  [{}, "capture", "cancelled", [OWN, NONE], [OWN, NONE], [/cancel|abort/i]],
+  [NO_CABLE, "capture", "none", [NONE, NONE], [NONE, NONE], [OK]],
+  [NO_CABLE, "capture", "none", [NONE, OWN], [NONE, OWN], [BACK]],
+  [NO_CABLE, "capture", "none", [NONE, OTHER], [NONE, OTHER], [/takeOver: true/]],
+  [NO_CABLE, "capture with takeOver", "none", [NONE, OTHER], [NONE, OTHER], [BACK]],
+  [NO_CABLE, "capture", "Wi-Fi start refused", [NONE, OWN], [NONE, OWN], [/Over Ethernet: .*link is down.*Over Wi-Fi: .*not released/]],
+  [NO_CABLE, "start", "none", [NONE, NONE], [NONE, NEW], [OK]],
+  [NO_CABLE, "start", "Wi-Fi start refused", [NONE, OWN], [NONE, OWN], [FAILED]],
+  [NOTHING_ARRIVES, "capture", "none", [NONE, NONE], [NONE, NONE], [FALLBACK]],
+  [NOTHING_ARRIVES, "capture", "none", [OWN, NONE], [OWN, NONE], [FALLBACK, BACK]],
+  [NOTHING_ARRIVES, "capture", "none", [OTHER, NONE], [NONE, NONE], [FALLBACK, NO_MORE]],
+  [NOTHING_ARRIVES, "capture", "none", [OWN, OTHER], [OWN, OTHER], [/takeOver: true/]],
+  [NOTHING_ARRIVES, "capture", "none", [OTHER, OTHER], [NONE, OTHER], [/takeOver: true/, NO_MORE]],
+  [NOTHING_ARRIVES, "capture", "Wi-Fi start refused", [OTHER, NONE], [NONE, NONE], [FAILED, NO_MORE]],
+  [NOTHING_ARRIVES, "capture", "wired stop refused", [NONE, NONE], [CAPTURE, NONE], [FALLBACK, NOT_STOPPED]],
+  [NOTHING_ARRIVES, "capture", "wired stop refused", [OWN, NONE], [OWN, NONE], [FALLBACK, BACK]],
+  [NOTHING_ARRIVES, "capture", "cancelled", [NONE, NONE], [NONE, NONE], [/cancel|abort/i]],
+  [NOTHING_ARRIVES, "capture", "cancelled", [OWN, NONE], [OWN, NONE], [/cancel|abort/i]],
+  [NOTHING_ARRIVES, "capture", "cancelled", [OTHER, OTHER], [NONE, OTHER], [/cancel|abort/i]],
+  [NOTHING_ARRIVES, "capture", "server ends", [OWN, NONE], [OWN, NONE], [/cancel|abort|shutting down/i]],
+  [{}, "start", "none", [OWN, OWN], [NEW, OWN], [OK]],
+  [{}, "stop", "none", [OWN, OWN], [NONE, NONE], [/over Ethernet to \S+ was stopped.*over Wi-Fi to \S+ was stopped/]],
+  [{}, "stop", "none", [OWN, OTHER], [NONE, OTHER], [/over Ethernet to \S+ was stopped.*over Wi-Fi toward 127\.0\.0\.2:9 still runs/]],
+];
+
+/** A client of a mock device, with a tool call that returns every text of its result. */
+async function withClient(wifiStreams, body) {
+  const mock = await startMockC64Server({ wifiStreams });
+  const client = new C64Client(mock.baseUrl);
+  const ctx = { client, rag: {}, logger, platform: { id: "c64u", features: [], limitedFeatures: [] }, setPlatform: noop };
+  const call = async (tool, args, more = {}) => {
+    const result = await toolRegistry.invoke(tool, args, { ...ctx, ...more });
+    return [...result.content.map((part) => part.text ?? ""), ...(result.structuredContent?.data?.warnings ?? [])].join(" ");
+  };
+  try {
+    await body({ mock, client, call, state: mock.state, wifi: mock.state.wifiStreams });
+  } finally {
+    await mock.close().catch(noop);
+    for (const name of ["video", "audio", "debug"]) for (const each of ["ethernet", "wifi"]) forgetUserStream(name, each);
+  }
+}
+
+const CALLS = {
+  audio: { capture: ["c64_sound", { op: "capture_samples", count: 384 }] },
+  video: { capture: ["c64_graphics", { op: "capture_frame", count: 2 }] },
+};
+for (const stream of ["audio", "video"]) {
+  CALLS[stream].start = ["c64_stream", { op: "start", stream, target: NEW }];
+  CALLS[stream].stop = ["c64_stream", { op: "stop", stream }];
+}
+
+for (const [device, action, fault, before, runs, says] of AUTO) {
+  const names = { [NONE]: "nothing", [OWN]: "own", [OTHER]: "another client" };
+  for (const stream of ["audio", "video"]) {
+    test(`${stream} with interface auto, ${device.ethernet === false ? "no cable" : device.wiredArrives === false ? "no wired packet arrives" : "cable"}, ${action}, fault: ${fault}, before: ${before.map((each) => names[each]).join(" and ")}`,
+      () => withClient({ ethernet: true, ...device }, async ({ client, call, state, wifi }) => {
+        const receivers = () => [state.streams[stream]?.active ? state.streams[stream].target : null, wifi.streams[stream]?.receiver ?? null];
+        for (const [index, link] of ["ethernet", "wifi"].entries()) {
+          if (before[index] === OWN) await call("c64_stream", { op: "start", stream, target: OWN, interface: link });
+          if (before[index] === OTHER && link === "wifi") wifi.redirect(stream, OTHER, OPTIONS[stream]);
+          if (before[index] === OTHER && link === "ethernet") state.streams[stream] = { active: true, target: OTHER, address: "127.0.0.2", packetsSent: 0 };
+        }
+        assert.deepEqual(receivers(), before);
+        if (fault === "Wi-Fi start refused") wifi.startAnswer = (_stream, target) => (target === before[1] ? "ok" : REFUSED);
+        if (fault === "wired stop refused") wifi.stopAnswer = (_stream, link) => (link === "ethernet" ? REFUSED : "ok");
+        const [tool, args] = CALLS[stream][action.split(" ")[0]];
+        const abort = new AbortController();
+        const ends = ["cancelled", "server ends"].includes(fault);
+        const count = ends ? { count: stream === "audio" ? 60_000 : 32 } : {};
+        const running = call(tool, { ...args, ...count, ...(action.includes("takeOver") ? { takeOver: true } : {}) }, { signal: abort.signal });
+        if (ends) {
+          await until(() => ![null, before[0]].includes(receivers()[0]));
+          await pause(150);
+          if (fault === "cancelled") abort.abort(); else await client.endCaptures();
+        }
+        const said = await running;
+        const now = receivers();
+        if (runs[0] === CAPTURE) assert.ok(now[0] && ![OWN, OTHER].includes(now[0]), said);
+        assert.deepEqual(now.slice(runs[0] === CAPTURE ? 1 : 0), runs.slice(runs[0] === CAPTURE ? 1 : 0), said);
+        for (const pattern of says) {
+          if (pattern) assert.match(said, pattern);
+          else assert.ok(!/could not|redirected|restarted|no more|left running/.test(said), said);
+        }
+        wifi.stopAnswer = () => "ok";
+        await client.endCaptures();
+        assert.deepEqual(receivers(), runs.map((each) => (each === CAPTURE ? NONE : each)), "after the end of the server");
+      }));
+  }
+}
+
+// A device that is off: each call fails at once with the error of the connection, and what is known about streams stays.
+for (const listed of [true, false]) {
+  for (const stream of ["audio", "video"]) {
+    for (const action of ["capture", "start", "stop"]) {
+      for (const before of [NONE, OWN]) {
+        test(`[A:TOOL-766j] ${stream} on an unreachable device with ${listed ? "current" : "older"} firmware, ${action}, before: ${before ? "own" : "nothing"}`, () => withClient({ ethernet: true, listed }, async ({ mock, call, client }) => {
+          if (before) await call("c64_stream", { op: "start", stream, target: OWN });
+          else await call("c64_stream", { op: "stop", stream });
+          await client.facadePromise;
+          await mock.close();
+          const records = JSON.stringify(streamRecords(stream));
+          for (const expected of [/ECONN|hang up/, /unreachable/]) {
+            const at = performance.now();
+            const said = await call(...CALLS[stream][action]);
+            assert.ok(performance.now() - at < 1_000, `${Math.round(performance.now() - at)} ms`);
+            assert.match(said, expected);
+            assert.ok(!/not known|tries it again|restarted|may run/.test(said), said);
+          }
+          assert.equal(JSON.stringify(streamRecords(stream)), records);
+        }));
+      }
     }
   }
 }

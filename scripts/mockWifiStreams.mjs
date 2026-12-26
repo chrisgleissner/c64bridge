@@ -201,11 +201,11 @@ const NO_BLOCK = "The FPGA has no WiFi stream block";
 /**
  * Behaviour of the device; a test changes the fields while the mock runs.
  * ethernet, wifi: the link is up and has an address. wiredArrives: false sends nothing over Ethernet, as to a host in another
- * network. fpga: the FPGA has the Wi-Fi block. drop(stream, number): true loses that packet. mangle(stream, packet): what is sent.
+ * network. listed: false makes it firmware without the stream list, Wi-Fi streams and screenshots. fpga: the FPGA has the Wi-Fi block. drop(stream, number): true loses that packet. mangle(stream, packet): what is sent.
  */
 export function createWifiState(options = {}) {
   return {
-    ethernet: true, wifi: true, wiredArrives: true, fpga: true, lines: PICTURE_LINES, screenshot: true,
+    ethernet: true, wifi: true, wiredArrives: true, listed: true, fpga: true, lines: PICTURE_LINES, screenshot: true,
     drop: () => false, mangle: (_stream, packet) => packet, streams: { video: null, audio: null },
     // What a start over Wi-Fi answers after the firmware stopped the running stream: "ok", an error {status, text}, "none" (it runs, the
     // answer is lost) or "late" (the answer is lost, and the running stream is replaced lateMs later).
@@ -345,6 +345,7 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
       const wifi = state.wifiStreams;
       if (!wifi) return false;
       const { pathname, searchParams } = new URL(url, "http://mock.local");
+      if (!wifi.listed && !(method === "PUT" && /:(start|stop)$/.test(pathname))) return false;
       if (method === "GET" && pathname === "/v1/streams") { sendJson(res, { streams: list(), errors: [] }); return true; }
       if (method === "GET" && pathname === "/v1/machine:screenshot") {
         const format = searchParams.get("format") ?? "png";

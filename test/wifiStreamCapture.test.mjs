@@ -271,26 +271,26 @@ test("c64_stream starts, lists and stops a Wi-Fi stream with its options", () =>
 }));
 
 test("stop without an interface names a stream of somebody else that runs on", () => withDevice({}, async ({ call, state }) => {
-  state.wifiStreams.streams.audio = { receiver: "127.0.0.1:9", sampleRate: 48000, channelMode: "auto" };
+  state.wifiStreams.streams.audio = { receiver: "127.0.0.2:9", sampleRate: 48000, channelMode: "auto" };
   const stopped = await call("c64_stream", { op: "stop", stream: "audio" });
-  assert.match(stopped.text, /audio stream over Wi-Fi toward 127\.0\.0\.1:9 still runs; interface "wifi" stops it/);
+  assert.match(stopped.text, /audio stream over Wi-Fi toward 127\.0\.0\.2:9 still runs; interface "wifi" stops it/);
   assert.equal((await call("c64_stream", { op: "stop", stream: "audio", interface: "wifi" })).error, null);
   assert.equal(state.wifiStreams.streams.audio, null);
 }));
 
 test("[A:TOOL-766c] a Wi-Fi stream of another receiver is kept, or taken over and given back", () => withDevice(WIFI_ONLY, async ({ call, client, state }) => {
   const port = await closedPort();
-  const other = { receiver: `127.0.0.1:${port}`, sampleRate: 24000, channelMode: "mono" };
+  const other = { receiver: `127.0.0.2:${port}`, sampleRate: 24000, channelMode: "mono" };
   state.wifiStreams.streams.audio = { ...other };
   const refused = await call("c64_sound", { op: "capture_samples", count: 384 });
-  assert.match(refused.error, new RegExp(`goes to 127\\.0\\.0\\.1:${port}.*takeOver: true`));
+  assert.match(refused.error, new RegExp(`goes to 127\\.0\\.0\\.2:${port}.*takeOver: true`));
   assert.equal(state.wifiStreams.streams.audio.receiver, other.receiver);
   const taken = await call("c64_sound", { op: "capture_samples", count: 384, takeOver: true });
   assert.equal(taken.error, null, taken.error);
   assert.match(taken.data.warnings.join(" "), /was redirected here.*was restarted toward/);
   const now = state.wifiStreams.streams.audio;
   assert.deepEqual([now.receiver, now.sampleRate, now.channelMode], [other.receiver, 24000, "mono"]);
-  state.wifiStreams.streams.video = { receiver: `127.0.0.1:${port}`, frameInterval: 2, palette: 0 };
+  state.wifiStreams.streams.video = { receiver: `127.0.0.2:${port}`, frameInterval: 2, palette: 0 };
   await assert.rejects(() => client.captureFrames({ count: 2 }), /takeOver/);
 }));
 
@@ -308,15 +308,15 @@ test("a capture gives a stream that c64_stream started back, on its interface an
 }));
 
 test("the debug stream needs Ethernet, and both links down give both reasons", () => withDevice(WIFI_ONLY, async ({ call, state }) => {
-  assert.match((await call("c64_stream", { op: "start", stream: "debug", target: "127.0.0.1:9" })).error, /debug stream is sent over Ethernet only; connect an Ethernet cable/);
-  assert.match((await call("c64_stream", { op: "start", stream: "debug", target: "127.0.0.1:9", interface: "wifi" })).error, /debug stream is sent over Ethernet only/);
+  assert.match((await call("c64_stream", { op: "start", stream: "debug", target: "127.0.0.2:9" })).error, /debug stream is sent over Ethernet only; connect an Ethernet cable/);
+  assert.match((await call("c64_stream", { op: "start", stream: "debug", target: "127.0.0.2:9", interface: "wifi" })).error, /debug stream is sent over Ethernet only/);
   state.wifiStreams.wifi = false;
-  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:9" })).error, /Over Ethernet: Wired Ethernet link is down.*Over Wi-Fi: WiFi link is down/);
-  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:9", interface: "ethernet" })).error, /Connect an Ethernet cable/);
+  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.2:9" })).error, /Over Ethernet: Wired Ethernet link is down.*Over Wi-Fi: WiFi link is down/);
+  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.2:9", interface: "ethernet" })).error, /Connect an Ethernet cable/);
 }));
 
 test("firmware without Wi-Fi streams: a request for Wi-Fi names the firmware it needs", () => withDevice(false, async ({ call }) => {
-  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:9", interface: "wifi" })).error, /cannot stream over Wi-Fi: it needs firmware .*1541ultimate#1223/);
+  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.2:9", interface: "wifi" })).error, /cannot stream over Wi-Fi: it needs firmware .*1541ultimate#1223/);
   assert.match((await call("c64_stream", { op: "stop", stream: "video", interface: "wifi" })).error, /no streams over Wi-Fi/);
   assert.equal((await call("c64_stream", { op: "status", listenMs: 100 })).data.streams, undefined);
 }));

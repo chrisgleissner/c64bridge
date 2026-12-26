@@ -3,8 +3,11 @@
 // The device itself says whether Ethernet works. `PUT /v1/streams/<name>:start` answers 503 (500 before
 // firmware of GideonZ/1541ultimate#1223) "Wired Ethernet link is down or has no IP address" without a cable, and
 // 404 "Network Host Resolve Error" when the receiver does not answer on the wired port.
+import { createSocket } from "node:dgram";
 import { lookup } from "node:dns/promises";
-import { adoptOrphans, forgetUserStream, rememberStream, streamRecord, streamRecords, type StreamReceiver, type StreamRecord } from "./streamTargets.js";
+import { networkInterfaces } from "node:os";
+import { isTransportFailure, isUnsentRequest } from "./loggingHttpClient.js";
+import { forgetUserStream, rememberStream, streamRecord, streamRecords, type StreamReceiver, type StreamRecord } from "./streamTargets.js";
 import { ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 
 export type StreamKind = "video" | "audio" | "debug";
@@ -121,13 +124,17 @@ export interface StreamLink {
   readonly format: string;
   /** Rate of the sound that is sent, in Hz; the rate of a video or debug stream means nothing. */
   readonly sampleRate: StreamSampleRate;
-  readonly notes: readonly string[];
+  readonly notes: readonly StreamNote[];
+  /** The firmware has no stream list, so nothing is known about its streams. */
+  readonly unlisted?: true;
 }
 
 /** What the user should know about a stream. `problem`: something is not as it was. */
 export interface StreamNote {
   readonly text: string;
   readonly problem?: true;
+  /** It holds until the stop is repeated. */
+  readonly pendingStop?: true;
 }
 
 /** Runs a start toward `target` and repeats it once when the device could not resolve this host. */
@@ -153,11 +160,11 @@ export interface OpenStreamRequest {
   readonly defaults?: StreamOptions;
   /** The stream is asked for with c64_stream and runs until it is stopped. Otherwise it is one of a capture. */
   readonly user?: boolean;
-  /** Address of the device, for the records of captures. */
-  readonly address?: string;
-  /** Takes the notes that the error of a call has no room for: a refused argument or a cancellation. */
+  /** Takes the notes of a cancelled call, whose error has no room for them. */
   readonly keep?: (notes: readonly StreamNote[]) => void;
   readonly start: StartRunner;
+  /** Called before the start on firmware without the stream list. */
+  readonly onUnlisted?: () => void;
   /** Called before each start request. Packets that arrive afterwards have the format of that interface. */
   readonly onAttempt?: (link: StreamInterface, sampleRate: StreamSampleRate) => void;
   /** Called with the address that sends the packets. */
@@ -203,8 +210,8 @@ const reasonOf = (error: unknown): string => streamFailure(error).text;
 interface FailedStart {
   readonly failure: unknown;
   readonly thrown: boolean;
-  /** The device answered, so it did not do what was asked. */
-  readonly answered: boolean;
+  /** The device refused the start or never got it, so nothing changed. */
+  readonly noEffect: boolean;
 }
 
 const isIpv4 = (host: string): boolean => /^\d+(\.\d+){3}$/.test(host);
@@ -215,6 +222,24 @@ async function receiverOf(stream: StreamKind, target: string): Promise<string> {
   const address = isIpv4(host) ? host : await lookup(host, { family: 4 }).then((found) => found.address, () => host);
   return `${address}:${port}`;
 }
+
+/** Whether an address of this computer has nobody who receives there, as after a server process that was killed. */
+async function isAbandoned(receiver: string): Promise<boolean> {
+  const [host = "", port] = receiver.split(":");
+  if (!Object.values(networkInterfaces()).some((entries) => entries?.some((entry) => entry.address === host))) return false;
+  const socket = createSocket("udp4");
+  try {
+    return await new Promise<boolean>((resolve) => {
+      socket.once("error", () => resolve(false));
+      socket.bind({ port: Number(port), address: host, exclusive: true }, () => resolve(true));
+    });
+  } finally {
+    try { socket.close(); } catch { /* the bind failed */ }
+  }
+}
+
+const abandonedNote = (entry: RunningStream): StreamNote =>
+  ({ text: `The ${entry.stream} stream over ${INTERFACE_NAMES[entry.interface]} went to ${entry.receiver}, where no program of this computer receives it, and was replaced.` });
 
 export function redirectedText(entry: Pick<RunningStream, "stream" | "interface" | "receiver">): string {
   return `Another client redirected the ${entry.stream} stream over ${INTERFACE_NAMES[entry.interface]} to ${entry.receiver}.`;
@@ -236,47 +261,67 @@ const RECOVERY_MS = 5_000;
 const LATE_START_MS = 2_000;
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Nothing listens at the device or no route leads there. A request that is only held back here gets through later. */
+const isRefusedConnection = (error: unknown): boolean => isUnsentRequest(error) && (error as Error).name !== "DeviceUnreachableError";
+
+/** The running streams, or null when they are not known. Throws when the device does not answer, before anything was changed. */
+export async function listBefore(device: StreamDevice): Promise<RunningStream[] | null> {
+  try {
+    return await listRunningStreams(device);
+  } catch (error) {
+    if (isUnsentRequest(error) || isTransportFailure(error)) throw error;
+    return null;
+  }
+}
+
 /** The running streams, null when the firmware has no list, or undefined when the device does not answer. */
 async function listPatiently(device: StreamDevice): Promise<RunningStream[] | null | undefined> {
   for (const until = performance.now() + RECOVERY_MS; ; await delay(250)) {
     try {
       return await listRunningStreams(device);
-    } catch {
-      if (performance.now() >= until) return undefined;
+    } catch (error) {
+      if (performance.now() >= until || isRefusedConnection(error)) return undefined;
     }
   }
 }
 
-/** Starts what ran before a stream of this server. A stream that somebody started meanwhile stays. */
-async function giveBack(device: StreamDevice, record: StreamRecord, before: StreamReceiver, start: StartRunner): Promise<StreamNote[]> {
+/** Starts what ran before a stream of this server. A stream that somebody started meanwhile stays. `still`: our own could not be stopped. */
+async function giveBack(device: StreamDevice, record: StreamRecord, before: StreamReceiver, start: StartRunner, still = false): Promise<{ readonly back: boolean; readonly notes: StreamNote[] }> {
   const { stream, interface: link } = record;
-  const name = `The ${stream} stream${before.user ? " started with c64_stream" : ""}`;
-  const mine = (state: StreamRecord["state"]) => { if (before.user) rememberStream({ ...before, stream, interface: link, state, device: record.device }); };
+  const name = receiverName(stream, before);
+  const mine = (state: StreamRecord["state"]) => { if (before.user) rememberStream({ ...before, stream, interface: link, state }); };
   const running = await listRunningStreams(device).catch(() => null);
   const partner = SHARED[stream];
   const now = entryOf(running, stream, link) ?? (link === "ethernet" && partner ? entryOf(running, partner, link) : undefined);
   if (now && now.stream === stream && now.receiver === before.receiver) {
-    mine("running");
-    return [];
+    if (before.user) mine("running"); else forgetUserStream(stream, link);
+    return { back: true, notes: [] };
   }
-  if (now) return [{ problem: true, text: `${name} was not restarted toward ${before.target}, because the device now sends the ${now.stream} stream to ${now.receiver}.` }];
+  if (now && !(still && now.stream === stream && now.receiver === record.receiver)) {
+    return { back: false, notes: [{ problem: true, text: `${name} was not restarted toward ${before.target}, because the device now sends the ${now.stream} stream to ${now.receiver}.` }] };
+  }
   let reason = "no reason given";
   for (let left = 3; left > 0; left -= 1) {
     mine("starting");
-    const run = () => (link === "wifi" ? device.streamStartWifi!(stream as "video" | "audio", before.target, before.options)
-      : before.options.palette ? device.streamStart(stream, before.target, { palette: true }) : device.streamStart(stream, before.target));
+    const run = () => (link === "wifi" ? device.streamStartWifi!(stream as "video" | "audio", before.target, before.options) : startWired(device, stream, before));
     const failed = await attempt(start, stream, before.target, run);
-    if (!failed || (!failed.answered && entryOf(await listPatiently(device), stream, link)?.receiver === before.receiver)) {
-      mine("running");
-      return [{ text: `${name} was restarted toward ${before.target} after the capture.` }];
+    if (!failed || (!failed.noEffect && entryOf(await listPatiently(device), stream, link)?.receiver === before.receiver)) {
+      if (before.user) mine("running"); else forgetUserStream(stream, link);
+      return { back: true, notes: [{ text: `${name} was restarted toward ${before.target} after the capture.` }] };
     }
     reason = reasonOf(failed.failure);
-    if (!failed.answered) break;
+    if (!failed.noEffect) break;
     if (left > 1) await delay(200);
     else if (before.user) forgetUserStream(stream, link);
   }
-  return [{ problem: true, text: `${name} could not be restarted toward ${before.target}: ${reason}` }];
+  if (still) rememberStream({ ...record, state: "ended" });
+  return { back: false, notes: [{ problem: true, text: `${name} could not be restarted toward ${before.target}: ${reason}` }] };
 }
+
+const receiverName = (stream: StreamKind, receiver: StreamReceiver): string => `The ${stream} stream${receiver.user ? " started with c64_stream" : ""}`;
+
+const startWired = (device: StreamDevice, stream: StreamKind, to: Pick<StreamReceiver, "target" | "options">): Promise<StartResult> =>
+  (to.options.palette ? device.streamStart(stream, to.target, { palette: true }) : device.streamStart(stream, to.target));
 
 const directly: StartRunner = (run) => run();
 
@@ -292,6 +337,11 @@ async function endRecord(device: StreamDevice, record: StreamRecord): Promise<St
   const running = await listPatiently(device);
   const failed = (error: unknown) => ({ interface: link, result: "failed" as const, receiver: target, reason: reasonOf(error), error });
   if (running === undefined) return failed(new Error("the device does not answer"));
+  // Other firmware runs now, which cannot say what it sends.
+  if (running === null && !record.user) {
+    forgetUserStream(stream, link);
+    return { interface: link, result: "stopped", receiver: target, running: false };
+  }
   const entry = entryOf(running, stream, link);
   if (entry && entry.receiver !== receiver) {
     forgetUserStream(stream, link);
@@ -319,28 +369,33 @@ async function endRecord(device: StreamDevice, record: StreamRecord): Promise<St
 
 /** Ends a stream of a capture and starts again what it replaced. The record stays when the stop fails, so that the next use repeats it. */
 export async function stopOwnStream(device: StreamDevice, record: StreamRecord, start: StartRunner = directly): Promise<StreamNote[]> {
-  const { stream, before, orphan } = record;
-  const name = `The ${stream} stream over ${INTERFACE_NAMES[record.interface]}`;
-  const ended = await endRecord(device, record);
-  if (ended.result === "failed") return [{ problem: true, text: `${name} could not be stopped: ${ended.reason}. The next call that uses the stream tries it again.` }];
-  if (ended.result === "left") {
-    if (before?.receiver !== ended.receiver) return orphan ? [] : [{ text: `${redirectedText({ ...record, receiver: ended.receiver })} It was left running.` }];
-    if (before.user) rememberStream({ ...before, stream, interface: record.interface, state: "running", device: record.device });
-    return [];
-  }
-  const gone = ended.running === false;
-  const left: StreamNote[] = orphan && !gone ? [{ text: `${name} was left by a server process that was killed, and was stopped.` }] : [];
-  if (!before || (orphan && gone)) return left;
-  if (gone) return [{ problem: true, text: `${name} ended during the capture, so it was not restarted toward ${before.target}.` }];
-  return [...left, ...(await giveBack(device, record, before, start))];
+  return afterOwnStop(device, record, await endRecord(device, record), start);
 }
 
-/**
- * Ends every stream that a capture of this server left, on either interface. It runs when a capture ends, before each
- * further use of the stream, and at shutdown.
- */
-export async function settleStream(device: StreamDevice, stream: StreamKind, start: StartRunner = directly, address?: string): Promise<StreamNote[]> {
-  if (address) await adoptOrphans(address);
+/** Starts again what a stream of a capture replaced, and says what is not as it was. */
+export async function afterOwnStop(device: StreamDevice, record: StreamRecord, ended: StopOutcome, start: StartRunner = directly): Promise<StreamNote[]> {
+  const { stream, before } = record;
+  if (ended.result === "failed") {
+    // The start toward another receiver also ends this stream.
+    if (before && streamFailure(ended.error).status !== undefined) {
+      const { back, notes } = await giveBack(device, record, before, start, true);
+      if (back) return notes;
+    }
+    const waits = before ? ` ${receiverName(stream, before)} toward ${before.target} does not run until then.` : "";
+    return [{ problem: true, pendingStop: true, text: `The ${stream} stream over ${INTERFACE_NAMES[record.interface]} could not be stopped: ${ended.reason}. The next call that uses the stream tries it again.${waits}` }];
+  }
+  if (ended.result === "left") {
+    if (before?.receiver !== ended.receiver) return [{ text: `${redirectedText({ ...record, receiver: ended.receiver })} It was left running.` }];
+    if (before.user) rememberStream({ ...before, stream, interface: record.interface, state: "running" });
+    return [];
+  }
+  if (!before) return [];
+  if (ended.running === false) return [{ problem: true, text: `The ${stream} stream over ${INTERFACE_NAMES[record.interface]} ended during the capture, so it was not restarted toward ${before.target}.` }];
+  return (await giveBack(device, record, before, start)).notes;
+}
+
+/** Ends every stream that a capture of this server left, on either interface. It runs when a capture ends and at shutdown. */
+export async function settleStream(device: StreamDevice, stream: StreamKind, start: StartRunner = directly): Promise<StreamNote[]> {
   const notes: StreamNote[] = [];
   for (const record of streamRecords(stream)) if (!record.user) notes.push(...(await stopOwnStream(device, record, start)));
   return notes;
@@ -376,22 +431,22 @@ async function waitForPacket(request: OpenStreamRequest, timeoutMs: number): Pro
 /** Runs a start and returns null, or why it failed: the thrown error or the unsuccessful result. */
 async function attempt(start: StartRunner, stream: StreamKind, target: string, run: () => Promise<StartResult>): Promise<FailedStart | null> {
   // The error of the runner can differ from the one of the device.
-  let answered = true;
+  let noEffect = true;
   const watched = async () => {
     try {
       const result = await run();
-      answered = true;
+      noEffect = true;
       return result;
     } catch (error) {
-      answered = streamFailure(error).status !== undefined;
+      noEffect = streamFailure(error).status !== undefined || isUnsentRequest(error);
       throw error;
     }
   };
   try {
     const result = await start(watched, stream, target);
-    return result.success ? null : { failure: result.details ?? "no reason given", thrown: false, answered };
+    return result.success ? null : { failure: result.details ?? "no reason given", thrown: false, noEffect };
   } catch (error) {
-    return { failure: error, thrown: true, answered };
+    return { failure: error, thrown: true, noEffect };
   }
 }
 
@@ -412,20 +467,19 @@ interface Started {
 
 /** Writes the record of a stream and starts it. A start that fails leaves the device as it was before, as far as that is possible. */
 async function startRecorded(
-  request: OpenStreamRequest, link: StreamInterface, options: WifiStreamOptions, listed: readonly RunningStream[] | null, run: () => Promise<StartResult>,
+  request: OpenStreamRequest, link: StreamInterface, options: WifiStreamOptions, listed: readonly RunningStream[], run: () => Promise<StartResult>, abandoned = false,
 ): Promise<Started | { readonly failed: FailedStart; readonly notes: StreamNote[] }> {
   const { device, stream, target } = request;
   const prior = streamRecord(stream, link);
   const was = entryOf(listed, stream, link);
-  const own = prior && (!listed || was?.receiver === prior.receiver) ? prior : undefined;
+  const own = prior && was?.receiver === prior.receiver ? prior : undefined;
   // What a capture of this server replaced is still owed when its stop failed; its own receiver is gone.
-  // A stream of the user whose start had no answer comes back only when the device lists it.
-  const before: StreamReceiver | undefined = own ? (!own.user ? own.before : was || own.state === "running" ? own : undefined)
-    : was && link === "wifi" ? { target: was.receiver, receiver: was.receiver, options: wifiOptionsOf(was), user: false } : undefined;
+  const before: StreamReceiver | undefined = own ? (own.user ? own : own.before)
+    : was && link === "wifi" && !abandoned ? { target: was.receiver, receiver: was.receiver, options: wifiOptionsOf(was), user: false } : undefined;
   const replaced = before && { target: before.target, receiver: before.receiver, options: before.options, user: before.user };
   let record = rememberStream({
     stream, interface: link, target, receiver: await receiverOf(stream, target), options, user: request.user === true, state: "starting",
-    ...(replaced ? { before: replaced } : {}), ...(request.address ? { device: request.address } : {}),
+    ...(replaced ? { before: replaced } : {}),
   });
   request.onAttempt?.(link, options.sampleRate ?? 48000);
   const failed = await attempt(request.start, stream, target, run);
@@ -444,20 +498,20 @@ async function startRecorded(
     if (prior) rememberStream(prior);
     return [];
   };
+  if (failed.noEffect && isUnsentRequest(failed.failure)) return { failed, notes: keepPrior() };
   const undo = async (): Promise<StreamNote[]> => {
     let running = await listPatiently(device);
     if (running === undefined) {
       rememberStream({ ...record, user: false });
       return [{ problem: true, text: `It is not known whether the ${stream} stream over ${INTERFACE_NAMES[link]} runs, because the device does not answer. The next call that uses the stream ends it.` }];
     }
-    // Earlier firmware has no list. A capture stops the stream in any case; a stream for somebody else stays as the device has it.
-    if (running === null) return request.user ? (failed.answered ? keepPrior() : []) : stopOwnStream(device, record, request.start);
-    if (failed.answered) {
+    if (running === null) return keepPrior();
+    if (failed.noEffect) {
       const now = entryOf(running, stream, link);
       if (now?.receiver === was?.receiver) return keepPrior();
       forgetUserStream(stream, link);
       if (now) return [{ problem: true, text: redirectedText(now) }];
-      return before ? giveBack(device, record, before, request.start) : [];
+      return before ? (await giveBack(device, record, before, request.start)).notes : [];
     }
     record = rememberStream({ ...record, user: false });
     for (const until = performance.now() + LATE_START_MS; was && entryOf(running, stream, link)?.receiver === was.receiver && was.receiver !== record.receiver && performance.now() < until;) {
@@ -470,23 +524,25 @@ async function startRecorded(
     return stopOwnStream(device, record, request.start);
   };
   const notes = await undo();
-  if (was && !before && !failed.answered && entryOf(await listRunningStreams(device).catch(() => null), stream, link)?.receiver !== was.receiver) {
-    notes.push({ problem: true, text: goneText(was) });
+  if (was && link === "ethernet" && !before && !failed.noEffect && entryOf(await listRunningStreams(device).catch(() => null), stream, link)?.receiver !== was.receiver) {
+    notes.push(await goneNote(was));
   }
   return { failed, notes };
 }
 
 /** A wired stream of another client is not started again. */
-const goneText = (entry: RunningStream): string => `The ${entry.stream} stream over Ethernet went to ${entry.receiver}, which gets it no more.`;
+const goneNote = async (entry: RunningStream): Promise<StreamNote> => ((await isAbandoned(entry.receiver)) ? abandonedNote(entry)
+  : { problem: true, text: `The ${entry.stream} stream over Ethernet went to ${entry.receiver}, which gets it no more.` });
 
-const problemsOf = (notes: readonly StreamNote[]): string => notes.filter((note) => note.problem).map((note) => note.text).join(" ");
+const problemsOf = (notes: readonly StreamNote[]): string => [...new Set(notes.filter((note) => note.problem).map((note) => note.text))].join(" ");
 
 /** `error` with the problems in `notes` that it does not state yet. */
 export function withProblems(error: unknown, notes: readonly StreamNote[]): unknown {
   const text = problemsOf(notes.filter((note) => !(error instanceof Error) || !error.message.includes(note.text)));
   if (text === "" || !(error instanceof Error)) return error;
-  const known = error instanceof ToolExecutionError ? error.message : reasonOf(error);
+  const known = error instanceof ToolExecutionError || error instanceof ToolValidationError ? error.message : reasonOf(error);
   const message = `${known}${/[.!?]$/.test(known) ? "" : "."} ${text}`;
+  if (error instanceof ToolValidationError) return new ToolValidationError(message, { cause: error, path: error.path, details: error.details });
   return new ToolExecutionError(message, { cause: error, ...(error instanceof ToolExecutionError && error.details ? { details: { ...error.details, errors: [message] }, stated: ["errors"] } : {}) });
 }
 
@@ -514,7 +570,8 @@ export async function openStream(request: OpenStreamRequest): Promise<StreamLink
   }
 
   const palette = stream === "video" && (options.palette ?? defaults.palette) === true;
-  const listed = await listRunningStreams(device).catch(() => null);
+  const listed = await listBefore(device);
+  if (!listed) return openUnlisted(request, palette);
   const wasOurs = entryOf(listed, stream, "ethernet")?.receiver === streamRecord(stream, "ethernet")?.receiver;
   const started = await startRecorded(request, "ethernet", palette ? { palette } : {}, listed,
     () => (palette ? device.streamStart(stream, target, { palette }) : device.streamStart(stream, target)));
@@ -533,43 +590,80 @@ export async function openStream(request: OpenStreamRequest): Promise<StreamLink
       if (error instanceof WifiStreamsMissingError) {
         throw refusal(linkDown ? `Connect an Ethernet cable; streams over Wi-Fi need ${WIFI_STREAM_FIRMWARE}.` : undefined);
       }
-      if (error instanceof ToolValidationError || request.signal?.aborted) {
+      if (request.signal?.aborted) {
         request.keep?.(notes);
         throw error;
       }
+      if (error instanceof ToolValidationError) throw withProblems(error, notes);
       throw withProblems(new ToolExecutionError(`The ${stream} stream could not be started. Over Ethernet: ${text}. Over Wi-Fi: ${streamFailure(error).text}`, { cause: error }), notes);
     }
-    return { ...wifi, notes: [...notes.map((note) => note.text), ...wifi.notes] };
+    return { ...wifi, notes: [...notes, ...wifi.notes] };
   }
 
   const { entry } = started;
-  const endedBy = [stream, SHARED[stream]].flatMap((kind) => (kind ? entryOf(listed, kind, "ethernet") ?? [] : []))
+  const endedBy = await Promise.all([stream, SHARED[stream]].flatMap((kind) => (kind ? entryOf(listed, kind, "ethernet") ?? [] : []))
     .filter((other) => other.stream !== stream || (!wasOurs && other.receiver !== entry?.receiver))
-    .map((other) => (other.stream === stream
-      ? goneText(other)
-      : `The ${other.stream} stream to ${other.receiver} ended, because the wired video and debug streams share hardware.`));
-  // Only firmware with the list can have Wi-Fi streams. On other firmware the caller waits for its packets as long as it likes.
-  if (listed && choice === "auto" && stream !== "debug" && request.packetArrived && !(await waitForPacket(request, WIRED_FIRST_PACKET_MS))) {
-    const notes = await stopOwnStream(device, streamRecord(stream, "ethernet") ?? started.record, request.start);
-    let wifi: StreamLink;
+    .map(async (other): Promise<StreamNote> => (other.stream === stream
+      ? goneNote(other)
+      : { problem: true, text: `The ${other.stream} stream to ${other.receiver} ended, because the wired video and debug streams share hardware.` })));
+  if (choice === "auto" && stream !== "debug" && request.packetArrived) {
+    const endWired = async () => [...endedBy, ...(await stopOwnStream(device, streamRecord(stream, "ethernet") ?? started.record, request.start))];
+    let arrives = false;
     try {
-      wifi = await openWifiStream(request, "check the firewall of this computer, which gets no packet over Ethernet");
+      arrives = await waitForPacket(request, WIRED_FIRST_PACKET_MS);
     } catch (error) {
-      if (error instanceof ToolValidationError || request.signal?.aborted) {
-        request.keep?.(notes);
-        throw error;
-      }
-      throw withProblems(new ToolExecutionError(`The ${stream} stream runs over Ethernet, but no packet arrives here. Check the firewall of this computer and the network route. Over Wi-Fi: ${streamFailure(error).text}`, { cause: error }), notes);
+      request.keep?.(await endWired());
+      throw error;
     }
-    return { ...wifi, notes: [`No packet arrived over Ethernet within ${WIRED_FIRST_PACKET_MS} ms, so the stream was started over Wi-Fi.`, ...endedBy, ...notes.map((note) => note.text), ...wifi.notes] };
+    if (!arrives) return openWifiInstead(request, await endWired());
   }
   const unused = (["channelMode", "sampleRate", "frameInterval"] as const).filter((name) => options[name] !== undefined);
   return {
     interface: "ethernet",
     format: streamFormat(stream, "ethernet"),
     sampleRate: 48000,
-    notes: [...endedBy, ...(unused.length > 0 ? [`The stream runs over Ethernet, where ${unused.join(" and ")} ${unused.length > 1 ? "have" : "has"} no effect; interface "wifi" uses ${unused.length > 1 ? "them" : "it"}.`] : [])],
+    notes: [...endedBy, ...(unused.length > 0 ? [{ text: `The stream runs over Ethernet, where ${unused.join(" and ")} ${unused.length > 1 ? "have" : "has"} no effect; interface "wifi" uses ${unused.length > 1 ? "them" : "it"}.` }] : [])],
   };
+}
+
+/** Starts the stream over Wi-Fi after a wired one that brought nothing. `notes` says what became of the wired one. */
+async function openWifiInstead(request: OpenStreamRequest, notes: readonly StreamNote[]): Promise<StreamLink> {
+  const { stream } = request;
+  let wifi: StreamLink;
+  try {
+    wifi = await openWifiStream(request, "check the firewall of this computer, which gets no packet over Ethernet");
+  } catch (error) {
+    if (request.signal?.aborted) {
+      request.keep?.(notes);
+      throw error;
+    }
+    if (error instanceof ToolValidationError) throw withProblems(error, notes);
+    throw withProblems(new ToolExecutionError(`The ${stream} stream runs over Ethernet, but no packet arrives here. Check the firewall of this computer and the network route. Over Wi-Fi: ${streamFailure(error).text}`, { cause: error }), notes);
+  }
+  return { ...wifi, notes: [{ text: `No packet arrived over Ethernet within ${WIRED_FIRST_PACKET_MS} ms, so the stream was started over Wi-Fi.` }, ...notes, ...wifi.notes] };
+}
+
+/** Starts a wired stream on firmware without the stream list. Only what c64_stream started is remembered, to restart it after a capture. */
+async function openUnlisted(request: OpenStreamRequest, palette: boolean): Promise<StreamLink> {
+  const { device, stream, target } = request;
+  const options: WifiStreamOptions = palette ? { palette } : {};
+  request.onUnlisted?.();
+  request.onAttempt?.("ethernet", 48000);
+  const failed = await attempt(request.start, stream, target, () => startWired(device, stream, { target, options }));
+  if (failed) throw startError(stream, failed);
+  if (request.user) rememberStream({ stream, interface: "ethernet", target, receiver: await receiverOf(stream, target), options, user: true, state: "running" });
+  return { interface: "ethernet", format: streamFormat(stream, "ethernet"), sampleRate: 48000, notes: [], unlisted: true };
+}
+
+/** Restarts the wired stream that c64_stream started, after a capture on firmware without the stream list. */
+export async function restartUnlisted(device: StreamDevice, stream: StreamKind, start: StartRunner): Promise<StreamNote[]> {
+  const user = streamRecord(stream, "ethernet");
+  if (!user?.user) return [];
+  const failed = await attempt(start, stream, user.target, () => startWired(device, stream, user));
+  const name = receiverName(stream, user);
+  if (!failed) return [{ text: `${name} was restarted toward ${user.target} after the capture.` }];
+  const error = startError(stream, failed);
+  return [{ text: `${name} could not be restarted toward ${user.target}: ${error instanceof Error ? error.message : String(error)}` }];
 }
 
 /** The firmware or the FPGA image has no Wi-Fi streams. */
@@ -586,7 +680,8 @@ async function openWifiStream(request: OpenStreamRequest, instead = "use interfa
   const listed = entryOf(running, stream, "wifi");
   const own = streamRecord(stream, "wifi");
   const foreign = listed && listed.receiver !== own?.receiver && listed.receiver !== await receiverOf(stream, target) ? listed : undefined;
-  if (foreign && options.takeOver !== true) {
+  const abandoned = foreign !== undefined && await isAbandoned(foreign.receiver);
+  if (foreign && !abandoned && options.takeOver !== true) {
     throw new ToolValidationError(
       `The ${stream} stream over Wi-Fi goes to ${foreign.receiver}, and the device serves one receiver over Wi-Fi. `
         + `Repeat the call with takeOver: true to redirect it, or ${instead}.`,
@@ -598,7 +693,7 @@ async function openWifiStream(request: OpenStreamRequest, instead = "use interfa
   const sent: WifiStreamOptions = stream === "audio"
     ? { channelMode: pick("channelMode"), sampleRate: pick("sampleRate") }
     : { frameInterval: pick("frameInterval"), palette: pick("palette") };
-  const started = await startRecorded(request, "wifi", sent, running, () => device.streamStartWifi!(stream, target, sent));
+  const started = await startRecorded(request, "wifi", sent, running, () => device.streamStartWifi!(stream, target, sent), abandoned);
   if ("failed" in started) {
     if (isMissingCall(started.failed.failure)) throw missing();
     throw withProblems(startError(stream, started.failed), started.notes);
@@ -621,7 +716,7 @@ async function openWifiStream(request: OpenStreamRequest, instead = "use interfa
     interface: "wifi",
     format: streamFormat(stream, "wifi", sent),
     sampleRate: sent.sampleRate ?? 48000,
-    notes: taken ? [`The ${stream} stream over Wi-Fi went to ${taken} and was redirected here.`] : [],
+    notes: abandoned ? [abandonedNote(foreign)] : taken ? [{ text: `The ${stream} stream over Wi-Fi went to ${taken} and was redirected here.` }] : [],
   };
 }
 

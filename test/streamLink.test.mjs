@@ -76,7 +76,7 @@ test("auto goes to Wi-Fi when the wired stream starts but no packet arrives, and
   const link = await open(dev, { onAttempt: (name) => { wifi = name === "wifi"; }, packetArrived: () => wifi });
   assert.equal(link.interface, "wifi");
   assert.equal(streamRecord("video", "ethernet"), undefined);
-  assert.match(link.notes[0], /No packet arrived over Ethernet/);
+  assert.match(link.notes[0].text, /No packet arrived over Ethernet/);
   assert.deepEqual(dev.calls.map((call) => call.split(" ")[0]), ["start", "stop", "start_wifi"]);
 });
 
@@ -95,8 +95,15 @@ test("firmware without the stream list is not waited for and gets no Wi-Fi reque
 });
 
 test("without a cable, firmware without Wi-Fi streams gives one error with both ways out", async () => {
-  for (const options of [{ old: true }, { list: httpError(404) }, { wifi: httpError(501, "The FPGA has no WiFi stream block") }]) {
-    await assert.rejects(() => open(device({ ...options, wired: httpError(503, LINK_DOWN) })), /Ethernet link is down.*Connect an Ethernet cable; streams over Wi-Fi need firmware .*1541ultimate#1223/);
+  await assert.rejects(() => open(device({ wifi: httpError(501, "The FPGA has no WiFi stream block"), wired: httpError(503, LINK_DOWN) })), /Ethernet link is down.*Connect an Ethernet cable; streams over Wi-Fi need firmware .*1541ultimate#1223/);
+});
+
+test("firmware without the stream list gives the error of the device as it is", async () => {
+  for (const options of [{ old: true }, { list: httpError(404) }, { list: httpError(501) }]) {
+    const wired = httpError(503, LINK_DOWN);
+    await assert.rejects(() => open(device({ ...options, wired })), (error) => error === wired);
+    await assert.rejects(() => open(device(options), { options: { interface: "wifi" } }), /cannot stream over Wi-Fi/);
+    assert.equal(streamRecord("video", "ethernet"), undefined);
   }
 });
 
@@ -127,7 +134,7 @@ test("the configuration selects the interface when the call does not", async () 
 });
 
 test("Wi-Fi options have no effect over Ethernet: the result says so for the call, not for the configuration", async () => {
-  assert.match((await open(device(), { stream: "audio", options: { sampleRate: 24000, channelMode: "mono" } })).notes[0], /channelMode and sampleRate have no effect/);
+  assert.match((await open(device(), { stream: "audio", options: { sampleRate: 24000, channelMode: "mono" } })).notes[0].text, /channelMode and sampleRate have no effect/);
   assert.deepEqual((await open(device(), { stream: "audio", defaults: { sampleRate: 24000 } })).notes, []);
 });
 
@@ -150,7 +157,7 @@ test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on req
   await assert.rejects(() => open(device({ running: running(), wired: httpError(503, LINK_DOWN) })), /goes to 10\.0\.0\.7:11000/);
 
   const taken = await open(device({ running: running() }), { options: { interface: "wifi", takeOver: true } });
-  assert.match(taken.notes[0], /went to 10\.0\.0\.7:11000 and was redirected/);
+  assert.match(taken.notes[0].text, /went to 10\.0\.0\.7:11000 and was redirected/);
   assert.deepEqual(streamRecord("video", "wifi").before, { target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: { frameInterval: 2, palette: true }, user: false });
 
   // A capture that could not be stopped is no other receiver, and what it replaced is still owed.
@@ -158,7 +165,7 @@ test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on req
   const before = { target: "10.0.0.8:11000", receiver: "10.0.0.8:11000", options: {}, user: false };
   rememberStream({ stream: "video", interface: "wifi", target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: {}, user: false, state: "ended", before });
   const own = await openAgain(device({ running: running() }), { options: { interface: "wifi" } });
-  assert.match(own.notes[0], /went to 10\.0\.0\.8:11000 and was redirected/);
+  assert.match(own.notes[0].text, /went to 10\.0\.0\.8:11000 and was redirected/);
   assert.deepEqual(streamRecord("video", "wifi").before, before);
 });
 

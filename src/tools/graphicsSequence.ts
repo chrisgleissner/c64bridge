@@ -74,9 +74,10 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       const incomplete: number[] = [];
       const warnings = new Set<string>();
       const cancelled = () => cancelledResult("capture_sequence was cancelled; no file was written.");
-      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number; stream?: StreamOptions }) => Promise<void>; releaseVideoCapture?: () => Promise<void>; takeStreamNotes?: (stream: "video") => string[] };
+      const client = ctx.client as typeof ctx.client & { prepareVideoCapture?: (o?: { keepAliveMs?: number; stream?: StreamOptions }) => Promise<void>; releaseVideoCapture?: () => Promise<readonly string[] | void>; dropReleaseNotes?: () => void };
       const hardware = ctx.platform.id === "c64u" && typeof client.prepareVideoCapture === "function";
       let capture;
+      let released: readonly string[] = [];
       try {
         if (hardware) await client.prepareVideoCapture!({ keepAliveMs: 2_000, stream });
         if (ctx.signal?.aborted) return cancelled();
@@ -86,11 +87,12 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         if (ctx.signal?.aborted) return cancelled();
         throw error;
       } finally {
-        if (hardware) await client.releaseVideoCapture?.().catch(() => undefined);
+        if (hardware) released = (await client.releaseVideoCapture?.().catch(() => undefined)) ?? [];
       }
       const backend = capture.backend;
       const source = capture.source;
-      for (const warning of [...(capture.warnings ?? []), ...(hardware ? client.takeStreamNotes?.("video") ?? [] : [])]) warnings.add(warning);
+      for (const warning of [...(capture.warnings ?? []), ...released]) warnings.add(warning);
+      if (hardware) client.dropReleaseNotes?.();
       if (capture.frames.length === 0) throw new ToolValidationError("The capture returned no frame.", { path: "$.frames" });
       const captured = capture.frames.slice(0, total);
       const numbers: Array<number | null> = captured.map((frame) => frame.frameNumber);
