@@ -137,6 +137,7 @@
     "scripts/c64-tool.sh",
     "scripts/turbo-bench.mjs",
     "scripts/mockC64Server.mjs",
+    "scripts/mockWifiStreams.mjs",
     "scripts/start-mock-c64.mjs",
     "scripts/start-mock.mjs",
     "generated/**/*.js",
