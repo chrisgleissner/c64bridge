@@ -1,5 +1,5 @@
 // VICE binary monitor protocol: data/vice/vice-binary-monitor-spec.md against
-//  (1) test/fixtures/knowledge/vice/monitor-binary-3.10.json, an extract of VICE 3.10 src/monitor/monitor_binary.c
+//  (1) test/fixtures/knowledge/vice/monitor-binary-3.11.json, an extract of VICE 3.10 src/monitor/monitor_binary.c
 //      (revision, file hash and extractor: test/fixtures/knowledge/vice/viceMonitorSource.mjs), table-driven, always runs;
 //  (2) experiments on x64sc over the binary monitor socket (gating, ROM images, lock: test/helpers/knowledgeVice.mjs; the VICE version
 //      is written to the test output; assertions that need VICE 3.10 are skipped one by one on older versions).
@@ -22,9 +22,9 @@ import { extractMonitorDefinitions, sha256 } from "../fixtures/knowledge/vice/vi
 import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const fixture = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.10.json"), "utf8"));
+const fixture = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.11.json"), "utf8"));
 // Values observed on x64sc 3.10 PAL; the live steps below reproduce the ones they name, so the recording can be repeated.
-const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json"), "utf8"));
+const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json"), "utf8"));
 const docPath = "data/vice/vice-binary-monitor-spec.md";
 const docLines = fs.readFileSync(path.join(root, docPath), "utf8").split("\n").map((l) => l.replace(/<!--.*?-->/g, "").trimEnd());
 
@@ -190,10 +190,10 @@ export function checkRequestLayouts(lines, fx) {
 }
 
 // ---------- always-run tests ----------
-test("fixture monitor-binary-3.10.json equals the extract of monitor_binary.c when the VICE 3.10 source is installed", (t) => {
-  const candidates = [process.env.VICE_SOURCE_DIR, "/home/chris/dev/c64/vice-src/vice-3.10"].filter(Boolean).map((d) => path.join(d, "src/monitor/monitor_binary.c"));
+test("fixture monitor-binary-3.11.json equals the extract of monitor_binary.c when the VICE 3.11 source is installed", (t) => {
+  const candidates = [process.env.VICE_SOURCE_DIR, "/home/chris/dev/c64/vice-src/vice-3.11"].filter(Boolean).map((d) => path.join(d, "src/monitor/monitor_binary.c"));
   const file = candidates.find((f) => fs.existsSync(f));
-  if (!file) { t.skip("VICE 3.10 source not installed (set VICE_SOURCE_DIR)"); return; }
+  if (!file) { t.skip("VICE 3.11 source not installed (set VICE_SOURCE_DIR)"); return; }
   const text = fs.readFileSync(file, "utf8");
   assert.equal(sha256(text), fixture.sha256, "monitor_binary.c is not the revision recorded in the fixture");
   const { source, viceVersion, file: f, sha256: h, lines, note, ...definitions } = fixture;
@@ -294,7 +294,7 @@ knowledgeTest(["MON-123", "MON-124", "MON-092", "MON-097"], "fixed layout sizes 
   assert.notEqual(sum(cp.replace("HC:u32", "HC:u16")), fixture.checkpointInfoBytes);
 });
 
-// ---------- experiments on x64sc 3.10 ----------
+// ---------- experiments on x64sc 3.11 ----------
 async function freePort() {
   return await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -326,11 +326,11 @@ async function withVice(vice, fn) {
 
 /** Register table of the document: name -> { id, bits }. */
 function docRegisterTable() {
-  const rows = tableAfter(docLines, /^### x64sc 3\.10 register and bank IDs$/);
+  const rows = tableAfter(docLines, /^### x64sc 3\.11 register and bank IDs$/);
   return Object.fromEntries(rows.map((r) => [cell(r[0]), { id: /^0x/i.test(cell(r[1])) ? hex(r[1]) : Number(cell(r[1])), bits: Number(cell(r[2])) }]));
 }
 function docBankTable() {
-  const line = docLines.find((l) => l.startsWith("Bank IDs of `x64sc` 3.10"));
+  const line = docLines.find((l) => l.startsWith("Bank IDs of `x64sc` 3.11"));
   return [...line.matchAll(/`([a-z]+)` (\d+)/g)].map((m) => ({ name: m[1], id: Number(m[2]) }));
 }
 const parseRegisterAvailable = (body) => {
@@ -364,7 +364,7 @@ viceKnowledgeTest([
   "MON-066", "MON-067", "MON-124", "MON-051", "MON-055", "MON-054", "MON-057", "MON-123", "MON-062", "MON-069", "MON-071",
   "MON-109", "MON-108", "MON-101", "MON-102", "MON-103", "MON-024", "MON-122", "MON-041",
   "MON-025", "MON-125", "MON-126", "MON-127", "MON-053", "MON-014", "MON-019", "MON-016", "MON-017", "MON-018", "MON-020", "MON-117", "MON-022", "MON-023", "MON-021", "MON-120", "MON-119",
-  "MON-130", "MON-132", "MON-142", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039",
+  "MON-130", "MON-132", "MON-142", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039", "MON-143", "MON-144",
 ], "x64sc experiment: framing, errors, tables, stop and resume behaviour as documented", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
   attachedIds.clear();
   await withVice(vice, async (port) => {
@@ -458,7 +458,7 @@ viceKnowledgeTest([
         const info = [...(await m.call(0x85)).body];
         const [major, minor] = vice.version.split(".").map(Number);
         assert.deepEqual(info.slice(0, 3), [4, major, minor], "main version bytes equal the version that --version reports");
-        if (viceAtLeast(vice, "3.10")) assert.deepEqual(info, [4, 3, 10, 0, 0, 4, 0, 0, 0, 0]);
+        if (viceAtLeast(vice, "3.11")) assert.deepEqual(info, [4, 3, 11, 0, 0, 4, 0, 0, 0, 0]);
       });
       await step("palette", ["MON-104", "MON-106"], async () => {
         const body = (await m.call(0x91, [0])).body;
@@ -476,9 +476,10 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x51, name("NoSuchResource"))).err, ERR("OBJECT_MISSING"));
         const before = m.mark();
         const id = m.send(0x51, [0]);
-        await m.waitFor((f) => f.id === id && f.err === ERR("OBJECT_MISSING"), 3000, before);
+        await m.waitFor((f) => f.id === id, 3000, before);
+        await m.call(0x81);
         const answers = m.frames.slice(before).filter((f) => f.id === id).map((f) => f.err);
-        assert.deepEqual(answers, [ERR("CMD_INVALID_LENGTH"), ERR("OBJECT_MISSING")], "empty name: two error responses");
+        assert.deepEqual(answers, [ERR("CMD_INVALID_LENGTH")], "empty name: one error response");
         assert.equal((await m.call(0x52, [7, ...name("JAMAction"), 1, 0x31])).err, ERR("INVALID_PARAMETER"), "unknown resource type");
         assert.equal((await m.call(0x52, [1, ...name("JAMAction"), 3, 1, 0, 0])).err, ERR("CMD_INVALID_LENGTH"), "3-byte integer");
         assert.equal((await m.call(0x52, [1, ...name("NoSuchResource"), 1, 1])).err, ERR("CMD_FAILURE"), "unknown integer resource through the integer path");
@@ -745,8 +746,8 @@ viceKnowledgeTest([
         assert.deepEqual([dw, dh, xo, yo, iw, ih, b[16]], [504, 312, 136, 51, 320, 200, 8]);
         const bl = b.readUInt32LE(17);
         assert.equal(bl, dw * dh);
-        assert.equal(b.length, 4 + fixture.displayInfoLength + bl, "the body is 4 bytes shorter than FL + BL + 8 would need");
-        const px = (x, y) => b[21 + y * dw + x] ?? 0; // the body ends 4 bytes before the last pixel, so the last 4 pixels of the buffer read as 0
+        assert.equal(b.length, 4 + fixture.displayInfoLength + 4 + bl, "FL, the fields, BL and BL pixel bytes");
+        const px = (x, y) => b[21 + y * dw + x] ?? 0;
         assert.equal(px(0, 0), 0, "outside the displayed area");
         assert.notEqual(px(xo - 10, yo + 50), 0, "border colour inside the displayed area");
         // MON-136 and MON-096: the rectangles of the recording. The READY screen has the background colour around its text.
@@ -765,6 +766,33 @@ viceKnowledgeTest([
         assert.equal(px(d.displayedArea.x + d.displayedArea.w, yo + 50), 0, "column 488 is outside the displayed area");
         assert.equal((await m.call(0x84, [0, 1])).err, ERR("INVALID_PARAMETER"), "format 1");
       });
+      await step("keyboard matrix and joystick set", ["MON-143", "MON-144"], () => whenViceAtLeast(t, vice, "3.11", "0x74 and 0xa3 are VICE 3.11 commands", async () => {
+        // the byte once it is the expected one; between the reads the CPU runs, and a read stops it
+        const after = async (address, expected, mask = 0xff) => {
+          let value;
+          for (const deadline = Date.now() + 30_000; value !== expected && Date.now() < deadline;) {
+            await m.call(0xaa);
+            await delay(500);
+            value = (await m.call(0x01, memGet(address, address))).body[2] & mask;
+          }
+          return value;
+        };
+        await m.call(0xcc, [0]);
+        assert.equal(await after(0xcb, 64), 64, "the power cycle ends in the KERNAL keyboard scan");
+        assert.equal((await m.call(0x74, [8, 0, 1, ...u16(0)])).err, ERR("INVALID_PARAMETER"), "row 8");
+        assert.equal((await m.call(0x74, [0, 0, 2, ...u16(0)])).err, ERR("INVALID_PARAMETER"), "state 2");
+        assert.equal((await m.call(0xa3, [9, ...u16(0), ...u16(0)])).err, ERR("INVALID_PARAMETER"), "unknown port");
+        assert.equal((await m.call(0xa3, [2, ...u16(0x1000), ...u16(0)])).err, ERR("INVALID_PARAMETER"), "value above 0x0fff");
+        assert.equal((await m.call(0x74, [1, 2, 1, ...u16(0)])).err, 0, "press A (row 1, column 2)");
+        assert.equal(await after(0xcb, 10), 10, "$CB holds the matrix code of A");
+        assert.equal((await m.call(0x74, [1, 2, 0, ...u16(0)])).err, 0);
+        assert.equal(await after(0xcb, 64), 64, "no key");
+        assert.equal((await m.call(0x74, [0xff, 0, 0, ...u16(0)])).err, 0, "RESTORE released");
+        assert.equal((await m.call(0xa3, [2, ...u16(0x10), ...u16(0)])).err, 0, "fire in port 2");
+        assert.equal(await after(0xdc00, 0x0f, 0x1f), 0x0f, "$DC00 bit 4 low");
+        assert.equal((await m.call(0xa3, [2, ...u16(0), ...u16(0)])).err, 0);
+        assert.equal(await after(0xdc00, 0x1f, 0x1f), 0x1f);
+      }));
       // The declared IDs are the A:<ID> tokens of the test name that the knowledge harness builds from the first argument.
       const declared = typeof t?.name === "string" ? [...t.name.matchAll(/A:(MON-\d{3})/g)].map((x) => x[1]) : [];
       if (declared.length > 0) {

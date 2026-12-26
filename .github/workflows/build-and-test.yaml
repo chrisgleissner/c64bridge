@@ -73,12 +73,13 @@ jobs:
           verbose: true
 
   knowledge-vice:
-    # The VICE experiments need x64sc 3.10, c1541 and 64tass 1.60 from the Dockerfile. The image is built in this run from
+    # The VICE experiments need x64sc 3.11, c1541 and 64tass 1.60 from the Dockerfile. The image is built in this run from
     # the checked-out commit, so a pull request that changes the Dockerfile is tested with its own image and not with the
     # published mcp-builder:latest (review cycle 2, finding 4). The layer cache keeps the VICE build out of most runs.
     runs-on: ubuntu-latest
     # A normal run takes about 7.5 minutes (cached image build 1, experiments 6); a hang fails the job and keeps its log.
-    timeout-minutes: 15
+    # A new VICE version builds the image without the cache, which takes 5 minutes more.
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -122,7 +123,7 @@ jobs:
           KNOWLEDGE_VICE: "1"
           FORCE_XVFB: "1"
           VICE_VISIBLE: "false"
-        run: docker run --rm -e CI -e KNOWLEDGE_VICE -e FORCE_XVFB -e VICE_VISIBLE -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" sh -c 'node scripts/fetch-vice-roms.mjs && node scripts/knowledge.mjs fixtures --verify && node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs test/knowledge/gdevTechniquesCode.test.mjs test/knowledge/gdevToolchain.test.mjs test/knowledge/driveSpec.test.mjs test/knowledge/gdevArchitecture.test.mjs test/knowledge/gdevHook.test.mjs test/knowledge/gdevCrashRecord.test.mjs test/knowledge/basicKernalRom.test.mjs test/knowledge/ciaIo.test.mjs test/knowledge/netFacts.test.mjs test/knowledge/mediaVice.test.mjs test/viceMount.test.mjs test/viceDriveImage.test.mjs test/viceD81Image.test.mjs test/diskImageFiles.test.mjs test/viceRealMachine.test.mjs test/x2RunAheadVice.test.mjs test/viceBoot.test.mjs test/knowledge/driveVice.test.mjs test/knowledge/recipesVice.test.mjs test/knowledge/scrollVice.test.mjs test/knowledge/stableRasterVice.test.mjs test/knowledge/oscar64Example.test.mjs test/knowledge/packagingVice.test.mjs test/knowledge/uciRoutine.test.mjs && VICE_TEST_TARGET=vice VICE_AVAILABLE=1 node scripts/run-tests.mjs test/gd2Exemplar.test.mjs test/debuggerVice.test.mjs'
+        run: docker run --rm -e CI -e KNOWLEDGE_VICE -e FORCE_XVFB -e VICE_VISIBLE -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" sh -c 'node scripts/fetch-vice-roms.mjs && node scripts/knowledge.mjs fixtures --verify && node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs test/knowledge/gdevTechniquesCode.test.mjs test/knowledge/gdevToolchain.test.mjs test/knowledge/driveSpec.test.mjs test/knowledge/gdevArchitecture.test.mjs test/knowledge/gdevHook.test.mjs test/knowledge/gdevCrashRecord.test.mjs test/knowledge/basicKernalRom.test.mjs test/knowledge/ciaIo.test.mjs test/knowledge/netFacts.test.mjs test/knowledge/mediaVice.test.mjs test/viceMount.test.mjs test/viceDriveImage.test.mjs test/viceD81Image.test.mjs test/diskImageFiles.test.mjs test/viceRealMachine.test.mjs test/x2RunAheadVice.test.mjs test/viceBoot.test.mjs test/knowledge/driveVice.test.mjs test/knowledge/recipesVice.test.mjs test/knowledge/scrollVice.test.mjs test/knowledge/stableRasterVice.test.mjs test/knowledge/oscar64Example.test.mjs test/knowledge/packagingVice.test.mjs test/knowledge/uciRoutine.test.mjs test/knowledge/viceTenSid.test.mjs && VICE_TEST_TARGET=vice VICE_AVAILABLE=1 node scripts/run-tests.mjs test/gd2Exemplar.test.mjs test/debuggerVice.test.mjs'
 
   tools-vice:
     # The tools for graphics, scenarios, fuzzing, profiling and program starts on real VICE. The job uses the image of

@@ -535,7 +535,7 @@ const VICE_CONFIG_INVENTORY = [
   "VICIIBorderMode", "VICIIFullscreen", "MachineVideoStandard", "SidModel",
   // Touched by a machine profile (src/machineProfile.ts), so that snapshot and restore cover them.
   "REU", "REUsize", "SidStereo", "Sid2AddressStart", "Sid3AddressStart", "Sid4AddressStart", "Sid5AddressStart",
-  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart",
+  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart", "Sid9AddressStart", "Sid10AddressStart",
 ] as const;
 
 /** c64_config on VICE follows the same resource policy as c64_vice. */
@@ -2844,7 +2844,7 @@ export class ViceBackend implements C64Facade {
       categories: [
         {
           name: "VICE",
-          // Only resources that exist in VICE 3.10; checked against a running x64sc.
+          // Resources of VICE 3.11; configGet reports the ones an older VICE lacks as unavailable.
           // VICE has no warp, drive-enable or attached-image resources.
           items: [...VICE_CONFIG_INVENTORY],
         },

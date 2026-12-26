@@ -8,7 +8,7 @@
 //  GDEV-547: several SIDs: SID Sockets Configuration, the two socket address items and UltiSID Range Split.
 //  GDEV-548: a runtime palette: a palette item; (Upic pictures are measured by the upic cases).
 //  GDEV-550: the REU configuration items exist on every family of the row.
-//  GDEV-611: on VICE the joystick port reads bits 5-7 of $DC00 as 0.
+//  GDEV-611: on VICE the joyport simulation device leaves bits 5-7 of $DC00 at 1.
 import { BASIC_STUB } from "../device.mjs";
 import { allowedValues, itemOf } from "../config-item.mjs";
 
@@ -24,9 +24,9 @@ export function opticalFailures(sampler, acia) {
   return f;
 }
 
-/** Failures of the joystick port read (GDEV-611): bits 5-7 read 0 and the five lines read 1 when none is pressed. */
+/** Failures of the joystick port read (GDEV-611): bits 5-7 and the five lines read 1 when none is pressed. */
 export function joystickFailures(dc00) {
-  return (dc00 & 0xe0) === 0 && (dc00 & 0x1f) === 0x1f ? [] : [`$DC00 = $${dc00?.toString(16)}`];
+  return (dc00 & 0xe0) === 0xe0 && (dc00 & 0x1f) === 0x1f ? [] : [`$DC00 = $${dc00?.toString(16)}`];
 }
 
 export function holders(all, item) {
@@ -69,7 +69,7 @@ export default {
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
       const r = await ctx.readmem(0xc000, 2);
       ctx.observe("dc00", r[0]);
-      ctx.check("$DC00 bits 5-7 read 0 with the joyport simulation device attached, and a pressed line shows in bits 0-4", joystickFailures(r[0]).length === 0, joystickFailures(r[0]).join("; "), "GDEV-611");
+      ctx.check("$DC00 bits 5-7 read 1 with the joyport simulation device attached, and a pressed line shows in bits 0-4", joystickFailures(r[0]).length === 0, joystickFailures(r[0]).join("; "), "GDEV-611");
       ctx.notApplicable(["GDEV-098", "GDEV-135", "GDEV-545", "GDEV-546", "GDEV-547", "GDEV-548", "GDEV-550"], "configuration items of an Ultimate");
       return;
     }

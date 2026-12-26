@@ -1,12 +1,12 @@
 # VICE and 64tass are built from pinned release sources: Ubuntu 24.04 ships VICE 3.7.1 and 64tass 1.59, while the
-# knowledge registry names VICE 3.10 (doc/knowledge/sources.md, code VICE) and the gamedev tests need 64tass 1.60.
+# knowledge registry names VICE 3.11 (doc/knowledge/sources.md, code VICE) and the gamedev tests need 64tass 1.60.
 # The build stage keeps compilers and generators out of the final image. This image build is verified only by
 # .github/workflows/docker-build.yaml and by the knowledge-vice job of build-and-test.yaml, which builds it from the
 # checked-out commit (it has not been built locally).
 FROM ubuntu:24.04 AS tools
 
-ARG VICE_VERSION=3.10
-ARG VICE_SHA256=8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1
+ARG VICE_VERSION=3.11
+ARG VICE_SHA256=e1a01e74b277e651b18a15a51d9a9c635bc976ce76ce678ca0009a1739250c96
 ARG TASS_VERSION=1.60.3243
 ARG TASS_SHA256=9d83be3d23a2c55e085b7c7a7856c2f96080447ea120a6a8c21a217ed76427f0
 
@@ -19,18 +19,20 @@ RUN apt-get update && \
 WORKDIR /build
 
 # VICE: headless UI (no X, GTK or SDL, so no display is needed), no sound backends (only the dummy and file drivers),
-# no documentation, no libcurl. The whole tree is built, because VICE 3.10 does not support building single
+# no documentation, no libcurl. The whole tree is built, because VICE does not support building single
 # emulator targets: several targets in one parallel make build the shared libraries twice at the same time
 # ("mv: cannot stat '.deps/archdep_access.Tpo'"), and x64sc alone does not build liblinenoiseng.a. Only x64sc and
 # the tools the tests use (c1541, cartconv, petcat) are installed.
+# --without-residfp: VICE makes reSIDfp the default SID engine when it is built in. The tests and the SID statements
+# of the knowledge registry are about reSID, so the image has only reSID.
 # --disable-arch: VICE's configure otherwise adds -march=native, and the image is cached and reused on CI runners with
 # other CPUs, where x64sc then stops with "Illegal instruction".
 # The release tarball's data directory includes the C64 and 1541 ROM images that scripts/fetch-vice-roms.mjs checks.
-RUN curl -fsSL -o vice.tar.gz "https://sourceforge.net/projects/vice-emu/files/releases/vice-${VICE_VERSION}.tar.gz/download" && \
+RUN curl -fsSL --retry 5 --retry-delay 10 -o vice.tar.gz "https://sourceforge.net/projects/vice-emu/files/releases/vice-${VICE_VERSION}.tar.gz/download" && \
     echo "${VICE_SHA256}  vice.tar.gz" | sha256sum -c - && \
     tar xzf vice.tar.gz && cd "vice-${VICE_VERSION}" && \
     ./configure --prefix=/usr/local --enable-headlessui --disable-arch --disable-html-docs --disable-pdf-docs \
-      --without-pulse --without-alsa --without-oss --without-libcurl && \
+      --without-pulse --without-alsa --without-oss --without-libcurl --without-residfp && \
     make -j"$(nproc)" && \
     install -m 755 src/x64sc src/c1541 src/tools/cartconv/cartconv src/tools/petcat/petcat /usr/local/bin/ && \
     make -C data install && \

@@ -166,8 +166,8 @@ test("[A:GDEV-810 A:GDEV-809] x64sc: a joystick in port 1 presses the documented
       { frame: 10 + row * 10, input: { joy1: [direction] } },
       { frame: 15 + row * 10, assert: Array.from({ length: 8 }, (_, column) => ({ memory: { at: `$${(rowsAddress + column).toString(16)}`, type: "u8", mask: 0x1f, equals: 0x1f ^ (1 << row) } })) },
     ]);
-    // Attached to port 1, the simulated device also reads bits 5 to 7 as pressed.
-    timeline.push({ frame: 70, input: { joy1: [] } }, { frame: 75, assert: [{ memory: { at: "rows", type: "u8", equals: 0x1f } }] });
+    // The simulated device has no lines for bits 5 to 7, also while it is attached after the release.
+    timeline.push({ frame: 70, input: { joy1: [] } }, { frame: 75, assert: [{ memory: { at: "rows", type: "u8", equals: 0xff } }] });
     const result = await call("c64_test", { op: "run_scenario", program, frameClock: { rasterLine: 251 }, maxFrames: 80, timeline });
     assert.equal(result.passed, true, JSON.stringify(result.failed));
   }));

@@ -27,11 +27,11 @@ test("VICE joystick press attaches the I/O simulation device and release restore
   assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0xff);
 
   await client.viceJoystickPress(2, 0xfe); // up
-  assert.equal(server.joyportLines(2), 0x1e);
-  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0x1e);
+  assert.equal(server.joyportLines(2), 0xfe);
+  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0xfe);
 
   await client.viceJoystickPress(2, 0xee); // up + fire, while still pressed
-  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0x0e);
+  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0xee);
 
   await client.viceJoystickRelease(2);
   // The joystick device (id 1) is back, so the port reads as idle again.
@@ -39,7 +39,7 @@ test("VICE joystick press attaches the I/O simulation device and release restore
   assert.equal(server.joyportLines(2), 0xff);
 
   await client.viceJoystickPress(1, 0xf7); // right on port 1 reads at $DC01
-  assert.equal((await client.viceMemGet(0xdc01, 1))[0], 0x17);
+  assert.equal((await client.viceMemGet(0xdc01, 1))[0], 0xf7);
   await client.viceJoystickRelease(1);
   assert.equal((await client.viceMemGet(0xdc01, 1))[0], 0xff);
 });
@@ -83,7 +83,7 @@ test("VICE joystick press re-attaches the device when VICE no longer has it (for
   assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0xff);
 
   await client.viceJoystickPress(2, 0xfe);
-  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0x1e);
+  assert.equal((await client.viceMemGet(0xdc00, 1))[0], 0xfe);
   await client.viceJoystickRelease(2);
   assert.deepEqual(await client.viceResourceGet("JoyPort2Device"), { type: "int", value: 1 });
 });

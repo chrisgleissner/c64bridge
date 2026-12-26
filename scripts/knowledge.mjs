@@ -1918,8 +1918,8 @@ export function pinnedSidwaveVersion(text) {
 
 /**
  * readSource for checkSourceRanges: 1541U* codes from a local clone of 1541ultimate (FIRMWARE_REPO, else
- * ~/dev/c64/1541ultimate) at the pinned revision, VICE from the extracted 3.10 release (VICE_SOURCE_DIR, else
- * ~/dev/c64/vice-src/vice-3.10), SIDWAVE from the installed package node_modules/sidwave when its version is the pinned
+ * ~/dev/c64/1541ultimate) at the pinned revision, VICE from the extracted 3.11 release (VICE_SOURCE_DIR, else
+ * ~/dev/c64/vice-src/vice-3.11), SIDWAVE from the installed package node_modules/sidwave when its version is the pinned
  * one (review cycle 4, finding 4: a src:SIDWAVE code names the package file, not the generated copy in data/sound, which
  * holds the C64 Bridge addendum and has other line numbers), BRIDGE from the working tree of this repository. Other
  * sources, and these when absent, are not checked.
@@ -1932,7 +1932,7 @@ export function localSourceReader(sourcesText, { sidwaveDir = path.join(REPO, "n
   try { sidwaveVersion = JSON.parse(fs.readFileSync(path.join(sidwaveDir, "package.json"), "utf8")).version; } catch { sidwaveVersion = undefined; }
   const sidwavePinned = Boolean(sidwaveVersion) && sidwaveVersion === pinnedSidwaveVersion(sourcesText);
   const fw = process.env.FIRMWARE_REPO ?? path.join(os.homedir(), "dev/c64/1541ultimate");
-  const vice = process.env.VICE_SOURCE_DIR ?? path.join(os.homedir(), "dev/c64/vice-src/vice-3.10");
+  const vice = process.env.VICE_SOURCE_DIR ?? path.join(os.homedir(), "dev/c64/vice-src/vice-3.11");
   const haveRev = new Map();
   const cache = new Map();
   const hasRev = (rev) => {

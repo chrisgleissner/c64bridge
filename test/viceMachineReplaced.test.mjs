@@ -64,7 +64,7 @@ test("a joystick tap on a stopped CPU is refused; press and release still work",
     assert.match(tap.content[0].text, /CPU is stopped.*action press, resume.*action release/);
     assert.ok(!mock.commands.slice(sent).some(([command]) => command === 0xa2), "no joyport command is sent");
     assert.ok(!(await joystick("press")).isError);
-    assert.equal(mock.joyportLines(2), 0x0f);
+    assert.equal(mock.joyportLines(2), 0xef);
     assert.ok(!(await joystick("release")).isError);
     assert.ok(!(await call("c64_system", { op: "resume" })).isError);
     assert.ok(!(await joystick("tap")).isError);

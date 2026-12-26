@@ -1128,7 +1128,7 @@ export class ViceClient {
     const pixelLength = body.readUInt32LE(pixelLengthOffset);
     const pixelStart = pixelLengthOffset + 4;
     const received = body.length - pixelStart;
-    // VICE 3.9/3.10 size the body as 4 + FL + BL, omitting the last 4 pixel bytes; zero-fill only that gap.
+    // VICE 3.11 sends all BL bytes. VICE 3.9/3.10 size the body as 4 + FL + BL, omitting the last 4; zero-fill only that gap.
     if (received < pixelLength - 4) {
       throw new Error("Display pixel buffer truncated");
     }

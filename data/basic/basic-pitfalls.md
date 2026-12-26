@@ -168,7 +168,7 @@ Test for the drive before the first `OPEN` with a name: the `CLOSE` after an `OP
 
 ## GOTO/GOSUB Loops
 
-**Problem:** `GOSUB` without a matching `RETURN` fills the 6510 stack. A program that nests `GOSUB` calls endlessly stops with `?OUT OF MEMORY ERROR` (measured on VICE 3.10 for `10 N=N+1:GOSUB 10` started by `RUN`: N reaches 24, so 23 nested `GOSUB` calls complete and the 24th fails). The depth available depends on other stack use such as active `FOR` loops. <!-- A:BAS-041 -->
+**Problem:** `GOSUB` without a matching `RETURN` fills the 6510 stack. A program that nests `GOSUB` calls endlessly stops with `?OUT OF MEMORY ERROR` (measured on VICE 3.11 for `10 N=N+1:GOSUB 10` started by `RUN`: N reaches 24, so 23 nested `GOSUB` calls complete and the 24th fails). The depth available depends on other stack use such as active `FOR` loops. <!-- A:BAS-041 -->
 
 **Solution:** Structure programs with main loops and balanced subroutine calls.
 
@@ -246,7 +246,7 @@ While held, only the cursor, INST/DEL and space keys repeat; `POKE 650,128` make
 50 POKE 55296,14  :REM SET ITS COLOUR
 ```
 
-**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.10, all with KERNAL 901227-03, 2026-12-04). <!-- A:BAS-045 -->
+**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.11, all with KERNAL 901227-03, 2026-12-04). <!-- A:BAS-045 -->
 
 ## RESTORE Statement
 

@@ -333,7 +333,7 @@ knowledgeTest(["SWV-273"], "VICE playback sets SidStereo and Sid2AddressStart.. 
   await client.stopSidwavePlayback();
   assert.deepEqual(state, before);
   // the same text names both options of the document
-  assert.match(read("scripts/sidwave-spec-mcp.md"), /`SidStereo` and `Sid2AddressStart` through `Sid8AddressStart`/);
+  assert.match(read("scripts/sidwave-spec-mcp.md"), /`SidStereo` and `Sid2AddressStart` through `Sid10AddressStart`/);
 });
 
 knowledgeTest(["SWV-283"], "play_preset refuses wall_of_sid without configure: true", async () => {
@@ -344,19 +344,15 @@ knowledgeTest(["SWV-283"], "play_preset refuses wall_of_sid without configure: t
   assert.ok(!d.events.some(([op]) => ["run", "cfg", "mem", "reset"].includes(op)), "the device is not touched");
 });
 
-knowledgeTest(["SWV-283"], "play_preset refuses wall_of_sid (nine SIDs) on VICE, with and without configure: true", async () => {
+knowledgeTest(["SWV-283"], "play_preset plays wall_of_sid (nine SIDs) on VICE without configure: true", async () => {
   const stages = [];
   const client = {
     getActiveBackendType: async () => "vice", getAvailableBackends: () => ["vice"],
-    switchBackend() { stages.push("switch"); }, sidSilenceAll: async () => { stages.push("silence"); return { success: true }; },
-    playSidwave: async () => { stages.push("play"); return { success: true }; },
+    switchBackend() {}, sidSilenceAll: async () => ({ success: true }),
+    playSidwave: async (doc) => { stages.push(doc.sids.length); return { success: true }; },
   };
-  for (const args of [{ preset: "wall_of_sid" }, { preset: "wall_of_sid", configure: true }]) {
-    const result = await metaModule.invoke("music_play_preset", args, { client, logger, setPlatform() {}, platform: { id: "vice" } });
-    assert.equal(result.isError, true, JSON.stringify(args));
-    assert.match(JSON.stringify(result), /wall_of_sid has nine SIDs and VICE supports at most 8/);
-  }
-  assert.deepEqual(stages, [], "the backend is not touched");
-  // the nine SIDs are the reason: the example declares nine and the VICE limit is 8
+  const result = await metaModule.invoke("music_play_preset", { preset: "wall_of_sid" }, { client, logger, setPlatform() {}, platform: { id: "vice" } });
+  assert.equal(result.isError, undefined, JSON.stringify(result));
+  assert.deepEqual(stages, [9]);
   assert.equal(parseSidwave(read("data/sound/examples/wall_of_sid.yaml")).sids.length, 9);
 });

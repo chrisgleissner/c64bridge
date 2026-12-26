@@ -1,13 +1,13 @@
 // Extracts the protocol definitions of the VICE binary monitor from src/monitor/monitor_binary.c.
 // Used by test/knowledge/viceMonitorProtocol.test.mjs and to regenerate the committed fixture
-// test/fixtures/knowledge/vice/monitor-binary-3.10.json:
-//   node test/fixtures/knowledge/vice/viceMonitorSource.mjs <path to vice-3.10/src/monitor/monitor_binary.c>
+// test/fixtures/knowledge/vice/monitor-binary-3.11.json:
+//   node test/fixtures/knowledge/vice/viceMonitorSource.mjs <path to vice-3.11/src/monitor/monitor_binary.c>
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const FIXTURE_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "monitor-binary-3.10.json");
+export const FIXTURE_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "monitor-binary-3.11.json");
 
 const num = (s) => parseInt(s, 16);
 
@@ -118,7 +118,7 @@ export function buildFixture(sourcePath, viceVersion) {
   const text = fs.readFileSync(sourcePath, "utf8");
   return {
     source: "VICE", viceVersion, file: "src/monitor/monitor_binary.c", sha256: sha256(text), lines: text.split("\n").length - 1,
-    note: "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.10 release source (SHA-256 of vice-3.10.tar.gz is in doc/knowledge/sources.md).",
+    note: "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.11 release source (SHA-256 of vice-3.11.tar.gz is in doc/knowledge/sources.md).",
     ...extractMonitorDefinitions(text),
   };
 }
@@ -126,6 +126,6 @@ export function buildFixture(sourcePath, viceVersion) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const source = process.argv[2];
   if (!source) { console.error("usage: node test/fixtures/knowledge/vice/viceMonitorSource.mjs <monitor_binary.c>"); process.exit(2); }
-  fs.writeFileSync(FIXTURE_PATH, JSON.stringify(buildFixture(source, "3.10"), null, 2) + "\n");
+  fs.writeFileSync(FIXTURE_PATH, JSON.stringify(buildFixture(source, "3.11"), null, 2) + "\n");
   console.log("wrote", FIXTURE_PATH);
 }
