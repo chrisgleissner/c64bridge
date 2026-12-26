@@ -7,7 +7,10 @@ import {
   PacketCounter, WIFI_PICTURE_LINES, WIFI_PICTURE_WIDTH, WifiSoundReceiver, WifiSoundRecorder, decodeWifiPicture, decodeWifiSoundPacket,
   fillSoundGap, soundLossReport, wifiSoundFormat,
 } from "../src/wifiStream.js";
-import { encodePicture, encodeSound, encodeSoundBlock, mockPicture } from "../scripts/mockWifiStreams.mjs";
+import { encodePicture, encodeSound as encodeSoundBytes, encodeSoundBlock, mockPicture } from "../scripts/mockWifiStreams.mjs";
+
+/** Encoded and read again: what the recorder takes. */
+const encodeSound = (...args) => encodeSoundBytes(...args).map((packet) => decodeWifiSoundPacket(packet));
 
 const vectors = [];
 for (const line of fs.readFileSync(new URL("./fixtures/wifi-stream-vectors.txt", import.meta.url), "utf8").split("\n")) {
@@ -33,7 +36,7 @@ for (const vector of vectors) {
       return;
     }
     const receiver = new WifiSoundReceiver();
-    const pieces = vector.data.map((line) => receiver.push(Buffer.from(line, "hex")));
+    const pieces = vector.data.map((line) => receiver.push(decodeWifiSoundPacket(Buffer.from(line, "hex"))));
     assert.equal(sha256(Buffer.concat(pieces.map((piece) => bytesOf(piece.samples)))), vector.sha);
     assert.ok(pieces.every((piece) => piece.filledPairs === 0 && piece.sampleRate === vector.rate));
     assert.equal(receiver.packetsLost, 0);
@@ -77,7 +80,7 @@ test("[A:STRM-042] every channel mode and both rates decode to what was sent", (
 });
 
 test("malformed sound packets are refused", () => {
-  const good = encodeSound(pairsOf(384))[0];
+  const good = encodeSoundBytes(pairsOf(384))[0];
   assert.equal(decodeWifiSoundPacket(good).samples.length, 768);
   for (const bad of [Buffer.alloc(0), Buffer.alloc(2), good.subarray(0, 3), good.subarray(0, 4), good.subarray(0, good.length - 20), Buffer.concat([good.subarray(0, 3), Buffer.from([255]), good.subarray(4)])]) {
     assert.throws(() => { wifiSoundFormat(bad); decodeWifiSoundPacket(bad); }, Error, bad.toString("hex").slice(0, 12));
@@ -168,7 +171,7 @@ function noisePairs(count) {
 test("the lost half of a divided block is filled, whichever half it is", () => {
   const source = noisePairs(384 * 14);
   const packets = encodeSound(source, { mode: "stereo" });
-  const halves = packets.map((packet, index) => ({ packet, index, block: packet.readUInt16LE(0), first: 2 * packet[3] }));
+  const halves = packets.map((packet, index) => ({ packet, index, block: packet.block, first: packet.firstPair }));
   const divided = halves.filter(({ block }) => block === 12);
   assert.equal(divided.length, 2, "noise needs two packets a block");
   for (const lost of divided) {
@@ -220,19 +223,15 @@ test("fillSoundGap without history gives silence, and nothing for no gap", () =>
   assert.deepEqual(none.next, next);
 });
 
-test("the recorder drops malformed packets, refuses unknown formats and changes of the rate, and stops when full", () => {
+test("the recorder refuses changes of the rate, and stops when full", () => {
   const packets = encodeSound(pairsOf(384 * 4), { mode: "stereo" });
   const recorder = new WifiSoundRecorder(384 * 3, 48000);
   recorder.add(packets[0]);
-  recorder.add(packets[1].subarray(0, 40));
   recorder.add(packets[2]);
-  assert.equal(recorder.loss.packetsLost, 1, "a malformed packet counts as lost");
+  assert.equal(recorder.loss.packetsLost, 1);
   recorder.add(packets[3]);
   assert.equal(recorder.pairs, 384 * 3);
 
-  const other = Buffer.from(packets[0]);
-  other[2] = 0x10;
-  assert.throws(() => new WifiSoundRecorder(384, 48000).add(other), /format 1.*Update C64 Bridge/);
   assert.throws(() => new WifiSoundRecorder(384, 24000).add(packets[0]), /changed to 48000 Hz/);
 
   const restarted = new WifiSoundRecorder(768, 48000);

@@ -5,8 +5,10 @@ import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
 import { forgetUserStream } from "../src/streamTargets.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
+import { shortBackOff, withTakeOver } from "./helpers/streamTakeOver.mjs";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 
+shortBackOff(test);
 const noop = () => {};
 const logger = { debug: noop, info: noop, warn: noop, error: noop };
 const WIFI_ONLY = { ethernet: false };
@@ -14,7 +16,8 @@ const OTHER = "127.0.0.2:9";
 const OPTIONS = { audio: { sampleRate: 48000, channelMode: "auto" }, video: { frameInterval: 1, palette: 0 } };
 const CAPTURE = { audio: ["c64_sound", { op: "capture_samples", count: 384 }], video: ["c64_graphics", { op: "capture_frame", count: 2 }] };
 
-async function withDevice(wifi, body) {
+const withDevice = (wifi, body, takeOver = "1") => withTakeOver(takeOver, () => onDevice(wifi, body));
+async function onDevice(wifi, body) {
   const mock = await startMockC64Server({ wifiStreams: wifi });
   const client = new C64Client(mock.baseUrl);
   const ctx = { client, rag: {}, logger, platform: { id: "c64u", features: [], limitedFeatures: [] }, setPlatform: noop };
@@ -42,24 +45,24 @@ async function closedPort() {
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mono" }], ["video", { frameInterval: 5 }]]) {
-  test(`a wired ${stream} stream started with Wi-Fi options is restarted after a capture`, () => withDevice({}, async ({ call, state }) => {
+  test(`a wired ${stream} stream started with Wi-Fi options is restarted after a capture that replaced it`, () => withDevice({}, async ({ call, state }) => {
     const target = `127.0.0.1:${await closedPort()}`;
     assert.match((await call("c64_stream", { op: "start", stream, target, ...option })).text, /no effect/);
     const [tool, args] = CAPTURE[stream];
-    const captured = await call(tool, args);
+    const captured = await call(tool, { ...args, interface: "ethernet" });
     assert.match(captured.data.warnings.join(" "), /started with c64_stream was restarted/);
     assert.deepEqual([state.streams[stream].active, state.streams[stream].target], [true, target]);
   }));
 
-  test(`[A:TOOL-766d] stop leaves the ${stream} stream of a client that took it over, and says so; a second stop ends it`, () => withDevice(WIFI_ONLY, async ({ call, wifi, log }) => {
+  test(`[A:TOOL-766d] stop leaves the ${stream} stream of a client that took it over, and says so; naming its receiver ends it`, () => withDevice(WIFI_ONLY, async ({ call, wifi, log }) => {
     await call("c64_stream", { op: "start", stream, target: `127.0.0.1:${await closedPort()}` });
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const stopped = await call("c64_stream", { op: "stop", stream });
     assert.match(stopped.text, /goes to 127\.0\.0\.2:9.*left running/);
     assert.equal(wifi.streams[stream].receiver, OTHER);
     assert.ok(!log().includes(`stop_wifi ${stream}`));
-    const second = await call("c64_stream", { op: "stop", stream, interface: "wifi" });
-    assert.match(second.text, /went to 127\.0\.0\.2:9/);
+    const second = await call("c64_stream", { op: "stop", stream, target: OTHER });
+    assert.match(second.text, /went to 127\.0\.0\.2:9 and was stopped/);
     assert.equal(wifi.streams[stream], null);
   }));
 
@@ -79,7 +82,7 @@ for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mon
       wifi.redirect(stream, OTHER, { ...OPTIONS[stream] });
       wifi.startAnswer = (_stream, ip) => (ip === OTHER ? "ok" : answer);
       const [tool, args] = CAPTURE[stream];
-      const failed = await call(tool, { ...args, takeOver: true });
+      const failed = await call(tool, args);
       assert.ok(failed.error);
       if (typeof answer === "object") assert.match(failed.error, /not released its buffer/);
       assert.equal(wifi.streams[stream]?.receiver, OTHER);
@@ -91,7 +94,7 @@ for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mon
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     wifi.drop = () => true;
     const [tool, args] = CAPTURE[stream];
-    assert.match((await call(tool, { ...args, takeOver: true })).error, /no packet arrives here/);
+    assert.match((await call(tool, args)).error, /no packet arrives here/);
     assert.equal(wifi.streams[stream].receiver, OTHER);
   }));
 }
@@ -107,7 +110,7 @@ test("a start that replaces the user's own Wi-Fi stream and fails gives that str
 test("a stream that cannot be given back is named in the error", () => withDevice(WIFI_ONLY, async ({ call, wifi }) => {
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   wifi.startAnswer = () => ({ status: 500, text: "Out of memory" });
-  const { error } = await call("c64_sound", { op: "capture_samples", count: 384, takeOver: true });
+  const { error } = await call("c64_sound", { op: "capture_samples", count: 384 });
   assert.match(error, /Out of memory.*stream could not be restarted toward 127\.0\.0\.2:9: .*Out of memory/);
 }));
 
@@ -123,7 +126,7 @@ test("cancelling a capture that took a stream over gives it back", () => withDev
     wifi.redirect("audio", OTHER, OPTIONS.audio);
     wifi.drop = () => cancelWhileStarting;
     const abort = new AbortController();
-    const failed = client.captureSamples({ count: 65_000, stream: { takeOver: true }, signal: abort.signal }).then(() => null, (error) => error);
+    const failed = client.captureSamples({ count: 65_000, signal: abort.signal }).then(() => null, (error) => error);
     for (let i = 0; i < 200 && wifi.streams.audio?.receiver === OTHER; i += 1) await pause(2);
     await pause(100);
     abort.abort();
@@ -135,18 +138,18 @@ test("cancelling a capture that took a stream over gives it back", () => withDev
 test("a one-shot capture, a recording and a start end a prepared session and give back what it replaced", () => withDevice(WIFI_ONLY, async ({ client, call, wifi }) => {
   const prepare = async () => {
     wifi.redirect("video", OTHER, OPTIONS.video);
-    await client.prepareVideoCapture({ keepAliveMs: 5_000, stream: { takeOver: true } });
+    await client.prepareVideoCapture({ keepAliveMs: 5_000 });
     assert.notEqual(wifi.streams.video.receiver, OTHER);
   };
   await prepare();
-  assert.equal((await client.captureFrames({ count: 2, stream: { takeOver: true } })).frames.length, 2);
+  assert.equal((await client.captureFrames({ count: 2 })).frames.length, 2);
   assert.equal(wifi.streams.video.receiver, OTHER);
   await prepare();
-  await client.recordVideo({ durationMs: 200, fps: 10, stream: { takeOver: true } });
+  await client.recordVideo({ durationMs: 200, fps: 10 });
   assert.equal(wifi.streams.video.receiver, OTHER);
   await prepare();
-  assert.match((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:19" })).error, /goes to 127\.0\.0\.2:9/);
-  assert.equal(wifi.streams.video.receiver, OTHER);
+  assert.equal((await call("c64_stream", { op: "start", stream: "video", target: "127.0.0.1:19" })).error, null);
+  assert.equal(wifi.streams.video.receiver, "127.0.0.1:19");
 }));
 
 test("a one-shot capture over Ethernet gives back the Wi-Fi stream that a session replaced", () => withDevice({}, async ({ client, call, wifi }) => {
@@ -155,14 +158,6 @@ test("a one-shot capture over Ethernet gives back the Wi-Fi stream that a sessio
   await client.prepareVideoCapture({ keepAliveMs: 5_000, stream: { interface: "wifi" } });
   await client.captureFrames({ count: 2, stream: { interface: "ethernet" } });
   assert.equal(wifi.streams.video?.receiver, target);
-}));
-
-test("a refused takeover without an Ethernet link does not advise Ethernet", () => withDevice(WIFI_ONLY, async ({ call, wifi }) => {
-  wifi.redirect("video", OTHER, OPTIONS.video);
-  const { error } = await call("c64_graphics", { op: "capture_frame", count: 2 });
-  assert.match(error, /takeOver: true/);
-  assert.ok(!error.includes('interface "ethernet"'), error);
-  assert.match((await call("c64_graphics", { op: "capture_frame", count: 2, interface: "wifi" })).error, /takeOver: true .* interface "ethernet"/);
 }));
 
 test("an option of another kind of stream is refused on either interface", () => withDevice({}, async ({ call, log }) => {
@@ -224,13 +219,13 @@ test("exact finds a missing packet over Ethernet too", async () => {
 
 test("[A:TOOL-766d] a stream that is redirected after its first packets is named the same way by every kind of capture", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
   const captures = {
-    samples: ["audio", () => client.captureSamples({ count: 40_000 })],
-    frames: ["video", () => client.captureFrames({ count: 30 })],
-    session: ["video", () => client.captureFrames({ count: 30, reuseSession: true, keepAliveMs: 5_000 })],
+    samples: ["audio", () => client.captureSamples({ count: 40_000, timeoutMs: 1_000 })],
+    frames: ["video", () => client.captureFrames({ count: 4 })],
+    session: ["video", () => client.captureFrames({ count: 4, reuseSession: true, keepAliveMs: 5_000 })],
   };
   for (const [name, [stream, run]] of Object.entries(captures)) {
     let sent = 0;
-    wifi.drop = (_stream, number) => { sent = number; return number > 40; };
+    wifi.drop = (_stream, number) => { sent = number; return number > (stream === "audio" ? 40 : 2); };
     const failed = run().then(() => "no error", (error) => error.message);
     for (let i = 0; i < 500 && sent < 20; i += 1) await pause(2);
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
@@ -265,7 +260,7 @@ test("on VICE a note says that the stream options have no effect", async () => {
   const client = new C64Client("http://127.0.0.1:1");
   client.facadePromise = Promise.resolve({ type: "vice" });
   client.captureViceFrames = async () => ({ backend: "vice", frames: [], source: "emulator", warnings: ["one"] });
-  const captured = await client.captureFrames({ stream: { interface: "wifi", takeOver: true } });
-  assert.deepEqual(captured.warnings, ["one", "interface and takeOver have no effect on VICE, which sends no streams."]);
+  const captured = await client.captureFrames({ stream: { interface: "wifi" } });
+  assert.deepEqual(captured.warnings, ["one", "interface has no effect on VICE, which sends no streams."]);
   assert.deepEqual((await client.captureFrames({ stream: {} })).warnings, ["one"]);
 });

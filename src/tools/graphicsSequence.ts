@@ -92,7 +92,6 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       const backend = capture.backend;
       const source = capture.source;
       for (const warning of [...(capture.warnings ?? []), ...released]) warnings.add(warning);
-      if (hardware) client.dropReleaseNotes?.();
       if (capture.frames.length === 0) throw new ToolValidationError("The capture returned no frame.", { path: "$.frames" });
       const captured = capture.frames.slice(0, total);
       const numbers: Array<number | null> = captured.map((frame) => frame.frameNumber);

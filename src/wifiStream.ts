@@ -172,6 +172,7 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
       let ones = 0;
       while (ones < 8 && bits(1) === 1) ones += 1;
       const u = ones < 8 ? ones * 2 ** k + bits(k) : bits(20);
+      if (ones === 8 && u < 8 * 2 ** k) throw new Error("Wi-Fi sound packet writes a small value in the long form");
       let d = u % 2 === 1 ? -(u + 1) / 2 : u / 2;
       if (((flags >> c) & 1) === 1 && i >= 2) d += difference[c]!;
       before[c]! += d;
@@ -188,6 +189,7 @@ export function decodeWifiSoundPacket(data: Uint8Array): WifiSoundPacket {
     pairs = i + 1;
     if (i % 2 === 1 && at >> 3 >= SOUND_FULL_BYTES) break;
   }
+  if ((at & 7) !== 0 && data[at >> 3]! >> (at & 7) !== 0) throw new Error("Wi-Fi sound packet has bits after its last sample");
   if ((at + 7) >> 3 !== data.length) throw new Error(`Wi-Fi sound packet has ${data.length} bytes, but its samples end at byte ${(at + 7) >> 3}`);
   return {
     block: data[0]! | (data[1]! << 8),
@@ -285,22 +287,13 @@ export class WifiSoundReceiver {
   private history = new Int16Array(0);
   private received = 0;
   private lost = 0;
-  private unknown: number | null = null;
 
   get packetsReceived(): number { return this.received; }
   /** Packets that did not arrive. The missing half of a divided block counts as one, a missing block as one. */
   get packetsLost(): number { return this.lost; }
-  /** The first sound format other than 0 that arrived, or null. Its blocks are silent. */
-  get unknownFormat(): number | null { return this.unknown; }
 
-  /** Returns null for a late or repeated packet. Throws for a malformed one. */
-  push(data: Uint8Array): WifiSoundPiece | null {
-    const format = wifiSoundFormat(data);
-    // Of a packet in an unknown format only the block number and the format mean anything.
-    const packet = format === 0
-      ? decodeWifiSoundPacket(data)
-      : { block: data[0]! | (data[1]! << 8), sampleRate: this.sampleRate, mono: false, blockPairs: this.blockPairs, firstPair: 0, samples: new Int16Array(2 * this.blockPairs) };
-    if (format !== 0) this.unknown ??= format;
+  /** Returns null for a late or repeated packet. */
+  push(packet: WifiSoundPacket): WifiSoundPiece | null {
     this.received += 1;
 
     let missing = 0;
@@ -388,6 +381,8 @@ const MAX_LOSS_POSITIONS = 20;
 export interface SoundLoss {
   readonly packetsReceived: number;
   readonly packetsLost: number;
+  /** Packets that were not recognised as sound of this stream. None of their bytes is in the sound. */
+  readonly packetsRejected?: number;
   readonly filledPairs: number;
   /** Times that the stream started again, with an unknown amount of sound missing. */
   readonly restarts: number;
@@ -409,18 +404,10 @@ export class WifiSoundRecorder {
   get pairs(): number { return this.collected; }
   get complete(): boolean { return this.collected >= this.neededPairs; }
 
-  /** Takes a packet. A malformed one is left out and counts as lost. Throws when the stream cannot be used. */
-  add(data: Uint8Array): void {
+  /** Takes a packet that SoundGate let through. Throws when the stream cannot be used. */
+  add(packet: WifiSoundPacket): void {
     if (this.complete) return;
-    let piece: WifiSoundPiece | null;
-    try {
-      piece = this.receiver.push(data);
-    } catch {
-      return; // UDP does not protect the contents here; the block number of the next packet shows the gap
-    }
-    if (this.receiver.unknownFormat !== null) {
-      throw new Error(`The device sends sound in format ${this.receiver.unknownFormat}, which this version of C64 Bridge does not know. Update C64 Bridge, or use interface "ethernet".`);
-    }
+    const piece = this.receiver.push(packet);
     if (!piece) return;
     if (piece.sampleRate !== this.sampleRate) {
       throw new Error(`The sample rate of the audio stream changed to ${piece.sampleRate} Hz during the capture. Another client may have started the stream again; repeat the capture.`);
@@ -461,10 +448,12 @@ export class WifiSoundRecorder {
 /** The loss in the form that results use. Empty when everything arrived. */
 export function soundLossReport(loss: SoundLoss, sampleRateHz: number): Record<string, unknown> {
   const ms = (pairs: number): number => Math.round((pairs * 1000) / sampleRateHz);
-  const { packetsLost, filledPairs, restarts, positions } = loss;
-  if (packetsLost === 0 && restarts === 0) return { packetsLost: 0 };
+  const { packetsLost, packetsRejected = 0, filledPairs, restarts, positions } = loss;
+  const rejected = packetsRejected > 0 ? { packetsRejected } : {};
+  if (packetsLost === 0 && restarts === 0) return { packetsLost: 0, ...rejected };
   return {
     packetsLost,
+    ...rejected,
     filledMs: ms(filledPairs),
     ...(positions.length > 0 ? { filled: positions.map(({ pair, pairs }) => ({ atMs: ms(pair), ms: ms(pairs) })) } : {}),
     ...(restarts > 0 ? { restarts } : {}),

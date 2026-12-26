@@ -6,13 +6,12 @@ import {
   type ChannelMode, type StreamInterface, type StreamInterfaceChoice, type StreamOptions, type StreamSampleRate,
 } from "../streamLink.js";
 
-/** `interface` and `takeOver`, for an operation that receives a stream. */
+/** For an operation that receives a stream. */
 export const streamLinkProperties = {
   interface: optionalSchema(stringSchema({
-    description: "How the Ultimate sends the stream. auto: Ethernet when it reaches this host, else Wi-Fi.",
+    description: "How the Ultimate sends the stream. auto: Ethernet when it reaches this host, else Wi-Fi. A stream in use on a link is not interrupted, unless the server runs with C64BRIDGE_STREAM_TAKEOVER=1; firmware without a stream list cannot tell.",
     enum: STREAM_INTERFACES,
   })),
-  takeOver: optionalSchema(booleanSchema({ description: "Redirect a Wi-Fi stream that goes to another receiver; the device serves one." })),
 };
 
 const sampleRateSchema = numberSchema({ description: "Wi-Fi only: 48000 (default) or 24000 Hz.", integer: true });
@@ -41,7 +40,6 @@ export function streamOptionsOf(parsed: Readonly<Record<string, unknown>>): Stre
   }
   return {
     ...(parsed.interface !== undefined ? { interface: parsed.interface as StreamInterfaceChoice } : {}),
-    ...(parsed.takeOver !== undefined ? { takeOver: parsed.takeOver as boolean } : {}),
     ...(parsed.channelMode !== undefined ? { channelMode: parsed.channelMode as ChannelMode } : {}),
     ...(sampleRate !== undefined ? { sampleRate: sampleRate as StreamSampleRate } : {}),
     ...(parsed.frameInterval !== undefined ? { frameInterval: parsed.frameInterval as number } : {}),

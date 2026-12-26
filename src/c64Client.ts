@@ -81,20 +81,20 @@ import type {
 } from "./vice/viceClient.js";
 import { holdJoystick, type JoystickHold } from "./vice/joystickHold.js";
 import { MAX_FILLED_SHARE } from "./audio/audioAssertion.js";
+import { SoundGate } from "./soundGate.js";
 import { currentMcpSession } from "./mcp/httpCancellation.js";
 import { forgetUserStream, streamRecords, withStreamLock } from "./streamTargets.js";
 import {
   WIFI_LOSS_HINT,
-  afterOwnStop,
   isMissingCall,
-  listBefore,
   listRunningStreams,
+  logProblems,
   lostStreamText,
   openStream,
   restartUnlisted,
   settleStream,
   stopOwnStream,
-  stopStreamFor,
+  stopStreams,
   streamFailure,
   streamFormat,
   withProblems,
@@ -116,7 +116,6 @@ import {
   C64U_PAL_AUDIO_SAMPLE_RATE,
   MAX_AUDIO_CAPTURE_PAIRS,
   VideoFrameAssembler,
-  parseAudioPacket,
   parseVideoPacket,
   type CapturedFrame,
   enlargeReceiveBuffer,
@@ -271,7 +270,7 @@ export interface SampleCaptureResult {
   readonly samples: Int16Array;
   readonly interface: StreamInterface;
   readonly format: string;
-  /** Sound that was lost on the way and what stands in its place. Only for sound that came over Wi-Fi. */
+  /** Sound that was lost on the way and what stands in its place. Over Ethernet only when something is missing. */
   readonly loss?: SoundLoss;
   /** Non-fatal notes, for example that a stream started with c64_stream was restarted. */
   readonly warnings?: readonly string[];
@@ -396,7 +395,7 @@ function isMissingEndpoint(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
 }
 
-type CaptureStreamHooks = Pick<OpenStreamRequest, "onAttempt" | "onUnlisted" | "onSource" | "packetArrived" | "signal">;
+type CaptureStreamHooks = Pick<OpenStreamRequest, "onAttempt" | "openPort" | "onUnlisted" | "onSource" | "packetArrived" | "strangePackets" | "signal">;
 
 /** A stream that a capture on this host started. */
 interface CaptureStream {
@@ -583,8 +582,6 @@ export class C64Client {
   private c64uVideoCaptureSession: C64uVideoCaptureSession | null = null;
   /** Notes of the call that holds the lock of the stream. */
   private readonly streamNotes: Record<StreamKind, StreamNote[]> = { video: [], audio: [], debug: [] };
-  /** Problems that a cancelled call or a timer could not report. The next result of that stream in the same MCP session shows them. */
-  private laterNotes: Array<StreamNote & { readonly stream: StreamKind; readonly session: string }> = [];
   private readonly shutdown = new AbortController();
   /** VICE joyport device ids to restore when a joystick press ends. */
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
@@ -2303,7 +2300,6 @@ export class C64Client {
       return await this.withStreamNotes(stream, undefined, async () => {
         if (stream === "video") await this.stopC64uVideoCaptureSession(false);
         const link = await this.openStreamLink(facade, stream, target, options, this.streamDefaults, {}, true);
-        this.dropLaterNotes(stream);
         return { success: true, link, warnings: undefined };
       }).then(({ warnings, ...result }) => ({ ...result, link: { ...result.link, notes: warnings ?? [] } }));
     } catch (error) {
@@ -2313,34 +2309,23 @@ export class C64Client {
   }
 
   /**
-   * Stops a stream. Without an interface it stops what this server started, else the stream over Ethernet. `outcomes` has one
-   * entry for each interface that was tried; a stream that another client has redirected goes on. `stillRunning` names
-   * another stream of the same kind that goes on. Firmware without the stream list gives neither.
+   * Stops the streams that this server started, or those that go to `target`. `outcomes` has one entry for each interface
+   * on which such a stream runs; one of another client goes on. Firmware without the stream list gives none.
    */
-  async streamStop(stream: StreamKind, link?: StreamInterface): Promise<RunBasicResult & { readonly outcomes?: readonly StopOutcome[]; readonly stillRunning?: RunningStream; readonly warnings?: readonly string[] }> {
+  async streamStop(stream: StreamKind, link?: StreamInterface, target?: string): Promise<RunBasicResult & { readonly outcomes?: readonly StopOutcome[]; readonly warnings?: readonly string[] }> {
     try {
       const facade = await this.facadePromise;
       return await this.withStreamNotes(stream, undefined, async () => {
-        if (!(await listBefore(facade))) return this.stopUnlistedStream(facade, stream, link);
-        if (stream === "video") this.closeC64uVideoCaptureSession();
-        const records = streamRecords(stream);
-        const outcomes: StopOutcome[] = [];
-        for (const candidate of link ? [link] : records.length > 0 ? records.map((record) => record.interface) : ["ethernet" as const]) {
-          const record = records.find((entry) => entry.interface === candidate);
-          const outcome = await stopStreamFor(facade, stream, candidate);
-          outcomes.push(outcome);
-          // The stream that the user wants to stop does not come back.
-          if (record && !record.user && !record.before?.user && outcome.result !== "failed") this.streamNotes[stream].push(...(await afterOwnStop(facade, record, outcome, this.resolvingStart)));
-        }
-        await this.settleOthers(facade, stream, outcomes);
-        const running = link ? null : await listRunningStreams(facade).catch(() => null);
-        const stillRunning = running?.find((entry) => entry.stream === stream && !outcomes.some((outcome) => outcome.interface === entry.interface));
+        const listed = await listRunningStreams(facade, link === "wifi");
+        if (!listed) return this.stopUnlistedStream(facade, stream, link);
+        if (stream === "video") await this.stopC64uVideoCaptureSession(false);
+        await this.settle(facade, stream);
+        const outcomes = await stopStreams(facade, stream, listed, link, target);
         const failed = outcomes.find((outcome) => outcome.result === "failed");
-        this.dropLaterNotes(stream);
         return {
           success: !failed,
           ...(failed ? { details: failed.error instanceof Error ? this.normaliseError(failed.error) : failed.error } : {}),
-          outcomes, ...(stillRunning ? { stillRunning } : {}),
+          outcomes,
         };
       });
     } catch (error) {
@@ -2349,19 +2334,11 @@ export class C64Client {
     }
   }
 
-  /** Ends the streams of captures on the interfaces that a stop left out. */
-  private async settleOthers(facade: C64Facade, stream: StreamKind, done: readonly StopOutcome[]): Promise<void> {
-    for (const record of streamRecords(stream)) {
-      if (!record.user && !done.some((outcome) => outcome.interface === record.interface)) this.streamNotes[stream].push(...(await stopOwnStream(facade, record, this.resolvingStart)));
-    }
-  }
-
   private async stopUnlistedStream(facade: C64Facade, stream: StreamKind, link?: StreamInterface): Promise<RunBasicResult> {
     if (link === "wifi") throw new ToolExecutionError("This firmware has no streams over Wi-Fi, so there is none to stop.");
     if (stream === "video") await this.stopC64uVideoCaptureSession(false);
     const result = await facade.streamStop(stream);
     if (result.success) forgetUserStream(stream, "ethernet");
-    this.dropLaterNotes(stream);
     return result;
   }
 
@@ -2372,33 +2349,16 @@ export class C64Client {
       notes.length = 0;
       try {
         const result: T & { readonly warnings?: readonly string[] } = await task();
-        const warnings = [...new Set([...this.takeLaterNotes(stream), ...notes].map((note) => note.text).concat(result.warnings ?? []))];
+        const warnings = [...new Set(notes.map((note) => note.text).concat(result.warnings ?? []))];
         return warnings.length > 0 ? { ...result, warnings } : result;
       } catch (error) {
         if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
-          this.keepForLater(stream, notes);
+          logProblems(notes);
           throw error;
         }
-        throw withProblems(error, [...this.takeLaterNotes(stream), ...notes]);
+        throw withProblems(error, notes);
       }
     }, signal);
-  }
-
-  private keepForLater(stream: StreamKind, notes: readonly StreamNote[]): void {
-    const session = currentMcpSession();
-    if (session !== null) this.laterNotes.push(...notes.filter((note) => note.problem).map((note) => ({ ...note, stream, session })));
-  }
-
-  private takeLaterNotes(stream: StreamKind): StreamNote[] {
-    const session = currentMcpSession();
-    const mine = this.laterNotes.filter((note) => note.stream === stream && note.session === session);
-    this.laterNotes = this.laterNotes.filter((note) => !mine.includes(note));
-    return mine;
-  }
-
-  /** A start or a stop by the user, or a repeated stop, changes what a note describes. */
-  private dropLaterNotes(stream: StreamKind, dropped: (note: StreamNote) => boolean = () => true): void {
-    this.laterNotes = this.laterNotes.filter((note) => note.stream !== stream || !dropped(note));
   }
 
   private readonly resolvingStart: StartRunner = (run, kind, target) => this.startStreamResolvingHost(run, kind, target);
@@ -2406,7 +2366,6 @@ export class C64Client {
   /** Ends the streams that captures left. */
   private async settle(facade: C64Facade, stream: StreamKind): Promise<void> {
     if (!streamRecords(stream).some((record) => !record.user)) return;
-    this.dropLaterNotes(stream, (note) => note.pendingStop === true);
     try {
       this.streamNotes[stream].push(...(await settleStream(facade, stream, this.resolvingStart)));
     } catch (error) {
@@ -2455,19 +2414,14 @@ export class C64Client {
     });
   }
 
-  /** Ends the session of a capture. Returns what there is to say about it; the next result shows the problems if nobody reads them. */
+  /** Ends the session of a capture. Returns what there is to say about it. */
   async releaseVideoCapture(): Promise<readonly string[]> {
     return withStreamLock("video", async () => {
       const notes = this.streamNotes.video;
       notes.length = 0;
-      await this.stopC64uVideoCaptureSession().finally(() => this.keepForLater("video", notes));
+      await this.stopC64uVideoCaptureSession();
       return [...new Set(notes.map((note) => note.text))];
     });
-  }
-
-  /** The notes of releaseVideoCapture were shown. */
-  dropReleaseNotes(): void {
-    this.takeLaterNotes("video");
   }
 
   /**
@@ -2939,8 +2893,8 @@ export class C64Client {
       } catch (error) {
         throw capture ? await capture.explain(error) : error;
       } finally {
+        await capture?.end().finally(() => listener.close());
         listener.close();
-        await capture?.end();
       }
       const { link } = capture;
       const warnings = [...(recording.warnings ?? []), ...videoLossWarnings(listener.packedPacketsLost)];
@@ -3067,11 +3021,9 @@ export class C64Client {
   ): Promise<StreamLink> {
     const notes = this.streamNotes[stream];
     // A device that is off says so before the wait for a stop that is still due.
-    if (streamRecords(stream).some((record) => !record.user)) await listBefore(facade);
+    if (streamRecords(stream).some((record) => !record.user)) await listRunningStreams(facade);
     await this.settle(facade, stream);
-    const link = await openStream({ device: facade, stream, target, options, defaults, user, keep: (kept) => notes.push(...kept), start: this.resolvingStart, ...hooks });
-    // The stream that the user started before is replaced by this one.
-    if (user) notes.splice(0, notes.length, ...notes.filter((note) => note.pendingStop));
+    const link = await openStream({ device: facade, stream, target, options, defaults, user, session: currentMcpSession(), start: this.resolvingStart, ...hooks });
     notes.push(...link.notes);
     return link;
   }
@@ -3102,7 +3054,7 @@ export class C64Client {
     let unlisted = false;
     let link: StreamLink;
     try {
-      link = await this.openStreamLink(facade, stream, target, options, { ...this.streamDefaults, ...fixed }, { ...hooks, onUnlisted: () => { unlisted = true; } });
+      link = await this.openStreamLink(facade, stream, target, options, { ...this.streamDefaults, ...fixed }, { ...hooks, onUnlisted: () => { unlisted = true; hooks.onUnlisted?.(); } });
     } catch (error) {
       if (unlisted && !session) await endUnlisted();
       throw error;
@@ -3189,8 +3141,8 @@ export class C64Client {
     } finally {
       notify = () => {};
       signal.removeEventListener("abort", onAbort);
+      await capture?.end().finally(() => closeQuietly(socket));
       closeQuietly(socket);
-      await capture?.end();
     }
   }
 
@@ -3370,7 +3322,8 @@ export class C64Client {
         // subsequently extended the session. Do not close its renewed stream.
         if (this.c64uVideoCaptureSession === session && session.stopTimer === timer) {
           this.streamNotes.video.length = 0;
-          await this.stopC64uVideoCaptureSession().finally(() => this.keepForLater("video", this.streamNotes.video));
+          await this.stopC64uVideoCaptureSession();
+          logProblems(this.streamNotes.video);
         }
       }).catch(() => {});
     }, Math.max(0, keepAliveMs));
@@ -3380,7 +3333,9 @@ export class C64Client {
   /** Ends the session and its stream. What the stream replaced runs again, but not the stream of the user when `restoreUser` is false. */
   private async stopC64uVideoCaptureSession(restoreUser = true): Promise<void> {
     const session = this.c64uVideoCaptureSession;
-    const error = await this.closeC64uVideoCaptureSession()?.end(restoreUser);
+    // The socket stays open until the device has stopped sending to it.
+    const error = await this.closeC64uVideoCaptureSession()?.end(restoreUser).finally(() => session?.socket.close());
+    if (session && !session.capture) session.socket.close();
     if (error !== undefined && session?.capture?.link.unlisted) throw error;
   }
 
@@ -3394,7 +3349,6 @@ export class C64Client {
       clearTimeout(session.stopTimer);
       session.stopTimer = null;
     }
-    session.socket.close();
     this.streamNotes.video.push(...session.notes.splice(0).filter((note) => note.problem));
     this.rejectC64uVideoCaptureWaiters(session, new Error("Video capture session closed"));
     return session.capture;
@@ -3474,8 +3428,13 @@ export class C64Client {
   private async captureC64uAudioSamplesOnce(facade: C64Facade, pairsAt: (sampleRate: number) => number, options: AudioCaptureOptions): Promise<SampleCaptureResult> {
     options.signal?.throwIfAborted();
     const host = new URL(this.baseUrl).hostname;
-    const { bindAddress, acceptsSource, addSource } = await this.resolveCaptureEndpoint(host);
-    const socket = createSocket("udp4");
+    const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
+    let socket: Socket | undefined;
+    // The address of the interface that sends the stream. Firmware without the list has one interface with streams.
+    let source: string | null = null;
+    let unlisted = false;
+    let strangers = 0;
+    let stranger = "";
     let chunks: Int16Array[] = [];
     let collectedPairs = 0;
     let samplePairs = pairsAt(48000);
@@ -3486,28 +3445,39 @@ export class C64Client {
     let datagramSeen = false;
     let nextNumber: number | undefined;
     let wiredPacketsMissing = 0;
+    let gate = new SoundGate("ethernet");
 
     // The firmware can emit UDP before its REST response reaches us. Listen
     // before starting, and cap collection even while start/config/stop requests are pending.
     const onMessage = (msg: Buffer, rinfo: { address: string }) => {
       // The device sends a datagram of 2 bytes to learn the address of this host before it starts a stream.
-      if (!acceptsSource(rinfo.address) || msg.length <= AUDIO_STREAM_HEADER_BYTES) return;
+      if (msg.length <= AUDIO_STREAM_HEADER_BYTES) return;
+      const address = rinfo.address.replace(/^::ffff:/i, "");
+      // Until the address is known there is no sound.
+      if (unlisted ? !acceptsSource(address) : address !== source) {
+        if (unlisted || source === null) return;
+        strangers += 1;
+        stranger = address;
+        return;
+      }
       datagramSeen = true;
       if (captureSettled || captureError || collectedPairs >= samplePairs) return;
       try {
-        if (recorder) {
-          recorder.add(msg);
-          collectedPairs = recorder.pairs;
-        } else {
-          const packet = parseAudioPacket(msg);
-          // A packet that comes late counts as missing too: its sound is in the wrong place.
-          const step = nextNumber === undefined ? 0 : (packet.sequence - nextNumber) & 0xffff;
-          wiredPacketsMissing += step < 0x8000 ? step : 1;
-          nextNumber = (packet.sequence + 1) & 0xffff;
-          if (packet.samples.length % 2 !== 0) throw new Error("Audio packet contains an incomplete stereo sample pair");
-          const samples = packet.samples.subarray(0, 2 * (samplePairs - collectedPairs));
-          chunks.push(samples);
-          collectedPairs += samples.length / 2;
+        const packets = gate.take(msg);
+        if (gate.unknownFormat !== null) {
+          throw new Error(`The device sends sound in format ${gate.unknownFormat}, which this version of C64 Bridge does not know. Update C64 Bridge, or use interface "ethernet".`);
+        }
+        for (const packet of packets) {
+          if (recorder) {
+            recorder.add(packet.packed!);
+            collectedPairs = recorder.pairs;
+          } else {
+            if (nextNumber !== undefined) wiredPacketsMissing += (packet.number - nextNumber) & 0xffff;
+            nextNumber = (packet.number + 1) & 0xffff;
+            const samples = packet.samples.subarray(0, 2 * (samplePairs - collectedPairs));
+            chunks.push(samples);
+            collectedPairs += samples.length / 2;
+          }
         }
       } catch (error) {
         captureError = error instanceof Error ? error : new Error(String(error));
@@ -3522,28 +3492,46 @@ export class C64Client {
       captureError = new DOMException("Audio capture was cancelled by the client", "AbortError");
       notifyCapture();
     };
-    socket.on("message", onMessage);
-    socket.on("error", onError);
+    // Every start has a port of its own, so that late packets of the start before it go nowhere.
+    const closePort = () => {
+      if (!socket) return;
+      socket.off("message", onMessage);
+      closeQuietly(socket);
+    };
+    const openPort = async () => {
+      closePort();
+      socket = createSocket("udp4");
+      socket.on("message", onMessage);
+      socket.on("error", onError);
+      await this.bindCaptureSocket(socket, bindAddress);
+      return this.socketEndpoint(socket, bindAddress);
+    };
+    const strangePackets = () => (strangers > 0
+      ? `${strangers} packet(s) came from ${stranger}, but the device sends this stream from ${source}. A proxy, NAT or a container on the way can change the address. Their sound is not used, because the sender decides how it is read.`
+      : gate.rejected > 0 ? `${gate.rejected} packet(s) arrived that cannot be read as sound of this stream, so none of them is used. ${WIFI_LOSS_HINT}` : undefined);
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
     let capture: CaptureStream | undefined;
     let result: SampleCaptureResult | undefined;
     let stopError: unknown;
     try {
-      await this.bindCaptureSocket(socket, bindAddress);
-      options.signal?.throwIfAborted();
-      const target = this.socketEndpoint(socket, bindAddress);
-      capture = await this.startCaptureStream(facade, "audio", target, options.stream, {
+      capture = await this.startCaptureStream(facade, "audio", bindAddress, options.stream, {
+        openPort,
+        strangePackets,
+        onUnlisted: () => { unlisted = true; },
         onAttempt: (link, sampleRate) => {
           samplePairs = pairsAt(sampleRate);
           chunks = [];
           collectedPairs = 0;
           nextNumber = undefined;
           wiredPacketsMissing = 0;
+          gate = new SoundGate(link);
+          source = null;
+          strangers = 0;
           recorder = link === "wifi" ? new WifiSoundRecorder(samplePairs, sampleRate) : undefined;
         },
-        onSource: addSource,
-        packetArrived: () => datagramSeen,
+        onSource: (address) => { source = address; },
+        packetArrived: () => gate.recognised > 0 || captureError !== null,
         signal: options.signal,
       }, { exact: options.exact });
       const { link } = capture;
@@ -3556,7 +3544,7 @@ export class C64Client {
           if (captureSettled || datagramSeen) return;
           captureSettled = true;
           clearTimeout(timer);
-          reject(new Error(`No audio datagram arrived within ${AUDIO_FIRST_DATAGRAM_TIMEOUT_MS}ms after the audio stream started. Check that UDP from the device reaches this host (firewall, network route).`));
+          reject(new Error(strangePackets() ?? `No audio datagram arrived within ${AUDIO_FIRST_DATAGRAM_TIMEOUT_MS}ms after the audio stream started. Check that UDP from the device reaches this host (firewall, network route).`));
         }, Math.min(AUDIO_FIRST_DATAGRAM_TIMEOUT_MS, timeoutMs));
         const timer = setTimeout(() => {
           clearTimeout(silenceTimer);
@@ -3567,7 +3555,8 @@ export class C64Client {
             return;
           }
           const hint = link.interface === "wifi" ? ` over Wi-Fi; ${collectedPairs} arrived. ${WIFI_LOSS_HINT}` : "";
-          reject(new Error(`Timed out after ${timeoutMs}ms while capturing ${samplePairs} audio sample pair(s)${hint}`));
+          const strange = gate.rejected > 0 ? `; ${gate.rejected} packet(s) were left out, because they are not sound of this stream` : "";
+          reject(new Error(`Timed out after ${timeoutMs}ms while capturing ${samplePairs} audio sample pair(s)${strange}${hint}`));
         }, timeoutMs);
 
         notifyCapture = () => {
@@ -3594,9 +3583,11 @@ export class C64Client {
           offset += chunk.length;
         }
       }
-      const loss = recorder?.loss;
+      const loss: SoundLoss | undefined = recorder ? { ...recorder.loss, packetsRejected: gate.rejected }
+        : wiredPacketsMissing > 0 || gate.rejected > 0
+          ? { packetsReceived: gate.recognised, packetsLost: wiredPacketsMissing, packetsRejected: gate.rejected, filledPairs: 0, restarts: 0, positions: [] } : undefined;
       const baseRateHz = options.sampleRateHz ?? await this.getC64uAudioSampleRate(facade);
-      const notes = [...(loss ? soundLossWarnings(loss) : [])];
+      const notes = [...(loss ? soundLossWarnings(loss, link.interface) : [])];
       result = {
         backend: "c64u",
         channels: 2,
@@ -3614,10 +3605,9 @@ export class C64Client {
       captureSettled = true;
       notifyCapture = () => {};
       options.signal?.removeEventListener("abort", onAbort);
-      socket.off("message", onMessage);
       // Also after a failed bind: the socket still holds a handle under Node.
-      closeQuietly(socket);
-      stopError = await capture?.end();
+      stopError = await capture?.end().finally(closePort);
+      closePort();
     }
     if (stopError !== undefined) throw stopError;
     return result;
@@ -4986,11 +4976,14 @@ function videoLossWarnings(packetsLost: number): string[] {
     : [];
 }
 
-function soundLossWarnings(loss: SoundLoss): string[] {
-  if (loss.packetsLost === 0 && loss.restarts === 0) return [];
+function soundLossWarnings(loss: SoundLoss, link: StreamInterface): string[] {
+  const rejected = loss.packetsRejected ? [`${loss.packetsRejected} packet(s) were left out, because they are not sound of this stream.`] : [];
+  if (link === "ethernet") return [...(loss.packetsLost > 0 ? [`${loss.packetsLost} sound packet(s) were lost over Ethernet, so the sound is shorter by their time.`] : []), ...rejected];
+  if (loss.packetsLost === 0 && loss.restarts === 0) return rejected;
   return [
     `${loss.packetsLost} sound packet(s) were lost over Wi-Fi. Their time is filled with similar sound that the C64 did not play.`
       + `${loss.restarts > 0 ? " The stream also started again, so sound is missing without a fill." : ""} ${WIFI_LOSS_HINT}`,
+    ...rejected,
   ];
 }
 

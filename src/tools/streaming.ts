@@ -37,9 +37,10 @@ const streamStopArgsSchema = objectSchema({
   properties: {
     stream: streamIdentifierSchema,
     interface: optionalSchema(stringSchema({
-      description: "Default: the stream that this server started, else the one over Ethernet.",
+      description: "Default: both.",
       enum: ["ethernet", "wifi"],
     })),
+    target: optionalSchema(stringSchema({ description: "Receiver of a stream that another program started and the user wants to end; without it only streams of this server end.", minLength: 1 })),
   },
   required: ["stream"],
   additionalProperties: false,
@@ -98,7 +99,7 @@ function stopSentence(stream: string, outcome: StopOutcome): string {
   const to = outcome.receiver ? ` to ${outcome.receiver}` : "";
   switch (outcome.result) {
     case "left":
-      return `${over} goes to ${outcome.receiver}, because another client redirected it, so it was left running; repeat with interface "${outcome.interface}" to stop it.`;
+      return `${over} goes to ${outcome.receiver}, and C64 Bridge did not start it, so it was left running. If the user wants to end it, repeat with target "${outcome.receiver}".`;
     case "failed":
       return `${over}${to} could not be stopped: ${outcome.reason}.`;
     case "stopped":
@@ -188,27 +189,24 @@ export const streamingModule = defineToolModule({
       async execute(args, ctx) {
         try {
           const parsed = streamStopArgsSchema.parse(args ?? {});
+          if (parsed.target !== undefined) validateStreamTarget(parsed.target as string);
           ctx.logger.info("Stopping Ultimate stream", {
             stream: parsed.stream,
           });
 
-          const result = await ctx.client.streamStop(parsed.stream as StreamKind, parsed.interface as StreamInterface | undefined);
-          const { stillRunning, outcomes = [], warnings = [] } = result;
+          const result = await ctx.client.streamStop(parsed.stream as StreamKind, parsed.interface as StreamInterface | undefined, parsed.target as string | undefined);
+          const { outcomes = [], warnings = [] } = result;
           const sentences = outcomes.map((outcome) => stopSentence(parsed.stream as string, outcome));
           if (!result.success) {
             const message = withFailureReason("C64 backend reported failure while stopping stream", result.details);
             throw new ToolExecutionError(sentences.length > 0 ? [...sentences, ...warnings].join(" ") : message, { details: toRecord(result.details) });
           }
 
-          const rest = stillRunning
-            ? ` The ${stillRunning.stream} stream over ${INTERFACE_NAMES[stillRunning.interface]} toward ${stillRunning.receiver} still runs; interface "${stillRunning.interface}" stops it.`
-            : "";
-          return textResult(`${sentences.length > 0 ? sentences.join(" ") : `Stream ${parsed.stream} stop requested.`}${rest}${warnings.map((text) => ` ${text}`).join("")}`, {
+          return textResult(`${sentences.length > 0 ? sentences.join(" ") : result.outcomes ? `No ${parsed.stream} stream${parsed.target ? ` toward ${parsed.target}` : ""} runs.` : `Stream ${parsed.stream} stop requested.`}${warnings.map((text) => ` ${text}`).join("")}`, {
             success: true,
             stream: parsed.stream,
             ...(outcomes.length > 0 ? { interfaces: outcomes.filter((outcome) => outcome.result === "stopped").map((outcome) => outcome.interface) } : {}),
             ...(outcomes.some((outcome) => outcome.result === "left") ? { left: outcomes.filter((outcome) => outcome.result === "left").map(({ interface: link, receiver }) => ({ interface: link, receiver })) } : {}),
-            ...(stillRunning ? { stillRunning } : {}),
             ...(warnings.length > 0 ? { warnings } : {}),
             details: toRecord(result.details) ?? null,
           });

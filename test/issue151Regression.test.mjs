@@ -180,7 +180,7 @@ c64Test("issue #151: real ping subprocess primes a persistent neighbor gate for 
 c64Test("audio capture retains UDP packets sent before the HTTP start response", async () => {
   const mock = await startMockC64Server();
   try {
-    mock.state.audioPacketLimit = 2;
+    mock.state.audioPacketLimit = 3; // so many that follow each other are a stream
     mock.state.streamStartResponseDelayMs = 50;
     const result = await new C64Client(mock.baseUrl).captureSamples({ count: 256 });
     assert.equal(result.samplePairs, 256);
@@ -214,7 +214,7 @@ c64Test("audio capture preserves the primary failure when stopping the stream al
 c64Test("audio capture handles malformed UDP, receive errors, and cleanup failures without losing the primary reason", async () => {
   const mock = await startMockC64Server();
   try {
-    for (const failure of ["incomplete stereo sample pair", "UDP receive failure", "cleanup failure"]) {
+    for (const failure of ["1 packet\\(s\\) were left out", "UDP receive failure", "cleanup failure"]) {
       forgetUserStream("audio", "ethernet"); // else this capture repeats the stop that failed in the one before
       const client = new C64Client(mock.baseUrl);
       const facade = await client.facadePromise;
@@ -229,9 +229,12 @@ c64Test("audio capture handles malformed UDP, receive errors, and cleanup failur
       facade.streamStart = async (_stream, target) => {
         if (failure === "UDP receive failure") captureSocket.emit("error", new Error(failure));
         else {
-          const packet = Buffer.alloc(failure === "cleanup failure" ? 2 + 256 * 4 : 4);
           const [host, port] = target.split(":");
-          await new Promise((resolve, reject) => sender.send(packet, Number(port), host, (error) => error ? reject(error) : resolve()));
+          for (let number = 0; number < (failure === "cleanup failure" ? 3 : 1); number += 1) {
+            const packet = Buffer.alloc(failure === "cleanup failure" ? 770 : 4);
+            packet.writeUInt16LE(number, 0);
+            await new Promise((resolve, reject) => sender.send(packet, Number(port), host, (error) => error ? reject(error) : resolve()));
+          }
           // Ensure the UDP event arrives while the REST start is still pending.
           await new Promise((resolve) => setTimeout(resolve, 30));
         }

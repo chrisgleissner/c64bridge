@@ -1,8 +1,9 @@
 // Choice between Ethernet and Wi-Fi for a stream, with a device made of functions.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { isMissingCall, listRunningStreams, openStream, parseRunningStreams, parseStreamDefaults, stopStreamOn, streamFailure, streamFormat } from "../src/streamLink.js";
-import { forgetUserStream, rememberStream, streamRecord } from "../src/streamTargets.js";
+import { isMissingCall, listRunningStreams, openStream, parseRunningStreams, parseStreamDefaults, settleStream, stopStreamOn, streamFailure, streamFormat } from "../src/streamLink.js";
+import { withTakeOver } from "./helpers/streamTakeOver.mjs";
+import { forgetUserStream, streamRecord } from "../src/streamTargets.js";
 
 const httpError = (status, ...errors) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: errors.length ? { errors } : "" } });
 const LINK_DOWN = "Wired Ethernet link is down or has no IP address";
@@ -95,7 +96,7 @@ test("firmware without the stream list is not waited for and gets no Wi-Fi reque
 });
 
 test("without a cable, firmware without Wi-Fi streams gives one error with both ways out", async () => {
-  await assert.rejects(() => open(device({ wifi: httpError(501, "The FPGA has no WiFi stream block"), wired: httpError(503, LINK_DOWN) })), /Ethernet link is down.*Connect an Ethernet cable; streams over Wi-Fi need firmware .*1541ultimate#1223/);
+  await assert.rejects(() => open(device({ wifi: httpError(501, "The FPGA has no WiFi stream block"), wired: httpError(503, LINK_DOWN) })), /Ethernet link is down.*cannot stream over Wi-Fi: it needs firmware .*1541ultimate#1223/);
 });
 
 test("firmware without the stream list gives the error of the device as it is", async () => {
@@ -149,31 +150,11 @@ test("the palette goes to the wired start as well", async () => {
   assert.deepEqual(dev.calls, [`start video ${TARGET} {"palette":true}`]);
 });
 
-test("[A:TOOL-766c] a Wi-Fi stream of another receiver is taken over only on request", async () => {
-  const running = () => [entry("video", "wifi", "10.0.0.7:11000", { frame_interval: 2, palette: 1 })];
-  const dev = device({ running: running() });
-  await assert.rejects(() => open(dev, { options: { interface: "wifi" } }), /goes to 10\.0\.0\.7:11000.*takeOver: true/);
-  assert.deepEqual(dev.calls, []);
-  await assert.rejects(() => open(device({ running: running(), wired: httpError(503, LINK_DOWN) })), /goes to 10\.0\.0\.7:11000/);
-
-  const taken = await open(device({ running: running() }), { options: { interface: "wifi", takeOver: true } });
-  assert.match(taken.notes[0].text, /went to 10\.0\.0\.7:11000 and was redirected/);
-  assert.deepEqual(streamRecord("video", "wifi").before, { target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: { frameInterval: 2, palette: true }, user: false });
-
-  // A capture that could not be stopped is no other receiver, and what it replaced is still owed.
-  forgetAll();
-  const before = { target: "10.0.0.8:11000", receiver: "10.0.0.8:11000", options: {}, user: false };
-  rememberStream({ stream: "video", interface: "wifi", target: "10.0.0.7:11000", receiver: "10.0.0.7:11000", options: {}, user: false, state: "ended", before });
-  const own = await openAgain(device({ running: running() }), { options: { interface: "wifi" } });
-  assert.match(own.notes[0].text, /went to 10\.0\.0\.8:11000 and was redirected/);
-  assert.deepEqual(streamRecord("video", "wifi").before, before);
-});
-
-test("a stream that was taken over goes back when no packet arrives here", async () => {
+test("a stream that was replaced goes back when no packet arrives here", () => withTakeOver("1", async () => {
   const dev = device({ running: [entry("audio", "wifi", "10.0.0.7:11001", { sample_rate: 24000, channel_mode: "mono" })] });
-  await assert.rejects(() => open(dev, { stream: "audio", options: { interface: "wifi", takeOver: true }, packetArrived: () => false }), /no packet arrives here/);
+  await assert.rejects(() => open(dev, { stream: "audio", options: { interface: "wifi" }, packetArrived: () => false }), /no packet arrives here/);
   assert.equal(dev.calls.at(-1), 'start_wifi audio 10.0.0.7:11001 {"channelMode":"mono","sampleRate":24000}');
-});
+}));
 
 test("the debug stream exists only over Ethernet", async () => {
   await assert.rejects(() => open(device(), { stream: "debug", options: { interface: "wifi" } }), /debug stream is sent over Ethernet only/);
@@ -186,7 +167,10 @@ test("the debug stream exists only over Ethernet", async () => {
 test("a Wi-Fi start without an answer is stopped, as the stream may run", async () => {
   const dev = device({ wifi: new Error("timeout") });
   await assert.rejects(() => open(dev, { options: { interface: "wifi" } }), /timeout/);
+  assert.equal(streamRecord("video", "wifi").state, "starting", "it is not listed yet, so the next use stops it");
+  await settleStream(dev, "video", (run) => run());
   assert.equal(dev.calls.at(-1), "stop_wifi video");
+  assert.equal(streamRecord("video", "wifi"), undefined);
 });
 
 test("a cancelled call stops waiting for packets", async () => {
@@ -209,7 +193,8 @@ test("isMissingCall tells an unknown call from a receiver that was not found", a
   assert.equal(isMissingCall(httpError(501, "The FPGA has no WiFi stream block")), true);
   assert.equal(isMissingCall(httpError(404, "Network Host Resolve Error")), false);
   assert.equal(isMissingCall(httpError(503, "busy")), false);
-  assert.equal(await listRunningStreams(device({ list: httpError(400, "bad") })), null);
+  for (const status of [404, 501]) assert.equal(await listRunningStreams(device({ list: httpError(status) })), null);
+  for (const status of [400, 403, 405]) await assert.rejects(() => listRunningStreams(device({ list: httpError(status, "bad") })), /bad/);
   await assert.rejects(() => listRunningStreams(device({ list: httpError(503, "busy") })));
   assert.equal(streamFailure("text").text, "text");
   assert.equal(streamFailure(undefined).text, "null");

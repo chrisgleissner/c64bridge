@@ -1,27 +1,36 @@
 import type { StreamInterface, StreamKind, WifiStreamOptions } from "./streamLink.js";
 
-/** What receives a stream. */
-export interface StreamReceiver {
-  /** As it was asked for; it can be a host name. */
+/** A stream that ran where a stream of this server runs, with what it takes to start it again. */
+export interface DisplacedStream {
+  readonly stream: StreamKind;
   readonly target: string;
-  /** Address and port, as the device lists them. */
   readonly receiver: string;
   readonly options: WifiStreamOptions;
-  /** Started with c64_stream, so it runs until it is stopped. False for a capture and for the stream of another client. */
+  /** Started with c64_stream. */
   readonly user: boolean;
+  readonly session?: string | null;
 }
 
 /**
  * A stream that this server started. There is one record for a stream on an interface. It is written before the start,
  * and goes only after a confirmed stop, or when the device lists the stream without this receiver.
  */
-export interface StreamRecord extends StreamReceiver {
+export interface StreamRecord {
   readonly stream: StreamKind;
   readonly interface: StreamInterface;
+  /** As it was asked for; it can be a host name. */
+  readonly target: string;
+  /** Address and port, as the device lists them. */
+  readonly receiver: string;
+  readonly options: WifiStreamOptions;
+  /** Started with c64_stream, so it runs until it is stopped. False for a capture. */
+  readonly user: boolean;
   /** starting: the start has no answer yet. ended: the device was told to stop it, and may have done so. */
   readonly state: "starting" | "running" | "ended";
-  /** What ran until this start and runs again after it. */
-  readonly before?: StreamReceiver;
+  /** Client session that started it; null when it is not known. */
+  readonly session?: string | null;
+  /** The stream that this one replaced and that runs again after it. */
+  readonly before?: DisplacedStream;
 }
 
 const LINKS: readonly StreamInterface[] = ["ethernet", "wifi"];
