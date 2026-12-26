@@ -20,6 +20,8 @@ export interface ListingText {
    * "..." in the line of the operation says that c64://help has them.
    */
   readonly unlisted?: readonly string[];
+  /** Entries of `unlisted` as "op.name" that `description` explains, so that the line needs no "..." for them. */
+  readonly explained?: readonly string[];
   /**
    * Rare operations. An entry is one line, with the text of its first operation; similar operations share it. The line names
    * only what all of them require, and the schema has only the parameters of the other operations.
@@ -371,11 +373,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     words: { SCORE: ["sidwave", "inputPath"] },
   },
   c64_stream: {
-    description: "Video, audio and debug streams of the Ultimate.",
+    description: "Video, audio, debug streams of the Ultimate, Ethernet or else Wi-Fi (interface: wifi).",
     searchHint: "stream video audio debug over UDP network, wifi wireless ethernet",
-    ops: { status: "", start: "Unencrypted UDP to target, by Ethernet or else Wi-Fi.", stop: "" },
+    ops: { status: "", start: "Unencrypted UDP.", stop: "" },
     params: bare("stream", "target"),
     unlisted: ["listenMs", "interface", "takeOver", "channelMode", "sampleRate", "frameInterval", "palette"],
+    explained: ["stop.interface"],
   },
   c64_debug: {
     description: "Find why a program crashes, hangs or behaves wrongly; breakpoints; raster time.",

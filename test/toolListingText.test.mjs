@@ -54,6 +54,10 @@ test("listing texts name only operations and parameters that exist, and are not 
     for (const param of [...Object.keys(text.params ?? {}), ...Object.keys(text.help ?? {}), ...general]) assert.ok(properties.includes(param), `${name} parameter ${param}`);
     for (const [param, shown] of Object.entries(text.params ?? {})) if (shown) assert.ok(param in entry.schema.properties, `${name}.${param} has a text but is not listed`);
     for (const op of (text.rare ?? []).flat()) assert.ok(ops.includes(op), `${name}.${op}`);
+    for (const explained of text.explained ?? []) {
+      const param = explained.split(".")[1];
+      assert.ok(text.unlisted?.includes(param) && text.description?.includes(`${param}:`), `${name}: the description must explain ${explained}`);
+    }
     for (const entryName of (text.unlisted ?? []).filter((param) => param.includes("."))) {
       const [op, param] = entryName.split(".");
       assert.ok(entry.operations.find((operation) => operation.op === op)?.optional.includes(param), `${name}.${entryName}`);
