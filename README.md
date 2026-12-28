@@ -16,7 +16,7 @@ Your agent can:
 
 - **Run and debug.** Start a program, read the screen or RAM, set breakpoints in VICE, and use the results to fix the program.
 - **Drive real hardware.** Upload programs, mount disks and change settings on a C64 Ultimate, Ultimate 64 or U2 cartridge.
-- **Make SID music.** Compose, convert and play music for the C64 sound chip, and build it into a game.
+- **Make SID music.** Compose, convert, analyse and play C64 music with [SIDWave](https://chrisgleissner.github.io/sidwave/), a standalone music toolkit for composers and game developers, and integrate music and sound effects into games.
 - **Look things up.** Search a built-in knowledge base on C64 programming and hardware.
 
 **Watch the showcase video (9 minutes):** see what an AI coding agent can do with a C64 through C64 Bridge, how a request reaches VICE or Ultimate hardware, and how to install it.
