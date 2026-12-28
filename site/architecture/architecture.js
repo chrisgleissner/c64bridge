@@ -2,7 +2,7 @@
    element with id="architecture". The element's initial content is the fallback without
    JavaScript, so the diagram can be replaced by swapping these three things.
 
-   Facts shown here: the agent reaches c64bridge over MCP on stdio; c64bridge reaches
+   Facts shown here: the agent reaches C64 Bridge over MCP on stdio; C64 Bridge reaches
    VICE through the Binary Monitor (TCP, src/vice/viceClient.ts) and Ultimate devices
    through their REST API (HTTP, src/device.ts); the C64U/U64 can also send video and
    audio streams back over UDP; U2-family cartridges support a subset of operations. */
@@ -26,7 +26,7 @@
   var NODES = {
     you: [["You"], ["plain words"]],
     agent: [["AI agent"], ["LLM + MCP client", "Claude Code, Codex,", "Copilot, Cursor …"]],
-    bridge: [["c64bridge"], ["MCP server on", "your computer", "17 tools", "manuals and skills"]],
+    bridge: [["C64 Bridge"], ["MCP server on", "your computer", "17 tools", "manuals and skills"]],
     tv: [["Binary", "Monitor"], ["VICE, TCP"]],
     tr: [["Ultimate", "REST API"], ["HTTP"]],
     vice: [["VICE"], ["C64 emulator"]],
@@ -88,13 +88,13 @@
     return [
       { title: "You ask", text: "You describe the goal and how to tell that it worked.",
         msg: "“Print HELLO on the C64 and check the screen.”", path: ["you-agent"], on: ["you", "agent"] },
-      { title: "The agent writes code and calls a tool", text: "The language model writes the program. The agent sends an MCP tool call to c64bridge.",
+      { title: "The agent writes code and calls a tool", text: "The language model writes the program. The agent sends an MCP tool call to C64 Bridge.",
         msg: "c64_program { op: \"upload_run_basic\", program: …, verify: true }", path: toBridge, on: ["agent", "bridge"] },
-      { title: "c64bridge picks the transport", text: vice ? "For VICE it speaks the Binary Monitor protocol over TCP." : "For Ultimate devices it sends HTTP requests to the REST API.",
+      { title: "C64 Bridge picks the transport", text: vice ? "For VICE it speaks the Binary Monitor protocol over TCP." : "For Ultimate devices it sends HTTP requests to the REST API.",
         msg: vice ? "Binary Monitor commands" : "HTTP requests under /v1", path: toWire, on: ["bridge", v] },
       { title: "The program runs", text: "The program is loaded into " + t.full + " and started." + (target === "u2" ? " This cartridge family supports a subset of the operations." : ""),
         msg: "RUN", path: toTarget, on: [v, target] },
-      { title: "The screen is read back", text: "c64bridge reads the C64 screen through the same connection.",
+      { title: "The screen is read back", text: "C64 Bridge reads the C64 screen through the same connection.",
         msg: "screen memory → text", path: toTarget.concat(toWire).reverse(), on: [target, v, "bridge"], back: true },
       { title: "The agent gets the result", text: "The tool result carries what happened, including BASIC errors, so the agent can fix the code and try again.",
         msg: "result: screen text or error", path: toBridge, on: ["bridge", "agent"], back: true },
@@ -164,7 +164,7 @@
     var layout = LAYOUTS[name];
     stage.textContent = "";
     svg = el("svg", { viewBox: "-2 -4 " + (layout.view[0] + 4) + " " + (layout.view[1] + 8), role: "img", "class": "arch-svg arch-" + name }, stage);
-    el("title", {}, svg).textContent = "Architecture: you talk to an AI agent, which calls the c64bridge MCP server. c64bridge reaches VICE through its Binary Monitor, and the C64 Ultimate, the Ultimate 64 and a real C64 with an Ultimate II+ or II+L cartridge through the Ultimate REST API. Results travel back the same way.";
+    el("title", {}, svg).textContent = "Architecture: you talk to an AI agent, which calls the C64 Bridge MCP server. C64 Bridge reaches VICE through its Binary Monitor, and the C64 Ultimate, the Ultimate 64 and a real C64 with an Ultimate II+ or II+L cartridge through the Ultimate REST API. Results travel back the same way.";
     var wires = el("g", {}, svg);
     edgeEls = {};
     Object.keys(layout.edges).forEach(function (id) {
