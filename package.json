@@ -46,7 +46,7 @@
     "knowledge:trace": "node scripts/knowledge.mjs trace",
     "knowledge:fixtures": "node scripts/knowledge.mjs fixtures",
     "check:package:install": "node scripts/check-package.mjs --install",
-    "check:sidsource-consumer": "node scripts/check-sidsource-consumer.mjs --baseline evidence/baseline/sidwave-baseline.json",
+    "check:sidsource-consumer": "node scripts/check-sidsource-consumer.mjs --baseline evidence/baseline/sidsource-baseline.json",
     "check:run-local": "bash scripts/run-mcp-check.sh local 5",
     "check:run-npm": "bash scripts/run-mcp-check.sh npm 5",
     "check": "npm run build && npm test",
