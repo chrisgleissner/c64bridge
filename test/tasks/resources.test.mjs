@@ -333,7 +333,7 @@ test("wait_until is the only allowlisted operation pinned to its backend", () =>
 
 const select = (backend, ctx) => toolRegistry.invoke("c64_select_backend", { op: "select", backend }, ctx);
 
-function switchableContext(stopManagedSidwavePlayback) {
+function switchableContext(stopManagedSidSourcePlayback) {
   let active = "c64u";
   return baseCtx({
     client: {
@@ -342,7 +342,7 @@ function switchableContext(stopManagedSidwavePlayback) {
       readMemoryRaw: async () => Uint8Array.of(0x41),
       getAvailableBackends: () => ["c64u", "vice"],
       switchBackend: (backend) => { active = backend; },
-      stopManagedSidwavePlayback,
+      stopManagedSidSourcePlayback,
     },
     setPlatform() {},
   });
@@ -407,10 +407,10 @@ test("a queued client switch checks leases at the actual backend change", isolat
     activeType: "c64u",
     facadePromise: c64u,
     allFacades: new Map([["c64u", c64u], ["vice", Promise.resolve({ type: "vice" })]]),
-    sidwaveQueue: new WeakMap(),
-    sidwaveSessions: new Map([["session", {}]]),
-    stopManagedSidwavePlayback: async () => {},
-    releaseManagedSidwave: () => {
+    sidsourceQueue: new WeakMap(),
+    sidsourceSessions: new Map([["session", {}]]),
+    stopManagedSidSourcePlayback: async () => {},
+    releaseManagedSidSource: () => {
       releasing.resolve();
       return release.promise;
     },
@@ -434,10 +434,10 @@ test("a queued client switch is not rejected by the earlier switch's lease confl
     activeType: "c64u",
     facadePromise: c64u,
     allFacades: new Map([["c64u", c64u], ["vice", Promise.resolve({ type: "vice" })]]),
-    sidwaveQueue: new WeakMap(),
-    sidwaveSessions: new Map([["session", {}]]),
-    stopManagedSidwavePlayback: async () => {},
-    releaseManagedSidwave: () => {
+    sidsourceQueue: new WeakMap(),
+    sidsourceSessions: new Map([["session", {}]]),
+    stopManagedSidSourcePlayback: async () => {},
+    releaseManagedSidSource: () => {
       releaseCalls += 1;
       if (releaseCalls === 1) return firstRelease.promise;
       secondReached.resolve();

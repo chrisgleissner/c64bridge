@@ -39,7 +39,7 @@ const SHOT_CACHE = path.join(VIDEO, ".cache");
 const WORK = path.join(SHOT_CACHE, "work");
 
 export const STAGES = ["preflight", "productions", "capture", "audio-render", "derive", "mix", "frames", "encode", "package"];
-const CAPTURE_SHOTS = ["card", "lists", "hello", "bugfix", "game", "debug", "midi", "preset", "sidwave", "tour"];
+const CAPTURE_SHOTS = ["card", "lists", "hello", "bugfix", "game", "debug", "midi", "preset", "sidsource", "tour"];
 
 export const USAGE = `usage: npm --prefix video run build -- [flags]
   --cut full|short     build one cut (default: both)
@@ -245,7 +245,7 @@ async function preflight(cache, options) {
   return result;
 }
 
-const PULSE_GUARD = ["examples/pulse-guard/build.mjs", "examples/pulse-guard/pulse_guard.asm", "examples/pulse-guard/pulse_guard.yaml", "examples/pulse-guard/art.txt", "examples/pulse-guard/lib/sidwave.mjs"];
+const PULSE_GUARD = ["examples/pulse-guard/build.mjs", "examples/pulse-guard/pulse_guard.asm", "examples/pulse-guard/pulse_guard.yaml", "examples/pulse-guard/art.txt", "examples/pulse-guard/lib/sidsource.mjs"];
 
 async function productions(cache) {
   const key = keyOf([...PULSE_GUARD, "video/build.mjs", "video/shots/game.mjs", "video/productions"], { server: readJson(path.join(REPO_ROOT, "package.json")).version });
@@ -261,13 +261,13 @@ async function productions(cache) {
 
 const SHOT_CODE = ["video/lib/mcp-client.mjs", "video/lib/bm-tap.mjs", "video/lib/bm-frames.mjs", "video/lib/bm-names.mjs", "video/lib/vice-session.mjs",
   "video/lib/step.mjs", "video/lib/trace.mjs", "video/lib/png.mjs", "video/shots/run.mjs", "examples/pulse-guard/lib/vice.mjs",
-  "examples/pulse-guard/lib/audio.mjs", "Dockerfile.sidwave-render"];
+  "examples/pulse-guard/lib/audio.mjs", "Dockerfile.sidsource-render"];
 const SHOT_INPUTS = {
   card: ["video/productions/bridge_card/bridge_card.asm"],
   game: [...PULSE_GUARD, "examples/pulse-guard/lib/pilot.mjs"],
   debug: [...PULSE_GUARD, "examples/pulse-guard/lib/pilot.mjs", "video/shots/game.mjs"],
   midi: ["examples/pulse-guard/convert/harbour_lights.mid"],
-  sidwave: ["video/shots/midi.mjs", "video/shots/data/bridge_tune.yaml", "video/shots/data/bridge_tune_v2.yaml"],
+  sidsource: ["video/shots/midi.mjs", "video/shots/data/bridge_tune.yaml", "video/shots/data/bridge_tune_v2.yaml"],
   preset: ["video/shots/midi.mjs", "data/sound/examples/chiptune_drive.yaml"],
   tour: [...PULSE_GUARD, "doc/img/logo.png"],
   "audio-render": ["data/sound/examples/chiptune_drive.yaml", "data/sound/examples/ambient_filter.yaml",
@@ -524,7 +524,7 @@ export function round2BuildChecks({ timelines, facts, shots, thumbnailText, out 
     overviewTitles: timeline.scenes.flatMap((scene) => scene.beats ?? []).find((beat) => beat.do === "overview")?.rows ?? [],
     toolNames: facts.toolNames,
     toolOps: facts.toolOps,
-    recordedFormats: loadFormats(shots.index.sidwave),
+    recordedFormats: loadFormats(shots.index.sidsource),
     viewFormats: conversionView(facts.formats),
     texts: [...descriptions, ...shortTexts, { name: "thumbnail", text: thumbnailText }],
     descriptions,

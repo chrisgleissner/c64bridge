@@ -45,7 +45,7 @@ on every build.
 
 The full cut has two layers. The primary layer is plain language with one focus at a time and must be enough to follow
 the story. The secondary layer shows real technical detail (JSON-RPC messages, binary monitor bytes, source file
-paths, tool operations, SIDWave keys) in stable places, subdued, and is not needed to follow the story. The Short has
+paths, tool operations, SIDSource keys) in stable places, subdued, and is not needed to follow the story. The Short has
 only the primary layer.
 
 ## 2. Rules the video keeps
@@ -64,7 +64,7 @@ only the primary layer.
    (check 18). The video does not state or imply that the agent used c64bridge to write Pulse Guard: c64bridge is
    credited only with what the recordings show, namely loading, running, steering and debugging the game.
 5. **Material and licences.** Only material from this repository (GPL-2.0-only) is used. VICE runs with the MEGA65
-   Open ROMs (LGPL-3.0-or-later), the same pinned set as `Dockerfile.sidwave-render`, never with Commodore ROMs.
+   Open ROMs (LGPL-3.0-or-later), the same pinned set as `Dockerfile.sidsource-render`, never with Commodore ROMs.
    "Commodore 64" and "C64" appear only as nominative text: no Commodore logo and no font derived from the C64
    character ROM. The fonts are Space Grotesk and JetBrains Mono (SIL Open Font License 1.1, in `web/fonts/` with
    their licence texts).
@@ -90,7 +90,7 @@ only the primary layer.
 - VICE (`x64sc`, tested with 3.10), Xvfb, ffmpeg and ffprobe (tested with 8.0), `tar`, and VICE's `c1541` (shot `tour`).
 - Google Chrome or Chromium; `CHROME_BIN` selects another binary. Not needed up to stage `audio-render`.
 - The pinned MEGA65 Open ROMs (`basic.rom`, `kernal.rom`, `chargen.rom`) in the directory named by
-  `C64BRIDGE_VICE_ROM_DIR`. The SHA-256 values are in [Dockerfile.sidwave-render](../Dockerfile.sidwave-render); stage
+  `C64BRIDGE_VICE_ROM_DIR`. The SHA-256 values are in [Dockerfile.sidsource-render](../Dockerfile.sidsource-render); stage
   `preflight` and check 13 compare them.
 - Two free TCP ports in 6530-6539 and free X displays in :130-:139.
 - A built server: the recordings use `dist/mcp-server.js` unless `--server npx` is given.
@@ -164,7 +164,7 @@ with a marked still of another one. Single shots are recorded with `node video/s
 | --- | --- | --- |
 | `preflight` | Tool versions, ROM hashes, free monitor ports; runs every BASIC program of SCRIPT.md on the Open ROMs (section 5.5) | `build.mjs` |
 | `productions` | Builds Pulse Guard with `buildGame` from `examples/pulse-guard/build.mjs`, writes its VICE label file, checks that the Bridge Card assembles to under 1 KiB | `build.mjs`, `shots/game.mjs` |
-| `capture` | Records the shots `card` (first, it writes the palette), then `lists`, `hello`, `bugfix`, `game`, `debug`, `midi`, `preset`, `sidwave` and `tour`, up to 3 at a time | `shots/*.mjs`, `shots/run.mjs`, `lib/` capture harness |
+| `capture` | Records the shots `card` (first, it writes the palette), then `lists`, `hello`, `bugfix`, `game`, `debug`, `midi`, `preset`, `sidsource` and `tour`, up to 3 at a time | `shots/*.mjs`, `shots/run.mjs`, `lib/` capture harness |
 | `audio-render` | Renders the music beds and the MIDI voice stems through the server, without VICE | `shots/audio-render.mjs` |
 | `derive` | `facts.json`, `palette.json`, the compiled `timeline.<cut>.json`, captions (`captions.<cut>.srt`), the trace lines each scene draws; evaluates `claims.yaml` and fails on unsupported claims | `lib/derive.mjs`, `lib/facts.mjs`, `lib/timeline.mjs`, `lib/claims.mjs`, `lib/srt.mjs` |
 | `mix` | One audio track per cut at -14 LUFS, and `envelope.<cut>.json` (the level per video frame, which the renderer reads) | `lib/mix.mjs`, `lib/tunes.mjs`, `lib/loudness.mjs` |
@@ -186,7 +186,7 @@ video/
   render.mjs                        renders the page to segments or stills through Chrome
   export-architecture.mjs           the architecture diagram as a self-contained page, SVG and PNG
   lib/                              capture harness, trace, facts, timeline compiler, mix, encode, checks, package
-  shots/                            one capture script per shot; shots/data/ holds the two SIDWave scores
+  shots/                            one capture script per shot; shots/data/ holds the two SIDSource scores
   productions/bridge_card/          the Bridge Card source (6502 assembly)
   web/                              the video page: index.html, app.js, style.css, components/, layouts/, lib/, icons/, fonts/
   test/                             node:test unit tests
@@ -254,7 +254,7 @@ harness uses no MCP SDK; the root `node_modules` is needed only for the server, 
 - **Sound alignment.** Stepped shots create the checkpoint before `run_prg`, so the first stop is the first frame
   interrupt. The offset of frame 0 in `sound.wav` is found with `soundStart` in `lib/step.mjs` (the first sound with
   80 % of the following 0.25 s above the threshold; VICE records clicks while the Open ROMs boot). Check 6 fails when
-  the `game` recording after that offset differs from `frames / 50.1246` by 0.1 s or more. `midi`, `preset` and `sidwave` align
+  the `game` recording after that offset differs from `frames / 50.1246` by 0.1 s or more. `midi`, `preset` and `sidsource` align
   to the first note with 50 ms windows (`shots/midi.mjs`). `debug` records the position of each mark in
   `soundSeconds`.
 - **Palette.** The trace carries palette indices. Shot `card` captures one stopped frame of the Bridge Card (whose
@@ -284,7 +284,7 @@ harness uses no MCP SDK; the root `node_modules` is needed only for the server, 
 Beside the trace, a shot directory holds `frames/NNNNNN.png`, `sound.wav` and `shot.json` (frame count, marks, ranges,
 state transitions, `audioOffsetSeconds` and shot-specific fields such as `presets`, `soundSeconds`, `shotY`, `files`,
 `scorePath`). Shots also write data that the trace elides: `tools.json` (lists), `vars.json` (game), `formats.json`,
-the scores and the voice stems (sidwave).
+the scores and the voice stems (sidsource).
 
 ### 5.3 Facts
 
@@ -299,7 +299,7 @@ the scores and the voice stems (sidwave).
   `c64://platform/status`, which the README count leaves out. Derive fails unless the recorded list without those
   equals the README count, and likewise for tools and prompts;
 - `pulseGuard` sizes and songs from `pulse_guard.build.json` and the score;
-- `underTheHood` numbers for S05 (monitor requests, connections, bytes, latency), `formats` and `sidwave` (validate,
+- `underTheHood` numbers for S05 (monitor requests, connections, bytes, latency), `formats` and `sidsource` (validate,
   compile size, losses, round trip), and `evidence.*`, the computed facts that `claims.yaml` cites for statements about
   recorded traffic (for example `evidence.gameSteeredByJoystick`).
 
@@ -317,7 +317,7 @@ Derive also fails when the shots were not all recorded from the same server vers
 | `debug` | Pulse Guard stopped at `sfx` after fire, read and resumed | S08, S10 |
 | `midi` | A MIDI file converted and played on the SID | Short S09 |
 | `preset` | `play_preset chiptune_drive` | S02 |
-| `sidwave` | SIDWave scores validated, compiled, played, edited and converted to GoatTracker and back | S09a-c, C6 |
+| `sidsource` | SIDSource scores validated, compiled, played, edited and converted to GoatTracker and back | S09a-c, C6 |
 | `tour` | Bitmap, sprite, disk directory, memory dump and a knowledge query | S10, C4 |
 | `audio-render` | Beds and MIDI voice stems (no VICE) | mix, Short S09 |
 
@@ -460,7 +460,7 @@ What each scene shows:
 - **S08** An example prompt over the running game (shot `game`), the stop at the routine `sfx` after fire is pressed
   (shot `debug`), the stopped picture, and the game resuming. The technical layer shows the recorded registers,
   disassembly and the two reads of `shot_y`. The `drive` bed plays under the whole scene, so the stop is not silent.
-- **S09a** The recorded SIDWave score with its parts (instruments, patterns, sections and timeline) outlined in turn,
+- **S09a** The recorded SIDSource score with its parts (instruments, patterns, sections and timeline) outlined in turn,
   then the recorded validate and compile results.
 - **S09b** The SID playing the compiled score with two voice scopes (from stems rendered from the same scores; the
   sound heard is the VICE recording), the one-word change from triangle to sawtooth, and the second play.
@@ -561,7 +561,7 @@ Full cut (title-safe area (48, 48, 1824, 984); the section indicator in (48, 16,
 | `split` | S04, S06, S08 | Whole C64 picture with border at scale 3, (48, 100), 1152 x 816; right column: rail (1232, 100, 640, 96), panel (1232, 212, 640, 384), technical layer (1232, 612, 640, 304). The rail and the panel are present from frame 40 on (check 17). |
 | `wire` | S05 | Columns in signal order: JSON-RPC (48, 184, 520, 396) with the technical layer below, binary monitor (608, 184, 456, 736), C64 at scale 2 at (1104, 176) with a facts panel below |
 | `map` | S10 | Map (48, 64, 1824, 860); the active zone fits in (48, 96, 1132, 800) with 40 px margin; the info card at (1220, 96, 652, 800) |
-| `score` | S09a | SIDWave panel (48, 100, 1152, 816); music column (1232, 100, 640, 496) and technical layer |
+| `score` | S09a | SIDSource panel (48, 100, 1152, 816); music column (1232, 100, 640, 496) and technical layer |
 | `scope` | S09b | C64 at scale 2 at (272, 100); scopes (48, 580, 1152, 336); music column |
 | `convert` | S09c | Conversion map; player at scale 2 at (496, 452); music column |
 
@@ -638,7 +638,7 @@ most non-black pixels, cropped to the playfield between the score and shield lin
 | Beds `drive` (chiptune_drive, "Neon Run"), `calm` (ambient_filter), `basic` (arp_ballad), `tour` (funk_bass); `neon_run` is the Short's name for `drive` | `c64_sound render` through the server (8580 model), stage `audio-render` | Chapters of the full cut; the Short |
 | `sting` (the second bar of title_fanfare) | the same | Every chapter card and the title |
 | Pulse Guard game sound | VICE recording of shot `game` | S01, S07 (both cuts) |
-| SIDWave scores v1, v2 and the round trip | VICE recording of shot `sidwave` | S09b, S09c |
+| SIDSource scores v1, v2 and the round trip | VICE recording of shot `sidsource` | S09b, S09c |
 | "Harbour Lights" MIDI on the SID | VICE recording of shot `midi` | Short S09 |
 | Voice stems | `c64_sound render` with `action: "stems"` | Oscilloscopes only, not heard |
 

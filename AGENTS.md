@@ -25,7 +25,7 @@ To try the server by hand: `npm run build`, then `C64_MODE=vice npm start` for V
 ## Repository map
 
 - `src/tools/registry/` and `src/tools/*.ts`: the MCP tool surface (descriptions, schemas, effects, platforms).
-- `src/`: server (`mcp-server.ts`, including the server instructions), REST and VICE clients, tasks, RAG, SIDWave integration.
+- `src/`: server (`mcp-server.ts`, including the server instructions), REST and VICE clients, tasks, RAG, SIDSource integration.
 - `data/`: knowledge served as `c64://` resources and indexed for RAG.
 - `.github/skills/*/SKILL.md`: the workflows, served as skills and `c64://skills/<name>`; execution steps live only there. Prompts in `.github/prompts/` and `src/prompts/registry.ts` only route to skills.
 - `doc/knowledge/`: assertion registry (`assertions/*.tsv`), `conventions.md`, sources.

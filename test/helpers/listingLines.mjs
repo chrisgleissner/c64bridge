@@ -1,5 +1,5 @@
 /** The words of a tool description that stand for several arguments (LISTING_TEXT words). */
-const WORDS = { SCORE: ["sidwave?", "inputPath?"] };
+const WORDS = { SCORE: ["sidsource?", "inputPath?"] };
 
 /** Splits "op(a, b?, ...) [vice]" or "op, op(a) [vice]" into its operations, arguments and marks. */
 function readCall(text) {

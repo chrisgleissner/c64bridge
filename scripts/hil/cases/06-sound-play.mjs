@@ -136,10 +136,10 @@ export default {
   "c64_sound.compile_play": {
     async run(c) {
       const i = await inputs(c);
-      const dry = await c.must("c64_sound", { op: "compile_play", sidwave: i.text, dryRun: true, outputPath: path.join(i.dir, "cp.prg") });
+      const dry = await c.must("c64_sound", { op: "compile_play", sidsource: i.text, dryRun: true, outputPath: path.join(i.dir, "cp.prg") });
       assert.ok(fs.statSync(path.join(i.dir, "cp.prg")).size > 100, "dry run PRG missing");
       assert.ok(J(dry.val).length > 20);
-      await c.must("c64_sound", { op: "compile_play", sidwave: i.text }, { timeoutMs: 120000 });
+      await c.must("c64_sound", { op: "compile_play", sidsource: i.text }, { timeoutMs: 120000 });
       await assertSound(c, "compile_play");
     },
   },
@@ -153,7 +153,7 @@ export default {
   "c64_sound.pipeline": {
     async run(c) {
       const i = await inputs(c);
-      const r = await c.must("c64_sound", { op: "pipeline", sidwave: i.text, waitBeforeCaptureMs: 500, analysisDurationSeconds: 1 }, { timeoutMs: 180000 });
+      const r = await c.must("c64_sound", { op: "pipeline", sidsource: i.text, waitBeforeCaptureMs: 500, analysisDurationSeconds: 1 }, { timeoutMs: 180000 });
       assert.ok(J(r.val).length > 50);
       if (c.isVice) await assertSound(c, "pipeline"); // the score keeps playing after the analysis
     },
@@ -164,7 +164,7 @@ export default {
       const i = await inputs(c);
       // A host WAV needs no device: analyse a rendered score.
       const wav = path.join(i.dir, "an.wav");
-      await c.must("c64_sidwave", { op: "render", inputPath: i.score, durationSeconds: 3, outputPath: wav, overwrite: true }, { timeoutMs: 300000 });
+      await c.must("c64_sidsource", { op: "render", inputPath: i.score, durationSeconds: 3, outputPath: wav, overwrite: true }, { timeoutMs: 300000 });
       const r = await c.must("c64_sound", { op: "analyze", wavPath: wav });
       assert.ok(J(r.val).length > 50);
       assert.doesNotMatch(J(r.val), /silent":\s*true|"silence":\s*true/i);

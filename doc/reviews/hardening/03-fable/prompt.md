@@ -138,8 +138,8 @@ shared: brief each group on the functions it may touch and integrate in the orde
   `src/tools/memory.ts`, `src/tools/translation/assembler.ts`, `src/tools/printer.ts`,
   `printerTextExpression` in `src/c64Client.ts`.
 - **E - graphics and audio:** 016, 028, 038, 009, 026, 027, 033. Files: `displaySprite` and the
-  capture functions in `src/c64Client.ts`, `src/tools/registry/graphics.ts`, `src/sidwave.ts`,
-  `src/sidwaveCompiler.ts`, `src/tools/audio.ts`, `src/tools/meta/audio.ts`,
+  capture functions in `src/c64Client.ts`, `src/tools/registry/graphics.ts`, `src/sidsource.ts`,
+  `src/sidsourceCompiler.ts`, `src/tools/audio.ts`, `src/tools/meta/audio.ts`,
   `src/tools/streaming.ts`.
 - **F - Ultimate files and input:** 017, 031, 032. Files: `src/tools/meta/filesystem.ts`,
   `src/tools/input.ts`, `scripts/mockC64Server.mjs`. The `shuffle` part of 017 and 023 lives in

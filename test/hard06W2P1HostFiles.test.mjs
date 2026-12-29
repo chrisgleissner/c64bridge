@@ -130,12 +130,12 @@ test("upload_run_basic names line numbers whose text was replaced by a later lin
 });
 
 for (const tool of ["run_prg", "load_prg"]) {
-  test(`${tool} detaches a generated SIDWAVE PRG before using its memory`, async () => {
+  test(`${tool} detaches a generated SIDSOURCE PRG before using its memory`, async () => {
     const { audioModule } = await import("../src/tools/audio.js");
     const calls = [];
     const client = {
       runPrg: async () => { calls.push("generate"); return { success: true }; },
-      stopSidwavePlayback: async () => { calls.push("stop"); },
+      stopSidSourcePlayback: async () => { calls.push("stop"); },
       runPrgFile: async () => { calls.push("run_prg"); return { success: true }; },
       loadPrgFile: async () => { calls.push("load_prg"); return { success: true }; },
     };

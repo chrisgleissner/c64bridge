@@ -20,7 +20,7 @@ A run with frame count 0 ends the tape. After the end, `th_joy` holds `$FF $FF` 
 To start a replay, the host writes `th_tape` first and then sets `th_mode` to 1. <!-- A:GDEV-589 -->
 `th_poll` keeps the frames left of the current run in an internal byte (`th_run`). A replay stopped before the tape ended (the host sets `th_mode` back to 0) leaves a non-zero count there, and the next replay first repeats the old run's input for those frames. Reload the program, or write 0 to `th_run`, before starting another replay. <!-- A:GDEV-590 -->
 
-Not run on hardware: the halt, the acknowledge and the raster-wrap wait below were executed only on the 6502 model of the sidwave tests with a modelled raster counter. No run exists on a U64 or C64U.
+Not run on hardware: the halt, the acknowledge and the raster-wrap wait below were executed only on the 6502 model of the sidsource tests with a modelled raster counter. No run exists on a U64 or C64U.
 While `th_tick` spins, the CPU stands at the start of the frame tick of frame `th_frame`, with no input read and no game logic run since frame `th_frame` - 1. A host reads memory there without pausing the machine and releases it by writing the next halt frame (or `$FFFF`) to `th_halt`. <!-- A:GDEV-591 -->
 This is the same point as a frame-clock stop on VICE, so both backends see the state that frames 0 to N-1 produced at frame N. Frame `$FFFF` cannot be halted at. <!-- A:GDEV-592 -->
 

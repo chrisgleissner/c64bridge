@@ -16,7 +16,7 @@
 - VICE plays scores with up to ten SIDs, up from eight. This needs VICE 3.11; an older VICE gets an error that names the version it needs
 - `output: sid` writes scores with more than three SIDs, up to ten, as SID files of version 5, the format of HVSC 86. SIDs move to addresses that the format allows, and a warning names everything that the file cannot hold. The Ultimate cannot play these files yet, so play such a score with `output: prg`
 - the Docker image has VICE 3.11, and the built-in knowledge on VICE is checked against it
-- sidwave 0.15.0 and libsidplayfp-wasm 1.3.0: version 5 files and tunes for the FM chip can be read, rendered and traced
+- sidsource 0.15.0 and libsidplayfp-wasm 1.3.0: version 5 files and tunes for the FM chip can be read, rendered and traced
 
 ### Bug Fixes
 
@@ -26,12 +26,12 @@
 
 ### Features
 
-- sidwave 0.14.1 with SIDWave 1.8: samples next to three voices (`samples` with `method: oscillator` or `volume_fast`), chord notes such as `C4:m7`, `extends` for instruments, ramps, exact write timing and two SIDs. Scores of version 1.7 give the same output as before
-- `c64_sidwave reconstruct` with `audible: true` recovers a score that aims at the sound of a SID file, samples included. `c64_sidwave compare` with `audible: true` calculates from hearing thresholds how much of a replica sounds different from the original, and where; the result was not checked with listeners. Both report progress, can be cancelled and run as tasks
+- sidsource 0.14.1 with SIDSource 1.8: samples next to three voices (`samples` with `method: oscillator` or `volume_fast`), chord notes such as `C4:m7`, `extends` for instruments, ramps, exact write timing and two SIDs. Scores of version 1.7 give the same output as before
+- `c64_sidsource reconstruct` with `audible: true` recovers a score that aims at the sound of a SID file, samples included. `c64_sidsource compare` with `audible: true` calculates from hearing thresholds how much of a replica sounds different from the original, and where; the result was not checked with listeners. Both report progress, can be cancelled and run as tasks
 - a score with `samples` can be compiled and played with `output: sid`; the file is an RSID, which needs a complete C64 or its emulation
 - samples that a tune plays on a later SID are recovered on that SID. When a tune plays samples in two places, `unsupported` in the result of `reconstruct` names the ones that the score does not contain
 - imports: SID Factory II drivers 12 to 16 and CheeseCutter stereo files. Exports: up to six voices on two SIDs for GoatTracker, SID-Wizard and CheeseCutter
-- `c64_sidwave sample_render` renders at up to 10,000 Hz, the highest rate of `volume_fast`
+- `c64_sidsource sample_render` renders at up to 10,000 Hz, the highest rate of `volume_fast`
 - `c64_program run_js` calls single routines: `call("label", {a, x, y})` runs one and gives its registers and its exact number of cycles, so a routine can be checked with many inputs, and against an older version with `compare`, without a test program in assembly
 
 ### Bug Fixes
@@ -39,7 +39,7 @@
 - tool list and help say what `c64_program run_js` is for: the JavaScript is a test that runs on the host and plays and reads the C64 program. `run_and_check` is described as the test for crashes and hangs
 - playback: a player with `volume_fast` or `oscillator` samples keeps the CPU and ignores the KERNAL vectors, so silencing or replacing it resets the machine, and the result of the playback says so in advance
 - `c64_sound play` of an RSID on VICE warns that its samples are missing and names the way to recover them
-- `c64_sidwave convert` accepts an inline score given as an object
+- `c64_sidsource convert` accepts an inline score given as an object
 - VICE without warp mode keeps its sound: since 1.9.0 the fast boot ran it at a speed at which its SID emulation stops for good, so `-sounddev pulse` was silent and recordings were empty
 
 ## 1.9.0 - 2026-12-23
@@ -57,7 +57,7 @@
 - `c64_program run_js`: runs your own JavaScript with a program on VICE, frame by frame. It reads memory, screen and picture, moves the joystick, stops at labels and compares two versions. The code runs in a separate process without rights for files and other processes (#344)
 - `c64_debug trace` shows who reads, writes or runs an address; `c64_debug try_run` calls a routine and restores the machine, disk image included; `c64_memory find_variable` finds where a program keeps a value (#339, #340)
 - `c64_disk build_image` builds a PRG, D64 or cartridge (8 KB, 16 KB, Magic Desk) from sources and files; `read_image` lists and extracts files (#339, #340, #341)
-- the score operations of `c64_sound` (`compile`, `compose`, `convert`, `render` and 16 more) are in the new tool `c64_sidwave`; calls with the old name still work (#339)
+- the score operations of `c64_sound` (`compile`, `compose`, `convert`, `render` and 16 more) are in the new tool `c64_sidsource`; calls with the old name still work (#339)
 - assembler: every operation that takes a source also takes what an installed 64tass accepts; the built-in assembler knows `.virtual`, `.weak`, `?`, `.cerror` and `.cwarn` (#342, #343)
 - `tools/list` is less than half as long as in 1.8.0, and `resources/list` has 40 short entries; long documents and skills answer with their sections, and `#name` reads one (#342, #344)
 
@@ -84,14 +84,14 @@
 
 ### Breaking Changes
 
-- `c64_sound generate` composes with sidwave composer 2, which writes a different and longer piece for the same style and seed. It no longer accepts `pattern`, `steps`, `tempoMs`, `waveform` or `preset`; the strict schema rejects them. Use `c64_sound compose` with `profile` for control over the piece
-- SIDWave scores must declare `sidwave: 1.7`. sidwave 0.13.0 no longer reads versions 1.0 to 1.6 or headerless `song:` scores
+- `c64_sound generate` composes with sidsource composer 2, which writes a different and longer piece for the same style and seed. It no longer accepts `pattern`, `steps`, `tempoMs`, `waveform` or `preset`; the strict schema rejects them. Use `c64_sound compose` with `profile` for control over the piece
+- SIDSource scores must declare `sidsource: 1.7`. sidsource 0.13.0 no longer reads versions 1.0 to 1.6 or headerless `song:` scores
 
 ### Features
 
 - `c64_project`: toolchains `ca65` (ca65 and ld65 from cc65, with a generated linker configuration from the manifest segments) and `oscar64` (C), next to `64tass` and `builtin`. External include and embed paths are checked to stay inside the project (#327)
 - game development: `c64://gamedev/tools` catalogues tools and libraries for C64 and Ultimate development with one default per job: assembler, C compiler, Ultimate UCI library, host-side Ultimate tools, cruncher, loader, asset converters and test tools (#327)
-- sound: the SIDWave quick card (`c64://sound/sidwave/quick`, about 4 KB) is served for language models; the sid-music skill reads it first and the full specification for details
+- sound: the SIDSource quick card (`c64://sound/sidsource/quick`, about 4 KB) is served for language models; the sid-music skill reads it first and the full specification for details
 
 ### Bug Fixes
 
@@ -101,8 +101,8 @@
 
 ### Other
 
-- dependencies: sidwave 0.13.0. The served SIDWave specification, schema and examples follow it
-- HIL: the SIDWave cases play committed SIDWave 1.7 fixture scores; their hardware evidence was re-recorded on the Ultimate 64 Elite
+- dependencies: sidsource 0.13.0. The served SIDSource specification, schema and examples follow it
+- HIL: the SIDSource cases play committed SIDSource 1.7 fixture scores; their hardware evidence was re-recorded on the Ultimate 64 Elite
 
 ## 1.7.3 - 2026-12-12
 
@@ -113,7 +113,7 @@
 
 ### Features
 
-- configuration: the Ultimate configuration items c64bridge uses are listed in one place and checked on every Ultimate target; SIDWAVE setup on a device without the SID mapping or mixer categories names the missing categories (#300)
+- configuration: the Ultimate configuration items c64bridge uses are listed in one place and checked on every Ultimate target; SIDSOURCE setup on a device without the SID mapping or mixer categories names the missing categories (#300)
 
 ### Documentation
 
@@ -204,7 +204,7 @@
 - the `knowledge-vice` CI job runs the VICE experiments in an image built from the commit's Dockerfile (VICE 3.10 and 64tass 1.60 from pinned sources)
 - test: the `upload_run_basic` `verify: true` metadata test no longer depends on a 30 ms poll window (#270)
 - package size budget 2.6 MB packed and 11 MB unpacked (the knowledge embeddings grew)
-- dependency `sidwave` ^0.11.0
+- dependency `sidsource` ^0.11.0
 
 ## 1.6.0 - 2026-12-01
 
@@ -225,7 +225,7 @@
 - `c64_graphics` ops `capture_sequence` (1 to 2000 frames to numbered PNG files, `sequence.json`, optional contact sheet and GIF; task-capable) and `compare_frames` (golden image against a file or a fresh capture, with mask and tolerance; reports changed pixels and their bounding box)
 - `c64_graphics` op `analyze_motion`: reads a `capture_sequence` directory and reports duplicate frames, frames lost in the video stream (separately), scroll vector with judder frames, tearing rows and per-frame sprite visibility; offline, no backend
 - resource `c64://gamedev/crash-record`: the 16-byte crash block, handler contract and an assembler fixture
-- resource `c64://gamedev/exemplar`: Starfall (source in `examples/starfall`), a complete single-screen shooter project (`c64project.json`, built-in assembler, two-zone raster split for up to 16 sprites, scrolling star field, SIDWave music and effects, title screen, high score, test hook, crash record) with scenarios that pass on VICE PAL and NTSC and the measured raster headroom per interrupt; its files are `c64://gamedev/exemplar/<path>`
+- resource `c64://gamedev/exemplar`: Starfall (source in `examples/starfall`), a complete single-screen shooter project (`c64project.json`, built-in assembler, two-zone raster split for up to 16 sprites, scrolling star field, SIDSource music and effects, title screen, high score, test hook, crash record) with scenarios that pass on VICE PAL and NTSC and the measured raster headroom per interrupt; its files are `c64://gamedev/exemplar/<path>`
 - `c64_test` op `fuzz` (VICE): automated playtesting. Seeded random or scripted joystick input over many runs from a PRG or snapshot; reports crashes (with the `diagnose` verdict), softlocks (the state hash of declared memory ranges unchanged for `softlockFrames` frames while the input changed, reported at the frame where it stopped changing), coverage by label from VICE 3.10 CPU history, the survival-time distribution, and saves every failure (up to `maxFailures`) as a timeline that `run_scenario` replays. Every run starts from a hard reset; `run_scenario` takes `hardReset` (VICE) to replay a failure the same way. Refused on the Ultimate backends
 - `c64_test` op `run_scenario` (VICE): frame-synced test scenarios. Joystick and keyboard input, assertions (memory as u8, u16 or BCD by address or label, screen text, sprite position and enable, picture hash) and PNG captures keyed by frame number; the frame clock is a label or a raster line; results list the failing frames with expected and observed values and are identical from run to run
 - `c64_test` ops `record` and `replay` (VICE): `record` samples the joystick ports at every frame-clock stop into a timeline file that ends with assertions on the final state (picture hash, and `th_frame` with the test hook); `replay` runs a timeline file
@@ -236,13 +236,13 @@
 - resource `c64://gamedev/test-hook`: the test-hook contract (frame counter, joystick bytes, input tape) with its assembler include
 - the `game-development` skill describes `c64_test` scenarios
 - `c64_sound` op `audition_sfx`: plays one game sound effect once on the active backend (a preset or an effect of a score) through a wrapper program, reports from the program's result byte whether the player accepted it, and reports the game build's measured cycles per `sfx` call
-- eight sound effect presets as SIDWave score fragments in `data/sound/sfx`: shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over
+- eight sound effect presets as SIDSource score fragments in `data/sound/sfx`: shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over
 - machine run profile: `c64_config` ops `apply_profile` (snapshot the affected configuration, apply turbo, REU, Command Interface, SIDs and video standard; returns `snapshotPath`, `applied` and `unsupported`) and `write_cfg` (sidecar `.cfg`); `c64_test` `run_scenario` takes `machine` and restores the configuration after the run, also when it fails; `c64_program` `run_prg` takes `machine`, keeps the profile while the program runs, returns `restoreHandle` for `c64_config restore`, and restores only when the start fails. On VICE the profile maps to resources (`REU`, `REUsize`, `SidStereo`, `Sid<N>AddressStart`, `SidModel`, `MachineVideoStandard`) and lists turbo, Command Interface and the REU image as unsupported
 - `c64_config` on VICE accepts and snapshots the resources `REU`, `REUsize`, `SidStereo` and `Sid2AddressStart` to `Sid8AddressStart`; `c64_vice` accepts `REU` and `REUsize` (`REUfilename` stays refused)
 - `c64_disk` op `upload` (C64U/U64 and U2 family): copies a host file or folder to the SD card or a USB drive over FTP (`inputPath`, device folder `path`, `overwrite`, default false). It creates missing folders, skips dot-files and symbolic links and lists them in `skipped`, refuses `/Flash`, `/Temp`, disk image paths and the device root, and checks the whole upload against the device listing before it writes anything. Refused on VICE
 - `c64_graphics` op `record`: records the screen of a C64U/U64 video stream for a bounded time and writes an animated GIF. It uses a running stream when one exists and starts its own only when none runs and the access mode allows writes
 - `c64_stream` op `status`: reports whether a video stream is running, without changing the device
-- dependencies `basic-ftp` and `omggif`; `sidwave` ^0.10.0 (SIDWave 1.6: `set` on tie and legato notes, named `tables`, register-unit modulation, `tracks:`, `tempo: { frames, row }`, up to 255 instruments; scores of version 1.0 to 1.5 compile to the same bytes as before)
+- dependencies `basic-ftp` and `omggif`; `sidsource` ^0.10.0 (SIDSource 1.6: `set` on tie and legato notes, named `tables`, register-unit modulation, `tracks:`, `tempo: { frames, row }`, up to 255 instruments; scores of version 1.0 to 1.5 compile to the same bytes as before)
 - resources `c64://ultimate/networking` and `c64://ultimate/streaming`, linked from the game-development files and five skills
 
 ### Bug Fixes
@@ -273,7 +273,7 @@
 
 - `c64_debug` op `diagnose` (VICE): a crash verdict (`jam`, `pc_outside_code`, `stack_low`, `stuck_pc` or `running`) with PC, registers, vectors, stack return addresses and loaded symbols
 - `c64_debug` op `profile_border` (VICE and the C64U/U64 video stream): raster lines, jitter, approximate cycles and overrun per `$D020` marker colour
-- the `game-development` skill describes sound effects through the `sidwave` game build: the `sfx` entry, register use, voice selection and the measured cycles for the frame budget
+- the `game-development` skill describes sound effects through the `sidsource` game build: the `sfx` entry, register use, voice selection and the measured cycles for the frame budget
 
 ### Bug Fixes
 
@@ -286,21 +286,21 @@
 
 ### Features
 
-- `c64_sound` op `play`: play any readable music file or SIDWave score on the active backend, with a loss report
-- `c64_sound` ops `formats`, `inspect`, `convert`, `validate`, `lint`, `format`, `transform`, `retarget`, `compose` and `complete`: convert, check, write and change SIDWave scores
+- `c64_sound` op `play`: play any readable music file or SIDSource score on the active backend, with a loss report
+- `c64_sound` ops `formats`, `inspect`, `convert`, `validate`, `lint`, `format`, `transform`, `retarget`, `compose` and `complete`: convert, check, write and change SIDSource scores
 - `c64_sound` op `compile`: PRG, PSID and game builds with assembler includes, symbol files, relocation tables and a cycle limit
 - `c64_sound` ops `render` (mix, stems, solo, mute) and `extract_instruments`
 - `c64_sound` op `convert` writes SID Factory II and CheeseCutter files with a driver file of the user (`driverPath`); `play` and `convert` take `sids` to keep more than three channels of a MOD file
 - `c64_sound` ops `reconstruct` (experimental), `analyze_music`, `compare`, `sid_info`, `sid_edit` and `preserve`
 - `c64_sound` ops `convert`, `reconstruct`, `render`, `analyze_music` and `compare` can run as background tasks
 - `c64_sound` labels approximate imports (SID and register trace recovery, ABC, JCH, SID Factory II, CheeseCutter)
-- a SIDWave prompt cookbook and walkthroughs for musicians, game developers and archivists in the `sid-music` skill
-- Pulse Guard, a showcase game with an original SIDWave soundtrack and conversion demos, in `examples/pulse-guard` (repository only, not in the npm package)
-- SIDWave and the 6502 assembler come from the `sidwave` and `6502-toolkit` packages instead of workspace packages; SIDWave scores can use version 1.4 (songs and effects) and 1.5
+- a SIDSource prompt cookbook and walkthroughs for musicians, game developers and archivists in the `sid-music` skill
+- Pulse Guard, a showcase game with an original SIDSource soundtrack and conversion demos, in `examples/pulse-guard` (repository only, not in the npm package)
+- SIDSource and the 6502 assembler come from the `sidsource` and `6502-toolkit` packages instead of workspace packages; SIDSource scores can use version 1.4 (songs and effects) and 1.5
 
 ### Bug Fixes
 
-- resolve SIDWave imports and file samples safely in `compile_play` and `pipeline`
+- resolve SIDSource imports and file samples safely in `compile_play` and `pipeline`
 - fix the sidplayfp power-on delay so reference renders are deterministic
 - warn that the HTTP transport under Bun does not cancel a call on client disconnect
 
@@ -313,7 +313,7 @@
 - publish the workflow skills through the MCP Skills extension (`skills/list`, `skills/get`, `skill://` URIs) (69dca8c1)
 - run long tool calls as native MCP tasks (`tasks/get`, `tasks/cancel`), with leases that stop a foreground call or backend switch from interfering with a running task (69dca8c1)
 - add `c64_memory` `wait_until`, which waits for a memory value, screen text or, on VICE, a checkpoint hit without halting the CPU (69dca8c1)
-- move SIDWAVE and the 6502 assembler into the workspace packages `sidwave` and `c64-asm6502` (41263934)
+- move SIDSOURCE and the 6502 assembler into the workspace packages `sidsource` and `c64-asm6502` (41263934)
 
 ### Bug Fixes
 
@@ -331,23 +331,23 @@
 
 ### Features
 
-- restore Luna SIDWAVE 1.3 score drafts (4b4b85d6)
-- follower voices in SIDWAVE 1.3 (d100be60)
-- vibrato fade-in and per-note vibrato in SIDWAVE 1.3 (4078be4a)
-- SIDWAVE 1.3 with a metre per section and x/8 time signatures (8417a9a1)
-- record a SIDWAVE song from an Ultimate to WAV and MP3 (05f3364f)
-- render full-length MP3/YAML pairs for all 13 public SIDWAVE examples and attach the verified assets to tagged releases (0c832706)
+- restore Luna SIDSOURCE 1.3 score drafts (4b4b85d6)
+- follower voices in SIDSOURCE 1.3 (d100be60)
+- vibrato fade-in and per-note vibrato in SIDSOURCE 1.3 (4078be4a)
+- SIDSOURCE 1.3 with a metre per section and x/8 time signatures (8417a9a1)
+- record a SIDSOURCE song from an Ultimate to WAV and MP3 (05f3364f)
+- render full-length MP3/YAML pairs for all 13 public SIDSOURCE examples and attach the verified assets to tagged releases (0c832706)
 - render `digi_groove` from its standalone PRG so CIA2 NMI samples are present in the release audio (ac9497cb)
 
 ### Bug Fixes
 
 - mix reference renders with the Ultimate 64 pan law (578557b8)
-- correct ring-bell source pitches and drum attack staging in the SIDWAVE examples (d30414f3, 166e6ebc)
+- correct ring-bell source pitches and drum attack staging in the SIDSOURCE examples (d30414f3, 166e6ebc)
 - use a pitched harmonic source for generated ambient bells (14d7ca09)
 
 ### Compatibility
 
-- preserve generated SIDWAVE 1.1 PRG/PSID output while preventing missing ring-source events in new generated ambient scores (14d7ca09)
+- preserve generated SIDSOURCE 1.1 PRG/PSID output while preventing missing ring-source events in new generated ambient scores (14d7ca09)
 
 ### Refactoring
 
@@ -355,30 +355,30 @@
 
 ### Documentation
 
-- hand over SIDWAVE 1.3 checkpoint (3ac95e6c)
+- hand over SIDSOURCE 1.3 checkpoint (3ac95e6c)
 
 ### Tests
 
 - cover reference renderer panning (83b00d40)
-- update SIDWAVE 1.3 evidence and compatibility (776cd80a)
+- update SIDSOURCE 1.3 evidence and compatibility (776cd80a)
 - clarify record mock pacing (782c78f6)
-- record a two-second song in the sidwave-record test (c76913fa)
+- record a two-second song in the sidsource-record test (c76913fa)
 - pin the PRG bytes of the 1.3.2 examples on frozen copies (e69421a2)
 
 ## 1.3.2 - 2026-11-21
 
 ### Features
 
-- add SIDWAVE 1.2: up to 10 SIDs and 30 voices, the layouts ultisid8, ultisid8+socket1 and ultisid8+sockets, and configure: true to set SID addressing and mixer pans on Ultimates and VICE and restore them afterwards
+- add SIDSOURCE 1.2: up to 10 SIDs and 30 voices, the layouts ultisid8, ultisid8+socket1 and ultisid8+sockets, and configure: true to set SID addressing and mixer pans on Ultimates and VICE and restore them afterwards
 - refuse a 1.2 score above the 1 MHz CPU budget unless it declares cpu: turbo, switch turbo through the U64 Turbo Registers and wait for the end of the 1 MHz hold with a raster probe
   - Correction (2026-12-03): on a C64 Ultimate the Turbo Control value is named `C64U Turbo Registers`; the tool selects whichever value contains `Turbo Registers` (`c64://ultimate/hardware`).
 - add echo, unison, centre placement, chord arpeggios, pitch bends across ties, slide_to in tables, hard-restart variants and legato defaults
 - add PCM digis played through CIA2 NMIs: samples described with synth:, loaded with file: or given as packed 4-bit b64:, scheduled with kit keys in drum patterns
 - add sections and sequences, levels and slewed chip-volume ramps, filter ownership and section filter offsets, cutoffs in Hz, table timing in frames, swing, an end release tail and stream subroutines
-- return lint findings and an arrangement report from SIDWAVE compile operations
-- start SIDWAVE songs on Ultimates without a reset, so recordings no longer begin with the reset tone and drive sounds
+- return lint findings and an arrangement report from SIDSOURCE compile operations
+- start SIDSOURCE songs on Ultimates without a reset, so recordings no longer begin with the reset tone and drive sounds
 - replace the example library with 13 recomposed pieces in different styles, served as play_preset presets and c64://sound/examples resources
-- add the hardware-in-the-loop fidelity harness (scripts/sidwave-hil.mjs), the quality review (scripts/sidwave-review.mjs, including a check of the audio before the song start) and SIDWAVE fuzz tests with a soak mode
+- add the hardware-in-the-loop fidelity harness (scripts/sidsource-hil.mjs), the quality review (scripts/sidsource-review.mjs, including a check of the audio before the song start) and SIDSOURCE fuzz tests with a soak mode
 
 ### Bug Fixes
 
@@ -391,14 +391,14 @@
 
 ### Breaking or behaviour changes
 
-- chiptune_drive, ambient_filter and funk_bass are now SIDWAVE 1.2 scores; SIDWAVE 1.0 and 1.1 documents still compile to the same bytes as in 1.3.1
-- SIDWAVE songs on Ultimates are started with SYS instead of after a reset
+- chiptune_drive, ambient_filter and funk_bass are now SIDSOURCE 1.2 scores; SIDSOURCE 1.0 and 1.1 documents still compile to the same bytes as in 1.3.1
+- SIDSOURCE songs on Ultimates are started with SYS instead of after a reset
 
 ## 1.3.1 - 2026-11-20
 
 ### Features
 
-- add SIDWAVE 1.1: named instruments and per-note instruments, combined waveforms, ring modulation and hard sync, instrument wavetables, pulse tables and filter tables, portamento and legato, drum patterns, multispeed playback (speed 1-4) and a library of 11 instruments (lib:kick, lib:snare, lib:hat, lib:bass_pluck, lib:filter_bass, lib:lead_pwm, lib:chip_arp_major, lib:chip_arp_minor, lib:bell_ring, lib:sync_lead, lib:pad_slow); SIDWAVE 1.0 documents compile to the same bytes as in 1.3.0
+- add SIDSOURCE 1.1: named instruments and per-note instruments, combined waveforms, ring modulation and hard sync, instrument wavetables, pulse tables and filter tables, portamento and legato, drum patterns, multispeed playback (speed 1-4) and a library of 11 instruments (lib:kick, lib:snare, lib:hat, lib:bass_pluck, lib:filter_bass, lib:lead_pwm, lib:chip_arp_major, lib:chip_arp_minor, lib:bell_ring, lib:sync_lead, lib:pad_slow); SIDSOURCE 1.0 documents compile to the same bytes as in 1.3.0
 - add the original presets chiptune_drive (the new default), ambient_filter and funk_bass; fuer_elise stays available
 - make music_generate compose a seeded eight-bar song with a chord progression, filtered bass, chip arpeggio, lead with portamento and vibrato, and drums, with the new optional parameters style (chiptune, ambient, funk) and seed
 - describe joystick actions, sound checks and the placement of sprite data in the game-development skill
@@ -620,25 +620,25 @@
 ### Bug Fixes
 
 - drop blank and comment-only lines from the merged coverage report (cfb9d9c)
-- round SIDWAVE vibrato and reject vibrato above the frequency range (a983e8a)
+- round SIDSOURCE vibrato and reject vibrato above the frequency range (a983e8a)
 - avoid early VICE mount completion and accept empty disks (bfcfd29)
-- show SIDWAVE compiler warnings and free BASIC memory in tool results (cee8102)
+- show SIDSOURCE compiler warnings and free BASIC memory in tool results (cee8102)
 - zero-fill reserved space that overlaps emitted bytes (629db1a)
 - detect VICE autoload completion from machine state and keep the record of the first mount (fe0eb36)
-- correct SIDWAVE filter, slide and vibrato ranges, ties across sections and BASIC after the PRG (1787715)
+- correct SIDSOURCE filter, slide and vibrato ranges, ties across sections and BASIC after the PRG (1787715)
 - copy generated README text literally (a74054b)
 - make VICE mounts and joystick presses robust and document their side effects (a5ddafd)
 - keep an https baseUrl's scheme and path when only the port is overridden (780d7a6)
 - zero-fill reserved space that adjoins the emitted bytes (c996b64)
 - keep the baseUrl path and send the network password in the startup probe (d7119c6)
 - reject notes above the SID range as validation errors before playback (dcd8315)
-- silence the SID even when the SIDWAVE player check cannot read memory (a08854d)
+- silence the SID even when the SIDSOURCE player check cannot read memory (a08854d)
 - limit the sid_silent assertion to the C64 Ultimate audio stream (b5c9c5f)
 - fold only ASCII letters in REM text (99a859c)
 - keep the last backend playing after music_play_preset (91ec58e)
-- stop a running SIDWAVE PRG player when silencing the SID (8100cd5)
-- report SIDWAVE errors as validation errors with their path (543a6e5)
-- make SIDWAVE play the composition it describes (7337731)
+- stop a running SIDSOURCE PRG player when silencing the SID (8100cd5)
+- report SIDSOURCE errors as validation errors with their path (543a6e5)
+- make SIDSOURCE play the composition it describes (7337731)
 - word backend failures neutrally instead of blaming the firmware (533834f)
 - drop C128-only key tokens from c64_input (cdc251d)
 - store lowercase REM text as PETSCII letters (a4105b7)
@@ -657,8 +657,8 @@
 
 ### Tests
 
-- allow for frame quantisation when matching SIDWAVE note gaps (add0362)
-- ignore sidplayfp's leading silence when locating SIDWAVE note gaps (e7639ad)
+- allow for frame quantisation when matching SIDSOURCE note gaps (add0362)
+- ignore sidplayfp's leading silence when locating SIDSOURCE note gaps (e7639ad)
 - check that the startup probe reaches a password-protected mock (84a4a7b)
 - cover display, verified-write and silence-measurement failure paths (b01a902)
 - cover VICE drive operations on the mock and backend failure paths (4a28d14)
@@ -700,7 +700,7 @@
 - accept %-prefixed binary literals in the assembler (bd05706)
 - assemble at the load address, reject unsupported indexed modes, and support *, < and > in expressions (9089e28)
 - reject bitmap layouts that overlap the character ROM shadow in VIC banks 0 and 2 (8db507e)
-- compile top-level SIDWAVE songs with note data and start each pattern on its first note (e9b8dfd)
+- compile top-level SIDSOURCE songs with note data and start each pattern on its first note (e9b8dfd)
 - compare all expected bytes and fail on read errors in batch memory assertions (48fbe00)
 - switch the drive type in drive_mount_and_verify instead of sending it as the mount mode (bba777a)
 - reject background task names that would write outside the task folder (669c26f)

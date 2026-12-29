@@ -3,20 +3,20 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseSidwave } from "sidwave/sidwave";
-import { compileSidwaveToPrg } from "sidwave/compiler";
+import { parseSidSource } from "sidsource/sidsource";
+import { compileSidSourceToPrg } from "sidsource/compiler";
 import { audioModule } from "../src/tools/audio.js";
 import { metaModule } from "../src/tools/meta/index.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { hostSidwaveReadOptions } from "../src/sidwaveHost.js";
+import { hostSidSourceReadOptions } from "../src/sidsourceHost.js";
 import { analyzePcmForTest } from "../src/audio/record_and_analyze_audio.js";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
-const SONG = "sidwave: 1.7\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
+const SONG = "sidsource: 1.7\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
 
-const IMPORT_DIR = path.join("test", `sidwave-imports-${process.pid}`);
-const LIBRARY = `sidwave: 1.7\nlibrary: { name: lib, version: 1.0.0, licence: CC0-1.0, provenance: { author: a, source: s, created: 2026-01-01 } }\ninstruments: { bell: { waveform: pulse } }\n`;
-const IMPORTED_SONG = `sidwave: 1.7\ntempo: 120\nimports:\n  - { as: x, from: ${JSON.stringify(path.posix.join(IMPORT_DIR, "lib.yaml"))} }\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n`;
+const IMPORT_DIR = path.join("test", `sidsource-imports-${process.pid}`);
+const LIBRARY = `sidsource: 1.7\nlibrary: { name: lib, version: 1.0.0, licence: CC0-1.0, provenance: { author: a, source: s, created: 2026-01-01 } }\ninstruments: { bell: { waveform: pulse } }\n`;
+const IMPORTED_SONG = `sidsource: 1.7\ntempo: 120\nimports:\n  - { as: x, from: ${JSON.stringify(path.posix.join(IMPORT_DIR, "lib.yaml"))} }\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n`;
 
 function pipelineContext(playedPrgs = []) {
   return {
@@ -30,25 +30,25 @@ function pipelineContext(playedPrgs = []) {
 }
 
 async function compileOperations(score) {
-  const compile = await audioModule.invoke("music_compile_and_play", { sidwave: score, dryRun: true }, { client: {}, logger });
+  const compile = await audioModule.invoke("music_compile_and_play", { sidsource: score, dryRun: true }, { client: {}, logger });
   const pipeline = await metaModule.invoke("music_compile_play_analyze", {
-    sidwave: score, waitBeforeCaptureMs: 0, verifySilenceBefore: false, verifySilenceAfter: false,
+    sidsource: score, waitBeforeCaptureMs: 0, verifySilenceBefore: false, verifySilenceAfter: false,
   }, pipelineContext());
   return [compile, pipeline];
 }
 
 test("compile_play and pipeline preserve bytes without imports", async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64b-sidwave-bytes-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64b-sidsource-bytes-"));
   try {
-    const expected = Buffer.from(compileSidwaveToPrg(parseSidwave(SONG, hostSidwaveReadOptions)).prg);
+    const expected = Buffer.from(compileSidSourceToPrg(parseSidSource(SONG, hostSidSourceReadOptions)).prg);
     const outputPath = path.join(directory, "score.prg");
-    const compile = await audioModule.invoke("music_compile_and_play", { sidwave: SONG, dryRun: true, outputPath }, { client: {}, logger });
+    const compile = await audioModule.invoke("music_compile_and_play", { sidsource: SONG, dryRun: true, outputPath }, { client: {}, logger });
     assert.equal(compile.isError, undefined, JSON.stringify(compile).slice(0, 400));
     assert.deepEqual(fs.readFileSync(outputPath), expected);
 
     const playedPrgs = [];
     const pipeline = await metaModule.invoke("music_compile_play_analyze", {
-      sidwave: SONG, waitBeforeCaptureMs: 0, verifySilenceBefore: false, verifySilenceAfter: false,
+      sidsource: SONG, waitBeforeCaptureMs: 0, verifySilenceBefore: false, verifySilenceAfter: false,
     }, pipelineContext(playedPrgs));
     assert.equal(pipeline.isError, undefined, JSON.stringify(pipeline).slice(0, 400));
     assert.deepEqual(playedPrgs[0], expected);
@@ -76,7 +76,7 @@ test("compile_play and pipeline resolve imports with host path confinement", asy
       }
       if (from.endsWith("server-owned.yaml")) process.env.C64BRIDGE_CONFIG = protectedPath;
       const score = IMPORTED_SONG.replace(path.posix.join(IMPORT_DIR, "lib.yaml"), from);
-      const validation = await toolRegistry.invoke("c64_sidwave", { op: "validate", sidwave: score }, { logger, client: {} });
+      const validation = await toolRegistry.invoke("c64_sidsource", { op: "validate", sidsource: score }, { logger, client: {} });
       assert.equal(validation.isError, true, from);
       const expectedError = validation.content[0].text;
       for (const result of await compileOperations(score)) {
@@ -113,7 +113,7 @@ test("compile_play dryRun with outputPath writes the PSID and reports duration a
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64b-sidout-"));
   try {
     const file = path.join(dir, "tune.sid");
-    const res = await audioModule.invoke("music_compile_and_play", { sidwave: SONG, output: "sid", dryRun: true, outputPath: file }, { client: {}, logger });
+    const res = await audioModule.invoke("music_compile_and_play", { sidsource: SONG, output: "sid", dryRun: true, outputPath: file }, { client: {}, logger });
     assert.equal(res.isError, undefined, JSON.stringify(res).slice(0, 300));
     const bytes = fs.readFileSync(file);
     assert.equal(bytes.subarray(0, 4).toString("latin1"), "PSID");
@@ -133,13 +133,13 @@ test("compile_play writes a PRG file with the BASIC stub and rejects paths outsi
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64b-prgout-"));
   try {
     const file = path.join(dir, "tune.prg");
-    const res = await audioModule.invoke("music_compile_and_play", { sidwave: SONG, dryRun: true, outputPath: file }, { client: {}, logger });
+    const res = await audioModule.invoke("music_compile_and_play", { sidsource: SONG, dryRun: true, outputPath: file }, { client: {}, logger });
     const bytes = fs.readFileSync(file);
     assert.deepEqual([...bytes.subarray(0, 2)], [0x01, 0x08]);
     assert.equal(res.metadata.prgSize, bytes.length);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  const outside = await audioModule.invoke("music_compile_and_play", { sidwave: SONG, dryRun: true, outputPath: "/etc/c64bridge-test.prg" }, { client: {}, logger });
+  const outside = await audioModule.invoke("music_compile_and_play", { sidsource: SONG, dryRun: true, outputPath: "/etc/c64bridge-test.prg" }, { client: {}, logger });
   assert.equal(outside.isError, true);
 });

@@ -118,7 +118,7 @@ export function traceEvidence(shots, labels) {
     registerAIsShotEffect: holds(() => {
       const hit = json(at("debug", 7));
       return hit.matched === true && Number.parseInt(hit.pc.slice(1), 16) === labels.sfx &&
-        hit.registers.find((register) => register.name === "A").value === labels.sidwave_fx_shot;
+        hit.registers.find((register) => register.name === "A").value === labels.sidsource_fx_shot;
     }),
     shotSpawned: holds(() => {
       const { before, after } = shots.debug.info.shotY;
@@ -152,12 +152,12 @@ export function loadToolOps(directory) {
   return tools;
 }
 
-/** The full `formats` response, which shot `sidwave` stores beside its trace (the trace elides it). */
+/** The full `formats` response, which shot `sidsource` stores beside its trace (the trace elides it). */
 export function loadFormats(directory) {
   const file = path.join(directory, "formats.json");
-  if (!fs.existsSync(file)) throw new Error(`shot sidwave is missing formats.json: ${file}`);
+  if (!fs.existsSync(file)) throw new Error(`shot sidsource is missing formats.json: ${file}`);
   const formats = JSON.parse(fs.readFileSync(file, "utf8")).formats;
-  if (!Array.isArray(formats) || !formats.length) throw new Error(`shot sidwave has no formats in ${file}`);
+  if (!Array.isArray(formats) || !formats.length) throw new Error(`shot sidsource has no formats in ${file}`);
   return formats;
 }
 
@@ -200,33 +200,33 @@ export function buildFacts({ shots: index, readme, license, pulseGuard }) {
     promptNames: names.prompts,
     install: installCommands(readme),
     pulseGuard: pulseGuardFacts(pulseGuard),
-    // sidwave
+    // sidsource
     ...(() => {
-      if (!shots.sidwave) return {};
+      if (!shots.sidsource) return {};
       const reply = (number) => {
-        const found = findMessage(shots.sidwave.trace, { call: number, part: "response" });
-        if (found.record.isError) throw new Error(`sidwave call ${number} failed`);
+        const found = findMessage(shots.sidsource.trace, { call: number, part: "response" });
+        if (found.record.isError) throw new Error(`sidsource call ${number} failed`);
         const value = JSON.parse(resultText(found.message));
-        if (!value || typeof value !== "object") throw new Error(`sidwave call ${number} has no data`);
+        if (!value || typeof value !== "object") throw new Error(`sidsource call ${number} has no data`);
         return value;
       };
-      const formats = loadFormats(shots.sidwave.directory);
+      const formats = loadFormats(shots.sidsource.directory);
       const validation = { v1: reply(2), v2: reply(5) };
-      if (validation.v1.valid !== true || validation.v2.valid !== true) throw new Error("sidwave score validation failed");
+      if (validation.v1.valid !== true || validation.v2.valid !== true) throw new Error("sidsource score validation failed");
       const lint = { v1: reply(3), v2: reply(6) };
       const compiled = { v1: reply(4), v2: reply(7) };
       const exported = reply(10);
       const imported = reply(11);
       const replayed = reply(12);
       const scoreFile = (name) => {
-        const text = read(shots.sidwave.directory, name);
+        const text = read(shots.sidsource.directory, name);
         return { file: name, text, doc: parse(text) };
       };
       return {
         formats,
-        sidwave: {
+        sidsource: {
           scores: { v1: scoreFile("bridge_tune.yaml"), v2: scoreFile("bridge_tune_v2.yaml"), roundtrip: scoreFile("bridge_tune_roundtrip.yaml") },
-          sngBytes: shots.sidwave.info.roundtrip?.sngBytes,
+          sngBytes: shots.sidsource.info.roundtrip?.sngBytes,
           roundtripBytes: replayed.program?.bytes,
           playing: { v1: reply(8).playing === true, v2: reply(9).playing === true },
           validation,
@@ -234,7 +234,7 @@ export function buildFacts({ shots: index, readme, license, pulseGuard }) {
           compileBytes: { v1: compiled.v1.bytes, v2: compiled.v2.bytes },
           losses: { goattracker: exported.losses ?? [], roundtrip: imported.losses ?? [] },
           roundtrip: { exported: exported.written === true, imported: imported.written === true,
-            playing: replayed.playing === true, result: replayed.summary, scorePath: shots.sidwave.info.roundtrip?.scorePath },
+            playing: replayed.playing === true, result: replayed.summary, scorePath: shots.sidsource.info.roundtrip?.scorePath },
         },
       };
     })(),

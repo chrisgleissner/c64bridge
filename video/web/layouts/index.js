@@ -66,7 +66,7 @@ const chapter = full({ slots: { panel: FULL_SAFE } });
 // all three of its layouts, so that nothing jumps between its scenes.
 const MUSIC_COLUMN = { panel: rect(1232, 100, 640, 496), tech: COLUMN.tech };
 
-// The SIDWave text on the left, what it means on the right.
+// The SIDSource text on the left, what it means on the right.
 const score = full({ slots: { score: rect(48, 100, 1152, 816), ...MUSIC_COLUMN } });
 
 // The conversion view, and in the round trip the player at the bottom right of the left rectangle.

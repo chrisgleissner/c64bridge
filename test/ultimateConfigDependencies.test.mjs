@@ -1,16 +1,16 @@
 // The curated list of Ultimate configuration dependencies (src/ultimateConfigDependencies.ts) against the source code,
-// the mock server and the missing-category error of SIDWAVE playback setup.
+// the mock server and the missing-category error of SIDSOURCE playback setup.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
-import { parseSidwave } from "sidwave/sidwave";
+import { parseSidSource } from "sidsource/sidsource";
 import {
   CATEGORY_ALIASES, ULTIMATE_CONFIG_DEPENDENCIES, categoryProducts, dependencyProblems, missingCategoriesMessage,
 } from "../src/ultimateConfigDependencies.js";
-import { prepareSidwaveSetup } from "../src/sidwavePlaybackConfig.js";
+import { prepareSidSourceSetup } from "../src/sidsourcePlaybackConfig.js";
 import { scanAll } from "./helpers/configUseScan.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,23 +116,23 @@ function facade(type, config) {
     async configBatchUpdate(payload) { calls.push(["write", payload]); return { success: true }; },
   };
 }
-const score = (sids) => parseSidwave({
-  sidwave: 1.7, mode: "PAL", tempo: 120, title: "Missing category", sids,
+const score = (sids) => parseSidSource({
+  sidsource: 1.7, mode: "PAL", tempo: 120, title: "Missing category", sids,
   voices: [{ id: 1, patterns: { A: { groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }],
 });
 
-test("SIDWAVE setup of a multi-SID map on an Ultimate II+L reports the missing categories before it touches the device", async () => {
+test("SIDSOURCE setup of a multi-SID map on an Ultimate II+L reports the missing categories before it touches the device", async () => {
   const device = facade("u2", { "C64 and Cartridge Settings": {}, "Printer Settings": {} });
   await assert.rejects(
-    () => prepareSidwaveSetup(device, score([{ id: "a", address: "$D400" }, { id: "b", address: "$D420" }]), true),
+    () => prepareSidSourceSetup(device, score([{ id: "a", address: "$D400" }, { id: "b", address: "$D420" }]), true),
     (error) => /"SID Addressing"/.test(error.message) && /Ultimate II\+L does not have/.test(error.message) && /C64 Ultimate or an Ultimate 64/.test(error.message),
   );
   assert.deepEqual(device.calls, [], "no configuration read or write before the error");
 });
 
-test("SIDWAVE setup of a single SID at $D400 on an Ultimate II+L needs no SID categories", async () => {
+test("SIDSOURCE setup of a single SID at $D400 on an Ultimate II+L needs no SID categories", async () => {
   const device = facade("u2", { "C64 and Cartridge Settings": {} });
-  const setup = await prepareSidwaveSetup(device, score([{ id: "a", address: "$D400" }]), true);
+  const setup = await prepareSidSourceSetup(device, score([{ id: "a", address: "$D400" }]), true);
   await setup.apply();
   assert.deepEqual(device.calls, []);
 });

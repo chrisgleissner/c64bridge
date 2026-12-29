@@ -1,4 +1,4 @@
-// data/gamedev/test-hook.md: the include is assembled and executed on the sidwave 6502 model, and the
+// data/gamedev/test-hook.md: the include is assembled and executed on the sidsource 6502 model, and the
 // c64_test statements about the hardware runner are compared with the exported constants of src/testing.
 import assert from "#test/assert";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { assemble64tass, have64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
-import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { Cpu6502 } from "../../node_modules/sidsource/dist/sidSourceEmulator.js";
 import { defaultTapeAddress, HOOK_LABELS } from "../../src/testing/scenarioRunnerHardware.js";
 import { buildInputTape, MAX_TAPE_RUN } from "../../src/testing/inputTape.js";
 

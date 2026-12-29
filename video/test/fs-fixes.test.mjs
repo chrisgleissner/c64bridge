@@ -82,7 +82,7 @@ test("the conversion scene hears its recordings one after another, with a bed be
   const compiled = { cut: "full", fps: 50, frames: target.full.frames,
     scenes: [{ ...target, start: 0, frames: target.full.frames, beats: target.beats.map((beat) => ({ ...beat, at: beat.at.full })) }] };
   const grid = [["v1", 1], ["v2", 40], ["roundtrip", 80]].map(([name, from]) => ({ name, from, origin: from, beat: 0.5, bar: 2 }));
-  const shots = { sidwave: { directory: "/tmp/sidwave", grid, info: { audioOffsetSeconds: 0,
+  const shots = { sidsource: { directory: "/tmp/sidsource", grid, info: { audioOffsetSeconds: 0,
     soundSeconds: { v1: 1, v2: 40, roundtrip: 80 }, frames: 3, marks: { roundtrip: { first: 0, count: 1 } } } } };
   const beds = { tour: { file: "/tmp/tour.wav", tempo: 120, grid: [{ name: "tour", from: 0, origin: 0, beat: 0.5, bar: 2 }] } };
   const { cues } = planAudio(compiled, { shots, beds });

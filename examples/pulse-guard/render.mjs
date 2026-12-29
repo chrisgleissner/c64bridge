@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Renders the audio clips of the showcase: `node examples/pulse-guard/render.mjs`.
 //
-//   tunes        the five songs of pulse_guard.yaml, rendered by `sidwave render` (reSIDfp)
+//   tunes        the five songs of pulse_guard.yaml, rendered by `sidsource render` (reSIDfp)
 //   conversions  harbour_lights.mid and tin_robot.mod: "before" (the source file) and "after" (converted to a
-//                SID file with `sidwave convert`, then rendered)
+//                SID file with `sidsource convert`, then rendered)
 //
 // Every clip is normalised to -16 LUFS with a true peak below -1.5 dBTP and written as WAV and MP3 to
 // <output directory>/clips/, with the measurements in measurements.json and measurements.md.
@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PEAK_CEILING_DBTP, TARGET_LUFS, ffmpeg, measure, normaliseFilter, readWav, writeWav } from "./lib/audio.mjs";
 import { renderMidi } from "./lib/preview-synth.mjs";
-import { outputDir as root, showcaseDir, sidwaveCli } from "./lib/sidwave.mjs";
+import { outputDir as root, showcaseDir, sidsourceCli } from "./lib/sidsource.mjs";
 
 const clips = path.join(root, "clips");
 const work = path.join(root, "work");
@@ -47,7 +47,7 @@ const songs = [
 ];
 for (const { song, name, title, seconds, fade } of songs) {
   const raw = path.join(work, `${name}.wav`);
-  sidwaveCli(["render", source("pulse_guard.yaml"), "--song", String(song + 1), "--seconds", String(seconds), "-o", raw]);
+  sidsourceCli(["render", source("pulse_guard.yaml"), "--song", String(song + 1), "--seconds", String(seconds), "-o", raw]);
   clip(name, raw, `Pulse Guard soundtrack: ${title}`, { fade });
 }
 
@@ -63,13 +63,13 @@ for (const { file, name, title, seconds } of conversions) {
   else ffmpeg(["-i", input, "-t", String(seconds), "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", before]);
   const sid = path.join(clips, `${name}.sid`);
   const report = path.join(clips, `${name}-loss-report.txt`);
-  const text = sidwaveCli(["convert", input, sid, "--keep-score", path.join(clips, `${name}.sidwave.yaml`), "--force"]);
+  const text = sidsourceCli(["convert", input, sid, "--keep-score", path.join(clips, `${name}.sidsource.yaml`), "--force"]);
   fs.writeFileSync(report, text.replaceAll(showcaseDir, "examples/pulse-guard").replaceAll(clips, "clips"));
   losses.push({ name, report: text });
   const after = path.join(work, `${name}-after.wav`);
-  sidwaveCli(["render", sid, "--seconds", String(seconds), "-o", after]);
+  sidsourceCli(["render", sid, "--seconds", String(seconds), "-o", after]);
   clip(`${name}-1-before`, before, `${title}: the source ${path.extname(file).slice(1).toUpperCase()} file`, { fade: 2 });
-  clip(`${name}-2-after`, after, `${title}: converted to SID by sidwave convert`, { fade: 2 });
+  clip(`${name}-2-after`, after, `${title}: converted to SID by sidsource convert`, { fade: 2 });
   // One file for listening: the first 16 seconds of each side, one after the other.
   const pair = path.join(clips, `${name}-before-then-after.mp3`);
   ffmpeg(["-i", path.join(clips, `${name}-1-before.wav`), "-i", path.join(clips, `${name}-2-after.wav`), "-filter_complex",

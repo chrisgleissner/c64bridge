@@ -60,7 +60,7 @@ async function snippets(retriever) {
   return (await retriever.retrieve("fixture", 20)).map(({ snippet }) => snippet).join("\n");
 }
 
-test("RAG startup refreshes curated Markdown, SIDWave YAML and extra docs and drops removed paths", async (t) => {
+test("RAG startup refreshes curated Markdown, SIDSource YAML and extra docs and drops removed paths", async (t) => {
   await reset(t);
   await put("data/sound/sid-spec.md", "# Sound\n\nold sound body");
   await put("data/sound/examples/score.yaml", "# old score body");

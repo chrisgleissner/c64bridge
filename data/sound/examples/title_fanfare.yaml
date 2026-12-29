@@ -1,31 +1,7 @@
-# Title fanfare "The Gate Opens" | 125.31 BPM | D major with a swerve to Bb and C | 4/4 | 2 SIDs, 5 voices
-# Techniques: Two brass choirs, left and right, each a saw trumpet that owns its SID's filter (one filter owner per SID: a bright attack closing to a warm body, then a slow breath) and a pulse horn with PWM routed through it; delayed vibrato on the long notes; a timpani-and-bass voice that is mirrored to the centre, with pitch-sliding wavetable timpani, rolls with section levels and a cymbal; a slurred 32nd run handed from the left choir to the right; chip volume swells; an octave rip into a released, ringing ending whose two filters open together.
-# Learn: Hear how two short motifs fill nine bars: the call (triplet pickup, rising D major triad) and its inverted answer from the other side, the same cell in canon at the fifth, the pickup that promises D and swerves to Bb, and the final pickup that delivers D an octave higher.
-#
-# Form (PAL, 24 frames per beat, 1.915 s per bar, 9 bars and a 1.5 s release, about 18.8 s):
-#   bar 0  summons   timpani roll on D (crescendo), the left choir's triplet pickup
-#   bars 1-2  call   left: D5 F#5 A5 over D; the right choir echoes the pickup and answers with the inversion
-#                    (A5 F#5 D5, E5) over G/B A/C#; the left takes the next pickup
-#   bars 3-4  canon  left states the cell over Bm and F#m/A, the right enters two beats later a fifth higher;
-#                    both meet in thirds on the triplet climb and in the pickup
-#                    (section levels lean the mix left in bar 3 and right in bar 4)
-#   bars 5-6  swerve the pickup promises D but lands on Bb (bVI) with a cymbal, timpani roll into C (bVII);
-#                    bar 6 hands a 32nd scale run from the left horn (beat 3) to the right trumpet (beat 4)
-#   bar 7  tutti     A7sus to A7 in triplets on all five voices, the last beat is the pickup once more
-#   bar 8  gate      D major: the left trumpet rips from D5 to D6, both filters open over 40 frames, then release
-# Motif: triplet pickup 5 5 5 | 1 (dotted quarter) 3 (eighth) 5 (half). Answer: 5' (quarter) 3 1 (eighths) 2 (half).
-# Harmony: D | G/B A/C# | Bm F#m/A | G Em7 A7sus | Bb | C | A7sus A7 | D (bar 0 is a D pedal).
-# Instruments (frames): trumpet (saw, 1 frame an octave up, low-pass from 2.5 kHz to about 1.2 kHz in 6 frames, then
-#   opening slowly; vibrato 0.3 st at 5.6 Hz after 20 frames, fading in over 16); horn (pulse 35 %, a triangle frame an octave up, pulse
-#   sweep; vibrato 0.25 st at 5 Hz after 28); rip and ring variants for the last chord (filter 600 Hz to about 3 kHz
-#   in 40 frames, release 10); kettle drum (noise, pulse sliding down a fifth in 3 frames, ringing triangle, TEST
-#   restart); roll (noise frame and triangle, sustain for level ramps); contrabass (pulse, octave click); cymbal.
-# Signature: bar 5, where the pickup that opened the piece lands on Bb instead of D (cymbal, piano, roll), and bar 8,
-#   the rip to D6 into the chord whose two filters open together.
-# Layout: left choir sid1 (Left 4: trumpet 1, horn 1, timpani and bass), right choir sid2 (Right 4: trumpet 2,
-#   horn 2, and the centre mirror of the timpani and bass).
-# Accepted lint: LEVEL-NOOP for the kettle drum and cymbal (sustain 0); section levels shape the rolls instead.
-sidwave: 1.7
+# The Gate Opens: a brass title fanfare for two SIDs.
+# D major, 125.31 BPM.
+# Look at bar 5, which lands on Bb where D is expected.
+sidsource: 1.8
 title: "The Gate Opens"
 tempo: 125.31
 mode: "PAL"
@@ -39,7 +15,7 @@ instruments:
     wavetable: [{wave: "saw", note: "+12"}, {wave: "saw"}]
     filtertable: [{cutoff: "2.5kHz", resonance: 6, type: "lowpass"}, {add: -36, frames: 6}, {add: 2, frames: 60}]
     vibrato: {depth: 0.3, rate: 5.6, delay: 20, fade: 16}
-  # Scoop into the swerve (a slide needs a wavetable without pitch steps: the click is a noise frame) and a lip
+  # Scoop into the swerve (the click is a noise frame, not a pitch step) and a lip
   # turn on the held answer note.
   trumpet_scoop:
     waveform: "saw"
@@ -61,7 +37,7 @@ instruments:
     wavetable: [{wave: "tri", note: "+12"}, {wave: "pulse"}]
     pulsetable: {loop: 1, steps: [{set: 1433}, {add: 14, frames: 30}, {add: -6, frames: 70}]}
     vibrato: {depth: 0.25, rate: 5.8, delay: 28}
-  # The last chord: the left trumpet rips up an octave (a bend needs a wavetable without pitch steps, so its click
+  # The last chord: the left trumpet rips up an octave (its click
   # is a noise frame); both trumpets open their filters over 40 frames and ring out with release 10.
   rip:
     waveform: "saw"
@@ -249,3 +225,5 @@ sections:
 timeline: ["summons", "call", "canon", "canon2", "swerve", "tutti", "gate"]
 accent: 2
 end: {hold_beats: 0, release: true}
+
+# Accepted lint: LEVEL-NOOP for the kettle drum and cymbal (sustain 0); section levels shape the rolls instead.

@@ -25,7 +25,7 @@ import { jsonResult } from "../responses.js";
 import { graphicsConvertOperations } from "../graphicsConvert.js";
 import { encodeGif } from "../../gifEncode.js";
 import { defaultHostOutputDir } from "../../hostPaths.js";
-import { planOutput } from "../sidwaveShared.js";
+import { planOutput } from "../sidsourceShared.js";
 import { graphicsSequenceOperations } from "../graphicsSequence.js";
 import { graphicsMotionOperations } from "../graphicsMotion.js";
 import { vicSeesCharRom } from "../../ioRange.js";

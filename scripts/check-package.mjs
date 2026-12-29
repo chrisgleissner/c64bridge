@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { consumerOverrides } from './sidwave-dependency.mjs';
+import { consumerOverrides } from './sidsource-dependency.mjs';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const root = process.cwd();
@@ -68,7 +68,7 @@ async function spotCheckTarball(included) {
 }
 
 /**
- * Packs c64bridge, installs the tarball in an empty project and checks the sidwave and 6502-toolkit dependencies: they
+ * Packs c64bridge, installs the tarball in an empty project and checks the sidsource and 6502-toolkit dependencies: they
  * must be real directories (no symbolic links), contain no absolute home paths, and load from the installed copy. Needs the npm registry for the other dependencies.
  */
 async function cleanInstallCheck() {
@@ -80,7 +80,7 @@ async function cleanInstallCheck() {
     writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'consumer', private: true, type: 'module', overrides: consumerOverrides() }));
     run('npm', ['install', '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts', path.join(work, info.filename)], { cwd: project });
     const installed = path.join(project, 'node_modules', 'c64bridge');
-    for (const name of ['sidwave', '6502-toolkit']) {
+    for (const name of ['sidsource', '6502-toolkit']) {
       const dir = path.join(project, 'node_modules', name);
       if (lstatSync(dir).isSymbolicLink()) throw new Error(`${name} is a symbolic link in the consumer project`);
     }
@@ -97,8 +97,8 @@ async function cleanInstallCheck() {
       }
     }
     if (offenders.length) throw new Error(`Installed package problems:\n  ${offenders.slice(0, 10).join('\n  ')}`);
-    run(process.execPath, ['--input-type=module', '-e', "const s = await import('sidwave'); const a = await import('6502-toolkit'); if (typeof s.parseSidwave !== 'function' || !a) process.exit(1);"], { cwd: installed });
-    console.log('Clean install check passed: sidwave and 6502-toolkit are real directories, no absolute home paths.');
+    run(process.execPath, ['--input-type=module', '-e', "const s = await import('sidsource'); const a = await import('6502-toolkit'); if (typeof s.parseSidSource !== 'function' || !a) process.exit(1);"], { cwd: installed });
+    console.log('Clean install check passed: sidsource and 6502-toolkit are real directories, no absolute home paths.');
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

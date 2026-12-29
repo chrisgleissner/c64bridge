@@ -1,7 +1,7 @@
-// SIDWAVE playback on an Ultimate 64 (doc/sidwave-cookbook.md, "Verification on an Ultimate 64"). Each run starts music
-// the way c64_sound `play` does (the compiled PRG through C64Client.playSidwave, or the SID file through the firmware's SID
+// SIDSOURCE playback on an Ultimate 64 (doc/sidsource-cookbook.md, "Verification on an Ultimate 64"). Each run starts music
+// the way c64_sound `play` does (the compiled PRG through C64Client.playSidSource, or the SID file through the firmware's SID
 // player), reads the RAM of the player over REST several times and compares it with an offline 6502 emulation of the same
-// player (sidwavePlayer.mjs): the RAM must equal the emulated RAM after a whole number of play calls, or, when the DMA read
+// player (sidsourcePlayer.mjs): the RAM must equal the emulated RAM after a whole number of play calls, or, when the DMA read
 // stopped the CPU inside a play call, after some store of that call. The call counts of two snapshots give the call rate.
 // Voice 3 activity (SWV-285) is the envelope readback $D41C, which is nonzero while the emulated player holds the voice 3 gate on.
 import fs from 'node:fs';
@@ -11,19 +11,19 @@ import YAML from 'yaml';
 import { REPO } from '../../session.mjs';
 import { BASIC_STUB, HOSTS } from '../device.mjs';
 import { loadModules } from '../../../lib/ultimateAudioStream.mjs';
-import { countMatches, dynamicAddresses, imageOf, matchCalls, matchInsideCall, pollCalls, voice3Gates, voice3Silent } from '../sidwavePlayer.mjs';
+import { countMatches, dynamicAddresses, imageOf, matchCalls, matchInsideCall, pollCalls, voice3Gates, voice3Silent } from '../sidsourcePlayer.mjs';
 
-const DOC = path.join(REPO, 'doc/sidwave-cookbook.md');
+const DOC = path.join(REPO, 'doc/sidsource-cookbook.md');
 const MIDI = path.join(REPO, 'examples/pulse-guard/convert/harbour_lights.mid');
 const MOD = path.join(REPO, 'examples/pulse-guard/convert/tin_robot.mod');
 const SHOWCASE = path.join(REPO, 'examples/pulse-guard/pulse_guard.yaml');
-// The scores that the case plays: SIDWave 1.7 files made once with composer 2 (chiptune, root C3, PAL; seed 65 cut to 8 bars, seed 3
+// The scores that the case plays: SIDSource 1.7 files made once with composer 2 (chiptune, root C3, PAL; seed 65 cut to 8 bars, seed 3
 // at its full 32 bars); how each was produced is in its header comment. The case does not generate music.
-const CHIPTUNE = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/chiptune-seed65.sidwave.yaml');
-const CHIPTUNE_SEED3 = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/chiptune-seed3.sidwave.yaml');
+const CHIPTUNE = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidsource/chiptune-seed65.sidsource.yaml');
+const CHIPTUNE_SEED3 = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidsource/chiptune-seed3.sidsource.yaml');
 const SNAPSHOTS = 8;
 const GAP_MS = 1200;
-// PAL: 985248 cycles per second / (63 cycles x 312 lines) per frame (sidwaveFrameRate).
+// PAL: 985248 cycles per second / (63 cycles x 312 lines) per frame (sidsourceFrameRate).
 export const PAL_HZ = 985248 / (63 * 312);
 export const COUNTERS = 0x7f00;
 export const FIRE_LOG = 0x7f10;
@@ -69,8 +69,8 @@ export function locateSnapshots(spec, snapshots, highest) {
 }
 
 /**
- * The test program of the coin scenario: music from the SIDWAVE game build (`symbols` is its ACME symbol file), the play
- * routine called `sidwave_play_calls_per_frame` times in every raster interrupt, and `sidwave_fx_pickup` started when the
+ * The test program of the coin scenario: music from the SIDSOURCE game build (`symbols` is its ACME symbol file), the play
+ * routine called `sidsource_play_calls_per_frame` times in every raster interrupt, and `sidsource_fx_pickup` started when the
  * joystick 2 fire button goes down. RAM: $7F00 play calls so far (16 bit), $7F02 number of presses, $7F03 previous fire
  * state, $7F04 1 when the last effect call was rejected, $7F10 the play call count of each press (16 bit, at most 8).
  */
@@ -98,7 +98,7 @@ start: sei
  sta prev
  lda #0
  ldx #0
- jsr sidwave_init
+ jsr sidsource_init
  lda #<irq
  sta $0314
  lda #>irq
@@ -120,10 +120,10 @@ count: inc calls
 cdone: rts
 irq: lda #$01
  sta $d019
- ldx #sidwave_play_calls_per_frame
+ ldx #sidsource_play_calls_per_frame
 plp: txa
  pha
- jsr sidwave_play
+ jsr sidsource_play
  jsr count
  pla
  tax
@@ -148,9 +148,9 @@ pressed: lda prev
  sta fire_log,x
  lda calls+1
  sta fire_log+1,x
- lda #sidwave_fx_pickup
+ lda #sidsource_fx_pickup
  ldy #$ff
- jsr sidwave_sfx
+ jsr sidsource_sfx
  lda #0
  rol
  sta rejected
@@ -200,7 +200,7 @@ export function checkAgainstDocument(ctx, doc, runs) {
   // SWV-132: PRG players. All snapshots equal the emulation; the interrupt vector points to the handler; voice 3 as the score says.
   const prg = ['midi', 'mod', 'score', 'twoVoices'];
   ctx.check('RAM equals the emulation in every snapshot (MIDI, module, score, two-voice control)', prg.every((n) => located(runs[n])), `not matched: ${bad(prg, located)}`, 'SWV-132');
-  ctx.check('$0314 points to the SIDWAVE interrupt handler', prg.every((n) => runs[n].irq.installed === runs[n].irq.expected), JSON.stringify(prg.map((n) => runs[n].irq)), 'SWV-132');
+  ctx.check('$0314 points to the SIDSOURCE interrupt handler', prg.every((n) => runs[n].irq.installed === runs[n].irq.expected), JSON.stringify(prg.map((n) => runs[n].irq)), 'SWV-132');
   ctx.check('voice 3 envelope readback agrees with the emulated gate of voice 3 (the two-voice control has none)', prg.every((n) => active(runs[n])) && runs.twoVoices.voice3.expected === 'silent' && ['midi', 'mod', 'score'].every((n) => runs[n].voice3.expected === 'sounds'), prg.map((n) => `${n} ${JSON.stringify(runs[n].voice3)}`).join('; '), 'SWV-132');
 
   // SWV-133: the SID file played by the firmware.
@@ -260,13 +260,13 @@ export function checkAgainstDocument(ctx, doc, runs) {
 export default {
   assertions: ['A:SWV-130', 'A:SWV-132', 'A:SWV-133', 'A:SWV-134', 'A:SWV-135', 'A:SWV-290', 'A:SWV-137', 'A:SWV-285'],
   targets: ['u64'],
-  description: 'SIDWAVE playback on the Ultimate 64: RAM of the running player against an offline emulation, call rate, voice 3 activity, SID player screen, coin effect on fire, Pulse Guard',
+  description: 'SIDSOURCE playback on the Ultimate 64: RAM of the running player against an offline emulation, call rate, voice 3 activity, SID player screen, coin effect on fire, Pulse Guard',
   timeoutMs: 900000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
-    const m = await loadModules(['c64Client', 'sidwave', 'sidwaveCompiler', 'audio/sidwaveFidelity'], { preferDist: false });
-    const sidwave = await import('sidwave');
-    const sidFile = await import('sidwave/sid-file');
+    const m = await loadModules(['c64Client', 'sidsource', 'sidsourceCompiler', 'audio/sidsourceFidelity'], { preferDist: false });
+    const sidsource = await import('sidsource');
+    const sidFile = await import('sidsource/sid-file');
     const doc = fs.readFileSync(DOC, 'utf8');
     const client = new m.C64Client(`http://${host}`);
     const results = {};
@@ -277,7 +277,7 @@ export default {
       snapshot[cat] = r.json?.[cat] ?? `HTTP ${r.status}`;
     }
     ctx.observe('configuration', snapshot);
-    ctx.observe('versions', { sidwave: JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules', 'sidwave', 'package.json'), 'utf8')).version, node: process.version });
+    ctx.observe('versions', { sidsource: JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules', 'sidsource', 'package.json'), 'utf8')).version, node: process.version });
     ctx.observe('runs', results);
 
     /**
@@ -363,10 +363,10 @@ export default {
       from: compiled.loadAddress, to: compiled.endAddress,
     });
     const playScore = async (name, scoreText) => {
-      const parsed = m.parseSidwave(scoreText);
-      const compiled = m.compileSidwaveToPrg(parsed, {});
+      const parsed = m.parseSidSource(scoreText);
+      const compiled = m.compileSidSourceToPrg(parsed, {});
       const out = await verify(name, {
-        start: async () => { const r = await client.playSidwave(parsed, compiled); if (!r.success) throw new Error(`${name}: playback did not start`); },
+        start: async () => { const r = await client.playSidSource(parsed, compiled); if (!r.success) throw new Error(`${name}: playback did not start`); },
         spec: prgSpec(compiled), hz: compiled.framesPerSecond,
       });
       out.irq = { expected: compiled.irqAddress, installed: out.vector[0] | (out.vector[1] << 8) };
@@ -375,13 +375,13 @@ export default {
       return out;
     };
     const convertToScore = async (bytes, inputName, from, options = {}) => {
-      const r = await sidwave.convert(bytes, { inputName, to: 'sidwave', from, mode: 'PAL', ...options });
+      const r = await sidsource.convert(bytes, { inputName, to: 'sidsource', from, mode: 'PAL', ...options });
       return { text: Buffer.from(r.output).toString('utf8'), losses: r.losses };
     };
 
     // SWV-132: a MIDI file, a ProTracker module and a score; a control without voice 3.
     const preset = fs.readFileSync(CHIPTUNE, 'utf8');
-    const midiBytes = (await sidwave.convert(Buffer.from(preset), { inputName: 'preset.sidwave.yaml', to: 'midi', from: 'sidwave' })).output;
+    const midiBytes = (await sidsource.convert(Buffer.from(preset), { inputName: 'preset.sidsource.yaml', to: 'midi', from: 'sidsource' })).output;
     const midi = await convertToScore(midiBytes, 'preset.mid', 'midi');
     const mod = await convertToScore(fs.readFileSync(MOD), 'tin_robot.mod', 'mod');
     await playScore('midi', midi.text);
@@ -395,9 +395,9 @@ export default {
 
     // SWV-133 and SWV-134: SID files that the firmware plays.
     const playSid = async (name, text, song) => {
-      const parsed = m.parseSidwave(text);
-      const compiled = m.compileSidwaveToPrg(parsed, {});
-      const { sid } = m.compileSidwaveToSid(parsed, compiled.prg);
+      const parsed = m.parseSidSource(text);
+      const compiled = m.compileSidSourceToPrg(parsed, {});
+      const { sid } = m.compileSidSourceToSid(parsed, compiled.prg);
       const file = sidFile.parseSidFile(sid);
       const spec = { image: imageOf(file.payload, file.loadAddress), init: file.initAddress, initA: song - 1, play: file.playAddress, from: file.loadAddress, to: file.loadAddress + file.payload.length };
       const out = await verify(name, {
@@ -422,8 +422,8 @@ export default {
     {
       const effects = {};
       for (const name of ['jump', 'pickup']) Object.assign(effects, YAML.parse(fs.readFileSync(path.join(REPO, 'data/sound/sfx', `${name}.yaml`), 'utf8')).effects);
-      const parsed = m.parseSidwave({ ...YAML.parse(fs.readFileSync(CHIPTUNE_SEED3, 'utf8')), effects });
-      const music = sidwave.compileSidwave(parsed, { target: 'game', origin: 0x8000, symbols: ['acme'] });
+      const parsed = m.parseSidSource({ ...YAML.parse(fs.readFileSync(CHIPTUNE_SEED3, 'utf8')), effects });
+      const music = sidsource.compileSidSource(parsed, { target: 'game', origin: 0x8000, symbols: ['acme'] });
       const program = await ctx.assemble(coinProgram(music.symbols.acme));
       const symbol = (n) => { const v = program.symbols.get(n); if (v === undefined) throw new Error(`no symbol ${n}`); return v; };
       const end = 0x8000 + music.combined.length;
@@ -431,9 +431,9 @@ export default {
       const prg = new Uint8Array(2 + end - 0x0801);
       prg.set(program.prg, 0);
       prg.set(music.combined, 2 + 0x8000 - 0x0801);
-      const base = { image: imageOf(prg.subarray(2), 0x0801), init: symbol('sidwave_init'), initA: 0, initX: 0, play: symbol('sidwave_play'), from: 0x8000, to: end };
+      const base = { image: imageOf(prg.subarray(2), 0x0801), init: symbol('sidsource_init'), initA: 0, initX: 0, play: symbol('sidsource_play'), from: 0x8000, to: end };
       const out = {
-        build: { player: [0x8000, symbol('sidwave_ram') - 1], variables: [symbol('sidwave_ram'), symbol('sidwave_ram_end') - 1], worstCycles: music.cycles.withEffects?.worst ?? music.cycles.worst, upperBound: music.cycles.estimatedWorst, callsPerFrame: symbol('sidwave_play_calls_per_frame'), effects: Object.keys(effects) },
+        build: { player: [0x8000, symbol('sidsource_ram') - 1], variables: [symbol('sidsource_ram'), symbol('sidsource_ram_end') - 1], worstCycles: music.cycles.withEffects?.worst ?? music.cycles.worst, upperBound: music.cycles.estimatedWorst, callsPerFrame: symbol('sidsource_play_calls_per_frame'), effects: Object.keys(effects) },
         phases: [],
       };
       results.coin = out;
@@ -450,7 +450,7 @@ export default {
         const rows = reads.map((full) => {
           const calls = full[0] | (full[1] << 8), fired = full[2];
           const log = Array.from({ length: fired }, (_, k) => full[0x10 + 2 * k] | (full[0x11 + 2 * k] << 8));
-          const spec = { ...base, sfx: log.map((at) => ({ at, call: symbol('sidwave_sfx'), a: symbol('sidwave_fx_pickup') })) };
+          const spec = { ...base, sfx: log.map((at) => ({ at, call: symbol('sidsource_sfx'), a: symbol('sidsource_fx_pickup') })) };
           const music = full.subarray(0x8000 - COUNTERS);
           // The counters and the player RAM come from one read. The counter is the number of completed calls, or one less when
           // the read stopped the CPU between a play call and the increment, so the emulation runs to it (or one call further).
@@ -480,7 +480,7 @@ export default {
       for (const f of ['pulse_guard.prg', 'pulse_guard.labels.json', 'pulse_guard.build.json']) fs.rmSync(path.join(ctx.workDir, f), { force: true });
       const L = game.labels;
       const end = game.info.player.end + 1;
-      const pgSpec = { image: imageOf(game.prg.subarray(2), 0x0801), init: L.sidwave_init, initA: L.SONG_TITLE ?? 0, initX: 0, play: L.sidwave_play, from: L.sidwave_init, to: end };
+      const pgSpec = { image: imageOf(game.prg.subarray(2), 0x0801), init: L.sidsource_init, initA: L.SONG_TITLE ?? 0, initX: 0, play: L.sidsource_play, from: L.sidsource_init, to: end };
       const out = await verify('pulseGuard', {
         start: () => ctx.runPrg(Buffer.from(game.prg)),
         spec: pgSpec,

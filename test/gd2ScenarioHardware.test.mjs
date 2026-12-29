@@ -1,6 +1,6 @@
 // Roadmap T1 (c) on the c64u mock backend: the test-hook program passes the scenario in exact mode.
 // The mock runs no 6502 code, so the test steps a small machine model between REST requests: the
-// real th_poll routine of the fixture runs on the mock's RAM through the sidwave CPU emulator, and the
+// real th_poll routine of the fixture runs on the mock's RAM through the sidsource CPU emulator, and the
 // sprite logic of sprite.asm (X + 1 per frame while fire is held on port 2) is modelled in JavaScript.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -8,7 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { Cpu6502 } from "../node_modules/sidsource/dist/sidSourceEmulator.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
 import { evaluateAssert } from "../src/testing/assertions.js";

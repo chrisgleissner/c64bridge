@@ -1,5 +1,7 @@
-# Beethoven, Bagatelle in A minor (Für Elise), opening: three triangle voices.
-sidwave: 1.7
+# Für Elise, the opening of Beethoven's bagatelle.
+# A minor, 76 BPM.
+# Look at the three voices: melody, broken chords and bass.
+sidsource: 1.8
 title: "Für Elise"
 tempo: 76
 mode: PAL

@@ -117,7 +117,7 @@ Severity in brackets. Duplicates across reviewers are listed once.
 - MEDIA-3 [P2] image dimensions checked after decoding. WORKFLOW-2 [P2] spaces drawn as "?".
 - MEDIA-12, 13, 14, 15, 16, 18 [P3].
 
-### G2 - sound (`src/tools/audio.ts`, `src/audio/`, `src/sidwave*.ts`)
+### G2 - sound (`src/tools/audio.ts`, `src/audio/`, `src/sidsource*.ts`)
 - MEDIA-4 [P2] `$02A6` polarity stated backwards (1 = PAL). SOUND-1, 2, 3, 5, 6, 7, 8, 9 [P2]. SOUND-12, 13, 17 [P3].
 
 ### H - retrieval (`src/rag/`, `src/tools/rag.ts`)

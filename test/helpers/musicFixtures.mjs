@@ -1,12 +1,12 @@
-// Music files built by the tests: a SIDWave score and the MIDI, PSID and ProTracker MOD files made from original
+// Music files built by the tests: a SIDSource score and the MIDI, PSID and ProTracker MOD files made from original
 // material. No third-party music is used.
 import { Buffer } from "node:buffer";
-import { compileSidwaveBytes, convert, parseSidwave } from "sidwave";
+import { compileSidSourceBytes, convert, parseSidSource } from "sidsource";
 
 export const MELODY = ["C4", "E4", "G4", "C5", "B4", "G4", "D4", "F4"];
 export const BASS = ["C2", "G2", "A2", "E2", "F2", "C2", "G2", "B2"];
 
-export const SCORE = `sidwave: 1.7
+export const SCORE = `sidsource: 1.7
 title: Fixture Tune
 tempo: 150
 mode: PAL
@@ -25,7 +25,7 @@ timeline:
 
 export const midiFile = async () => Buffer.from((await convert(Buffer.from(SCORE), { to: "midi", inputName: "tune.yaml" })).output);
 
-export const sidFile = () => Buffer.from(compileSidwaveBytes(parseSidwave(SCORE), { format: "sid" }).bytes);
+export const sidFile = () => Buffer.from(compileSidSourceBytes(parseSidSource(SCORE), { format: "sid" }).bytes);
 
 /** ProTracker period of each note of the module (octaves 1 to 3 of the Amiga period table). */
 const PERIODS = { "C-1": 856, "E-1": 678, "G-1": 570, "A-1": 508, "C-2": 428, "E-2": 339, "G-2": 285, "C-3": 214 };

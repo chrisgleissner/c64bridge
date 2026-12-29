@@ -1,6 +1,6 @@
 # Starfall: reference game exemplar
 
-**Summary:** a complete, small single-screen shooter for a stock C64 (PAL and NTSC), written in 6502 assembly for this project. It shows one way to put the c64bridge game-development pieces together: a `c64project.json` build with the built-in assembler, up to 16 sprites through a fixed two-zone raster split, a scrolling star field, music and sound effects from a SIDWave game build, a title screen and a high score, the test hook, the crash record and frame-synced scenarios.
+**Summary:** a complete, small single-screen shooter for a stock C64 (PAL and NTSC), written in 6502 assembly for this project. It shows one way to put the c64bridge game-development pieces together: a `c64project.json` build with the built-in assembler, up to 16 sprites through a fixed two-zone raster split, a scrolling star field, music and sound effects from a SIDSource game build, a title screen and a high score, the test hook, the crash record and frame-synced scenarios.
 **Read when:** you write a new game and want a working project to copy the structure from, or you need an example of a raster split, a frame loop, the test hook or scenarios that pass on VICE.
 
 It is not a library and not a general sprite multiplexer. Copy what you need and change it.
@@ -16,8 +16,8 @@ Each file is also the resource `c64://gamedev/exemplar/<path>`, for example `c64
 | `src/shift.asm` | star field row copy into the back screen, in two parts |
 | `src/testhook.asm` | test hook, version 1 (`c64://gamedev/test-hook`), generated from that resource |
 | `src/crash.asm` | BRK and NMI handlers that fill the crash record (`c64://gamedev/crash-record`) |
-| `music/starfall.sidwave.yaml` | music score with three sound effects |
-| `music/starfall.inc` | SIDWave game build of the score (player at `$1900`), ACME syntax |
+| `music/starfall.sidsource.yaml` | music score with three sound effects |
+| `music/starfall.inc` | SIDSource game build of the score (player at `$1900`), ACME syntax |
 | `scenarios/start.json`, `play.json`, `gameover.json`, `soak.json` | `c64_test` timelines for PAL and NTSC |
 | `scenarios/frames-pal.json`, `frames-ntsc.json` | picture hashes at fixed frames, one file per video standard |
 
@@ -45,11 +45,11 @@ The build needs no external tool. It writes `build/starfall.prg` (8.6 KB; start 
 | `stub` | `$0801-$083F` | 15 bytes | BASIC line and `JMP start` | <!-- A:GDEV-657 -->
 | `sprites` | `$0840-$097F` | 320 bytes | 5 shapes, blocks `$21-$25` (`SPR_BASE` = `$0840/64`) | <!-- A:GDEV-657 -->
 | `code` | `$0980-$18FF` | 3,762 bytes (206 free) | code, tables, variables | <!-- A:GDEV-657 -->
-| `music` | `$1900-$2B0A` | 4.2 KB + variables | SIDWave player and data; `$2991-$2B0A` are its variables | <!-- A:GDEV-657 -->
+| `music` | `$1900-$2B0A` | 4.2 KB + variables | SIDSource player and data; `$2991-$2B0A` are its variables | <!-- A:GDEV-657 -->
 | `screen_b` | `$3000-$33FF` | 0 (run time) | second screen of the star field | <!-- A:GDEV-657 -->
 | `charset` | `$3800-$3FFF` | 0 (run time) | character set with the star glyphs | <!-- A:GDEV-657 -->
 
-Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 206 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sidwave` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`, which the KERNAL keyboard scan would also use (`$F5/$F6` is its decode pointer); that is safe here only because the CIA interrupts are off and no keyboard scan runs. The interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
+Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 206 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sidsource` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`, which the KERNAL keyboard scan would also use (`$F5/$F6` is its decode pointer); that is safe here only because the CIA interrupts are off and no keyboard scan runs. The interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
 
 ## Raster plan
 
@@ -120,7 +120,7 @@ Results on VICE 3.10 (`x64sc`), PAL and NTSC: all six scenarios pass in the run 
 | main loop to `logic_done` | 1,717 | 1,717 | | next `irq_c` | | <!-- A:GDEV-678 -->
 | main loop, frame with a shift part (wall time with `irq_a` and `irq_b`) | 9,951 | 12,845 | | next `irq_c` | about 9,100 / 3,700 cycles | <!-- A:GDEV-678 -->
 
-The music player's worst case measured by SIDWave is 2,258 cycles per call; its estimated upper bound is 3,595. With the music in `irq_b`, even the upper bound ends near line 187 on PAL and 185 on NTSC, well before line 251. <!-- A:GDEV-679 -->
+The music player's worst case measured by SIDSource is 2,258 cycles per call; its estimated upper bound is 3,595. With the music in `irq_b`, even the upper bound ends near line 187 on PAL and 185 on NTSC, well before line 251. <!-- A:GDEV-679 -->
 
 ## Limits
 

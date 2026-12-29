@@ -414,7 +414,7 @@ svg.overlay { position: absolute; left: 0; top: 0; fill: none; }
 .trip-step { font-size: 20px; font-weight: 700; color: var(--muted); }
 .trip-playing { font-size: 30px; font-weight: 700; color: var(--ok); }
 
-/* The SIDWave text of the Short's music beat (web/components/short-score.js). */
+/* The SIDSource text of the Short's music beat (web/components/short-score.js). */
 .short-score { position: absolute; box-sizing: border-box; display: flex; align-items: center; padding: 0 24px; border-left: 10px solid; overflow: hidden; }
 .short-score-text { width: 100%; font-size: 36px; line-height: 48px; white-space: pre; }
 .short-score-line { position: absolute; left: 0; right: 0; top: 50%; height: 3px; }

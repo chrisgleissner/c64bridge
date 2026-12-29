@@ -5,7 +5,7 @@ import { line, midiName, synthesize } from "../helpers/sidSignals.mjs";
 import { analyzePcmForTest } from "../../src/audio/record_and_analyze_audio.js";
 
 const score = (voices, tempo, length) => ({
-  sidwave: "1.7", title: "T", tempo, mode: "PAL",
+  sidsource: "1.7", title: "T", tempo, mode: "PAL",
   voices: voices.map((notes, k) => ({ id: k + 1, waveform: "pulse", patterns: { a: { length, groove: notes.map(midiName).join(" ") } } })),
   timeline: [{ bars: 2, layers: Object.fromEntries(voices.map((_, k) => [`v${k + 1}`, "a"])) }],
 });

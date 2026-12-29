@@ -1,14 +1,14 @@
 import test, { describe } from "#test/runner";
 import assert from "#test/assert";
-import { parseSidwave } from "sidwave/sidwave";
-import { readSidwaveExample, SIDWAVE_EXAMPLES } from "sidwave/examples";
-import { SIDWAVE_MEMORY_END } from "sidwave/compiler";
+import { parseSidSource } from "sidsource/sidsource";
+import { readSidSourceExample, SIDSOURCE_EXAMPLES } from "sidsource/examples";
+import { SIDSOURCE_MEMORY_END } from "sidsource/compiler";
 import { metaModule } from "../../src/tools/meta/index.js";
 import { createLogger } from "./helpers.mjs";
 
 function createAnalysis({ averageRms, maxRms, durationSeconds = 1.5, voices = [] } = {}) {
   return {
-    sidwave: 1,
+    sidsource: 1,
     analysis: {
       source: "microphone",
       durationSeconds,
@@ -23,8 +23,8 @@ function createAnalysis({ averageRms, maxRms, durationSeconds = 1.5, voices = []
   };
 }
 
-const SAMPLE_SIDWAVE = `
-sidwave: 1.7
+const SAMPLE_SIDSOURCE = `
+sidsource: 1.7
 title: "Meta Test"
 mode: PAL
 tempo: 110
@@ -75,7 +75,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         verifySilenceBefore: true,
         verifySilenceAfter: true,
         waitBeforeCaptureMs: 0,
@@ -105,7 +105,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         waitBeforeCaptureMs: 0,
         verifySilenceBefore: false,
         verifySilenceAfter: false,
@@ -122,13 +122,13 @@ describe("meta/audio", () => {
   test("music_compile_play_analyze rejects blank source input after trimming", async () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
-      { sidwave: "   " },
+      { sidsource: "   " },
       ctx,
     );
 
     assert.equal(result.isError, true);
     assert.equal(result.metadata.error?.kind, "execution");
-    assert.ok(String(result.metadata.error?.message ?? result.content?.[0]?.text ?? "").includes("Provide sidwave or cpg source"));
+    assert.ok(String(result.metadata.error?.message ?? result.content?.[0]?.text ?? "").includes("Provide sidsource or cpg source"));
   });
 
   test("music_compile_play_analyze fails when post-silence check detects residual audio", async () => {
@@ -142,7 +142,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         verifySilenceBefore: true,
         verifySilenceAfter: true,
         waitBeforeCaptureMs: 0,
@@ -158,7 +158,7 @@ describe("meta/audio", () => {
     assert.ok(result.metadata.error?.details?.metrics?.maxRms > 0.02);
   });
 
-  test("music_compile_play_analyze forwards expected SIDWAVE and normalises scalar playback details", async () => {
+  test("music_compile_play_analyze forwards expected SIDSOURCE and normalises scalar playback details", async () => {
     const analyzerCalls = [];
     ctx.client.runPrg = mock(async () => ({ success: true, details: "ran" }));
     ctx.client.recordAndAnalyzeAudio = mock(async (args) => {
@@ -169,8 +169,8 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
-        expectedSidwave: "expected",
+        sidsource: SAMPLE_SIDSOURCE,
+        expectedSidSource: "expected",
         waitBeforeCaptureMs: 1,
         verifySilenceBefore: false,
         verifySilenceAfter: false,
@@ -184,7 +184,7 @@ describe("meta/audio", () => {
     assert.deepEqual(result.structuredContent?.data?.playback?.details, { value: "ran" });
     assert.equal(result.structuredContent?.data?.analysisMetrics?.averageRms, null);
     assert.ok(Math.abs(result.structuredContent?.data?.analysisMetrics?.maxRms - 0.03) < 0.005);
-    assert.deepEqual(analyzerCalls, [{ durationSeconds: 1, expectedSidwave: "expected" }]);
+    assert.deepEqual(analyzerCalls, [{ durationSeconds: 1, expectedSidSource: "expected" }]);
   });
 
   test("music_compile_play_analyze uses SID playback path", async () => {
@@ -198,7 +198,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         verifySilenceBefore: true,
         verifySilenceAfter: true,
         output: "sid",
@@ -223,7 +223,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         verifySilenceBefore: true,
         verifySilenceAfter: true,
         waitBeforeCaptureMs: 0,
@@ -250,7 +250,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         verifySilenceBefore: true,
         verifySilenceAfter: true,
         waitBeforeCaptureMs: 0,
@@ -278,7 +278,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         waitBeforeCaptureMs: 0,
         verifySilenceBefore: false,
         verifySilenceAfter: false,
@@ -292,11 +292,11 @@ describe("meta/audio", () => {
     assert.deepEqual(result.metadata.error?.details?.response, { success: false });
   });
 
-  test("music_compile_play_analyze returns validation errors for invalid SIDWAVE input", async () => {
+  test("music_compile_play_analyze returns validation errors for invalid SIDSOURCE input", async () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: "not valid yaml: [",
+        sidsource: "not valid yaml: [",
         verifySilenceBefore: false,
         verifySilenceAfter: false,
       },
@@ -314,7 +314,7 @@ describe("meta/audio", () => {
     const result = await metaModule.invoke(
       "music_compile_play_analyze",
       {
-        sidwave: SAMPLE_SIDWAVE,
+        sidsource: SAMPLE_SIDSOURCE,
         waitBeforeCaptureMs: 0,
         verifySilenceBefore: false,
         verifySilenceAfter: false,
@@ -374,7 +374,7 @@ describe("meta/audio", () => {
     assert.equal(ctx.client.runPrg.calls.length, 2);
     const [analysisOptions] = ctx.client.recordAndAnalyzeAudio.calls[0];
     assert.equal(analysisOptions.durationSeconds, 1);
-    assert.equal(typeof analysisOptions.expectedSidwave, "string");
+    assert.equal(typeof analysisOptions.expectedSidSource, "string");
     assert.deepEqual(switches, ["vice", "c64u", "c64u"]);
   });
 
@@ -470,10 +470,10 @@ describe("meta/audio", () => {
     assert.equal(result.isError, undefined);
     assert.equal(result.metadata.preset, "chiptune_drive");
     assert.equal(result.structuredContent.data.resourceUri, "c64://sound/examples/chiptune_drive");
-    assert.equal(result.structuredContent.data.sidwave, readSidwaveExample("chiptune_drive"));
+    assert.equal(result.structuredContent.data.sidsource, readSidSourceExample("chiptune_drive"));
     assert.equal(ctx.client.runPrg.calls.length, 1);
     const [prg] = ctx.client.runPrg.calls[0];
-    assert.ok(0x0801 + prg.length - 2 < SIDWAVE_MEMORY_END);
+    assert.ok(0x0801 + prg.length - 2 < SIDSOURCE_MEMORY_END);
   });
 });
 
@@ -482,23 +482,23 @@ test("every composition resource is playable by its preset name and wall_of_sid 
   const ctx = { client: {
     getActiveBackendType: async () => "c64u", getAvailableBackends: () => ["c64u"],
     switchBackend() {}, sidSilenceAll: async () => ({ success: true }),
-    playSidwave: async (doc, compiled, options) => {
+    playSidSource: async (doc, compiled, options) => {
       stages.push([doc.song.title, compiled.prg.length, options.configure]);
       return { success: true };
     },
   }, setPlatform() {}, logger: createLogger() };
-  for (const { name } of SIDWAVE_EXAMPLES) {
+  for (const { name } of SIDSOURCE_EXAMPLES) {
     const args = { preset: name, ...(name === "wall_of_sid" ? { configure: true } : {}) };
     const result = await metaModule.invoke("music_play_preset", args, ctx);
     assert.equal(result.isError, undefined, name);
     assert.equal(result.metadata.preset, name);
     assert.equal(result.structuredContent.data.resourceUri, `c64://sound/examples/${name}`);
-    assert.equal(result.structuredContent.data.sidwave, undefined);
-    assert.equal(stages.at(-1)[0], parseSidwave(readSidwaveExample(name)).song.title);
+    assert.equal(result.structuredContent.data.sidsource, undefined);
+    assert.equal(stages.at(-1)[0], parseSidSource(readSidSourceExample(name)).song.title);
     assert.ok(stages.at(-1)[1] > 100);
   }
   const result = await metaModule.invoke("music_play_preset", { preset: "wall_of_sid" }, ctx);
   assert.equal(result.isError, true);
   assert.match(JSON.stringify(result), /requires configure: true and a fitted SID/);
-  assert.equal(stages.length, SIDWAVE_EXAMPLES.length);
+  assert.equal(stages.length, SIDSOURCE_EXAMPLES.length);
 });

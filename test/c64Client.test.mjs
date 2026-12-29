@@ -710,16 +710,16 @@ test("C64Client against mock server", async (t) => {
     assert.equal(mock.state.lastWrite.bytes[0], 0x00);
   });
 
-  await t.test("sidSilenceAll unhooks a running SIDWAVE PRG player but leaves other IRQ handlers alone", async () => {
+  await t.test("sidSilenceAll unhooks a running SIDSOURCE PRG player but leaves other IRQ handlers alone", async () => {
     const client = new C64Client(mock.baseUrl);
-    // As on an Ultimate 64 running a SIDWAVE PRG: $0813 is JMP $08CA (play) and the
+    // As on an Ultimate 64 running a SIDSOURCE PRG: $0813 is JMP $08CA (play) and the
     // IRQ handler at $084F is JSR $08CA / JMP $EA31, hooked into $0314.
     mock.state.memory.set([0x4c, 0xca, 0x08], 0x0813);
     mock.state.memory.set([0x20, 0xca, 0x08, 0x4c, 0x31, 0xea], 0x084f);
     mock.state.memory.set([0x4f, 0x08], 0x0314);
     const result = await client.sidSilenceAll();
     assert.equal(result.success, true);
-    assert.deepEqual(result.details, { stoppedSidwavePlayer: true });
+    assert.deepEqual(result.details, { stoppedSidSourcePlayer: true });
     assert.deepEqual([...mock.state.memory.subarray(0x0314, 0x0316)], [0x31, 0xea]);
 
     // A vector near $FFFF is not read past the end of memory, and silencing still happens.

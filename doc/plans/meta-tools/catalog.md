@@ -77,7 +77,7 @@ Conventions:
   - REST: PUT /v1/runners:run_prg or :run_crt, GET /v1/machine:readmem, GET /v1/machine:debugreg, optional PUT /v1/machine:pause|resume|reset
 
 - "compile_run_verify_cycle"
-  - Assemble/compile source (BASIC/ASM/SIDWAVE), run, then verify via screen and/or audio analysis; archive artifacts.
+  - Assemble/compile source (BASIC/ASM/SIDSOURCE), run, then verify via screen and/or audio analysis; archive artifacts.
   - Agent state: build outputs, verification records.
   - REST: POST /v1/runners:run_prg (uploaded PRG), GET /v1/machine:readmem; SID path uses POST /v1/runners:sidplay
 
@@ -195,7 +195,7 @@ File-Type Determination (CBM directory and PRG content):
   - REST: PUT|POST /v1/machine:writemem (via SID registers), POST /v1/runners:sidplay (for sid attachments), optional streams
 
 - "music_compile_play_analyze"
-  - Compile SIDWAVE→PRG or SID, play, then record-and-analyze; export analysis JSON and summary.
+  - Compile SIDSOURCE→PRG or SID, play, then record-and-analyze; export analysis JSON and summary.
   - Agent state: compilation cache, expected score, analysis logs.
   - REST: POST /v1/runners:run_prg or POST /v1/runners:sidplay
 

@@ -10,7 +10,7 @@ import { toolRegistry } from "../../src/tools/registry/index.js";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { MAX_FRAMES_LIMIT, parseTimeline } from "../../src/testing/scenario.js";
 import { parseMachineProfile, planUltimateProfile, planViceProfile } from "../../src/machineProfile.js";
-import { SFX_PRESETS } from "../../src/tools/sidwaveSfxPresets.js";
+import { SFX_PRESETS } from "../../src/tools/sidsourceSfxPresets.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 // The skill holds what every game needs; the arguments of the later steps are in data/gamedev/workflow.md.
@@ -54,7 +54,7 @@ const CLAIMS = {
   "GDEV-631": [["c64_test", "unit", ["source", "prgPath", "symbolsFile", "entry", "cases"]]],
   "GDEV-632": [["c64_test", "fuzz", ["program", "frameClock", "seed", "runs", "framesPerRun", "stateHash", "softlockFrames", "outputDir", "maxFailures", "frameTimeoutMs", "policy"]]],
   "GDEV-633": [["c64_program", "lint", ["source", "path", "rules", "cycles"]]],
-  "GDEV-634": [["c64_sidwave", "compile", ["output", "origin", "outputDir", "assembler"]]],
+  "GDEV-634": [["c64_sidsource", "compile", ["output", "origin", "outputDir", "assembler"]]],
   "GDEV-637": [["c64_sound", "audition_sfx", ["sfxPreset", "effect", "voice", "includeScore"]]],
   "GDEV-638": [["c64_config", "apply_profile", ["machine"]], ["c64_config", "restore", ["path"]], ["c64_config", "write_cfg", ["machine", "prgPath"]], ["c64_config", "get", []], ["c64_config", "set", []]],
 };
@@ -157,7 +157,7 @@ knowledgeTest(["GDEV-634", "GDEV-635", "GDEV-636", "GDEV-637", "GDEV-679"], "a g
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gdev-sound-"));
   const ctx = { client: { getAvailableBackends: () => ["vice"] }, platform: { id: "vice", features: [], limitedFeatures: [] }, rag: {}, logger: { info() {}, warn() {}, error() {}, debug() {} }, setPlatform() {} };
   try {
-    const result = await toolRegistry.invoke("c64_sidwave", { op: "compile", inputPath: path.join(root, "examples/starfall/music/starfall.sidwave.yaml"), output: "game", origin: 0x1900, outputDir: dir, assembler: "acme" }, ctx);
+    const result = await toolRegistry.invoke("c64_sidsource", { op: "compile", inputPath: path.join(root, "examples/starfall/music/starfall.sidsource.yaml"), output: "game", origin: 0x1900, outputDir: dir, assembler: "acme" }, ctx);
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
     const data = result.structuredContent?.data ?? JSON.parse(result.content[0].text);
     assert.deepEqual(data.contract.entryPoints, { init: 0x1900, play: 0x1903, stop: 0x1906, sfx: 0x1909 });

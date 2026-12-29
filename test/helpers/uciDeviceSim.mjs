@@ -1,6 +1,6 @@
 // A small model of the Ultimate Command Interface (registers $DF1C-$DF1F) and of its network target,
 // used to run test/fixtures/gd2/ultimate/uci-leaderboard.asm on the 6502 interpreter that ships with
-// sidwave (loaded by file path: it is not an exported entry point; test use only).
+// sidsource (loaded by file path: it is not an exported entry point; test use only).
 // Time is the cycle count of the interpreter at 985,248 Hz. The jiffy clock ($A0-$A2) advances
 // every 16,421 cycles, but only while the I flag is clear, as the KERNAL IRQ would.
 import path from "node:path";
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { handleLeaderboardRequest, newLeaderboardState } from "../../src/testing/leaderboardServer.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const { Cpu6502 } = await import(pathToFileURL(path.join(root, "node_modules/sidwave/dist/sidwaveEmulator.js")).href);
+const { Cpu6502 } = await import(pathToFileURL(path.join(root, "node_modules/sidsource/dist/sidSourceEmulator.js")).href);
 
 export const CYCLES_PER_SECOND = 985_248;
 const CYCLES_PER_JIFFY = 16_421;

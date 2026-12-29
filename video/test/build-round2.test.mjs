@@ -14,10 +14,10 @@ const resultOf = async (input, id) => (await runChecks(round2BuildChecks(input))
 test("the build passes compiled titles, recorded formats, generated descriptions and end cards to Round 2", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-round2-"));
   try {
-    const sidwave = path.join(root, "sidwave");
-    fs.mkdirSync(sidwave);
+    const sidsource = path.join(root, "sidsource");
+    fs.mkdirSync(sidsource);
     const recorded = [{ id: "midi", read: true, write: true, approximate: false }];
-    fs.writeFileSync(path.join(sidwave, "formats.json"), JSON.stringify({ formats: recorded }));
+    fs.writeFileSync(path.join(sidsource, "formats.json"), JSON.stringify({ formats: recorded }));
     for (const cut of ["full", "short"]) fs.writeFileSync(path.join(root, `youtube-${cut}.md`), `# YouTube\n\n## Description\n\nhttps://${landing}\n`);
 
     const scenes = [{ id: "S00", chapter: 0, start: 0, frames: 500, beats: [{ do: "overview", rows: [...titles] }], audio: { bed: "drive" } }];
@@ -31,7 +31,7 @@ test("the build passes compiled titles, recorded formats, generated descriptions
       captions: [{ text: "Run a C64 program." }], beats: [{ do: "end-panel", lines: [{ text: landing }] }] }] };
     const toolNames = ARCHITECTURE.layers.find((layer) => layer.names).names;
     const input = { timelines: { full, short }, facts: { toolNames, toolOps: [], formats: recorded }, thumbnailText: "AI AGENT MEETS C64",
-      shots: { index: { sidwave } }, out: root };
+      shots: { index: { sidsource } }, out: root };
 
     assert.equal((await resultOf(input, 16)).passed, true);
     assert.equal((await resultOf(input, 20)).passed, true);

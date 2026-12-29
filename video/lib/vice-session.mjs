@@ -13,13 +13,13 @@ const FIRST_PORT = 6530;
 const LAST_PORT = 6539;
 const FIRST_DISPLAY = 130;
 const LAST_DISPLAY = 139;
-const ROM_HASH_SOURCE = new URL("../../Dockerfile.sidwave-render", import.meta.url);
+const ROM_HASH_SOURCE = new URL("../../Dockerfile.sidsource-render", import.meta.url);
 
 /** The SHA-256 of the three pinned ROM files, from the Dockerfile that downloads them. */
 export function pinnedRomHashes(dockerfile = fs.readFileSync(ROM_HASH_SOURCE, "utf8")) {
   const hashes = Object.fromEntries([...dockerfile.matchAll(/echo '([0-9a-f]{64})\s+\/opt\/c64-open-roms\/([a-z]+\.rom)'/g)].map((m) => [m[2], m[1]]));
   for (const file of ["basic.rom", "kernal.rom", "chargen.rom"]) {
-    if (!hashes[file]) throw new Error(`Dockerfile.sidwave-render names no SHA-256 for ${file}`);
+    if (!hashes[file]) throw new Error(`Dockerfile.sidsource-render names no SHA-256 for ${file}`);
   }
   return hashes;
 }

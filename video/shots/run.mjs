@@ -20,7 +20,7 @@ const SHOT_INDEX = path.join(CACHE, "shots.json");
 /** Derived by the card shot from captured frames; until then frames use VICE's own palette, stored as provisional. */
 const PALETTE = path.join(CACHE, "palette.json");
 const PROVISIONAL_PALETTE = path.join(CACHE, "palette.provisional.json");
-const SHOT_FILES = { tour: new URL("./tour.mjs", import.meta.url), sidwave: new URL("./sidwave.mjs", import.meta.url) };
+const SHOT_FILES = { tour: new URL("./tour.mjs", import.meta.url), sidsource: new URL("./sidsource.mjs", import.meta.url) };
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });

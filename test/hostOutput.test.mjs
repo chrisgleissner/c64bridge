@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 
-const SONG = "sidwave: 1.7\ntitle: Demo\ntempo: 120\nmode: PAL\nvoices:\n  - id: 1\n    waveform: triangle\n    patterns: { A: { groove: [C4, E4, G4, C5] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
+const SONG = "sidsource: 1.7\ntitle: Demo\ntempo: 120\nmode: PAL\nvoices:\n  - id: 1\n    waveform: triangle\n    patterns: { A: { groove: [C4, E4, G4, C5] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
 const byte = (address) => 0x55 ^ (address & 0x0f);
 
 function context(reads) {
@@ -28,7 +28,7 @@ function context(reads) {
 
 /** tool, arguments, the parameter that names the output, its value, and the file that must survive. */
 const WRITERS = {
-  "compile_play": ["c64_sound", { op: "compile_play", sidwave: SONG, dryRun: true }, "outputPath", "tune.prg", "tune.prg"],
+  "compile_play": ["c64_sound", { op: "compile_play", sidsource: SONG, dryRun: true }, "outputPath", "tune.prg", "tune.prg"],
   "memory_dump": ["c64_extract", { op: "memory_dump", address: "$C000", length: 16, format: "binary" }, "outputPath", "dump.bin", "dump.bin"],
   "the manifest of memory_dump": ["c64_extract", { op: "memory_dump", address: "$C000", length: 16 }, "outputPath", "dump.hex", "dump.hex.json"],
   "charset": ["c64_extract", { op: "charset", address: "$3000" }, "outputPath", "chars.bin", "chars.bin"],

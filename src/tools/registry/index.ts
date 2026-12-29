@@ -7,7 +7,7 @@ import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
 import { memoryModuleGroup as memoryModule } from "./memory.js";
 import { soundModuleGroup as soundModule } from "./sound.js";
-import { currentToolName, sidwaveModuleGroup as sidwaveModule } from "./sidwave.js";
+import { currentToolName, sidsourceModuleGroup as sidsourceModule } from "./sidsource.js";
 import { systemModuleGroup as systemModule } from "./system.js";
 import { platformModuleGroup } from "./platform.js";
 import { graphicsModuleGroup as graphicsModule } from "./graphics.js";
@@ -42,7 +42,7 @@ const modules: readonly ToolModule[] = [
   programModule,
   memoryModule,
   soundModule,
-  sidwaveModule,
+  sidsourceModule,
   systemModule,
   platformModuleGroup,
   graphicsModule,
@@ -89,9 +89,21 @@ export const toolRegistry = {
   },
 };
 
-async function dispatch(requestedName: string, args: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
-  const op = getOperation(args);
+function normalizeScoreArguments(name: string, raw: unknown): unknown {
+  if ((name !== "c64_sidsource" && name !== "c64_sound") || raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const { sidwave, expectedSidwave, ...args } = raw as Record<string, unknown>;
+  if (sidwave === undefined && expectedSidwave === undefined) return raw;
+  return {
+    ...args,
+    ...(sidwave === undefined || Object.prototype.hasOwnProperty.call(args, "sidsource") ? {} : { sidsource: sidwave }),
+    ...(expectedSidwave === undefined || Object.prototype.hasOwnProperty.call(args, "expectedSidSource") ? {} : { expectedSidSource: expectedSidwave }),
+  };
+}
+
+async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const op = getOperation(rawArgs);
   const name = currentToolName(requestedName, op);
+  const args = normalizeScoreArguments(name, rawArgs);
   const enrichedCtx: ToolExecutionContext = {
     ...ctx,
     platform: ctx.platform ?? getPlatformStatus(),

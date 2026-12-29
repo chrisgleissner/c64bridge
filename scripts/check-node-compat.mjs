@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { consumerOverrides } from "./sidwave-dependency.mjs";
+import { consumerOverrides } from "./sidsource-dependency.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -70,7 +70,7 @@ try {
   console.log("✔ Extracted tarball for inspection");
 
   // Install the tarball into an empty project, as a user does, and import from the installed copy. Before the release,
-  // sidwave and 6502-toolkit are local tarballs, which the consumer project overrides.
+  // sidsource and 6502-toolkit are local tarballs, which the consumer project overrides.
   const consumerDir = path.join(tempDir, "consumer");
   fs.mkdirSync(consumerDir);
   fs.writeFileSync(path.join(consumerDir, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module", overrides: consumerOverrides() }));

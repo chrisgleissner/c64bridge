@@ -1,7 +1,7 @@
 // data/gamedev/architecture.md and data/gamedev/index.md against independent oracles:
 // the crystal clocks and line counts of the VIC-II variants, the committed raw benchmark data
 // (data/ultimate/bench/results/*.json, measured 2026-11-13), the VICE 3.10 memory configuration table,
-// the KERNAL-03 image, the 6502 CPU model of sidwave, and the pinned firmware makefiles.
+// the KERNAL-03 image, the 6502 CPU model of sidsource, and the pinned firmware makefiles.
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { romSearchDirectories, skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
-import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { Cpu6502 } from "../../node_modules/sidsource/dist/sidSourceEmulator.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -217,7 +217,7 @@ render  inc $c811
         rts
 `;
 
-/** Runs the loop on the sidwave 6502 model. `onFrameRead(n)` is called at every read of `frame` and may change memory (an IRQ). */
+/** Runs the loop on the sidsource 6502 model. `onFrameRead(n)` is called at every read of `frame` and may change memory (an IRQ). */
 function runFrameLoop(source, { seen, frame, passes, onFrameRead = () => {} }) {
   const { prg } = assemblyToPrgDetailed(LOOP_HEADER + source + LOOP_FOOTER);
   const mem = new Uint8Array(0x10000);

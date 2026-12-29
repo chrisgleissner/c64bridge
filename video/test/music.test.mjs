@@ -26,7 +26,7 @@ test("grooveNotes holds with ~ and rests with -", () => {
 });
 
 const recorded = [
-  { id: "sidwave", read: "yes", write: true },
+  { id: "sidsource", read: "yes", write: true },
   { id: "sid", read: "approximate", write: true, approximate: true, approximateNote: "Experimental recovery" },
   { id: "abc", read: "approximate", write: false, approximate: true },
   { id: "sf2", read: "approximate", write: true, approximate: true, writeNeeds: "driverPath" },

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Builds Pulse Guard: `node examples/pulse-guard/build.mjs`.
 //
-// The score is compiled as a SIDWave game build at $4000. Its ACME symbol file and the artwork of art.txt are
+// The score is compiled as a SIDSource game build at $4000. Its ACME symbol file and the artwork of art.txt are
 // given to the 6502-toolkit assembler as include files. The result is out/pulse_guard.prg (load and RUN),
 // out/pulse_guard.labels.json (used by verify.mjs and record.mjs) and out/pulse_guard.build.json (sizes and the
 // measured player cycles).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadSidwave } from "./lib/sidwave.mjs";
+import { loadSidSource } from "./lib/sidsource.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, "out");
@@ -70,12 +70,12 @@ function silentSongs(score) {
  * folder the three files are written to.
  */
 export async function buildGame({ quiet = false, silentMusic = false, name = "pulse_guard", dir = out } = {}) {
-  const { parseSidwave, compileSidwave, assemblyToPrgDetailed, version } = await loadSidwave();
+  const { parseSidSource, compileSidSource, assemblyToPrgDetailed, version } = await loadSidSource();
   const read = (name) => fs.readFileSync(path.join(here, name), "utf8");
   const score = read("pulse_guard.yaml");
   const source = silentMusic ? silentSongs(score) : score;
-  const music = compileSidwave(parseSidwave(source), { target: "game", origin: MUSIC, symbols: ["acme"] });
-  const effects = [...music.symbols.acme.matchAll(/^sidwave_fx_(\w+) = \$([0-9A-F]+)/gm)].sort((a, b) => parseInt(a[2], 16) - parseInt(b[2], 16)).map((m) => m[1]);
+  const music = compileSidSource(parseSidSource(source), { target: "game", origin: MUSIC, symbols: ["acme"] });
+  const effects = [...music.symbols.acme.matchAll(/^sidsource_fx_(\w+) = \$([0-9A-F]+)/gm)].sort((a, b) => parseInt(a[2], 16) - parseInt(b[2], 16)).map((m) => m[1]);
   const art = parseArt(read("art.txt"));
   const includes = { "music.acme": music.symbols.acme, "art.acme": art.constants, "artdata.acme": art.data };
   const program = assemblyToPrgDetailed(read("pulse_guard.asm"), { fileName: "pulse_guard.asm", resolveInclude: (name) => includes[path.basename(String(name))] });
@@ -94,7 +94,7 @@ export async function buildGame({ quiet = false, silentMusic = false, name = "pu
   fs.writeFileSync(path.join(dir, `${name}.labels.json`), `${JSON.stringify(labels, null, 1)}\n`);
   const { cycles } = music;
   const info = {
-    sidwave: version,
+    sidsource: version,
     prgBytes: prg.length,
     programBytes: labels.code_end - LOAD,
     sprites: art.sprites,
@@ -106,7 +106,7 @@ export async function buildGame({ quiet = false, silentMusic = false, name = "pu
   fs.writeFileSync(path.join(dir, `${name}.build.json`), `${JSON.stringify(info, null, 2)}\n`);
   if (!quiet) {
     console.log(`out/pulse_guard.prg: ${prg.length} bytes (program ${info.programBytes}, player and music ${info.player.imageBytes} at $${MUSIC.toString(16)})`);
-    console.log(`player cycles per call (SIDWave emulator): worst ${cycles.worst}, average ${Math.round(cycles.average)}, worst with effects ${info.cycles.worstWithEffects}, sfx call ${info.cycles.sfxWorst}`);
+    console.log(`player cycles per call (SIDSource emulator): worst ${cycles.worst}, average ${Math.round(cycles.average)}, worst with effects ${info.cycles.worstWithEffects}, sfx call ${info.cycles.sfxWorst}`);
   }
   return { prg, labels, info, file: path.join(dir, `${name}.prg`) };
 }

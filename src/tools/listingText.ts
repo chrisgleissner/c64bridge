@@ -307,10 +307,10 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     rare: [["fs_stats"]],
   },
   c64_sound: {
-    description: "Play music and sound effects; control, record and check the SID. Scores: c64_sidwave.",
+    description: "Play music and sound effects; control, record and check the SID. Scores: c64_sidsource.",
     searchHint: "play sid music tune song mod file, sound effect sfx, record audio, volume, silence, voice",
     ops: {
-      play: "Host file: SIDWave, SID, MIDI, MOD, tracker, notation, PRG.",
+      play: "Host file: SIDSource, SID, MIDI, MOD, tracker, notation, PRG.",
       ...bare("note_off", "silence_all", "reset", "capture_samples", "pipeline", "set_volume", "record_analyze"),
       note_on: "note such as C#5; waveform pulse, saw, tri or noise.",
       play_sid_file: "On the Ultimate.",
@@ -325,11 +325,11 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       inputPath: "Host file.",
       preset: { type: "string", description: "Such as funk_bass, title_fanfare, fuer_elise." },
       sfxPreset: "shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over",
-      ...bare("sidwave", "includeScore"),
+      ...bare("sidsource", "includeScore"),
     },
     help: {
       volume: "Writes all of $D418: filter mode is cleared without filterMode.",
-      expectedSidwave: "Reference score, as text or object.",
+      expectedSidSource: "Reference score, as text or object.",
       includeScore: "Also return the score.",
     },
     rare: [
@@ -337,13 +337,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ],
     unlisted: [
       "restoreActiveBackend", "from", "song", "voices", "sids", "system", "root", "style", "hard", "format", "dryRun", "outputPath", "overwrite", "cpg", "verifySilenceBefore", "verifySilenceAfter", "silenceDurationSeconds", "silenceRmsThreshold", "postSilenceWaitMs", "silenceWaitMs",
-      "analysisDurationSeconds", "waitBeforeCaptureMs", "grid", "configure", "outputDir", "verify", "seed", "output", "platforms", "expectedSidwave", "request", "effect", "voice", "durationSeconds",
+      "analysisDurationSeconds", "waitBeforeCaptureMs", "grid", "configure", "outputDir", "verify", "seed", "output", "platforms", "expectedSidSource", "request", "effect", "voice", "durationSeconds",
       "play_preset.includeScore", "interface", "channelMode", "sampleRate", "exact",
     ],
   },
-  c64_sidwave: {
-    description: "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidwave or inputPath.",
-    searchHint: "compose music score, convert midi mod tracker to sid, sidwave, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
+  c64_sidsource: {
+    description: "Compose, edit, convert, check and compile music on the host: SIDSource scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidsource or inputPath.",
+    searchHint: "compose music score, convert midi mod tracker to sid, sidsource, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
     ops: {
       ...bare("formats", "inspect", "validate", "lint", "format", "reconstruct", "extract_instruments", "analyze_music", "compare", "sample_render", "retarget", "preserve", "sid_edit", "complete"),
       convert: "to such as sid, midi.",
@@ -354,7 +354,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       compose: "style chiptune, ambient or funk.",
     },
     params: {
-      ...bare("sidwave", "inputPath"),
+      ...bare("sidsource", "inputPath"),
       origin: "Game needs it: $1000.",
       ...bare("outputPath", "action", "output", "outputDir", "to"),
     },
@@ -368,7 +368,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       "hvscDir", "includeScore", "assembler", "style", "transform.to",
     ],
     rare: [["extract_instruments"], ["sid_edit"], ["preserve"], ["reconstruct"], ["complete"], ["sample_render"], ["retarget"], ["compare"]],
-    words: { SCORE: ["sidwave", "inputPath"] },
+    words: { SCORE: ["sidsource", "inputPath"] },
   },
   c64_stream: {
     description: "Video, audio, debug streams of the Ultimate, by Ethernet or else Wi-Fi.",

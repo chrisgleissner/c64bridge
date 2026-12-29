@@ -27,13 +27,13 @@ function makeClient(flag, extra = {}) {
 }
 
 for (const tool of ["reset_c64", "reboot_c64", "power_cycle"]) {
-  test(`${tool} detaches generated SIDWAVE playback before controlling the machine`, async () => {
+  test(`${tool} detaches generated SIDSOURCE playback before controlling the machine`, async () => {
     setPlatform("c64u");
     const calls = [];
     const operation = { reset_c64: "reset", reboot_c64: "reboot", power_cycle: "powerCycle" }[tool];
     const { client } = makeClient(1, {
       runPrg: async () => { calls.push("generate"); return { success: true }; },
-      stopSidwavePlayback: async () => { calls.push("stop"); },
+      stopSidSourcePlayback: async () => { calls.push("stop"); },
       [operation]: async () => { calls.push(tool); return { success: true }; },
     });
     assert.equal((await audioModule.invoke("music_generate", {}, { client, logger })).isError, undefined);

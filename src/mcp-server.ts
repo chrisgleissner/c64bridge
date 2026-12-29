@@ -375,7 +375,11 @@ async function main() {
 
   server.setRequestHandler("resources/read", async (request, ctx) => {
     // A #fragment names a section, as in the links of c64_rag.
-    const [uri = "", ...fragmentParts] = request.params.uri.split("#");
+    const [requestedUri = "", ...fragmentParts] = request.params.uri.split("#");
+    const uri = requestedUri
+      .replace(/^c64:\/\/sound\/sidwave\//, "c64://sound/sidsource/")
+      .replace(/^c64:\/\/help\/c64_sidwave$/, "c64://help/c64_sidsource")
+      .replace(/^(c64:\/\/gamedev\/exemplar\/music\/starfall)\.sidwave\.yaml$/, "$1.sidsource.yaml");
     const fragment = fragmentParts.join("#");
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_read_resource_start", { uri: request.params.uri });
@@ -409,7 +413,7 @@ async function main() {
         const read = result.mimeType === "text/markdown"
           ? readDocument(text, fragment, skill ? true : undefined)
           : readFileParts(text, fragment, result.mimeType === "application/yaml");
-        response = { contents: [{ ...result, ...(read.found && fragment ? { uri: request.params.uri } : {}), text: read.text }] };
+        response = { contents: [{ ...result, ...(requestedUri !== uri || (read.found && fragment) ? { uri: request.params.uri } : {}), text: read.text }] };
       }
 
       const latency = Date.now() - startedAt;

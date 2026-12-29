@@ -128,7 +128,7 @@ Reference games name a technique only where a public source states it; the sourc
 - Screen: note lanes in characters scrolled by redrawing columns, or sprites for notes; judgement text in characters.
 - Sprites: notes as sprites in fixed bands (zone split) when lanes cross; a hit flash per lane.
 - Collision: none; a hit is the frame difference between input and note.
-- Data: chart as (frame, lane) pairs generated from the same score as the music (one SIDWave score: `c64://skills/sid-music`).
+- Data: chart as (frame, lane) pairs generated from the same score as the music (one SIDSource score: `c64://skills/sid-music`).
 - Input: joystick directions and fire, or a dance mat on a joystick port, read once per frame from the raster IRQ.
 - Sound: the music player owns the SID; a miss can mute a voice for a frame instead of playing an effect.
 - Memory: template B of `c64://gamedev/architecture`; the chart streamed from disk or the REU for long songs.

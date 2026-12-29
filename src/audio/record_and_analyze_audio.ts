@@ -1,7 +1,7 @@
 import type { StreamOptions } from "../streamLink.js";
-import { parseSidwave, midiToHz, noteNameToMidi } from "sidwave/sidwave";
-import { arrangeSidwave } from "sidwave/compiler";
-import { hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
+import { parseSidSource, midiToHz, noteNameToMidi } from "sidsource/sidsource";
+import { arrangeSidSource } from "sidsource/compiler";
+import { hostSidSourceReadOptionsFor } from "../sidsourceHost.js";
 import { isBeatingCluster, isHarmonicSeries, semitoneBeatSeconds } from "./singlePitch.js";
 import { detectOnsets, matchSpeed, noteRate } from "./tempo.js";
 
@@ -20,7 +20,7 @@ const OTHER_NOTE_CENTS = 50;
 
 export interface RecordAndAnalyzeParams {
   durationSeconds: number;
-  expectedSidwave?: unknown;
+  expectedSidSource?: unknown;
   signal?: AbortSignal;
   /** Interface and options of the stream of the Ultimate; the host microphone ignores them. */
   stream?: StreamOptions;
@@ -66,7 +66,7 @@ export interface TempoFinding {
 }
 
 export interface AnalysisResult {
-  sidwave: number;
+  sidsource: number;
   analysis: {
     source: "microphone" | "ultimate-stream" | "wav";
     durationSeconds: number;
@@ -181,7 +181,7 @@ export async function recordAndAnalyzeAudio(params: RecordAndAnalyzeParams): Pro
   const pcm16 = Buffer.concat(chunks);
   const float32 = convertInt16ToFloat32(pcm16);
 
-  const analysis = await analyzePcm(float32, sampleRate, "microphone", params.expectedSidwave, undefined, params.signal);
+  const analysis = await analyzePcm(float32, sampleRate, "microphone", params.expectedSidSource, undefined, params.signal);
   return analysis;
 }
 
@@ -197,11 +197,11 @@ export async function recordAndAnalyzeAudio(params: RecordAndAnalyzeParams): Pro
 export async function analyzeStereoStream(
   interleaved: Int16Array,
   sampleRate: number,
-  expectedSidwave?: unknown,
+  expectedSidSource?: unknown,
   signal?: AbortSignal,
 ): Promise<AnalysisResult> {
   const [left, right] = stereoToCenteredChannels(interleaved);
-  return analyzePcm(left, sampleRate, "ultimate-stream", expectedSidwave, right, signal);
+  return analyzePcm(left, sampleRate, "ultimate-stream", expectedSidSource, right, signal);
 }
 
 function stereoToCenteredChannels(interleaved: Int16Array): [Float32Array, Float32Array] {
@@ -246,7 +246,7 @@ export async function analyzePcm(
   signal: Float32Array,
   sampleRate: number,
   source: AnalysisResult["analysis"]["source"],
-  expectedSidwave?: unknown,
+  expectedSidSource?: unknown,
   secondChannel?: Float32Array,
   abortSignal?: AbortSignal,
 ): Promise<AnalysisResult> {
@@ -334,10 +334,10 @@ export async function analyzePcm(
   const maxRms = rmsValues.length ? round(maxRmsRaw, 0.0001) : 0;
 
   // Map to detected notes with deviations
-  let expected: ReturnType<typeof parseSidwave> | undefined;
-  if (expectedSidwave) {
+  let expected: ReturnType<typeof parseSidSource> | undefined;
+  if (expectedSidSource) {
     try {
-      expected = parseSidwave(expectedSidwave as any, hostSidwaveReadOptionsFor());
+      expected = parseSidSource(expectedSidSource as any, hostSidSourceReadOptionsFor());
     } catch {
       expected = undefined;
     }
@@ -384,7 +384,7 @@ export async function analyzePcm(
   ];
 
   return {
-    sidwave: 1.0,
+    sidsource: 1.0,
     analysis: {
       source,
       durationSeconds: signal.length / sampleRate,
@@ -423,9 +423,9 @@ function detectPitch(yin: AnyFn, win: Float32Array, sampleRate: number): number 
 export async function analyzePcmForTest(
   signal: Float32Array,
   sampleRate: number,
-  expectedSidwave?: unknown,
+  expectedSidSource?: unknown,
 ): Promise<AnalysisResult> {
-  return analyzePcm(signal, sampleRate, "microphone", expectedSidwave);
+  return analyzePcm(signal, sampleRate, "microphone", expectedSidSource);
 }
 
 interface PitchSegment { t0: number; t1: number; duration: number; freq: number | null; sounding: boolean; windows: number }
@@ -560,10 +560,10 @@ interface ScoreFacts {
 }
 
 /** Pitches (after transposition, layer modifiers, arpeggios and wavetable steps) and note starts of the arranged song. */
-function readScore(expected: ReturnType<typeof parseSidwave>): ScoreFacts | null {
-  let arrangement: ReturnType<typeof arrangeSidwave>;
+function readScore(expected: ReturnType<typeof parseSidSource>): ScoreFacts | null {
+  let arrangement: ReturnType<typeof arrangeSidSource>;
   try {
-    arrangement = arrangeSidwave(expected);
+    arrangement = arrangeSidSource(expected);
   } catch {
     return null; // an unplayable score: report plain deviation from the nearest semitone
   }

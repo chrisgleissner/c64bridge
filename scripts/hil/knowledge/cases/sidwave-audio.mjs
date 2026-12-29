@@ -1,10 +1,10 @@
-// SIDWAVE audio checks on an Ultimate 64 (doc/sidwave-hil.md): the three fixture scores (chiptune, funk and ambient; composer 2, seed 65, C3, PAL, 8 bars; scripts/hil/knowledge/fixtures/sidwave/) play on UltiSID 1,
+// SIDSOURCE audio checks on an Ultimate 64 (doc/sidsource-hil.md): the three fixture scores (chiptune, funk and ambient; composer 2, seed 65, C3, PAL, 8 bars; scripts/hil/knowledge/fixtures/sidsource/) play on UltiSID 1,
 // the UDP audio stream is recorded, and each capture is compared with a sidplayfp rendering of the same score (model 8580, fixed
-// power-on delay). Measured per preset: the sidwave similarity gate (SWV-291), the schedule-based note presence (SWV-292) and
+// power-on delay). Measured per preset: the sidsource similarity gate (SWV-291), the schedule-based note presence (SWV-292) and
 // the quality gate of both signals (SWV-293, SWV-294). Before the captures, the level of one sawtooth voice is recorded after
 // resets with both UltiSIDs mapped at $D400 (10 resets), with their oscillators started together by the TEST bit (6) and with
 // UltiSID 2 muted (6): the level of the two UltiSIDs together varied by up to 6 dB, which moved the captures of earlier runs.
-// The figures that doc/sidwave-hil.md serves are read by this case and compared with this run.
+// The figures that doc/sidsource-hil.md serves are read by this case and compared with this run.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,16 +12,16 @@ import { REPO } from '../../session.mjs';
 import { HOSTS } from '../device.mjs';
 import { loadModules, recordAudioStream } from '../../../lib/ultimateAudioStream.mjs';
 
-const DOC = path.join(REPO, 'doc/sidwave-hil.md');
+const DOC = path.join(REPO, 'doc/sidsource-hil.md');
 const STYLES = ['chiptune', 'funk', 'ambient'];
-// The scores the case plays: SIDWave 1.7 files made once with composer 2 (seed 65, root C3, PAL) and cut to 8 bars; how each
+// The scores the case plays: SIDSource 1.7 files made once with composer 2 (seed 65, root C3, PAL) and cut to 8 bars; how each
 // was produced is in its header comment. The case does not generate music.
 const FIXTURES = {
-  chiptune: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/chiptune-seed65.sidwave.yaml'),
-  funk: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/funk-seed65.sidwave.yaml'),
-  ambient: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/ambient-seed65.sidwave.yaml'),
+  chiptune: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidsource/chiptune-seed65.sidsource.yaml'),
+  funk: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidsource/funk-seed65.sidsource.yaml'),
+  ambient: path.join(REPO, 'scripts/hil/knowledge/fixtures/sidsource/ambient-seed65.sidsource.yaml'),
 };
-const PAL_RATE = 47982.89; // PAL stream sample rate (scripts/sidwave-hil.mjs)
+const PAL_RATE = 47982.89; // PAL stream sample rate (scripts/sidsource-hil.mjs)
 const CAPTURES = 3;
 // sidplayfp power-on delays (cycles) of the renderings. Renderings at these delays are reproducible; the default is a random
 // delay, which made renderings of one score differ. Capture i is compared with the rendering at DELAYS[i].
@@ -90,7 +90,7 @@ const toStereo = (pcm, sampleRate) => {
   return { left, right, sampleRate };
 };
 
-/** The metrics that doc/sidwave-hil.md lists for one signal. */
+/** The metrics that doc/sidsource-hil.md lists for one signal. */
 export function qualityRow(report) {
   const c = report.checks;
   return {
@@ -125,7 +125,7 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   const all = [];
   for (const style of STYLES) for (const c of songs[style].captures) all.push({ style, ...c });
 
-  // SWV-291: the capture meets the chroma, onset and balance criteria of the similarity gate of the sidwave package against its
+  // SWV-291: the capture meets the chroma, onset and balance criteria of the similarity gate of the sidsource package against its
   // rendering (its thresholds, not ours), and its chroma median exceeds both chroma controls by the margin of the gate. The margin
   // of the onset correlation over the half-bar control is the fourth criterion of the gate. It depends on the rhythm of the score:
   // a score that repeats its rhythm every bar correlates with itself half a bar later, so the margin was not met for every
@@ -136,7 +136,7 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   const onsetMargin = (p) => p.onset >= p.halfOnset + p.controlMargin;
   ctx.observe('similarity pairs', pairs.map((p) => ({ ...p, chroma: f(p.chroma, 3), onset: f(p.onset, 3), semitone: f(p.semitone, 3), halfChroma: f(p.halfChroma, 3), halfOnset: f(p.halfOnset, 3), onsetMargin: onsetMargin(p) })));
   const gateFailures = pairs.filter((p) => !(p.gate.chroma && p.gate.onset && p.gate.balance && p.chroma >= Math.max(p.semitone, p.halfChroma) + p.controlMargin));
-  ctx.check('every capture meets the chroma, onset and balance criteria of the similarity gate of the sidwave package and its chroma median exceeds both chroma controls by the gate margin', pairs.length === STYLES.length * CAPTURES && gateFailures.length === 0, JSON.stringify(gateFailures), 'SWV-291');
+  ctx.check('every capture meets the chroma, onset and balance criteria of the similarity gate of the sidsource package and its chroma median exceeds both chroma controls by the gate margin', pairs.length === STYLES.length * CAPTURES && gateFailures.length === 0, JSON.stringify(gateFailures), 'SWV-291');
   const sim = (re) => { const m = rowMatch(doc, 'SWV-291', re); return m ? rangeOf(`${m[1]} to ${m[2]}`) : null; };
   const ranges = {
     chroma: sim(/chroma median (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/), onset: sim(/onset correlation (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/), semitone: sim(/\+1 semitone chroma (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/),
@@ -202,7 +202,7 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   ctx.observe('quality medians', medians);
   ctx.check('quality table of the document: every capture and rendering of this run lies within one range beyond the served range', mismatches.length === 0, mismatches.join('; '), 'SWV-293');
 
-  // SWV-294: the statuses of the quality gate of the sidwave package (its thresholds, not ours). Clipping, dropouts, tonal balance,
+  // SWV-294: the statuses of the quality gate of the sidsource package (its thresholds, not ours). Clipping, dropouts, tonal balance,
   // fullness, repetition, stereo and the bass in every bar must pass in every signal. Glitch events and the dynamics status depend on
   // the score, so the case compares them with the figures of the document: chiptune and ambient have no glitch event; funk has a
   // number of them in every signal (the same in the rendering, so the score and the gate cause them, not the device).
@@ -237,11 +237,11 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
 export default {
   assertions: ['A:SWV-291', 'A:SWV-292', 'A:SWV-293', 'A:SWV-294'],
   targets: ['u64'],
-  description: 'SIDWAVE presets on the UltiSID: capture against sidplayfp renderings at fixed delays (similarity gate, controls), note presence, quality gate, level of one voice with one and two UltiSIDs',
+  description: 'SIDSOURCE presets on the UltiSID: capture against sidplayfp renderings at fixed delays (similarity gate, controls), note presence, quality gate, level of one voice with one and two UltiSIDs',
   timeoutMs: 900000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
-    const m = await loadModules(['c64Client', 'sidwave', 'sidwaveCompiler', 'audio/sidwaveFidelity', 'audio/sidwaveSimilarity', 'audio/sidwaveReference', 'audio/sidwaveQuality'], { preferDist: false });
+    const m = await loadModules(['c64Client', 'sidsource', 'sidsourceCompiler', 'audio/sidsourceFidelity', 'audio/sidsourceSimilarity', 'audio/sidsourceReference', 'audio/sidsourceQuality'], { preferDist: false });
     const doc = fs.readFileSync(DOC, 'utf8');
     // The state the capture depends on is part of the observation.
     const snapshot = {};
@@ -250,9 +250,9 @@ export default {
       snapshot[cat] = r.json?.[cat] ?? `HTTP ${r.status}`;
     }
     ctx.observe('configuration', snapshot);
-    const swVersion = JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules', 'sidwave', 'package.json'), 'utf8')).version;
+    const swVersion = JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules', 'sidsource', 'package.json'), 'utf8')).version;
     const spVersion = (spawnSync('sidplayfp', ['--version'], { encoding: 'utf8' }).stdout ?? '').split('\n').filter(Boolean).slice(0, 2).join('; ');
-    ctx.observe('versions', { sidwave: swVersion, sidplayfp: spVersion, node: process.version });
+    ctx.observe('versions', { sidsource: swVersion, sidplayfp: spVersion, node: process.version });
     const client = new m.C64Client(`http://${host}`);
 
     // Level of one sawtooth voice (440 Hz, full volume, filter off), set up by DMA after a reset, with no program running. With
@@ -293,8 +293,8 @@ export default {
     const discarded = [];
     ctx.observe('captures discarded because the start request was delayed', discarded);
     for (const style of STYLES) {
-      const parsed = m.parseSidwave(fs.readFileSync(FIXTURES[style], 'utf8'));
-      const compiled = m.compileSidwaveToPrg(parsed, { loop: false });
+      const parsed = m.parseSidSource(fs.readFileSync(FIXTURES[style], 'utf8'));
+      const compiled = m.compileSidSourceToPrg(parsed, { loop: false });
       const schedule = m.expectedSchedule(parsed, {});
       const seconds = schedule.durationSeconds + 2 + LATENCY_MS / 1000;
       const render = (delay) => m.renderReference(parsed, { model: '8580', pan: {}, sampleRate: 48000, sidplayfp: wrapperFor(delay), workDir: ctx.workDir });
@@ -324,7 +324,7 @@ export default {
           let startMs = null;
           const { pcm, lostPackets } = await recordAudioStream({
             base: `http://${host}`, headers: {}, seconds, sampleRate: PAL_RATE,
-            startSong: async () => { const r = await client.playSidwave(parsed, compiled); if (!r.success) throw new Error('the Ultimate could not start the SIDWAVE PRG'); startMs = Date.now() - began; },
+            startSong: async () => { const r = await client.playSidSource(parsed, compiled); if (!r.success) throw new Error('the Ultimate could not start the SIDSOURCE PRG'); startMs = Date.now() - began; },
           });
           recorded = { pcm, lostPackets, startMs };
           if (startMs <= MAX_START_MS || attempt >= MAX_ATTEMPTS) break;

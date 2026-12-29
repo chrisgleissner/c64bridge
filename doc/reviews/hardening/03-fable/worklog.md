@@ -71,7 +71,7 @@ evidence in notes), `blocked` (reason in notes). "Reverted" = the new test fails
 | 016 | E | done | 132264fd | spriteDisplayPointer | yes |  |
 | 028 | E | done | 797b11a1 | batchAndDisplayState | yes |  |
 | 038 | E | done | 63e3007e + a7986ce0 | publishedExamples | yes | examples now run in a scratch directory |
-| 009 | E | done | 3853560b | sidwave | yes | limit 4096 bars |
+| 009 | E | done | 3853560b | sidsource | yes | limit 4096 bars |
 | 026 | E | done | 75e5a03f | audioVerdicts, meta/audio | yes |  |
 | 027 | E | done | cd23392f | audioVerdicts | yes |  |
 | 033 | E | done | be0a664a | c64Client, streamCaptureRestore | yes | new src/streamTargets.ts |

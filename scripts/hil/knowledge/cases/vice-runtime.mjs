@@ -1,5 +1,5 @@
 // VICE 3.10 command-line behaviour that the served documents tell agents to use: recording audio (the sid-music skill), the
-// resources behind -sidextra and -sid2address to -sid8address (data/sound/sidwave.md), and -warp, -pal and -ntsc
+// resources behind -sidextra and -sid2address to -sid8address (data/sound/sidsource.md), and -warp, -pal and -ntsc
 // (data/gamedev/toolchain.md). Each check starts x64sc, through the server's own launcher (src/vice/process.ts, which
 // passes -sounddev dummy first) or directly, and looks at the files it writes, its resources or the machine it emulates.
 // Nothing here uses a device.

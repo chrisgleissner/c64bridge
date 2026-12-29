@@ -72,9 +72,9 @@ export const ARCHITECTURE = {
       source: [at("src/tools/registry/index.ts", "export const toolRegistry")],
     },
     {
-      id: "local", primary: "On your computer", secondary: "SIDWave compile, convert, render · assembler · C64 knowledge search", files: ["src/sidwaveHost.ts", "src/rag/"],
+      id: "local", primary: "On your computer", secondary: "SIDSource compile, convert, render · assembler · C64 knowledge search", files: ["src/sidsourceHost.ts", "src/rag/"],
       source: [
-        at("src/sidwaveHost.ts", "from \"sidwave\""), at("src/rag/retriever.ts", "class LocalRagRetriever"),
+        at("src/sidsourceHost.ts", "from \"sidsource\""), at("src/rag/retriever.ts", "class LocalRagRetriever"),
         at("src/tools/programRunners.ts", "assemblyToPrgDetailed"), at("AGENTS.md", "`compile` \\(PRG, PSID or game build\\), `render`"),
       ],
     },

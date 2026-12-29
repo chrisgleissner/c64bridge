@@ -1,42 +1,7 @@
-# Drum and bass | 176.91 BPM | G minor, breakdown in Bb major | 1 SID
-# Techniques: Speed 2 (100 player calls per second; speed 4 would need 6937 cycles per call against
-#   4139) with call-timed table steps; a break kit of eleven wavetable drums (two kicks, snare at three pitches,
-#   ghost, closed and open hat, crash, a roll snare and a pitched-down snare whose tone follows the played note);
-#   a Reese from two saws detuned -7 and +7 cents on voices 2 and 3 through a looping filter table that keeps
-#   running across notes; four-tone chord arps at 100 Hz (one call per tone) in the intro and builds, two-frame
-#   warbling arps in the breakdown; a pulse lead whose 0.5-semitone vibrato fades in after 16 frames, with
-#   grace, mordent, octave flick, scoops, turns and a fall-off; a saw lead with a faster, shallower fading
-#   vibrato for the fragments in the second drop; triangle glass bells that foreshadow the theme.
-# Rhythm grid: 176.91 BPM at speed 2 gives 8.5 calls per sixteenth (80/90 ms alternating); this is an intentional
-# 53% long-short shuffle, not a straight 16th grid.
-# Learn: Three voices change jobs by section: voice 1 is bells, then drums; voice 2 is sub, band-pass riser, Reese
-#   oscillator and owner of the filter throughout; voice 3 is chord arps, the second Reese oscillator, the lead
-#   and, in the second drop, both at once (lead fragments in the gaps of the riff).
-# Form (bar = 1.357 s):
-#   Intro      1-16   0:00-0:22  Gm9 Ebmaj7 Cm9 D7#9 as 100 Hz arps over a G pedal; glass bells sketch the
-#                                theme (bars 1-8); hats and a walking sub from bar 9; the low-pass opens
-#   Build     17-24   0:22-0:33  dominant pedal D through a rising band-pass; snare roll from eighths to 32nds
-#                                with rising pitch; the arps double their harmonic rhythm in bar 23
-#   Drop      25-56   0:33-1:16  Reese riff (G1 with a falling fourth, stabs Bb1 G1, G2 on the "and" of 4;
-#                                answer Eb1 to F1); two break patterns alternate every two bars, an edit every 8th bar;
-#                                bars 35-36 the riff drops a tone to F (answer Db1 to Eb1), bars 45-48 it moves to
-#                                C (iv), answer Ab1 to Bb1
-#   Breakdown 57-72   1:16-1:38  half time, the lead theme over the triangle sub (drums enter in bar 61); phrases
-#                                of 4, 4, 3 (bars 65-67) and 5 bars; modulation to Bb major (bars 65-70) via Abmaj7
-#   Build     73-79   1:38-1:47  chromatic bass Eb D Db C under the turn in sequence, then D7#9 retriggers
-#   Surprise     80   1:47       two beats of silence, then a pitched-down snare triplet (C4 A3 F3)
-#   Drop      81-112  1:48-2:32  new riff with the Phrygian Ab; lead fragments in its gaps (climax 89-96, the
-#                                highest note D6 in bar 93); bars 97-100 on C; double-time break in bars 105-112
-#   Outro    113-120  2:32-2:43  arps return (Ebmaj7 D7#9 Cm9 D7#9), cadence D7#9 to Gm9 on a crash
-# Motif (breakdown lead): D5 (h.) | Eb5 D5 C5 (s s s, slurred turn) | Bb4 (anticipated by a 16th) | leap of a
-#   major seventh to A5 (scooped, vibrato 0.5) | G5 (mordent): scale degrees 5 b6 5 4 3 2 1.
-# Signature: bar 80, two beats of silence and the falling snare triplet before the second drop.
-# Harmony: Gm9 Ebmaj7 Cm9 D7#9 (D pedal in the build), Am7b5 D7b9 (secondary ii-V), Bbmaj7 Abmaj7 (borrowed bVII
-#   of Bb) Cm9 F7 Bbmaj7 in the breakdown, Ebmaj7 D7#9 Dbmaj7#11 Cm9 over the chromatic bass, Ab in the riff.
-# Accepted lint: ARP-FAST for the 100 Hz chord arps (one call per tone, the fused chord the style asks for) and the
-#   half-frame clicks that open the drums, arps and the saw lead; TEMPO-GRID because 176.91 BPM gives 8.5 calls per
-#   sixteenth at speed 2, so sixteenths alternate between 8 and 9 calls (5 ms).
-sidwave: 1.7
+# Switchyard: drum and bass with a half-time breakdown.
+# G minor, breakdown in Bb major, 176.91 BPM.
+# Look at voices 2 and 3: two detuned sawtooths make one bass.
+sidsource: 1.8
 title: "Switchyard"
 tempo: 176.91
 mode: "PAL"
@@ -390,3 +355,7 @@ sections:
 timeline: ["intro", "intro2", "build", "dropA", "dropB", "breakdown", "build2", "gap", "drop2a", "drop2b", "drop2c", "outro", "final"]
 accent: 2
 end: {hold_beats: 2, release: true}
+
+# Accepted lint: ARP-FAST for the 100 Hz chord arps (one call per tone, the fused chord the style asks for) and the
+#   half-frame clicks that open the drums, arps and the saw lead; TEMPO-GRID because 176.91 BPM gives 8.5 calls per
+#   sixteenth at speed 2, so sixteenths alternate between 8 and 9 calls (5 ms).

@@ -14,7 +14,7 @@ import { registerSecret } from "../src/redact.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { jsonResult } from "../src/tools/responses.js";
-import { shownAnalysis, shownReport } from "../src/tools/sidwaveText.js";
+import { shownAnalysis, shownReport } from "../src/tools/sidsourceText.js";
 
 const SCORE = fs.readFileSync(fileURLToPath(new URL("../data/sound/examples/chiptune_drive.yaml", import.meta.url)), "utf8");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-short-"));
@@ -80,7 +80,7 @@ test("the address in the result of render_sprite is accepted as dataAddress", as
 
 test("compile and convert_sample take addresses as $HHHH and as numbers", async () => {
   fs.writeFileSync(file("tune.yaml"), SCORE);
-  const compile = (name, extra) => invoke("c64_sidwave", { op: "compile", inputPath: file("tune.yaml"), output: "game", outputDir: file(name), ...extra });
+  const compile = (name, extra) => invoke("c64_sidsource", { op: "compile", inputPath: file("tune.yaml"), output: "game", outputDir: file(name), ...extra });
   const hex = await compile("hex", { origin: "$6000", dataOrigin: "$8000", zeroPage: "$F7" });
   const decimal = await compile("decimal", { origin: 24576, dataOrigin: 32768, zeroPage: 0xf7 });
   assert.equal(hex.isError, undefined, textOf(hex));
@@ -107,12 +107,12 @@ test("compile and convert_sample take addresses as $HHHH and as numbers", async 
 });
 
 test("formats lists one line per format, and from states what one format loses", async () => {
-  const all = await invoke("c64_sidwave", { op: "formats" });
+  const all = await invoke("c64_sidsource", { op: "formats" });
   assert.ok(Buffer.byteLength(textOf(all)) < 1000, textOf(all));
   assert.match(textOf(all), /^ +midi \| \.mid,\.midi,\.smf \| yes \| yes$/m);
   assert.match(textOf(all), /^ +sf2 .* needs driverPath$/m);
   assert.ok(all.structuredContent.data.formats.every((format) => format.losses));
-  assert.match(textOf(await invoke("c64_sidwave", { op: "formats", from: "midi" })), /lossSummary=/);
+  assert.match(textOf(await invoke("c64_sidsource", { op: "formats", from: "midi" })), /lossSummary=/);
 });
 
 test("an analysis keeps the runs only when a bar repeats", () => {
@@ -155,7 +155,7 @@ test("compare states the part of a long pattern that differs", async () => {
   const at = SCORE.indexOf("E4@pluck D4@pluck");
   assert.ok(at > 0);
   fs.writeFileSync(file("b.yaml"), `${SCORE.slice(0, at)}F4${SCORE.slice(at + 2)}`);
-  const result = await invoke("c64_sidwave", { op: "compare", inputPath: file("a.yaml"), comparePath: file("b.yaml"), durationSeconds: 5, level: "T0", ladder: false });
+  const result = await invoke("c64_sidsource", { op: "compare", inputPath: file("a.yaml"), comparePath: file("b.yaml"), durationSeconds: 5, level: "T0", ladder: false });
   const text = textOf(result);
   const { first } = result.structuredContent.data.musical;
   assert.ok(first.some((change) => change.before.length > 200), JSON.stringify(first));

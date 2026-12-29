@@ -1,17 +1,17 @@
-// The rules for calling a SIDWave game build: the walkthrough program of the sid-music skill runs on a 6502 emulator with a
+// The rules for calling a SIDSource game build: the walkthrough program of the sid-music skill runs on a 6502 emulator with a
 // model of the raster register, and the calls of the player are counted.
 import test from "#test/runner";
 import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit";
-import { compileSidwave } from "sidwave";
-import { parseSidwave } from "sidwave/sidwave";
+import { compileSidSource } from "sidsource";
+import { parseSidSource } from "sidsource/sidsource";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
-import { FRAMES_PER_SECOND, gameCallRules, otherStandard } from "../../src/tools/sidwaveCallRules.js";
-import { auditionWrapperSource } from "../../src/tools/sidwaveSfx.js";
+import { FRAMES_PER_SECOND, gameCallRules, otherStandard } from "../../src/tools/sidsourceCallRules.js";
+import { auditionWrapperSource } from "../../src/tools/sidsourceSfx.js";
 import { read } from "./soundOracles.mjs";
 
-const gameBuild = (example) => compileSidwave(parseSidwave(read(`data/sound/examples/${example}.yaml`)), { target: "game", origin: 0x3000, measure: false });
+const gameBuild = (example) => compileSidSource(parseSidSource(read(`data/sound/examples/${example}.yaml`)), { target: "game", origin: 0x3000, measure: false });
 
 /** A game build in the memory of a 6502 emulator that records the SID writes. */
 function player(build) {
@@ -50,14 +50,14 @@ function walkthroughProgram() {
   const [, listing] = /## Walkthrough: game developer[\s\S]*?```asm\n([\s\S]*?)```/.exec(skill);
   assert.match(listing, /\.include "/);
   return listing.replace(/^.*\.include ".*$/m, `
-sidwave_fx_coin = 0
+sidsource_fx_coin = 0
 * = $8000
-sidwave_init: rts
-sidwave_play: inc $c000
+sidsource_init: rts
+sidsource_play: inc $c000
          bne done
          inc $c001
 done:    rts
-sidwave_sfx: rts
+sidsource_sfx: rts
 `);
 }
 

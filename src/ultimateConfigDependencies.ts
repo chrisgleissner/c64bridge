@@ -28,9 +28,9 @@ export interface ConfigDependency {
 const HOST_PRODUCTS: readonly UltimateProduct[] = ["u64", "c64u"];
 const ALL_PRODUCTS: readonly UltimateProduct[] = ["u64", "c64u", "u2"];
 
-const SIDWAVE = "src/sidwavePlaybackConfig.ts";
+const SIDSOURCE = "src/sidsourcePlaybackConfig.ts";
 const PROFILE = "src/machineProfile.ts";
-const SHARED = "src/tools/sidwaveShared.ts";
+const SHARED = "src/tools/sidsourceShared.ts";
 
 /** SID decoder addresses the firmware offers: Unmapped, $D400-$D7E0 and $DE00-$DFE0 in steps of $20. */
 export const SID_ADDRESS_VALUES: readonly string[] = [
@@ -39,7 +39,7 @@ export const SID_ADDRESS_VALUES: readonly string[] = [
   ...Array.from({ length: 0x10 }, (_, i) => 0xde00 + i * 0x20),
 ].map((value) => typeof value === "string" ? value : `$${value.toString(16).toUpperCase()}`);
 
-/** Pan labels of the Audio Mixer, as the SIDWAVE `pan` field and the device use them. */
+/** Pan labels of the Audio Mixer, as the SIDSOURCE `pan` field and the device use them. */
 export const MIXER_PAN_VALUES: readonly string[] = ["Left 5", "Left 4", "Left 3", "Left 2", "Left 1", "Center", "Right 1", "Right 2", "Right 3", "Right 4", "Right 5"];
 
 const REU_SIZE_LABELS = ["128 KB", "256 KB", "512 KB", "1 MB", "2 MB", "4 MB", "8 MB", "16 MB"];
@@ -50,12 +50,12 @@ const dependency = (category: string, item: string | undefined, products: readon
 const pair = (make: (n: 1 | 2) => ConfigDependency): ConfigDependency[] => [make(1), make(2)];
 
 export const ULTIMATE_CONFIG_DEPENDENCIES: readonly ConfigDependency[] = [
-  // Turbo, video standard: machine profile, SIDWAVE turbo setup, audio capture clock.
+  // Turbo, video standard: machine profile, SIDSOURCE turbo setup, audio capture clock.
   dependency("U64 Specific Settings", "System Mode", HOST_PRODUCTS, [{ file: "src/c64Client.ts", text: "C64U_SYSTEM_MODE_ITEM" }, { file: PROFILE, text: "\"System Mode\"" }],
     { values: ["PAL", "NTSC", "PAL-60", "PAL-60/L"] }),
-  dependency("U64 Specific Settings", "Turbo Control", HOST_PRODUCTS, [{ file: PROFILE, text: "\"Turbo Control\"" }, { file: SIDWAVE, text: "\"Turbo Control\"" }],
+  dependency("U64 Specific Settings", "Turbo Control", HOST_PRODUCTS, [{ file: PROFILE, text: "\"Turbo Control\"" }, { file: SIDSOURCE, text: "\"Turbo Control\"" }],
     { values: ["Off", "Manual"], valuePattern: /Turbo Registers/ }),
-  dependency("U64 Specific Settings", "CPU Speed", HOST_PRODUCTS, [{ file: PROFILE, text: "\"CPU Speed\"" }, { file: SIDWAVE, text: "\"CPU Speed\"" }],
+  dependency("U64 Specific Settings", "CPU Speed", HOST_PRODUCTS, [{ file: PROFILE, text: "\"CPU Speed\"" }, { file: SIDSOURCE, text: "\"CPU Speed\"" }],
     { valuePattern: /^\s*\d+$/ }),
   // Command Interface, REU, U2 host bus.
   dependency("C64 and Cartridge Settings", "Command Interface", ALL_PRODUCTS, [{ file: PROFILE, text: "\"Command Interface\"" }], { values: ["Enabled", "Disabled"] }),
@@ -63,19 +63,19 @@ export const ULTIMATE_CONFIG_DEPENDENCIES: readonly ConfigDependency[] = [
   dependency("C64 and Cartridge Settings", "REU Size", ALL_PRODUCTS, [{ file: PROFILE, text: "\"REU Size\"" }], { values: REU_SIZE_LABELS }),
   // Named in the error text for a U2 behind a host (the code does not change it).
   dependency("C64 and Cartridge Settings", "Cartridge Preference", HOST_PRODUCTS, [{ file: "src/device.ts", text: "\"Cartridge Preference\"" }], { values: ["Auto", "External"] }),
-  // SID mapping (SIDWAVE playback, machine profile). The Ultimate II+L has none of these categories.
-  dependency("SID Addressing", "Auto Address Mirroring", HOST_PRODUCTS, [{ file: SIDWAVE, text: "\"Auto Address Mirroring\"" }], { values: ["Disabled"] }),
-  dependency("SID Addressing", "UltiSID Range Split", HOST_PRODUCTS, [{ file: SIDWAVE, text: "\"UltiSID Range Split\"" }], { values: ["Off", "1/4 (A7,A8)"] }),
-  dependency("SID Addressing", "Ext DualSID Range Split", HOST_PRODUCTS, [{ file: SIDWAVE, text: "\"Ext DualSID Range Split\"" }], { values: ["Off", "A5", "A6", "A7", "A8", "A9"] }),
-  ...pair((n) => dependency("SID Addressing", `UltiSID ${n} Address`, HOST_PRODUCTS, [{ file: SIDWAVE, text: `"UltiSID ${n} Address"` }, { file: SHARED, text: "UltiSID ${n} Address" }], { values: SID_ADDRESS_VALUES })),
-  ...pair((n) => dependency("SID Addressing", `SID Socket ${n} Address`, HOST_PRODUCTS, [{ file: SIDWAVE, text: `"SID Socket ${n} Address"` }, { file: SHARED, text: "SID Socket ${n} Address" }], { values: SID_ADDRESS_VALUES })),
-  ...pair((n) => dependency("SID Sockets Configuration", `SID Socket ${n}`, HOST_PRODUCTS, [{ file: SIDWAVE, text: "`SID Socket ${index - 1}`" }, { file: SHARED, text: "`SID Socket ${n}`" }], { values: ["Enabled", "Disabled"] })),
-  ...pair((n) => dependency("SID Sockets Configuration", `SID Detected Socket ${n}`, HOST_PRODUCTS, [{ file: SIDWAVE, text: "`SID Detected Socket ${index}`" }, { file: SHARED, text: "`SID Detected Socket ${n}`" }], { values: ["None", "6581", "8580"] })),
-  ...pair((n) => dependency("Audio Mixer", `Vol Socket ${n}`, HOST_PRODUCTS, [{ file: SIDWAVE, text: "`Vol Socket ${index}`" }], { values: ["OFF", " 0 dB"] })),
-  ...pair((n) => dependency("Audio Mixer", `Pan UltiSID ${n}`, HOST_PRODUCTS, [{ file: SIDWAVE, text: "`Pan ${DECODERS" }], { values: MIXER_PAN_VALUES })),
-  ...pair((n) => dependency("Audio Mixer", `Pan Socket ${n}`, HOST_PRODUCTS, [{ file: SIDWAVE, text: "`Pan ${DECODERS" }], { values: MIXER_PAN_VALUES })),
-  // Read into the SIDWAVE snapshot; the filter curve is named in the setup warning.
-  dependency("UltiSID Configuration", undefined, HOST_PRODUCTS, [{ file: SIDWAVE, text: "\"UltiSID Configuration\"" }]),
+  // SID mapping (SIDSOURCE playback, machine profile). The Ultimate II+L has none of these categories.
+  dependency("SID Addressing", "Auto Address Mirroring", HOST_PRODUCTS, [{ file: SIDSOURCE, text: "\"Auto Address Mirroring\"" }], { values: ["Disabled"] }),
+  dependency("SID Addressing", "UltiSID Range Split", HOST_PRODUCTS, [{ file: SIDSOURCE, text: "\"UltiSID Range Split\"" }], { values: ["Off", "1/4 (A7,A8)"] }),
+  dependency("SID Addressing", "Ext DualSID Range Split", HOST_PRODUCTS, [{ file: SIDSOURCE, text: "\"Ext DualSID Range Split\"" }], { values: ["Off", "A5", "A6", "A7", "A8", "A9"] }),
+  ...pair((n) => dependency("SID Addressing", `UltiSID ${n} Address`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: `"UltiSID ${n} Address"` }, { file: SHARED, text: "UltiSID ${n} Address" }], { values: SID_ADDRESS_VALUES })),
+  ...pair((n) => dependency("SID Addressing", `SID Socket ${n} Address`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: `"SID Socket ${n} Address"` }, { file: SHARED, text: "SID Socket ${n} Address" }], { values: SID_ADDRESS_VALUES })),
+  ...pair((n) => dependency("SID Sockets Configuration", `SID Socket ${n}`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "`SID Socket ${index - 1}`" }, { file: SHARED, text: "`SID Socket ${n}`" }], { values: ["Enabled", "Disabled"] })),
+  ...pair((n) => dependency("SID Sockets Configuration", `SID Detected Socket ${n}`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "`SID Detected Socket ${index}`" }, { file: SHARED, text: "`SID Detected Socket ${n}`" }], { values: ["None", "6581", "8580"] })),
+  ...pair((n) => dependency("Audio Mixer", `Vol Socket ${n}`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "`Vol Socket ${index}`" }], { values: ["OFF", " 0 dB"] })),
+  ...pair((n) => dependency("Audio Mixer", `Pan UltiSID ${n}`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "`Pan ${DECODERS" }], { values: MIXER_PAN_VALUES })),
+  ...pair((n) => dependency("Audio Mixer", `Pan Socket ${n}`, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "`Pan ${DECODERS" }], { values: MIXER_PAN_VALUES })),
+  // Read into the SIDSOURCE snapshot; the filter curve is named in the setup warning.
+  dependency("UltiSID Configuration", undefined, HOST_PRODUCTS, [{ file: SIDSOURCE, text: "\"UltiSID Configuration\"" }]),
   // Video stream target and printer check.
   dependency("Data Streams", "Stream VIC to", HOST_PRODUCTS, [{ file: "src/c64Client.ts", text: "\"Stream VIC to\"" }]),
   dependency("Printer Settings", "IEC printer", ALL_PRODUCTS, [{ file: "src/tools/printer.ts", text: "\"IEC printer\"" }], { values: ["Enabled", "Disabled"] }),

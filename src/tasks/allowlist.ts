@@ -46,9 +46,9 @@ const ENTRIES: readonly AllowlistEntry[] = [
   { tool: "c64_program", op: "bundle_run", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "bounded" },
   // Writes device storage over FTP; the lease keeps other exclusive tasks off the device while files are stored.
   { tool: "c64_disk", op: "upload", resourceClass: "configuration", lease: "exclusive", pinned: false, effect: "destructive", cancellation: "honoured" },
-  // Offline SIDWave work on host files: no device access, so no lease.
+  // Offline SIDSource work on host files: no device access, so no lease.
   ...([["convert", "write"], ["reconstruct", "write"], ["render", "write"], ["analyze_music", "read"], ["compare", "read"]] as const)
-    .map(([op, effect]): AllowlistEntry => ({ tool: "c64_sidwave", op, resourceClass: "host-only", lease: "none", pinned: false, effect, cancellation: "honoured" })),
+    .map(([op, effect]): AllowlistEntry => ({ tool: "c64_sidsource", op, resourceClass: "host-only", lease: "none", pinned: false, effect, cancellation: "honoured" })),
 ];
 
 const TABLE: ReadonlyMap<string, AllowlistEntry> = new Map(ENTRIES.map((entry) => [`${entry.tool}.${entry.op}`, entry]));
@@ -58,8 +58,8 @@ export function allowlistKey(tool: string, op: string): string {
 }
 
 export function lookupAllowlist(key: unknown): AllowlistEntry | undefined {
-  // The score operations of c64_sidwave were operations of c64_sound; the old key still works.
-  return typeof key === "string" ? TABLE.get(key) ?? TABLE.get(key.replace(/^c64_sound\./, "c64_sidwave.")) : undefined;
+  // The score operations of c64_sidsource were operations of c64_sound; the old key still works.
+  return typeof key === "string" ? TABLE.get(key) ?? TABLE.get(key.replace(/^c64_(?:sound|sidwave)\./, "c64_sidsource.")) : undefined;
 }
 
 export function listAllowlistKeys(): string[] {

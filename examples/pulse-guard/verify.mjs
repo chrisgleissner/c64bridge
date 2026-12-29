@@ -12,7 +12,7 @@ import path from "node:path";
 import { buildGame } from "./build.mjs";
 import { onset, readWav, rmsDb } from "./lib/audio.mjs";
 import { playSession } from "./lib/session.mjs";
-import { outputDir as root } from "./lib/sidwave.mjs";
+import { outputDir as root } from "./lib/sidsource.mjs";
 import { FPS, writePng } from "./lib/vice.mjs";
 
 const out = path.join(root, "verify");

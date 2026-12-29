@@ -1,4 +1,4 @@
-// Exact-mode halts of the test hook on a cycle-counted machine model: a 6510 (the sidwave CPU
+// Exact-mode halts of the test hook on a cycle-counted machine model: a 6510 (the sidsource CPU
 // emulator) runs the real fixture programs and the real test hook, while a VIC model (PAL or NTSC)
 // keeps counting raster lines and latching the raster interrupt in $D019, as the VIC does while
 // th_tick holds the CPU. Every REST call of the hardware driver costs machine time, so a halt lasts
@@ -8,7 +8,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { Cpu6502 } from "../node_modules/sidsource/dist/sidSourceEmulator.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
 import { parseTimeline, runScenario } from "../src/testing/scenario.js";

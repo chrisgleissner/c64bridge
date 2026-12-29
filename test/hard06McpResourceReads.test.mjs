@@ -40,11 +40,11 @@ knowledgeTest(["TOOL-669e", "TOOL-669f"], "a resource link with a #fragment (as 
     const unknown = await read("c64://memory/map#no-such-section");
     assert.match(unknown.text, /^> This document has no section "no-such-section"/);
     assert.ok(unknown.text.endsWith((await read("c64://memory/map")).text));
-    const large = await read("c64://sound/sidwave/spec#1");
+    const large = await read("c64://sound/sidsource/spec#1");
     assert.ok(large.text.length < 4200, `${large.text.length} characters`);
     const names = /Sections: (.*)\.$/m.exec(large.text)[1].split("; ").map((name) => name.replace(/ \([\d.]+ KB\)$/, ""));
     assert.ok(names.length > 5);
-    assert.match((await read(`c64://sound/sidwave/spec#${encodeURIComponent(names[2])}`)).text, /^> \d+ other sections; the URI without # lists them\.$/m);
+    assert.match((await read(`c64://sound/sidsource/spec#${encodeURIComponent(names[2])}`)).text, /^> \d+ other sections; the URI without # lists them\.$/m);
     assert.match((await read("c64://skills/memory-debug#Validation")).text, /^> Other sections/m);
     // A skill starts with its first steps; a source answers with lines.
     assert.match((await read("c64://skills/game-development")).text, /^## Intent/);
@@ -62,7 +62,7 @@ knowledgeTest(["TOOL-997"], "c64://help/<tool> answers with the arguments of a t
     assert.doesNotMatch(one.text, /^## read$/m);
     const two = (await read("c64://help/c64_graphics#convert_font,convert_tiles")).text;
     assert.deepEqual(two.match(/^## .*/gm), ["## convert_font", "## convert_tiles"]);
-    const whole = (await read("c64://help/c64_sidwave")).text;
+    const whole = (await read("c64://help/c64_sidsource")).text;
     assert.ok(whole.length <= 4000, `${whole.length} characters`);
     assert.match(whole, /sid_edit/);
     await assert.rejects(read("c64://help/nope"), (error) => error.code === -32602);
@@ -76,7 +76,7 @@ knowledgeTest(["TOOL-132"], "the resource list has at most 6,000 characters, wit
     assert.ok(resources.some(({ uri }) => uri === "c64://sound/examples"));
     assert.ok(!resources.some(({ uri }) => uri.startsWith("c64://sound/examples/")));
     const example = await client.request({ method: "resources/read", params: { uri: "c64://sound/examples/funk_bass" } }, ReadResourceResultSchema);
-    assert.match(example.contents[0].text, /^sidwave:/m);
+    assert.match(example.contents[0].text, /^sidsource:/m);
     assert.ok(example.contents[0].text.length <= 4000);
   });
 });

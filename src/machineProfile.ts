@@ -14,7 +14,7 @@ import { metaModule } from "./tools/meta/index.js";
 import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
 import { refuseInputAsOutput, resolveHostPath } from "./hostPaths.js";
 import { createDefaultRunDirectory } from "./runArtifacts.js";
-import { ultimateSidSettings } from "./sidwavePlaybackConfig.js";
+import { ultimateSidSettings } from "./sidsourcePlaybackConfig.js";
 import { machineResetInfo } from "./vice/resourcePolicy.js";
 
 export interface MachineProfile {

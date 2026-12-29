@@ -58,4 +58,4 @@ The bug-hunt reproductions were re-run in bounded form against the fixes.
 
 ## Noticed, not fixed
 
-- `compile_run_verify_cycle` (in `src/tools/meta/compilation.ts`) is not reachable from the grouped tools. Its SIDWAVE branch calls `musicCompileAndPlay`, which no client implements.
+- `compile_run_verify_cycle` (in `src/tools/meta/compilation.ts`) is not reachable from the grouped tools. Its SIDSOURCE branch calls `musicCompileAndPlay`, which no client implements.

@@ -1,7 +1,7 @@
-# Pulse Guard: the complete soundtrack and sound effects of the showcase game, in one SIDWave score.
+# Pulse Guard: the complete soundtrack and sound effects of the showcase game, in one SIDSource score.
 # Original music written for this example. 1 SID (8580), PAL, one player call per frame.
 #
-# Songs (the index is the value of A for sidwave_init):
+# Songs (the index is the value of A for sidsource_init):
 #   0 title    "Deep Field"   93.98 BPM, 4/4, E minor. Atmospheric. Intro 4 | A 8 | B 8 | A' 8, loops to A.
 #   1 flight   "Pulse Guard"  150.37 BPM, 4/4, A minor. Driving. Intro 4 | A 8 | A' 8 | B 8 | break 4 | A' 8.
 #   2 boss     "Iron Moth"    150.37 BPM, 7/8, E minor / Phrygian. Intro 4 | A 8 | B 8 | break 4 | A' 8.
@@ -11,9 +11,9 @@
 # Voices: 1 bass and drums (owns the filter), 2 chord arpeggios and hats, 3 lead.
 # Small effects use voice 2 only. Large events may take the bass or the lead; the player picks the lowest-numbered
 # free voice of those an effect lists.
-sidwave: 1.7
+sidsource: 1.7
 title: "Pulse Guard"
-author: "SIDWave showcase"
+author: "SIDSource showcase"
 mode: PAL
 tempo: 150.37
 sids:

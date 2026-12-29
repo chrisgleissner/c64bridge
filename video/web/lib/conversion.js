@@ -1,8 +1,8 @@
-// The data of the SIDWave conversion view (SPEC.md section 6.3, S09c), from the recorded `formats` result. Pure: the music
+// The data of the SIDSource conversion view (SPEC.md section 6.3, S09c), from the recorded `formats` result. Pure: the music
 // component draws it and check 20 compares it with the recording.
 
-/** SIDWave itself is the hub of the view. */
-export const HUB = "sidwave";
+/** SIDSource itself is the hub of the view. */
+export const HUB = "sidsource";
 
 /** One row per recorded format, with every field that the view draws. */
 export function conversionView(formats) {

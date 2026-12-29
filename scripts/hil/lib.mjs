@@ -72,8 +72,8 @@ export function makePng(w, h, pixel) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** A small valid SIDWave score (YAML) with a tiny melody. */
-export const SCORE = `sidwave: 1.7
+/** A small valid SIDSource score (YAML) with a tiny melody. */
+export const SCORE = `sidsource: 1.7
 title: HIL test
 tempo: 120
 voices:

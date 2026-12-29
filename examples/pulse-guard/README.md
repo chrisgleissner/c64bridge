@@ -1,8 +1,8 @@
-# Pulse Guard: the SIDWave showcase
+# Pulse Guard: the SIDSource showcase
 
 A small vertical shooter for the PAL Commodore 64 with an original soundtrack and sound effects. The whole sound of
 the game is one text file, [`pulse_guard.yaml`](pulse_guard.yaml): five songs and nine effects with priorities,
-compiled by `sidwave compile --target game` and called from 6502 code.
+compiled by `sidsource compile --target game` and called from 6502 code.
 
 Shoot the drones, catch the green energy cells to restore your shield, and defeat the Iron Moth at the end of each
 wave. Later waves are harder; the difficulty stops rising at wave 6. Joystick in port 2.
@@ -20,7 +20,7 @@ wave. Later waves are harder; the difficulty stops rising at wave 6. Joystick in
 
 ## Build and run
 
-The scripts use the `sidwave` and `6502-toolkit` packages that C64 Bridge depends on. In a checkout of this <!-- A:GDEV-690 -->
+The scripts use the `sidsource` and `6502-toolkit` packages that C64 Bridge depends on. In a checkout of this <!-- A:GDEV-690 -->
 repository, with Node.js 24 or later:
 
 ```sh
@@ -29,7 +29,7 @@ node examples/pulse-guard/build.mjs
 x64sc -autostart examples/pulse-guard/out/pulse_guard.prg
 ```
 
-`SIDWAVE_DIR` selects the `sidwave` folder of a built checkout instead of the installed package.
+`SIDSOURCE_DIR` selects the `sidsource` folder of a built checkout instead of the installed package.
 
 `render.mjs`, `verify.mjs` and `record.mjs` also need `ffmpeg` (with `libopenmpt` for the module in `render.mjs`).
 Rendering uses `libsidplayfp-wasm`, which C64 Bridge installs. The last two need `x64sc` and `Xvfb` (tested on Linux
@@ -38,12 +38,12 @@ goes to `examples/pulse-guard/out/` (`SHOWCASE_DIR` overrides it).
 
 ## How the game calls the music
 
-The build places the player at `$4000` and writes its symbols for the assembler (`sidwave_init`, `sidwave_play`,
-`sidwave_sfx`, `sidwave_fx_explode`, ...).
+The build places the player at `$4000` and writes its symbols for the assembler (`sidsource_init`, `sidsource_play`,
+`sidsource_sfx`, `sidsource_fx_explode`, ...).
 
-- One raster interrupt per frame calls `sidwave_play`. When the main program has asked for another song, the same
-  interrupt calls `sidwave_init` with the song number instead, so the two calls never overlap.
-- The main program starts effects with `lda #sidwave_fx_shot : ldy #$ff : jsr sidwave_sfx`. <!-- A:GDEV-697 -->
+- One raster interrupt per frame calls `sidsource_play`. When the main program has asked for another song, the same
+  interrupt calls `sidsource_init` with the song number instead, so the two calls never overlap.
+- The main program starts effects with `lda #sidsource_fx_shot : ldy #$ff : jsr sidsource_sfx`. <!-- A:GDEV-697 -->
 - The score lists the voices each effect may use, and the player picks one of them: the lowest-numbered free one.
   Shots, hits, bombs and pickups use the chord voice (2). Explosions and damage use the bass voice (1) or the chord
   voice, the boss alarm the chord or the lead voice, the start sound the lead voice (3), and the final blast any of the
@@ -56,14 +56,14 @@ Measured for the committed score (PAL, one call per frame, 19656 cycles per fram
 
 | Measurement | Cycles per play call |
 | --- | ---: |
-| Average, SIDWave emulator, all songs | 2245 | <!-- A:GDEV-691 -->
-| Worst, SIDWave emulator, music only | 5392 (27 % of a frame) | <!-- A:GDEV-691 -->
-| Worst, SIDWave emulator, with an effect started on every call | 5507 | <!-- A:GDEV-691 -->
+| Average, SIDSource emulator, all songs | 2245 | <!-- A:GDEV-691 -->
+| Worst, SIDSource emulator, music only | 5392 (27 % of a frame) | <!-- A:GDEV-691 -->
+| Worst, SIDSource emulator, with an effect started on every call | 5507 | <!-- A:GDEV-691 -->
 | Static upper bound reported by the compiler | 7729 | <!-- A:GDEV-691 -->
 | Longest call seen in VICE over 191 s of play (CIA 2 timer, includes video DMA) | 5383 | <!-- A:GDEV-692 -->
 
-A `sidwave_sfx` call costs at most 395 cycles. The player and the data of all five songs and nine effects take 14 925 <!-- A:GDEV-693 -->
-bytes at `$4000`-`$7A4C`, plus 413 bytes of RAM behind them. The game code and its data take 4746 bytes, and the whole
+A `sidsource_sfx` call costs at most 395 cycles. The player and the data of all five songs and nine effects take 14 925 <!-- A:GDEV-693 -->
+bytes at `$4000`-`$7A4C`, plus 413 bytes of RAM behind them. The game code and its data take 4748 bytes, and the whole
 PRG is 29 262 bytes.
 
 ## Verification
@@ -95,10 +95,10 @@ checked by memory reads; the game was not played further, its sound effects were
 ## Conversion demo
 
 `convert/harbour_lights.mid` (flute, plucked bass arpeggio, drums) and `convert/tin_robot.mod` (four channels) are
-original pieces written by `convert/make-sources.mjs`. `render.mjs` converts both with `sidwave convert` and renders
+original pieces written by `convert/make-sources.mjs`. `render.mjs` converts both with `sidsource convert` and renders
 the source and the result. Every conversion reports what it lost (these losses were not re-run for this documentation: not verified):
 
-| Source | Reported by `sidwave convert` |
+| Source | Reported by `sidsource convert` |
 | --- | --- |
 | MIDI | 1 drum hit dropped (a simultaneous hit has priority); drum velocity is not imported (not verified) | <!-- A:GDEV-696 -->
 | MOD | channel 4 (72 notes) dropped because one SID has three voices; 52 set-volume effects approximated; samples replaced by SID waveforms and envelopes (not verified) | <!-- A:GDEV-696 -->
@@ -107,5 +107,5 @@ the source and the result. Every conversion reports what it lost (these losses w
 
 All music, code and artwork in this folder were made for this example and are covered by the licence of this repository
 (GPL-2.0-only, see [`LICENSE`](../../LICENSE)). No third-party music, player, driver, sample or sound font is included.
-The built PRG also contains the SIDWave player, which the `sidwave` package licenses with its Player Exception, and it
+The built PRG also contains the SIDSource player, which the `sidsource` package licenses with its Player Exception, and it
 copies the character set from the C64's ROM when it starts.

@@ -33,8 +33,8 @@ import {
   unknownErrorResult,
 } from "../errors.js";
 import { jsonResult } from "../responses.js";
-import { sidwaveOperationEffects, sidwaveOperations } from "../sidwaveOperations.js";
-import { PLAYBACK_OPS } from "./sidwave.js";
+import { sidsourceOperationEffects, sidsourceOperations } from "../sidsourceOperations.js";
+import { PLAYBACK_OPS } from "./sidsource.js";
 import { soundConvertOperations } from "../soundConvert.js";
 
 const audioDescriptorIndex = buildDescriptorIndex(audioModule);
@@ -66,8 +66,8 @@ const captureSamplesArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-/** The score operations that use the machine; the others are c64_sidwave. */
-const playbackOperations = sidwaveOperations.filter(({ op }) => PLAYBACK_OPS.has(op));
+/** The score operations that use the machine; the others are c64_sidsource. */
+const playbackOperations = sidsourceOperations.filter(({ op }) => PLAYBACK_OPS.has(op));
 
 const soundOperations: GroupedOperationConfig[] = [
   // First, because it is the one operation that plays whatever the user has.
@@ -209,7 +209,7 @@ const soundOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "compile_play",
       ensureDescriptor(audioDescriptorIndex, "music_compile_and_play").inputSchema,
-      { description: "Compile and optionally play SIDWAVE." },
+      { description: "Compile and optionally play SIDSOURCE." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(audioModule, "music_compile_and_play", rawArgs, ctx),
   },
@@ -227,7 +227,7 @@ const soundOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "pipeline",
       ensureDescriptor(metaDescriptorIndex, "music_compile_play_analyze").inputSchema,
-      { description: "Compile, play and analyze SIDWAVE." },
+      { description: "Compile, play and analyze SIDSOURCE." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "music_compile_play_analyze", rawArgs, ctx),
   },
@@ -259,7 +259,7 @@ export const soundModuleGroup = defineToolModule({
   domain: "audio",
   summary: "Grouped SID control, playback, and audio analysis operations.",
   supportedPlatforms: ["c64u", "u2", "vice"],
-  resources: ["c64://sound/sid/spec", "c64://sound/sidwave/quick", "c64://sound/sid/file-format"],
+  resources: ["c64://sound/sid/spec", "c64://sound/sidsource/quick", "c64://sound/sid/file-format"],
   prompts: ["sid-music"],
   defaultTags: ["sid", "audio"],
   workflowHints: [
@@ -269,7 +269,7 @@ export const soundModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_sound",
-      description: "Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidwave.",
+      description: "Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidsource.",
       summary: "Adjusts SID registers, plays files and presets, and runs verification captures.",
       inputSchema: discriminatedUnionSchema({
         description: "Sound operations.",
@@ -279,7 +279,7 @@ export const soundModuleGroup = defineToolModule({
         capture_samples: "read", set_volume: "write", reset: "write", note_on: "write", note_off: "write",
         silence_all: "write", play_sid_file: "write", play_mod_file: "write", generate: "write",
         compile_play: "write", play_preset: "write", pipeline: "write", analyze: "read", record_analyze: "read",
-        ...Object.fromEntries(playbackOperations.map(({ op }) => [op, sidwaveOperationEffects[op]!])),
+        ...Object.fromEntries(playbackOperations.map(({ op }) => [op, sidsourceOperationEffects[op]!])),
         convert_sample: "write",
       },
       tags: ["sid", "audio", "grouped"],

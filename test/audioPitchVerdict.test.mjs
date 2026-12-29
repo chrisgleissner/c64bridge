@@ -12,7 +12,7 @@ const WAVES = ["tri", "saw", "pulse", "thin"];
 /** One held step per entry; `voices` is a list of MIDI number lists. */
 function score(voices, { tempo = 60, length = 4 } = {}) {
   return {
-    sidwave: "1.7", title: "T", tempo, mode: "PAL",
+    sidsource: "1.7", title: "T", tempo, mode: "PAL",
     instruments: { i: { waveform: "pulse", adsr: [0, 0, 15, 0] } },
     voices: voices.map((notes, k) => ({ id: k + 1, instrument: "i", patterns: { a: { length, groove: notes.map(midiName).join(" ") } } })),
     timeline: [{ bars: Math.max(1, Math.ceil((voices[0].length * length) / 4)), layers: Object.fromEntries(voices.map((_, k) => [`v${k + 1}`, "a"])) }],

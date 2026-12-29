@@ -13,10 +13,10 @@ export default {
     async run(c) {
       const i = await inputs(c);
       const silence = async () => { await c.must("c64_sound", { op: "silence_all" }); };
-      // play: inline sidwave, song, voices, sids, system, from, configure, outputDir, durationSeconds.
-      const p = (await c.must("c64_sound", { op: "play", sidwave: i.text, from: "sidwave", song: 0, system: "PAL", configure: true, durationSeconds: 8, outputDir: path.join(c.work, "play-out") }, { timeoutMs: 180000 })).val;
+      // play: inline sidsource, song, voices, sids, system, from, configure, outputDir, durationSeconds.
+      const p = (await c.must("c64_sound", { op: "play", sidsource: i.text, from: "sidsource", song: 0, system: "PAL", configure: true, durationSeconds: 8, outputDir: path.join(c.work, "play-out") }, { timeoutMs: 180000 })).val;
       assert.ok(J(p).length > 30);
-      await assertSound(c, "play sidwave inline");
+      await assertSound(c, "play sidsource inline");
       await silence();
       // sids and voices apply to a MOD file (it is converted to a score first).
       const mod = await c.call("c64_sound", { op: "play", inputPath: i.mod, sids: 1, voices: 3, durationSeconds: 6 }, { timeoutMs: 240000 });
@@ -26,7 +26,7 @@ export default {
       const sidPlay = await c.call("c64_sound", { op: "play", inputPath: i.sid, from: "sid", song: 1, system: "PAL", configure: false, durationSeconds: 6 }, { timeoutMs: 180000 });
       assert.ok(sidPlay.ok || /sid/i.test(sidPlay.text), sidPlay.text.slice(0, 300));
       await silence();
-      // pipeline accepts the legacy cpg input in place of sidwave.
+      // pipeline accepts the legacy cpg input in place of sidsource.
       const legacy = (await c.must("c64_sound", { op: "pipeline", cpg: i.text, waitBeforeCaptureMs: 300, analysisDurationSeconds: 1 }, { timeoutMs: 240000 })).val;
       assert.ok(J(legacy).length > 50);
       await silence();
@@ -47,13 +47,13 @@ export default {
       assert.ok(J(pp).length > 100);
       await assertSound(c, "play_preset acid_line");
       await silence();
-      // audition_sfx: sidwave score with effects, effect index, voice; and inputPath.
+      // audition_sfx: sidsource score with effects, effect index, voice; and inputPath.
       const sfxScore = path.join(c.work, "sfx.yaml");
-      fs.writeFileSync(sfxScore, `sidwave: "1.7"\ntitle: sfx\ntempo: 120\nmode: PAL\nspeed: 1\nvoices:\n  - id: 1\n    name: V1\n    instrument: "lib:lead_pwm"\n    patterns:\n      p:\n        groove: "C4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~"\n        length: 0.25\n        bars: 1\neffects:\n  blip:\n    priority: 4\n    steps:\n      - { freq: 2000, wave: pulse, pulse: 0.5, adsr: [0, 0, 12, 4] }\n      - { freq: 1000 }\n      - { gate: false, wait: 2 }\ntimeline:\n  - section: A\n    bars: 1\n    layers:\n      v1: p\n`);
+      fs.writeFileSync(sfxScore, `sidsource: "1.7"\ntitle: sfx\ntempo: 120\nmode: PAL\nspeed: 1\nvoices:\n  - id: 1\n    name: V1\n    instrument: "lib:lead_pwm"\n    patterns:\n      p:\n        groove: "C4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~"\n        length: 0.25\n        bars: 1\neffects:\n  blip:\n    priority: 4\n    steps:\n      - { freq: 2000, wave: pulse, pulse: 0.5, adsr: [0, 0, 12, 4] }\n      - { freq: 1000 }\n      - { gate: false, wait: 2 }\ntimeline:\n  - section: A\n    bars: 1\n    layers:\n      v1: p\n`);
       const au = await c.call("c64_sound", { op: "audition_sfx", inputPath: sfxScore, effect: 0, voice: 2 }, { timeoutMs: 180000 });
       assert.ok(au.ok, `audition_sfx with effect and voice: ${au.text.slice(0, 300)}`);
       assert.match(J(au.data), /cycle|accepted|started/i);
-      const au2 = await c.call("c64_sound", { op: "audition_sfx", sidwave: fs.readFileSync(sfxScore, "utf8"), effect: 0 }, { timeoutMs: 180000 });
+      const au2 = await c.call("c64_sound", { op: "audition_sfx", sidsource: fs.readFileSync(sfxScore, "utf8"), effect: 0 }, { timeoutMs: 180000 });
       assert.ok(au2.ok, au2.text.slice(0, 300));
       await silence();
     },
@@ -65,14 +65,14 @@ export default {
       const i = await inputs(c);
       // pipeline with silence checks before and after.
       await c.must("c64_sound", { op: "silence_all" });
-      const r = (await c.must("c64_sound", { op: "pipeline", sidwave: i.text, output: "prg", configure: true, waitBeforeCaptureMs: 500, analysisDurationSeconds: 1, expectedSidwave: i.text, verifySilenceBefore: true, verifySilenceAfter: true, silenceDurationSeconds: 1, silenceRmsThreshold: 0.02, silenceWaitMs: 300, postSilenceWaitMs: 300 }, { timeoutMs: 300000 })).val;
+      const r = (await c.must("c64_sound", { op: "pipeline", sidsource: i.text, output: "prg", configure: true, waitBeforeCaptureMs: 500, analysisDurationSeconds: 1, expectedSidSource: i.text, verifySilenceBefore: true, verifySilenceAfter: true, silenceDurationSeconds: 1, silenceRmsThreshold: 0.02, silenceWaitMs: 300, postSilenceWaitMs: 300 }, { timeoutMs: 300000 })).val;
       assert.match(J(r), /silence/i, "the silence checks are not in the result");
-      // analyze with a recording: durationSeconds, expectedSidwave, request.
+      // analyze with a recording: durationSeconds, expectedSidSource, request.
       await c.must("c64_sound", { op: "set_volume", volume: 15 });
       await c.must("c64_sound", { op: "note_on", voice: 1, note: "A3", waveform: "saw", sustain: 15 });
-      const an = (await c.must("c64_sound", { op: "analyze", durationSeconds: 1, request: "does it sound right", expectedSidwave: i.text }, { timeoutMs: 120000 })).val;
+      const an = (await c.must("c64_sound", { op: "analyze", durationSeconds: 1, request: "does it sound right", expectedSidSource: i.text }, { timeoutMs: 120000 })).val;
       assert.match(J(an), /verdict|sounds|match|rms|level/i, J(an).slice(0, 300));
-      const ra = (await c.must("c64_sound", { op: "record_analyze", durationSeconds: 1, expectedSidwave: i.text }, { timeoutMs: 120000 })).val;
+      const ra = (await c.must("c64_sound", { op: "record_analyze", durationSeconds: 1, expectedSidSource: i.text }, { timeoutMs: 120000 })).val;
       assert.ok(J(ra).length > 100);
       await c.must("c64_sound", { op: "silence_all" });
     },

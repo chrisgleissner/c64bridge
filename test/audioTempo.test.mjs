@@ -12,7 +12,7 @@ const LENGTHS = [["quarter", 1], ["eighth", 0.5], ["sixteenth", 0.25]];
 
 function score(tempo, length, voices) {
   return {
-    sidwave: "1.7", title: "T", tempo, mode: "PAL",
+    sidsource: "1.7", title: "T", tempo, mode: "PAL",
     instruments: { i: { waveform: "pulse", adsr: [0, 0, 15, 0] } },
     voices: voices.map((groove, k) => ({ id: k + 1, instrument: "i", patterns: { a: { length, groove } } })),
     timeline: [{ bars: 4, layers: Object.fromEntries(voices.map((_, k) => [`v${k + 1}`, "a"])) }],

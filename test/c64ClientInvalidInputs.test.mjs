@@ -81,7 +81,7 @@ test("C64Client: sidSilenceAll still silences the SID when the player check cann
   assert.deepEqual(writes, [0xd404, 0xd40b, 0xd412, 0xd418]);
 });
 
-test("C64Client: sidSilenceAll does not read a SIDWAVE handler that would cross $FFFF", async () => {
+test("C64Client: sidSilenceAll does not read a SIDSOURCE handler that would cross $FFFF", async () => {
   const client = new C64Client("http://example.invalid");
   const reads = [];
   Reflect.set(client, "facadePromise", Promise.resolve({

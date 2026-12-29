@@ -5,7 +5,7 @@ or materially changed assertion. Historical records are not active guidance
 and carry no markers: every file with disposition `historical` in
 `inventory.tsv`, that is `doc/plans/**`, `doc/reviews/**`, `doc/audit/**`,
 `CHANGELOG.md` and the other files listed there (for example
-`doc/sidwave-1.3-handover.md`). A historical file is not indexed for RAG and
+`doc/sidsource-1.3-handover.md`). A historical file is not indexed for RAG and
 opens with a line that dates it, except `CHANGELOG.md`, whose entries carry
 their version and date.
 
@@ -55,7 +55,7 @@ DOS, `PRN` printers, `FMT` file formats (PRG, SID, D64, CRT, Koala),
 networking, `STRM` data streams, `UPIC`, `REST` Ultimate REST and FTP, `VICE`
 emulator behaviour, `MON` VICE binary monitor, `TOOL` C64 Bridge tools,
 resources and skills, `GDEV` game techniques and architecture, `TCH`
-toolchains, `SWV` SIDWAVE.
+toolchains, `SWV` SIDSOURCE.
 
 ## 2. Registry
 

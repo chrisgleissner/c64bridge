@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkGitCodes, codeProvenanceProblem, gitBlobs, gitMissingObjects, ledgerCodeFacts, localGitContains, markedStatements, squashUnsafeRows } from "../scripts/knowledge.mjs";
-import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, checkSourceRanges, ciViceTestsFromWorkflow, ledgerAppendOnly, localSourceReader, packageMatches, pinnedSidwaveVersion, sourceRevisions, REPO } from "../scripts/knowledge.mjs";
+import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, checkSourceRanges, ciViceTestsFromWorkflow, ledgerAppendOnly, localSourceReader, packageMatches, pinnedSidSourceVersion, sourceRevisions, REPO } from "../scripts/knowledge.mjs";
 import { tableRows } from "./helpers/knowledgeDocs.mjs";
 import { computeVerdicts, idsOf, idsWithoutCheck, settleVerdicts } from "../scripts/hil/knowledge/verdicts.mjs";
 import { requiredViceVersion, viceVersionProblem } from "./helpers/knowledgeVice.mjs";
@@ -572,7 +572,7 @@ test("check: the inventory served column agrees with the RAG sources and the npm
   const base = { mdFiles: files, ragSources: new Set(["data/a.md"]), packageFiles: ["data/**"] };
   const ok = ["data/a.md\tknowledge\tresource\tpending\t", "data/b.md\tknowledge\tpackaged\tpending\t", "doc/h.md\tother\tno\thistorical\t"];
   assert.deepEqual(messages(repo({ ...base, inventory: inv(ok) })), []);
-  // A RAG source marked "no" or historical (sweep 4 M1: doc/sidwave-1.3-handover.md).
+  // A RAG source marked "no" or historical (sweep 4 M1: doc/sidsource-1.3-handover.md).
   expectError(repo({ ...base, ragSources: new Set(["data/a.md", "doc/h.md"]), inventory: inv(ok) }), /doc\/h.md is indexed for RAG.*historical/);
   expectError(repo({ ...base, ragSources: new Set(["data/a.md", "doc/h.md"]), inventory: inv([ok[0], ok[1], "doc/h.md\tother\tno\taudited\t"]) }), /doc\/h.md is indexed for RAG, but its inventory row says served "no"/);
   // "no" for a packaged file, and "rag" for a file that is not indexed.
@@ -585,7 +585,7 @@ test("check: package.json files patterns are matched as npm does for Markdown fi
   const pats = ["data/**", "doc/c64u/**", "doc/hardening-behavior.md", ".github/skills/**", "!.github/skills/pr-converge/**", "README.md"];
   assert.equal(packageMatches(pats, "data/ultimate/uci.md"), true);
   assert.equal(packageMatches(pats, "doc/hardening-behavior.md"), true);
-  assert.equal(packageMatches(pats, "doc/sidwave-1.3-handover.md"), false);
+  assert.equal(packageMatches(pats, "doc/sidsource-1.3-handover.md"), false);
   assert.equal(packageMatches(pats, ".github/skills/pr-converge/SKILL.md"), false);
   assert.equal(packageMatches(pats, ".github/skills/hello-world/SKILL.md"), true);
   assert.equal(packageMatches([...pats, "examples/starfall/**"], "examples/README.md"), true, "npm packs the README of a directory with packed files");
@@ -904,49 +904,49 @@ test("status: a newer failing run contradicts a cited pass row, for every method
   assert.ok(reasons(cmp, { today: "2026-03-02", deviceInfo: { product: "Ultimate 64 Elite", firmware_version: "3.16", git_commit_hash: "ea0ec5432", core_version: "1.50", fpga_version: "126" } }).includes("firmware evidence 3.15a vs device 3.16"));
 });
 
-test("check: src:SIDWAVE ranges are read in the pinned sidwave package, and the cited Markdown lines hold the cited text (review cycle 4, finding 4)", () => {
+test("check: src:SIDSOURCE ranges are read in the pinned sidsource package, and the cited Markdown lines hold the cited text (review cycle 4, finding 4)", () => {
   const sources = fs.readFileSync(path.join(REPO, "doc/knowledge/sources.md"), "utf8");
-  const pinned = pinnedSidwaveVersion(sources);
+  const pinned = pinnedSidSourceVersion(sources);
   assert.match(pinned ?? "", /^\d+\.\d+\.\d+$/);
-  // The reader takes SIDWAVE from the package only at the pinned version; another version is not read.
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "sidwave-"));
+  // The reader takes SIDSOURCE from the package only at the pinned version; another version is not read.
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "sidsource-"));
   fs.mkdirSync(path.join(dir, "data/sound"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "data/sound/sidwave.md"), "a\nb\n");
+  fs.writeFileSync(path.join(dir, "data/sound/sidsource.md"), "a\nb\n");
   fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: pinned }));
   const env = process.env.KNOWLEDGE_SOURCES;
   delete process.env.KNOWLEDGE_SOURCES;
   try {
-    assert.equal(localSourceReader(sources, { sidwaveDir: dir })("SIDWAVE", "data/sound/sidwave.md"), "a\nb\n");
-    assert.equal(localSourceReader(sources, { sidwaveDir: dir })("SIDWAVE", "data/sound/gone.md"), null);
+    assert.equal(localSourceReader(sources, { sidsourceDir: dir })("SIDSOURCE", "data/sound/sidsource.md"), "a\nb\n");
+    assert.equal(localSourceReader(sources, { sidsourceDir: dir })("SIDSOURCE", "data/sound/gone.md"), null);
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "0.0.1" }));
-    assert.equal(localSourceReader(sources, { sidwaveDir: dir })("SIDWAVE", "data/sound/sidwave.md"), undefined);
+    assert.equal(localSourceReader(sources, { sidsourceDir: dir })("SIDSOURCE", "data/sound/sidsource.md"), undefined);
   } finally { if (env === undefined) delete process.env.KNOWLEDGE_SOURCES; else process.env.KNOWLEDGE_SOURCES = env; fs.rmSync(dir, { recursive: true, force: true }); }
-  // Content anchors: every src:SIDWAVE code into the specification Markdown names lines of the installed package
-  // (node_modules/sidwave, checked to be the pinned version) that hold the text the assertion rests on. The repository copy
-  // data/sound/sidwave.md holds the C64 Bridge addendum and has other line numbers (SWV-016 cited 307-313 there).
+  // Content anchors: every src:SIDSOURCE code into the specification Markdown names lines of the installed package
+  // (node_modules/sidsource, checked to be the pinned version) that hold the text the assertion rests on. The repository copy
+  // data/sound/sidsource.md holds the C64 Bridge addendum and has other line numbers (SWV-016 cited 307-313 there).
   const ANCHORS = {
-    "data/sound/sidwave.md": {
+    "data/sound/sidsource.md": {
       "SWV-016": ["lib:kick", "lib:snare", "lib:hat", "lib:bass_pluck", "lib:filter_bass", "lib:lead_pwm", "lib:chip_arp_major", "lib:chip_arp_minor"],
       "SWV-295": ["`effects` maps up to 32 names"],
       "SWV-296": ["## Form", "## Dynamics"],
       "SWV-307": ["| `on_voice` | 1..30 | 3 | With `oscillator`: the voice that plays the samples.", "8-bit samples through the oscillator of one SID voice", "The other voices and the filter are not affected.", "The player switches the display off while it"],
       "SWV-308": ["plays the same 4-bit samples as `volume` in about half the CPU time", "The KERNAL is switched off while the song plays; the display stays on."],
     },
-    "data/sound/sidwave-quick.md": {
+    "data/sound/sidsource-quick.md": {
       "SWV-296": ["## Form and dynamics"],
     },
   };
-  const pkg = path.join(REPO, "node_modules/sidwave");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")).version, pinned, "installed sidwave is the pinned version");
+  const pkg = path.join(REPO, "node_modules/sidsource");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")).version, pinned, "installed sidsource is the pinned version");
   const rows = parseTsv(fs.readFileSync(path.join(REPO, "doc/knowledge/assertions/swv.tsv"), "utf8")).rows;
   for (const [file, anchors] of Object.entries(ANCHORS)) {
     const spec = fs.readFileSync(path.join(pkg, file), "utf8").split("\n");
-    const pattern = new RegExp(`src:SIDWAVE:${file.replaceAll(".", "\\.")}:(\\d+)(?:-(\\d+))?`, "g");
+    const pattern = new RegExp(`src:SIDSOURCE:${file.replaceAll(".", "\\.")}:(\\d+)(?:-(\\d+))?`, "g");
     const cited = rows.flatMap((r) => [...(r.evidence ?? "").matchAll(pattern)].map((m) => ({ id: r.id, a: Number(m[1]), b: Number(m[2] ?? m[1]) })));
     assert.deepEqual([...new Set(cited.map((c) => c.id))].sort(), Object.keys(anchors).sort(), `every Markdown citation of ${file} has an anchor`);
     for (const { id, a, b } of cited) {
       const text = spec.slice(a - 1, b).join("\n");
-      for (const anchor of anchors[id]) assert.ok(text.includes(anchor), `${id}: lines ${a}-${b} of the sidwave ${pinned} ${file} do not contain ${anchor}`);
+      for (const anchor of anchors[id]) assert.ok(text.includes(anchor), `${id}: lines ${a}-${b} of the sidsource ${pinned} ${file} do not contain ${anchor}`);
     }
   }
 });

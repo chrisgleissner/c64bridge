@@ -19,10 +19,10 @@ import { basicToPrg } from "./tools/translation/basicTokenizer.js";
 import { sysEntryProblem } from "./prgRange.js";
 import { assemblyToPrgDetailed, prgEntryAddress } from "./tools/translation/assembler.js";
 import { stripHexByteSeparators } from "./tools/hex.js";
-import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave/compiler";
-import type { ParsedSidwave } from "sidwave/sidwave";
-import { BASIC_IRQ, basicReady, dmaStartSidwave, irqVector, isSidwaveIrq, keyboardIdle, loadedPlayerOwnsMachine, ownsMachine } from "./sidwaveUltimateStart.js";
-import { clearUltimateSidWindows, readUltimateSidWindows, prepareSidwaveSetup, sidwaveNeedsMap, type SidwaveSetup } from "./sidwavePlaybackConfig.js";
+import { SIDSOURCE_PLAYER, isSidSourceIrqHandler, type CompileResult } from "sidsource/compiler";
+import type { ParsedSidSource } from "sidsource/sidsource";
+import { BASIC_IRQ, basicReady, dmaStartSidSource, irqVector, isSidSourceIrq, keyboardIdle, loadedPlayerOwnsMachine, ownsMachine } from "./sidsourceUltimateStart.js";
+import { clearUltimateSidWindows, readUltimateSidWindows, prepareSidSourceSetup, sidsourceNeedsMap, type SidSourceSetup } from "./sidsourcePlaybackConfig.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { menuMatrixIncludes, selectedMenuRowIncludes } from "./menuScreen.js";
 import { resolveAddressSymbol } from "./knowledge.js";
@@ -532,10 +532,10 @@ const CAPABILITY_PROBE_TIMEOUT_MS = 2_000;
 /** How a running player was stopped: its interrupt was detached, or the machine was reset because only that stops it. */
 type PlayerStop = "detached" | "reset";
 
-interface SidwaveSession {
+interface SidSourceSession {
   compiled: CompileResult;
   bases: number[];
-  setup?: SidwaveSetup;
+  setup?: SidSourceSetup;
   attachment: boolean;
   stopped: boolean;
   needsMute?: boolean;
@@ -594,10 +594,10 @@ export class C64Client {
   private activeType: DeviceType = "c64u";
   /** Backend selected for new tool calls. */
   private selectedFacade!: Promise<C64Facade>;
-  private readonly sidwaveSessions = new Map<C64Facade, SidwaveSession>();
-  private readonly sidwaveQueue = new WeakMap<C64Facade, Promise<unknown>>();
-  private pendingSidwave = 0;
-  private sidwaveSwitch?: Promise<void>;
+  private readonly sidsourceSessions = new Map<C64Facade, SidSourceSession>();
+  private readonly sidsourceQueue = new WeakMap<C64Facade, Promise<unknown>>();
+  private pendingSidSource = 0;
+  private sidsourceSwitch?: Promise<void>;
 
   constructor(baseUrl: string, options: C64ClientOptions = {}) {
     this.baseUrl = baseUrl;
@@ -772,42 +772,42 @@ export class C64Client {
       }
       writeDiagnosticEvent("client_switch_backend", { backend: type });
     };
-    if (this.sidwaveSwitch || (type !== this.activeType && (this.pendingSidwave || this.sidwaveSessions.size))) {
-      const previous = this.sidwaveSwitch;
+    if (this.sidsourceSwitch || (type !== this.activeType && (this.pendingSidSource || this.sidsourceSessions.size))) {
+      const previous = this.sidsourceSwitch;
       const switching = (async () => {
         await previous?.catch(() => {});
         if (type !== this.activeType) {
           const facade = await this.selectedFacade;
-          await this.withSidwaveQueue(facade, async () => {
-            await this.releaseManagedSidwave(facade);
+          await this.withSidSourceQueue(facade, async () => {
+            await this.releaseManagedSidSource(facade);
             select();
           });
         } else {
           this.followSelectedBackend();
         }
       })();
-      this.sidwaveSwitch = switching;
+      this.sidsourceSwitch = switching;
       return switching.finally(() => {
-        if (this.sidwaveSwitch === switching) this.sidwaveSwitch = undefined;
+        if (this.sidsourceSwitch === switching) this.sidsourceSwitch = undefined;
       });
     }
     select();
   }
 
-  private async withSidwaveQueue<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
-    const previous = this.sidwaveQueue.get(facade);
+  private async withSidSourceQueue<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
+    const previous = this.sidsourceQueue.get(facade);
     const running = (previous ?? Promise.resolve()).catch(() => {}).then(operation);
-    this.sidwaveQueue.set(facade, running);
+    this.sidsourceQueue.set(facade, running);
     try {
       return await running;
     } finally {
-      if (this.sidwaveQueue.get(facade) === running) this.sidwaveQueue.delete(facade);
+      if (this.sidsourceQueue.get(facade) === running) this.sidsourceQueue.delete(facade);
     }
   }
 
-  private async replaceSidwave<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
-    return this.withSidwaveQueue(facade, async () => {
-      await this.releaseManagedSidwave(facade);
+  private async replaceSidSource<T>(facade: C64Facade, operation: () => Promise<T>): Promise<T> {
+    return this.withSidSourceQueue(facade, async () => {
+      await this.releaseManagedSidSource(facade);
       try {
         return await operation();
       } finally {
@@ -816,36 +816,36 @@ export class C64Client {
     });
   }
 
-  async playSidwave(
-    doc: ParsedSidwave, compiled: CompileResult,
+  async playSidSource(
+    doc: ParsedSidSource, compiled: CompileResult,
     options: { configure?: boolean; sid?: Uint8Array; facade?: C64Facade } = {},
   ): Promise<RunBasicResult> {
-    this.pendingSidwave++;
+    this.pendingSidSource++;
     try {
       // Pin before queuing; a completed concurrent switch must not retarget a score.
       const selected = this.selectedFacade;
       const facade = options.facade ?? await this.facadePromise;
-      if (this.sidwaveSwitch || selected !== this.selectedFacade || facade !== await selected) {
-        throw new Error("The backend changed before SIDWAVE playback could start");
+      if (this.sidsourceSwitch || selected !== this.selectedFacade || facade !== await selected) {
+        throw new Error("The backend changed before SIDSOURCE playback could start");
       }
-      return await this.withSidwaveQueue(facade, async () => {
+      return await this.withSidSourceQueue(facade, async () => {
         const ultimatePrg = facade.type !== "vice" && !options.sid;
-        const oldSession = this.sidwaveSessions.get(facade);
-        const start = ultimatePrg ? await this.sidwaveStartKind(facade, oldSession) : "reset";
-        await this.releaseManagedSidwave(facade);
+        const oldSession = this.sidsourceSessions.get(facade);
+        const start = ultimatePrg ? await this.sidsourceStartKind(facade, oldSession) : "reset";
+        await this.releaseManagedSidSource(facade);
         if (start === "legacy") await facade.writeMemory(0x0314, Uint8Array.of(0x31, 0xea));
         if (doc.cpu === "turbo" && compiled.requiresTurbo && facade.type === "vice") {
-          throw new Error("This SIDWAVE score needs Ultimate turbo. VICE runs the player at stock CPU speed.");
+          throw new Error("This SIDSOURCE score needs Ultimate turbo. VICE runs the player at stock CPU speed.");
         }
         if (compiled.requiresTurbo && options.sid) {
-          throw new Error("This SIDWAVE score needs turbo. Use PRG playback to enable the turbo register.");
+          throw new Error("This SIDSOURCE score needs turbo. Use PRG playback to enable the turbo register.");
         }
-        const setup = await prepareSidwaveSetup(facade, doc, options.configure === true);
-        const session: SidwaveSession = {
+        const setup = await prepareSidSourceSetup(facade, doc, options.configure === true);
+        const session: SidSourceSession = {
           compiled, setup, bases: doc.sids.map((sid) => sid.address), attachment: !!options.sid, stopped: true,
         };
-        const managed = ultimatePrg || setup || sidwaveNeedsMap(doc) || doc.cpu || doc.samples;
-        if (managed) this.sidwaveSessions.set(facade, session);
+        const managed = ultimatePrg || setup || sidsourceNeedsMap(doc) || doc.cpu || doc.samples;
+        if (managed) this.sidsourceSessions.set(facade, session);
         this.forgetSidState(facade);
         try {
           await setup?.apply();
@@ -858,26 +858,26 @@ export class C64Client {
                   const mapped = await readUltimateSidWindows(facade);
                   await clearUltimateSidWindows(facade, [...mapped, ...(oldSession?.bases ?? []), ...session.bases]);
                 }
-                await dmaStartSidwave(facade, compiled.prg, compiled.entryAddress);
+                await dmaStartSidSource(facade, compiled.prg, compiled.entryAddress);
                 return { success: true, details: { launch: "dma_sys" } };
               });
-          if (!result.success) await this.releaseManagedSidwave(facade);
+          if (!result.success) await this.releaseManagedSidSource(facade);
           return result;
         } catch (error) {
           try {
-            await this.releaseManagedSidwave(facade);
+            await this.releaseManagedSidSource(facade);
           } catch (cleanup) {
-            throw new Error(`${(error as Error).message}; SIDWAVE cleanup failed: ${(cleanup as Error).message}`);
+            throw new Error(`${(error as Error).message}; SIDSOURCE cleanup failed: ${(cleanup as Error).message}`);
           }
           throw error;
         }
       });
     } finally {
-      this.pendingSidwave--;
+      this.pendingSidSource--;
     }
   }
 
-  private async sidwaveStartKind(facade: C64Facade, session?: SidwaveSession): Promise<"reset" | "ready" | "owned" | "legacy"> {
+  private async sidsourceStartKind(facade: C64Facade, session?: SidSourceSession): Promise<"reset" | "ready" | "owned" | "legacy"> {
     if (this.pauseStates.get(facade)?.explicit) return "reset";
     try {
       const handler = await irqVector(facade);
@@ -888,7 +888,7 @@ export class C64Client {
       if (session && !session.stopped && !session.attachment && handler === session.compiled.irqAddress) return "owned";
       // An unmanaged digi player could still own CIA2. Only recognize the legacy
       // IRQ stub when no custom NMI vector needs to be detached.
-      if (await isSidwaveIrq(facade, handler)) {
+      if (await isSidSourceIrq(facade, handler)) {
         const nmi = await facade.readMemory(0x0318, 2);
         if (nmi[0] === 0x47 && nmi[1] === 0xfe) return "legacy";
       }
@@ -1333,7 +1333,7 @@ export class C64Client {
       const problem = sysEntryProblem(entryAddress);
       if (problem) return { success: false, details: { message: problem } };
       const facade = await this.facadePromise;
-      const loadResult = await this.replaceSidwave(facade, () => facade.loadPrg(prg));
+      const loadResult = await this.replaceSidSource(facade, () => facade.loadPrg(prg));
       if (!loadResult.success) {
         return { success: false, details: loadResult.details };
       }
@@ -1373,7 +1373,7 @@ export class C64Client {
   async runPrg(prg: Uint8Array | Buffer, pinnedFacade?: C64Facade): Promise<RunBasicResult> {
     try {
       const facade = pinnedFacade ?? await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.runPrg(prg));
+      const res = await this.replaceSidSource(facade, () => facade.runPrg(prg));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1383,7 +1383,7 @@ export class C64Client {
   async loadPrg(prg: Uint8Array | Buffer): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.loadPrg(prg));
+      const res = await this.replaceSidSource(facade, () => facade.loadPrg(prg));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1394,7 +1394,7 @@ export class C64Client {
   async sidplayAttachment(sid: Uint8Array | Buffer, options?: { songnr?: number; songlengths?: Uint8Array | Buffer }): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.sidplayAttachment(sid, options));
+      const res = await this.replaceSidSource(facade, () => facade.sidplayAttachment(sid, options));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1404,7 +1404,7 @@ export class C64Client {
   async loadPrgFile(path: string): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.loadPrgFile(path));
+      const res = await this.replaceSidSource(facade, () => facade.loadPrgFile(path));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1414,7 +1414,7 @@ export class C64Client {
   async runPrgFile(path: string): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.runPrgFile(path));
+      const res = await this.replaceSidSource(facade, () => facade.runPrgFile(path));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1424,7 +1424,7 @@ export class C64Client {
   async runCrtFile(path: string): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.runCrtFile(path));
+      const res = await this.replaceSidSource(facade, () => facade.runCrtFile(path));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1436,7 +1436,7 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       if (!facade.runCrt) throw new Error("Uploading a CRT image is not supported by the selected backend");
-      const res = await this.replaceSidwave(facade, () => facade.runCrt!(crt));
+      const res = await this.replaceSidSource(facade, () => facade.runCrt!(crt));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1446,7 +1446,7 @@ export class C64Client {
   async sidplayFile(path: string, songnr?: number): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.sidplayFile(path, songnr));
+      const res = await this.replaceSidSource(facade, () => facade.sidplayFile(path, songnr));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1457,7 +1457,7 @@ export class C64Client {
     try {
       const facade = await this.facadePromise;
       if (!facade.modplayFile) throw new Error("modplay not supported by selected backend");
-      const res = await this.replaceSidwave(facade, () => facade.modplayFile!(path));
+      const res = await this.replaceSidSource(facade, () => facade.modplayFile!(path));
       return { success: res.success, details: res.details };
     } catch (error) {
       return { success: false, details: this.normaliseError(error) };
@@ -1516,7 +1516,7 @@ export class C64Client {
   async reset(): Promise<{ success: boolean; details?: unknown }> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.reset());
+      const res = await this.replaceSidSource(facade, () => facade.reset());
       if (!res.success) return { success: res.success, details: res.details };
       if (facade.type === "vice" || !this.pauseStateFor(facade).explicit) {
         this.clearExplicitPause(facade);
@@ -1567,7 +1567,7 @@ export class C64Client {
   async reboot(): Promise<{ success: boolean; details?: unknown }> {
     try {
       const facade = await this.facadePromise;
-      const res = await this.replaceSidwave(facade, () => facade.reboot());
+      const res = await this.replaceSidSource(facade, () => facade.reboot());
       if (res.success) this.clearExplicitPause(facade);
       return { success: res.success, details: res.details };
     } catch (error) {
@@ -1692,10 +1692,10 @@ export class C64Client {
   async sidReset(hard = false): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
-      // Unhooking a running SIDWAVE player is best-effort: a failed read must not stop the SID being silenced.
-      const stop = await this.withSidwaveQueue(facade, async () =>
-        await this.releaseManagedSidwave(facade) ?? await this.stopSidwaveIrqPlayer(facade).catch(() => undefined));
-      const stopped = stop ? { details: { stoppedSidwavePlayer: true, ...(stop === "reset" ? { machineReset: true } : {}) } } : {};
+      // Unhooking a running SIDSOURCE player is best-effort: a failed read must not stop the SID being silenced.
+      const stop = await this.withSidSourceQueue(facade, async () =>
+        await this.releaseManagedSidSource(facade) ?? await this.stopSidSourceIrqPlayer(facade).catch(() => undefined));
+      const stopped = stop ? { details: { stoppedSidSourcePlayer: true, ...(stop === "reset" ? { machineReset: true } : {}) } } : {};
       this.sidControl.delete(facade);
       if (hard) {
         const span = 0x19;
@@ -1721,20 +1721,20 @@ export class C64Client {
   }
 
   /**
-   * A SIDWAVE PRG keeps playing from the IRQ after the SID is silenced. Its
+   * A SIDSOURCE PRG keeps playing from the IRQ after the SID is silenced. Its
    * IRQ handler is "JSR play / JMP $EA31", and its play vector at $0813 is
    * "JMP play". When $0314 points at such a handler, point it back at the
    * KERNAL handler so silencing sticks; other programs' IRQ handlers are left
    * alone. Both vector bytes go in one write. A player that keeps the CPU needs a reset (see ownsMachine).
    */
-  private async stopSidwaveIrqPlayer(facade: C64Facade): Promise<PlayerStop | undefined> {
+  private async stopSidSourceIrqPlayer(facade: C64Facade): Promise<PlayerStop | undefined> {
     const vector = await facade.readMemory(0x0314, 2);
     const handler = (vector[0] ?? 0) | ((vector[1] ?? 0) << 8);
-    // A handler too close to $FFFF cannot hold the 6-byte SIDWAVE handler (and the read would cross $FFFF).
+    // A handler too close to $FFFF cannot hold the 6-byte SIDSOURCE handler (and the read would cross $FFFF).
     if (handler === 0xea31 || handler > 0xfffa) return undefined;
-    const code = await facade.readMemory(handler, SIDWAVE_PLAYER.irqHandler.length);
-    const playVector = await facade.readMemory(SIDWAVE_PLAYER.playAddress, SIDWAVE_PLAYER.playVectorLength);
-    if (!isSidwaveIrqHandler(code, playVector)) return undefined;
+    const code = await facade.readMemory(handler, SIDSOURCE_PLAYER.irqHandler.length);
+    const playVector = await facade.readMemory(SIDSOURCE_PLAYER.playAddress, SIDSOURCE_PLAYER.playVectorLength);
+    if (!isSidSourceIrqHandler(code, playVector)) return undefined;
     if (await loadedPlayerOwnsMachine(facade)) {
       await this.resetPlayer(facade);
       return "reset";
@@ -1749,8 +1749,8 @@ export class C64Client {
     if (!reset.success) throw new Error("Could not reset the machine to stop the music player");
   }
 
-  private async releaseManagedSidwave(facade: C64Facade): Promise<PlayerStop | undefined> {
-    const session = this.sidwaveSessions.get(facade);
+  private async releaseManagedSidSource(facade: C64Facade): Promise<PlayerStop | undefined> {
+    const session = this.sidsourceSessions.get(facade);
     if (!session) return undefined;
     let stop: PlayerStop = "detached";
     if (!session.stopped) {
@@ -1789,22 +1789,22 @@ export class C64Client {
       session.stopped = true;
     }
     await session.setup?.restore();
-    this.sidwaveSessions.delete(facade);
+    this.sidsourceSessions.delete(facade);
     this.forgetSidState(facade);
     return stop;
   }
 
-  async stopManagedSidwavePlayback(): Promise<void> {
+  async stopManagedSidSourcePlayback(): Promise<void> {
     const facade = await this.facadePromise;
-    await this.withSidwaveQueue(facade, () => this.releaseManagedSidwave(facade));
+    await this.withSidSourceQueue(facade, () => this.releaseManagedSidSource(facade));
   }
 
-  /** Release a SIDWAVE player when another operation needs the SID or its memory. */
-  async stopSidwavePlayback(pinnedFacade?: C64Facade): Promise<void> {
+  /** Release a SIDSOURCE player when another operation needs the SID or its memory. */
+  async stopSidSourcePlayback(pinnedFacade?: C64Facade): Promise<void> {
     const facade = pinnedFacade ?? await this.facadePromise;
-    await this.withSidwaveQueue(facade, async () => {
-      if (await this.releaseManagedSidwave(facade)) return;
-      if (!await this.stopSidwaveIrqPlayer(facade)) return;
+    await this.withSidSourceQueue(facade, async () => {
+      if (await this.releaseManagedSidSource(facade)) return;
+      if (!await this.stopSidSourceIrqPlayer(facade)) return;
       this.sidControl.delete(facade);
       await this.writeBlocks(facade, [0xd404, 0xd40b, 0xd412, 0xd417].map((address) => ({ address, bytes: Uint8Array.of(0) })));
     });
@@ -2506,7 +2506,7 @@ export class C64Client {
       signal: params.signal,
       stream: params.stream,
     });
-    const result = await analyzeStereoStream(capture.samples, capture.sampleRateHz, params.expectedSidwave);
+    const result = await analyzeStereoStream(capture.samples, capture.sampleRateHz, params.expectedSidSource);
     const warnings = [...(capture.warnings ?? [])];
     const seconds = capture.samplePairs / capture.sampleRateHz;
     const missingMs = Math.round((durationSeconds - seconds) * 1000);

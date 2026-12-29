@@ -108,7 +108,7 @@ VICE 3.10 sources.
 | HARD03-006 | New credential values reach the diagnostics file and the debug log | P3 | reproduced / read |
 | HARD03-007 | Secret redaction replaces substrings in every tool result and corrupts data when the password is short | P3 | reproduced |
 | HARD03-008 | Under Bun, one `wait_for_text` regex blocks the whole server for minutes | P2 | reproduced |
-| HARD03-009 | SIDWAVE `length_bars` and `bars` are unbounded; one call uses seconds of CPU and gigabytes of memory | P2 | reproduced |
+| HARD03-009 | SIDSOURCE `length_bars` and `bars` are unbounded; one call uses seconds of CPU and gigabytes of memory | P2 | reproduced |
 | HARD03-010 | `c64_rag` accepts a query of any length; a long `docs` query blocks the event loop | P2 | reproduced |
 | HARD03-011 | `c64_batch` bypasses the 2 MiB raw-pixel cap and the 4-image cap of `capture_frame` | P2 | reproduced |
 | HARD03-012 | MCP cancellation is ignored and several waits have no upper bound | P2 | read |
@@ -384,13 +384,13 @@ locate by symbol if they have moved.
 - **Test:** under Bun, the three patterns above are rejected or finish within 1 s on a
   1000-character screen.
 
-#### HARD03-009 - SIDWAVE `length_bars` and `bars` are unbounded
+#### HARD03-009 - SIDSOURCE `length_bars` and `bars` are unbounded
 
 - **Severity:** P2
-- **Where:** `src/sidwave.ts:183` and `:373` (`{ min: 1, integer: true }`, no maximum);
-  `src/sidwaveCompiler.ts:282` (section loop). The 50 KB program size check runs after the whole
+- **Where:** `src/sidsource.ts:183` and `:373` (`{ min: 1, integer: true }`, no maximum);
+  `src/sidsourceCompiler.ts:282` (section loop). The 50 KB program size check runs after the whole
   arrangement was built.
-- **Trigger:** `c64_sound {op:"compile_play", dryRun:true, sidwave:{tempo:120,
+- **Trigger:** `c64_sound {op:"compile_play", dryRun:true, sidsource:{tempo:120,
   voices:[{id:1, patterns:{A:{groove:["C4"]}}}], timeline:[{bars:1, layers:{v1:"A"}}],
   length_bars:1000000}}`. `pipeline`, `play_preset` and `compile_play` with `output:"sid"` reach
   the same code.

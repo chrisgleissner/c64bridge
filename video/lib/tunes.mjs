@@ -1,6 +1,6 @@
 // The beat grid of every tune that the video plays (SPEC.md section 8.2). A grid is a list of sections of one sound file:
 // [{ name, from, origin, beat, bar }], in seconds of that file. From `from` on, beats lie at origin + k * beat and
-// bar lines at origin + k * bar. The tempos are those of the SIDWave scores that were rendered or played.
+// bar lines at origin + k * bar. The tempos are those of the SIDSource scores that were rendered or played.
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
@@ -72,13 +72,13 @@ export function shotGrids(shots, { repoRoot, local }) {
   const readScore = (file) => parse(fs.readFileSync(file, "utf8"));
   const grids = {};
   if (shots.game) grids.game = gameGrid(shots.game.info);
-  if (shots.sidwave) {
-    const { soundSeconds } = shots.sidwave.info;
+  if (shots.sidsource) {
+    const { soundSeconds } = shots.sidsource.info;
     const own = readScore(path.join(repoRoot, "video/shots/data/bridge_tune.yaml"));
-    const back = readScore(local(shots.sidwave.info.roundtrip.scorePath));
+    const back = readScore(local(shots.sidsource.info.roundtrip.scorePath));
     // Each take starts with the first note of its score and lasts until it falls silent (`until`): no cue goes past it.
-    const wav = readWav(path.join(shots.sidwave.directory, "sound.wav"));
-    grids.sidwave = [["v1", own], ["v2", own], ["roundtrip", back]].map(([name, score]) => ({
+    const wav = readWav(path.join(shots.sidsource.directory, "sound.wav"));
+    grids.sidsource = [["v1", own], ["v2", own], ["roundtrip", back]].map(([name, score]) => ({
       ...section(name, soundSeconds[name], soundSeconds[name], meterSeconds(score.tempo, score.meter)), until: takeEnd(wav, soundSeconds[name]) }));
   }
   if (shots.midi) {

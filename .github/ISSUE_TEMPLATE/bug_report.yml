@@ -27,7 +27,7 @@ body:
         - u2 (Ultimate-II, II+, II+L)
         - vice
         - Several, or the problem is in switching between them
-        - Not backend-specific (for example SIDWave conversion or RAG)
+        - Not backend-specific (for example SIDSource conversion or RAG)
     validations:
       required: true
 

@@ -1,5 +1,5 @@
 /**
- * Shared helpers for the SIDWAVE scripts: load the c64bridge modules, talk to the Ultimate REST API and record its
+ * Shared helpers for the SIDSOURCE scripts: load the c64bridge modules, talk to the Ultimate REST API and record its
  * UDP audio stream (doc/c64u/streams: 2-byte little-endian sequence number, then 192 stereo 16-bit frames).
  */
 import dgram from "node:dgram";
@@ -10,30 +10,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const VALUES_PER_PACKET = 384;
 
-/** Modules that moved into the sidwave package, by the name the scripts use, and their public subpath. */
-const SIDWAVE_PACKAGE_MODULES = {
-  sidwave: "sidwave/sidwave",
-  sidwaveCompiler: "sidwave/compiler",
-  sidwaveExamples: "sidwave/examples",
-  sidwaveLint: "sidwave/lint",
-  sidwavePcm: "sidwave/pcm",
-  "audio/generateSidwave": "sidwave/generate",
-  "audio/sidwaveFidelity": "sidwave/fidelity",
-  "audio/sidwaveQuality": "sidwave/quality",
-  "audio/sidwaveReference": "sidwave/reference",
-  "audio/sidwaveSimilarity": "sidwave/similarity",
+/** Modules that moved into the sidsource package, by the name the scripts use, and their public subpath. */
+const SIDSOURCE_PACKAGE_MODULES = {
+  sidsource: "sidsource/sidsource",
+  sidsourceCompiler: "sidsource/compiler",
+  sidsourceExamples: "sidsource/examples",
+  sidsourceLint: "sidsource/lint",
+  sidsourcePcm: "sidsource/pcm",
+  "audio/generateSidSource": "sidsource/generate",
+  "audio/sidsourceFidelity": "sidsource/fidelity",
+  "audio/sidsourceQuality": "sidsource/quality",
+  "audio/sidsourceReference": "sidsource/reference",
+  "audio/sidsourceSimilarity": "sidsource/similarity",
 };
 
 /**
- * Imports the modules the scripts need. Names of the sidwave package modules (see SIDWAVE_PACKAGE_MODULES) load
+ * Imports the modules the scripts need. Names of the sidsource package modules (see SIDSOURCE_PACKAGE_MODULES) load
  * the built package (npm run build). Other names load src/<name>.ts; with preferDist, a complete dist build is
  * used instead when one exists. dist can be older than src, so a script that must run the checked-out code passes
- * preferDist: false. parseSidwave is wrapped so that file: samples are read with the host path rules of the tools.
+ * preferDist: false. parseSidSource is wrapped so that file: samples are read with the host path rules of the tools.
  */
 export async function loadModules(names, { preferDist = true } = {}) {
-  const packageNames = names.filter((name) => name in SIDWAVE_PACKAGE_MODULES);
-  const repoNames = names.filter((name) => !(name in SIDWAVE_PACKAGE_MODULES));
-  const repoLoad = packageNames.length ? [...repoNames, "sidwaveHost"] : repoNames;
+  const packageNames = names.filter((name) => name in SIDSOURCE_PACKAGE_MODULES);
+  const repoNames = names.filter((name) => !(name in SIDSOURCE_PACKAGE_MODULES));
+  const repoLoad = packageNames.length ? [...repoNames, "sidsourceHost"] : repoNames;
   const dist = preferDist ? [path.join(ROOT, "dist"), path.join(ROOT, "dist", "src")].find((dir) =>
     repoLoad.every((name) => fs.existsSync(path.join(dir, `${name}.js`)))) : undefined;
   let repoMods;
@@ -46,11 +46,11 @@ export async function loadModules(names, { preferDist = true } = {}) {
     }
     repoMods = await Promise.all(repoLoad.map((m) => import(pathToFileURL(path.join(ROOT, "src", `${m}.ts`)).href)));
   }
-  const packageMods = await Promise.all(packageNames.map((name) => import(SIDWAVE_PACKAGE_MODULES[name])));
+  const packageMods = await Promise.all(packageNames.map((name) => import(SIDSOURCE_PACKAGE_MODULES[name])));
   const merged = Object.assign({}, ...repoMods, ...packageMods);
-  if (typeof merged.parseSidwave === "function" && merged.hostSidwaveReadOptions) {
-    const parse = merged.parseSidwave;
-    merged.parseSidwave = (input, options = merged.hostSidwaveReadOptions) => parse(input, options);
+  if (typeof merged.parseSidSource === "function" && merged.hostSidSourceReadOptions) {
+    const parse = merged.parseSidSource;
+    merged.parseSidSource = (input, options = merged.hostSidSourceReadOptions) => parse(input, options);
   }
   return merged;
 }

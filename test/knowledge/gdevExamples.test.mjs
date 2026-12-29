@@ -121,13 +121,13 @@ knowledgeTest(["GDEV-690", "GDEV-691", "GDEV-693"], "node examples/pulse-guard/b
   const info = JSON.parse(read("examples/pulse-guard/out/pulse_guard.build.json"));
   const prg = fs.statSync(path.join(root, "examples/pulse-guard/out/pulse_guard.prg")).size;
   assert.equal(prg, 29_262);
-  assert.equal(info.programBytes, 4746);
+  assert.equal(info.programBytes, 4748);
   assert.equal(info.player.imageBytes, 14_925);
   assert.equal(info.player.origin, 0x4000);
   assert.equal(info.player.end, 0x7a4c, "the player image ends at $7A4C");
   const labels = JSON.parse(read("examples/pulse-guard/out/pulse_guard.labels.json"));
-  assert.equal(labels.sidwave_ram_end - labels.sidwave_ram, 413, "413 bytes of RAM behind the player image");
-  assert.equal(labels.sidwave_ram, info.player.end + 1);
+  assert.equal(labels.sidsource_ram_end - labels.sidsource_ram, 413, "413 bytes of RAM behind the player image");
+  assert.equal(labels.sidsource_ram, info.player.end + 1);
   assert.match(pulseReadme, /plus 413 bytes of RAM behind them/);
   assert.equal(info.effects.length, 9);
   assert.equal(info.cycles.worst, 5392);
@@ -136,11 +136,11 @@ knowledgeTest(["GDEV-690", "GDEV-691", "GDEV-693"], "node examples/pulse-guard/b
   assert.equal(info.cycles.sfxWorst, 395);
   assert.equal(info.cycles.upperBound, 7729);
   assert.equal((info.cycles.worst / 19_656 * 100).toFixed(0), "27");
-  for (const text of ["| Average, SIDWave emulator, all songs | 2245 |", "| Worst, SIDWave emulator, music only | 5392 (27 % of a frame) |", "| Worst, SIDWave emulator, with an effect started on every call | 5507 |", "| Static upper bound reported by the compiler | 7729 |", "14 925\nbytes at `$4000`-`$7A4C`", "4746 bytes", "29 262 bytes", "A `sidwave_sfx` call costs at most 395 cycles"]) {
+  for (const text of ["| Average, SIDSource emulator, all songs | 2245 |", "| Worst, SIDSource emulator, music only | 5392 (27 % of a frame) |", "| Worst, SIDSource emulator, with an effect started on every call | 5507 |", "| Static upper bound reported by the compiler | 7729 |", "14 925\nbytes at `$4000`-`$7A4C`", "4748 bytes", "29 262 bytes", "A `sidsource_sfx` call costs at most 395 cycles"]) {
     assert.ok(pulseReadme.includes(text), `README: ${text}`);
   }
   // Negative case: a README with another worst case would be reported.
-  assert.ok(!pulseReadme.replace("5392 (27 %", "5393 (27 %").includes("| Worst, SIDWave emulator, music only | 5392"));
+  assert.ok(!pulseReadme.replace("5392 (27 %", "5393 (27 %").includes("| Worst, SIDSource emulator, music only | 5392"));
 });
 
 knowledgeTest(["GDEV-695"], "the effect voices and the song tempi named in the Pulse Guard README are those of the score", () => {

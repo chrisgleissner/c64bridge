@@ -963,7 +963,7 @@ test("c64_sound recording and analysis advertise and dispatch on every microphon
     for (const platform of ["c64u", "u2", "vice"]) {
       const calls = [];
       const analysis = {
-        sidwave: 1,
+        sidsource: 1,
         analysis: { source: platform === "c64u" ? "ultimate-stream" : "microphone", durationSeconds: 0.5, voices: [], global_metrics: { average_rms: 0.1, max_rms: 0.1 } },
       };
       const ctx = {
@@ -972,7 +972,7 @@ test("c64_sound recording and analysis advertise and dispatch on every microphon
       };
       const result = await toolRegistry.invoke("c64_sound", { op, durationSeconds: 0.5, ...(op === "analyze" ? { request: "check the music" } : {}) }, ctx);
       assert.equal(result.isError, undefined);
-      assert.deepEqual(calls, [{ durationSeconds: 0.5, expectedSidwave: undefined }]);
+      assert.deepEqual(calls, [{ durationSeconds: 0.5, expectedSidSource: undefined }]);
       const reported = op === "record_analyze" ? JSON.parse(result.content[0].text).analysis : result.metadata.analysis.analysis;
       assert.equal(reported.source, analysis.analysis.source);
     }

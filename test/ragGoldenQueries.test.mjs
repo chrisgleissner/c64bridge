@@ -55,9 +55,9 @@ const GOLDEN = [
   ["docs", "save a BASIC program as a PRG file on the host", [TOOL, "c64://skills/basic-program"]],
   ["docs", "cartridge variables in ROM do not change, test hook in a cartridge", ["c64://gamedev/test-hook", TOOL]],
   ["docs", "create a relative file with records", ["c64://drive/spec"]],
-  ["docs", "Pressure Glass SIDWAVE acid line resonance accents", ["c64://sound/examples/acid_line"]],
-  ["docs", "An Atlas of Wind 24 voice SIDWAVE orchestra unison strings", ["c64://sound/examples/ultisid_orchestra"]],
-  ["docs", "Gilt Footsteps waltz three independent voices 3/4", ["c64://sound/examples/chamber_waltz"]],
+  ["docs", "Pressure Glass SIDSOURCE acid line resonance accents", ["c64://sound/examples/acid_line"]],
+  ["docs", "An Atlas of Wind 24 voice SIDSOURCE orchestra unison strings", ["c64://sound/examples/ultisid_orchestra"]],
+  ["docs", "Clockwork Waltz chamber dance trio 3/4", ["c64://sound/examples/chamber_waltz"]],
   // asm scope
   ["asm", "sprite multiplexer", [T]],
   ["asm", "scroll screen left one column", [T]],

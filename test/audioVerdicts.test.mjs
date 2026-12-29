@@ -4,7 +4,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { analyzePcmForTest } from "../src/audio/record_and_analyze_audio.js";
 import { createLogger } from "./meta/helpers.mjs";
 
-const SCORE = `sidwave: 1.7
+const SCORE = `sidsource: 1.7
 title: Verdict Test
 mode: PAL
 tempo: 120
@@ -56,7 +56,7 @@ for (const verifySilenceAfter of [false, true]) {
     const client = playbackClient("c64u", silentAnalysis);
     client.runPrg = async () => { playing = true; return { success: true }; };
     client.sidSilenceAll = async () => { silenceCalls++; playing = false; return { success: true }; };
-    const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidwave: SCORE, verifySilenceBefore: false, verifySilenceAfter, waitBeforeCaptureMs: 0 }, context("c64u", client));
+    const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidsource: SCORE, verifySilenceBefore: false, verifySilenceAfter, waitBeforeCaptureMs: 0 }, context("c64u", client));
     assert.equal(result.isError, true, JSON.stringify(result));
     assert.equal(JSON.stringify(result).includes('"audible":false'), true, JSON.stringify(result));
     assert.equal(silenceCalls, 1);
@@ -67,7 +67,7 @@ for (const verifySilenceAfter of [false, true]) {
 test("pipeline preserves the no-audio error when playback cleanup fails", async () => {
   const client = playbackClient("c64u", silentAnalysis);
   client.sidSilenceAll = async () => ({ success: false, details: { error: "offline" } });
-  const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidwave: SCORE, verifySilenceBefore: false, waitBeforeCaptureMs: 0 }, context("c64u", client));
+  const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidsource: SCORE, verifySilenceBefore: false, waitBeforeCaptureMs: 0 }, context("c64u", client));
   assert.equal(result.isError, true);
   assert.match(result.structuredContent.data.message, /No audio was detected/);
   assert.equal(result.metadata.error.details.audible, false);
@@ -85,7 +85,7 @@ for (const op of ["pipeline", "play_preset"]) {
     });
     const ctx = { ...context("c64u", client), signal: controller.signal };
     const args = op === "pipeline"
-      ? { op, sidwave: SCORE, verifySilenceBefore: false, verifySilenceAfter: false, waitBeforeCaptureMs: 0 }
+      ? { op, sidsource: SCORE, verifySilenceBefore: false, verifySilenceAfter: false, waitBeforeCaptureMs: 0 }
       : { op, verify: true, waitBeforeCaptureMs: 0 };
     const result = await toolRegistry.invoke("c64_sound", args, ctx);
     assert.equal(result.isError, undefined, JSON.stringify(result));
@@ -115,7 +115,7 @@ test("HARD06 SOUND-4 pipeline without an audio capture backend plays and says th
   delete client.recordAndAnalyzeAudio;
   let played = 0;
   client.runPrg = async () => { played += 1; return { success: true }; };
-  const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidwave: SCORE, waitBeforeCaptureMs: 0 }, context("vice", client));
+  const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidsource: SCORE, waitBeforeCaptureMs: 0 }, context("vice", client));
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
   assert.equal(played, 1);
   const data = result.structuredContent.data;
@@ -131,7 +131,7 @@ test("HARD06 SOUND-15 play_preset and pipeline do not record audio unless asked"
   assert.equal(preset.isError, undefined, JSON.stringify(preset.content));
   assert.equal(captures, 0);
   assert.equal(preset.structuredContent.data.verificationEnabled, false);
-  const pipeline = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidwave: SCORE, waitBeforeCaptureMs: 0 }, context("c64u", client));
+  const pipeline = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidsource: SCORE, waitBeforeCaptureMs: 0 }, context("c64u", client));
   assert.equal(pipeline.isError, undefined, JSON.stringify(pipeline.content));
   assert.equal(captures, 1, "only the analysis capture, no silence checks");
 });
@@ -139,7 +139,7 @@ test("HARD06 SOUND-15 play_preset and pipeline do not record audio unless asked"
 test("play_preset plays the nine-SID wall_of_sid on VICE without configure", async () => {
   const played = [];
   const client = playbackClient("vice", silentAnalysis);
-  client.playSidwave = async (doc, _compiled, options) => { played.push([doc.sids.length, options.configure]); return { success: true }; };
+  client.playSidSource = async (doc, _compiled, options) => { played.push([doc.sids.length, options.configure]); return { success: true }; };
   const result = await toolRegistry.invoke("c64_sound", { op: "play_preset", preset: "wall_of_sid", platforms: ["vice"] }, context("vice", client));
   assert.equal(result.isError, undefined, JSON.stringify(result));
   assert.deepEqual(played.map(([sids]) => sids), [9]);

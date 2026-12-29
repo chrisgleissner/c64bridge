@@ -19,7 +19,7 @@ export const EXPECTED = Object.freeze({
   full: Object.freeze({ width: 1920, height: 1080 }),
   short: Object.freeze({ width: 1080, height: 1920, frames: 2990 }),
 });
-export const SHOT_FRAMES = Object.freeze({ lists: 300, hello: 400, bugfix: 400, card: 900, game: 4300, debug: 202, midi: 1, preset: 1, sidwave: 3, tour: 3, "audio-render": 0 });
+export const SHOT_FRAMES = Object.freeze({ lists: 300, hello: 400, bugfix: 400, card: 900, game: 4300, debug: 202, midi: 1, preset: 1, sidsource: 3, tour: 3, "audio-render": 0 });
 export const GAME_STATES = Object.freeze(["title", "play", "warn", "boss", "bossDies"]);
 const EXPECTED_ERRORS = ["bugfix call 2"];
 
@@ -463,7 +463,7 @@ export function filesBelow(directory) {
 }
 
 // 13. ROMs.
-/** recorded: { "basic.rom": sha256, ... } from preflight; pinned: the same from Dockerfile.sidwave-render. */
+/** recorded: { "basic.rom": sha256, ... } from preflight; pinned: the same from Dockerfile.sidsource-render. */
 export function checkRoms(recorded, pinned, shots) {
   const failures = Object.keys(pinned).filter((file) => recorded?.[file] !== pinned[file]).map((file) => `${file} does not have the pinned SHA-256`);
   for (const [name, shot] of Object.entries(shots)) {

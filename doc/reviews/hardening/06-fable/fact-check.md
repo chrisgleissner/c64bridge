@@ -125,7 +125,7 @@ Partly verified: vice-binary-monitor-spec (RESET values 0x08-0x0b, CPU_HISTORY l
 (BASIC stub bytes correct), gamedev/index, SKILL.md files (few C64 facts).
 
 Not checked: Ultimate measurement tables, character-set.csv, context/chat.md, context/fast-paths.md.
-gamedev/references, sidwave.md (C64 facts) and the printer documents: Part D (D6-D8).
+gamedev/references, sidsource.md (C64 facts) and the printer documents: Part D (D6-D8).
 
 Unresolved: GOSUB nesting depth (basic-pitfalls:159 "~50"; ROM arithmetic suggests about 35, not run);
 "empty lines stored as $20" (basic-spec:41).
@@ -308,13 +308,13 @@ Licences read with `gh api repos/<owner>/<repo>` (SPDX field) and the repositori
 | codebase64.net page ids | UNVERIFIED, marked | - | codebase64.net no connection; codebase64.org 404 |
 | generationamiga article | UNVERIFIED, marked | - | no URL given |
 
-### D7 - data/sound/sidwave.md (C64 facts only; compiler behaviour is code, not checked here)
+### D7 - data/sound/sidsource.md (C64 facts only; compiler behaviour is code, not checked here)
 
 Calculations in `verify/` notes: PAL 985248 Hz, NTSC 1022727 Hz as in A1b.
 
 | Item | file:line | Verdict | Corrected wording | Source |
 |---|---|---|---|---|
-| PAL 985248 Hz, 50.12 (50.1245) frames/s; NTSC 1022727 Hz, 59.83 (59.8262) | sidwave.md:98,106 | CONFIRMED | - | Bauer 3.4 table (63 x 312, 65 x 263) and clock as A1b: 985248/19656 = 50.1245, 1022727/17095 = 59.8261 |
+| PAL 985248 Hz, 50.12 (50.1245) frames/s; NTSC 1022727 Hz, 59.83 (59.8262) | sidsource.md:98,106 | CONFIRMED | - | Bauer 3.4 table (63 x 312, 65 x 263) and clock as A1b: 985248/19656 = 50.1245, 1022727/17095 = 59.8261 |
 | B7 exceeds the 16-bit register on PAL; highest PAL note A#7 | :134 | CONFIRMED | - | f x 2^24 / clock (Mapping $D400): B7 PAL 67280 > 65535, NTSC 64815; A#7 PAL 63504 |
 | Vibrato limits A#7 PAL 0.54, B7 NTSC 0.19 semitones | :140 | CONFIRMED | - | 12 log2(65535/63504) = 0.545; 12 log2(65535/64815) = 0.191 |
 | Frequency resolution "about 3 cents in the lowest octave" | :140 | IMPRECISE, fixed | about 6 cents at C0, 3 cents at C1 (PAL) | 1200 log2((r+1)/r): C0 r = 278.4 gives 6.2, C1 r = 556.8 gives 3.1 |
@@ -410,7 +410,7 @@ All measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20 (core 1.50, FPGA 1
 | A write to the timer high byte while the timer is stopped also loads the latch into the counter; while it runs only the latch changes | data/io/cia-spec.md | CONFIRMED | MOS 6526 datasheet (6502.org recreated copy), Interval Timers: "The timer latch is loaded into the timer on any timer underflow, on a force load or following a write to the high byte of the prescaler while the timer is stopped. If the timer is running, a write to the high byte will load the timer latch, but not reload the counter." |
 | `claude mcp add` sets environment variables with `-e`/`--env KEY=value` before `--` | README.md | CONFIRMED | `claude mcp add --help`, Claude Code 2.1.329 |
 | Beyond 480 bit image columns: MPS-801 prints the line once more than 480 dots are used; the Ultimate emulation discards dots past pixel 1920 and does not wrap | data/printer/printer-commodore-bitmap.md | CONFIRMED | MPS-801 manual section 6; 1541ultimate@700c7f2fa:software/io/printer/mps_printer.cc:945, mps_printer_cbm.cc:133, mps_printer.h:50 |
-| SIDWAVE hard restart: gate off and AD=SR=0 two frames before each note; release 0 empties the envelope in 6 ms; rate 0 avoids the ADSR delay bug (rate counter wrap at 32768) | data/sound/sidwave.md | CONFIRMED | src/sidwaveCompiler.ts c_hr and SIDWAVE_HARD_RESTART_FRAMES; Mapping the Commodore 64 $D406; reSID envelope.h/envelope.cc (VICE 3.10 src/resid), ENV3-sampled on a MOS SID |
+| SIDSOURCE hard restart: gate off and AD=SR=0 two frames before each note; release 0 empties the envelope in 6 ms; rate 0 avoids the ADSR delay bug (rate counter wrap at 32768) | data/sound/sidsource.md | CONFIRMED | src/sidsourceCompiler.ts c_hr and SIDSOURCE_HARD_RESTART_FRAMES; Mapping the Commodore 64 $D406; reSID envelope.h/envelope.cc (VICE 3.10 src/resid), ENV3-sampled on a MOS SID |
 | Duration in seconds of the FOR-loop note timings | data/sound/sid-programming-best-practices.md | SUPERSEDED by the O-1 row (CONFIRMED by measurement) | the "Not verified" entry was removed |
 | O-1 (data/sound/sid-programming-best-practices.md): duration of an empty `FOR I=1 TO n:NEXT I` iteration at 1 MHz | data/sound/sid-programming-best-practices.md | CONFIRMED, measured value written in the note-duration bullet and the timing section; removed from Not verified | Measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20 (`~/.c64bridge/h6/hw/results.md` Session 3, O-1): 1.36 to 1.37 ms per iteration with `NEXT I`; 1.07 ms with `NEXT`; T1/T2 = 6.0, T1/T3 = 11.2. The request expected T4 slightly below T1; T4 was 22 % below T1. |
 

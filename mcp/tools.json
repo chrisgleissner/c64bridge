@@ -190,7 +190,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files and presets, and runs verification captures.",
-      "description": "Play music and sound effects; control, record and check the SID. Scores: c64_sidwave. op:\n- play(sidwave?, inputPath?, ...): Host file: SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- note_on(...): note such as C#5; waveform pulse, saw, tri or noise.\n- play_sid_file, play_mod_file(path, ...) [c64u, u2]: On the Ultimate.\n- generate(...): Compose and play; style chiptune, ambient or funk.\n- compile_play(sidwave?, ...): Play a score.\n- play_preset(preset?, ...): Built-in tune.\n- analyze(wavPath?, ...): Check the sound of the SID or a host WAV.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, includeScore?, ...): Play a game sound effect.\n- convert_sample(inputPath, outputDir, name, ...): WAV to sampler PCM.\n- capture_samples(...) [c64u]; set_volume(volume, ...); reset(...); note_off(voice); silence_all(...); pipeline(...); record_analyze(durationSeconds, ...)",
+      "description": "Play music and sound effects; control, record and check the SID. Scores: c64_sidsource. op:\n- play(sidsource?, inputPath?, ...): Host file: SIDSource, SID, MIDI, MOD, tracker, notation, PRG.\n- note_on(...): note such as C#5; waveform pulse, saw, tri or noise.\n- play_sid_file, play_mod_file(path, ...) [c64u, u2]: On the Ultimate.\n- generate(...): Compose and play; style chiptune, ambient or funk.\n- compile_play(sidsource?, ...): Play a score.\n- play_preset(preset?, ...): Built-in tune.\n- analyze(wavPath?, ...): Check the sound of the SID or a host WAV.\n- audition_sfx(sfxPreset?, sidsource?, inputPath?, includeScore?, ...): Play a game sound effect.\n- convert_sample(inputPath, outputDir, name, ...): WAV to sampler PCM.\n- capture_samples(...) [c64u]; set_volume(volume, ...); reset(...); note_off(voice); silence_all(...); pipeline(...); record_analyze(durationSeconds, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -279,9 +279,9 @@
       }
     },
     {
-      "name": "c64_sidwave",
+      "name": "c64_sidsource",
       "title": "Composes, validates, converts, compiles, renders and analyses music on the host.",
-      "description": "Compose, edit, convert, check and compile music on the host: SIDWave scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidwave or inputPath. op:\n- render(action?, voice?, outputPath?, outputDir?, SCORE, ...): WAV; action mix, stems, solo or mute (voice).\n- convert(to?, outputPath?, SCORE, ...): to such as sid, midi.\n- compile(output?, outputPath?, outputDir?, origin?, SCORE, ...): PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.\n- transform(action, outputPath?, semitones?, bpm?, factor?, SCORE, ...): transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.\n- sid_info(inputPath, ...): Header, song lengths, STIL notes.\n- compose(outputPath?, ...): style chiptune, ambient or funk.\n- extract_instruments(...); formats(...); inspect(SCORE, ...); validate(SCORE); lint(SCORE, ...); format(outputPath?, SCORE, ...); retarget(...); reconstruct(inputPath, ...); analyze_music(SCORE, ...); compare(comparePath, ...); sid_edit(inputPath, action, ...); preserve(inputPath, ...); complete(action, ...); sample_render(...)",
+      "description": "Compose, edit, convert, check and compile music on the host: SIDSource scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidsource or inputPath. op:\n- render(action?, voice?, outputPath?, outputDir?, SCORE, ...): WAV; action mix, stems, solo or mute (voice).\n- convert(to?, outputPath?, SCORE, ...): to such as sid, midi.\n- compile(output?, outputPath?, outputDir?, origin?, SCORE, ...): PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.\n- transform(action, outputPath?, semitones?, bpm?, factor?, SCORE, ...): transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.\n- sid_info(inputPath, ...): Header, song lengths, STIL notes.\n- compose(outputPath?, ...): style chiptune, ambient or funk.\n- extract_instruments(...); formats(...); inspect(SCORE, ...); validate(SCORE); lint(SCORE, ...); format(outputPath?, SCORE, ...); retarget(...); reconstruct(inputPath, ...); analyze_music(SCORE, ...); compare(comparePath, ...); sid_edit(inputPath, action, ...); preserve(inputPath, ...); complete(action, ...); sample_render(...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -350,7 +350,7 @@
           "complete": "write",
           "sample_render": "write"
         },
-        "anthropic/searchHint": "C64 compose music score, convert midi mod tracker to sid, sidwave, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length"
+        "anthropic/searchHint": "C64 compose music score, convert midi mod tracker to sid, sidsource, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length"
       }
     },
     {

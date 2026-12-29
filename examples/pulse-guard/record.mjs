@@ -13,7 +13,7 @@ import path from "node:path";
 import { buildGame } from "./build.mjs";
 import { ffmpeg, measure, normaliseFilter, onset, readWav, writeWav } from "./lib/audio.mjs";
 import { playSession } from "./lib/session.mjs";
-import { outputDir as root } from "./lib/sidwave.mjs";
+import { outputDir as root } from "./lib/sidsource.mjs";
 import { FPS } from "./lib/vice.mjs";
 
 const out = path.join(root, "video");

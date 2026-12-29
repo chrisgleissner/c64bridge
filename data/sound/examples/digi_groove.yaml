@@ -1,15 +1,7 @@
-# Electro funk with samples | 107.41 BPM | F minor (last chorus G minor) | 2 SIDs
-# Techniques: Swing 0.58; SID 2 carries only CIA2 volume-register digis at 4 kHz (synthesised kick, snare, clap, two toms, seven chord hits at fixed pitches, and five formant syllables), so the sample writes to $D418 never touch the pitched voices on SID 1; the digi voice is monophonic, so kick, snare and syllables are composed as one line. On SID 1 a saw slap bass with ghost and pop variants owns the resonant low-pass and switches to a band-pass solo voice in the break; voice 2 interleaves noise hats with clav chord chops (10 % pulse opening in 5 frames, one frame per tone) and two-frame warble triads in the last chorus; voice 3 is a glide lead (portamento 4, scoops, staccato, fall-offs, lower mordents) that hands the chorus to a saw+pulse horn and the last chorus to a breathy whistle.
-# Learn: Lead and samples trade phrases: the lead's call (C gliding up to Eb, two staccato Fs, a fall back to C) leaves six sixteenths, and the vocal syllables answer in them. Because the digi voice is monophonic, every syllable replaces a drum hit, which is why the answers sit where the snare is not needed.
-# Form (bar = 2.23 s): intro 1-4 (0:00), syllables and clap alone, SID hats from bar 3 | groove 5-12 (0:09) | verse 13-28 (0:27), lead call and vocal answer, harmonic rhythm doubling from bar 21 | pre 29-32 (1:03), rising glide sequence over a snare roll | chorus 33-40 (1:12), Db Eb Fm Ab/Eb with sampled chord hits | break 41-48 (1:29), band-pass bass solo and tom fills, half a bar of silence at bar 44, bar 48 the samples alone | verse 49-56 (1:47), last bar D7#9 | chorus in G minor 57-64 (2:05), warble triads | outro 65-72 (2:23), the vocal riff alone from bar 69, final hit, 2:41.
-# Harmony: verse Fm9 | Bb13 | Dbmaj7 | C7#9 (twice), then Abmaj7 | Gm7b5 C7#9 | Fm9 Eb/G | Abmaj7 Bbm7 | Dbmaj7 | Gm7b5 C7 | Fm9 Fm9/Eb | Db7 C7#9; pre Bbm9 | C7sus4 | Bbm9/Ab | Ab13 with the bass walking Ab A Bb B C into Db; chorus Db | Eb | Fm | Ab/Eb | Db | Eb | Fm Eb/G | Abmaj7 C7#9; the last chorus is a whole tone higher, prepared by D7#9.
-# Motif: lead 5 (e) gliding up to b7 (q), 1 1 (s s, staccato), falling back to 5 (e), six sixteenths of rest (C5 /Eb5 F5 F5 C5); bass F1 (e), rest, F2 ghost, Ab1 A1 Bb1 chromatic (s s s) into C2 (e).
-# Development: the motif is sequenced on Ab and Db in the verse, augmented in bar 27, its glide rising through the pre, and inverted (glide down a third, two staccato steps) in chorus bar 7.
-# Hook: the vocal riff ka . te . ri ri . bo . . du opens the piece with the clap (bars 1-2) and returns alone in the outro.
-# Phrases: verse calls are two bars; bars 21-27 are one seven-bar lead phrase closed by a one-bar pickup run; the break's bass solo is three and a half bars.
-# Signature: bar 48, all SID voices stop and the samples speak the five-syllable rhythm ka . te ri . . bo . . du.
-# Surprise: bar 44, the band stops after two beats (half a bar of silence); bar 57, the key lifts a whole tone.
-sidwave: 1.7
+# Paper Circuit: electro funk with samples.
+# F minor, last chorus in G minor, 107.41 BPM.
+# Look at the second SID, which plays only CIA2 volume samples.
+sidsource: 1.8
 title: "Paper Circuit"
 tempo: 107.41
 mode: "PAL"

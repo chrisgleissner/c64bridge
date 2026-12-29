@@ -93,7 +93,7 @@ from the reading time. Beats of one slot replace each other, also in `overlay`: 
 | `voice-scopes`, `play-card`, `screen-note`, `score-diff` | scope, panel, tech | `mark`, `skip`; `view` |
 | `conversion`, `conversion-legend`, `format-losses`, `round-trip`, `roundtrip-card`, `roundtrip-losses` | overlay, panel, tech | scene frames of the emphases; layout `convert` |
 
-All music components read shot `sidwave` through `facts.sidwave` and `facts.formats`. A component with `undimmed: true`
+All music components read shot `sidsource` through `facts.sidsource` and `facts.formats`. A component with `undimmed: true`
 is never dimmed.
 
 The indicator is drawn by `app.js` in every full scene of chapters 1-6 except the cards; its names are the card titles

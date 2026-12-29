@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
-const sidwave = `sidwave: 1.7
+const sidsource = `sidsource: 1.7
 title: Capture Test
 mode: PAL
 tempo: 120
@@ -21,7 +21,7 @@ for (const backend of ["vice", "u2"]) {
     ["analyze", { durationSeconds: 0.5 }],
     ["silence_all", { verify: true }],
     ["play_preset", { verify: true, waitBeforeCaptureMs: 0 }],
-    ["pipeline", { sidwave, waitBeforeCaptureMs: 0 }],
+    ["pipeline", { sidsource, waitBeforeCaptureMs: 0 }],
   ]) {
     test(`HIL F2 ${op} on ${backend} attempts the microphone and reports when it is unavailable`, async () => {
       const calls = [];

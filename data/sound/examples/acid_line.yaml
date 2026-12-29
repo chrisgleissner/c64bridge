@@ -1,39 +1,7 @@
-# Acid | 125.31 BPM | A Phrygian, pedal moves to D Aeolian and back | 1 SID
-# Techniques: Three acid voicings of one saw line (plain, accent with a higher and longer filter envelope, slide
-#   start whose envelope runs on through the slurred glide) plus band-pass and scream variants, all on the filter
-#   owner; a 16-step line that rotates one sixteenth every four bars with one note substituted each time; a
-#   3-sixteenth cell against 4/4 under resonance 15 and an 8-bar cutoff climb; a 12-step pulse line on voice 3
-#   against the 16-step line through the same filter; one-frame chord stabs (m7, maj7, m7b5, 7sus4, dom7) that
-#   move from the filtered voice 3 to the dry drum voice; a kick tuned to A with a TEST restart, closed, open and
-#   accent hats, 32nd hat rolls on soft re-gates; play-once ending that removes one note per bar.
-# Learn: Nothing is added for its own sake: the line mutates by rotation, the filter type, resonance and section
-#   cutoff ramps carry the form, the 3:4 cell breaks the groove, and the 12:16 pair rebuilds it on a new pedal.
-# Form (bar = 1.915 s):
-#   Intro     1-8   0:00-0:15  kick and the motif through a band-pass (bars 1-4), then a closed low-pass
-#                              (the filter type changes) with off-beat open hats (bars 5-8)
-#   Line      9-20  0:15-0:38  low-pass opens; accents move every 4 bars (steps 3/10/16, 1/6/13, 4/9/12/16);
-#                              stabs on v3 through the acid filter: Am7 Gm7 Bbmaj7
-#   Mutation 21-36  0:38-1:09  line rotated one 16th every 4 bars, one note substituted each time (F2, G1,
-#                              Bb2, C3); bars 21-24 without stabs, then Dm7 Fmaj7 Em7b5 G7sus4 C7sus4;
-#                              harmonic rhythm doubles in bar 36
-#   Break    37-44  1:09-1:24  no kick; the line shrinks to the cell A1 A2! Bb1 (3 sixteenths against 4/4),
-#                              resonance 15, cutoff rising for 8 bars; bars 37-38 the cell alone
-#   Surprise    44  1:22       the cell and a ghost-snare roll stop dead on beat 4: one beat of silence
-#   Drop     45-60  1:24-1:55  pedal moves to D (Aeolian); v3 second line in 12 steps against 16; stabs
-#                              move to the dry drum voice: Dm7 Bbmaj7 C7sus4, E7 (G#) turns back to A
-#   Peak     61-68  1:55-2:10  climax: back on A, both lines in octaves, filter wide open, 32nd hat rolls;
-#                              the single Eb (bar 68) is the only note outside the mode
-#   Outro    69-80  2:10-2:33  one line note removed per bar, hats and stabs thin out, bar 79 the kick
-#                              alone, bar 80 one final hit (kick, accent A1, Am7)
-# Motif (16 steps, scale degrees of A Phrygian, 1 = A1, 8 = A2): 1 1 8! 1 | - b3 (1 b2) 1 | b7! 1 1 (5 4) | - 8!
-#   characteristic interval: the octave accent against the b2 slide.
-# Signature: bars 37-44, the 3:4 cell under the climbing resonant filter (cutoff offset -70 to +700), the
-#   silent beat, then two interlocked lines (12 against 16) on the new pedal.
-# Harmony: pedal A with Bb and G neighbours; chords Am7 Gm7 Bbmaj7 Dm7 Fmaj7 Em7b5 G7sus4 C7sus4; Drop on D
-#   (Dm7 Bbmaj7 C7sus4) with E7 as the outside dominant back to A; one Eb in the Peak.
-# Accepted lint: HR-GAP where the kick and an unslurred line note restart together on four beats in a row; the
-#   two-frame gap before each kick is the pump of the style, and the next attack follows at once.
-sidwave: 1.7
+# Pressure Glass: a hard, restless acid line.
+# A Phrygian with a move to D Aeolian, 125.31 BPM.
+# Look at pattern "cell" (bars 37-44): three sixteenths repeated against 4/4.
+sidsource: 1.8
 title: "Pressure Glass"
 tempo: 125.31
 mode: "PAL"
@@ -376,3 +344,6 @@ sections:
 timeline: ["intro", "intro2", "line", "mutA", "mutB", "break", "gap", "drop1", "drop2", "peak", "outro", "alone", "final"]
 accent: 3
 end: {hold_beats: 2, release: true}
+
+# Accepted lint: HR-GAP where the kick and an unslurred line note restart together on four beats in a row; the
+#   two-frame gap before each kick is the pump of the style, and the next attack follows at once.

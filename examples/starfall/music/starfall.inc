@@ -1,4 +1,4 @@
-; Starfall - SIDWave game include (acme)
+; Starfall - SIDSource game include (acme)
 ; player $1900-$2990
 ; variables $2991-$2B0A (written at run time, no bytes here; keep this memory free)
 ; data: part of the player block
@@ -12,19 +12,19 @@
 ; $01: saved on entry and restored on return; set to $36 (I/O and KERNAL visible, BASIC ROM off) while the routine runs
 ; cycles per play call: worst 2258 (measured), upper bound 3595 (estimated)
 ; this include moves the program counter; set it again before any code or data that follows
-sidwave_init = $1900
-sidwave_play = $1903
-sidwave_stop = $1906
-sidwave_sfx = $1909
-sidwave_ram = $2991
-sidwave_ram_end = $2B0B
-sidwave_zp_ptr = $FB
-sidwave_zp_sid_io = $FD
-sidwave_play_calls_per_frame = $01
-sidwave_effects = $03
-sidwave_fx_zap = $00
-sidwave_fx_boom = $01
-sidwave_fx_lose = $02
+sidsource_init = $1900
+sidsource_play = $1903
+sidsource_stop = $1906
+sidsource_sfx = $1909
+sidsource_ram = $2991
+sidsource_ram_end = $2B0B
+sidsource_zp_ptr = $FB
+sidsource_zp_sid_io = $FD
+sidsource_play_calls_per_frame = $01
+sidsource_effects = $03
+sidsource_fx_zap = $00
+sidsource_fx_boom = $01
+sidsource_fx_lose = $02
 * = $1900
 !byte $4C, $0C, $19, $4C, $BC, $19, $4C, $8A, $1D, $4C, $A2, $1D, $E0, $FF, $D0, $0A
 !byte $AD, $A6, $02, $29, $01, $49, $01, $4C, $1F, $19, $8A, $F0, $02, $A9, $01, $8D

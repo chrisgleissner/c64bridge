@@ -1,41 +1,7 @@
-# Action game theme "Neon Run" | 136.70 BPM, speed 2 | D minor, lifted to E minor | 4/4 | 8580 | 1 SID
-# Techniques: Bass, kick and snare share voice 1 under its filter; each drum has a one-step filter table (kick low-pass, snare and ghost high-pass, low snare band-pass). The bass filter is closed in the intro and opens over the form; a resonant gliding wah bass drives the drum break. Voice 2 plays explicit looping chord wavetables at 1 frame per tone (A), 2 frames (B) and 3 frames (solo), voiced so the top tone moves by step, plus hats, toms, a plucked answer voice and a counter-line. Voice 3 plays a pulse lead whose top note blooms into its own chord, ornaments as instruments (grace, mordents, trill), bends, scoops, and a hard-sync solo whose source oscillator (voice 2) is driven silently.
-# Learn: The motif is three 16th pickups, a dotted figure that falls by step and a leap of a fifth held across the bar line; it is sequenced a third lower, inverted in B, traded between lead and arp voice, sung over a descending lament bass, and returns a whole step higher after the drum break.
-#
-# Form (PAL 50.12 Hz, 22 frames per beat, 1.756 s per bar, 88 bars, 2:35):
-#   Intro   1-8   0:00  bass riff and drums under a closed filter; hats, then a plucked teaser of the motif head (bars 2-3)
-#   A       9-24  0:14  theme 8 + 8 in D minor; the second ending turns to F and elides into B (its Bb5 resolves on
-#                       the A5 that opens the first B call); 1-frame chord arps
-#   B      25-40  0:42  F major, half-time drums; lead and arp voice trade two-beat calls (inverted motif), roles swap
-#                       in the second half (grouped 3 + 3 + 2 bars); bVI (Ab) blooms
-#   Solo   41-56  1:10  lament bass D C# C B Bb A (two beats each, a diminished chord on B), four 4-bar cycles:
-#                       lyrical lead over 3-frame broken chords | hard-sync solo alone | 16th runs | sync climb
-#   Break  57-64  1:38  drum solo: bar 57 is voice 1 alone, then wah bass glides and toms in all three voices build
-#                       from -34 to -26 dB; bar 64 is a B7 stab, a silence (the surprise) and the pickup in the new key
-#   A'     65-72  1:52  E minor (a whole step up), counter-line in the arp voice; climax bar 69: D6 bloom over Em7,
-#                       the loudest bar, 77 % of the length
-#   A'b    73-80  2:06  one volume step lower, 1-frame arps again, the bloom a tone lower (C6)
-#   Coda   81-88  2:20  stop-time unison riff answered by drum fills, the motif, an octave fall (bar 86), C D and one
-#                       cut E
-# Motif (D minor, scale degrees, 16ths): 5 b7 1 | b3 (dotted 8th) 2 (16th) 1 (8th) 5' (and of 2, tied over the bar)
-#   | 5' falls to 4' by a 4-frame bend, b3 2 (16ths), 1 (dotted quarter, late vibrato). Characteristic interval: the
-#   rising fifth D5-A5 held across the bar line, then the Phrygian Eb against the E natural of the first bar.
-# Harmony: A  Dm | Eb/D | C Bb | A7sus A7 | Dm | F/C | Bbmaj7 | Gm6 A7 | ... | Dm7 | F/C | Bbmaj7 Bbm6 | Gm6 C7 (to F).
-#   B  F | C/E | Dm | Bb C | Ab | Bb | C | A7, second pass with Dm7, Bbmaj7, Csus4 and A7b9.
-#   Solo Dm A/C# | F/C Bdim7 | Gm/Bb A7sus | A7 A7b9. Break B7. A' as A, a whole step up. Coda Em riff, C D Em.
-# Instruments (frames): kick (noise 1, pulse A3 sliding to D2 in 4, tri 2, gate off, TEST restart); short kick;
-#   snare and low snare (tri, noise, pulse, noise); ghost; closed, open and accent hats; four toms (noise frame, then
-#   a stepped falling triangle); bass (pulse, +12 click, 50 % to 15 % duty in 16 frames, low-pass 1.6 kHz to 350 Hz
-#   in 10 frames at resonance 11); B bass (saw, filter that opens then closes); break bass (resonant low-pass wah,
-#   glides); lead (+12 click, 6 % duty opening to 40 % in 20 frames, then slow breathing; vibrato 0.35 st at 6.2 Hz
-#   after 12 frames, fading in over 14); fall (noise click, for bends); sing (noise click, vibrato 0.5 st at
-#   5.6 Hz after 18 frames, fading in over 30); grace, two mordents, trill; five bloom leads (the note becomes its chord after 18 frames, voiced below it);
-#   hard-sync solo; pluck (vibrato 0.25 st at 7 Hz); counter-line; stab; 23 chord arps at 1, 2 and 3 frames.
-# Signature: the blooms at the top of the phrases (bars 9, 13, 14-15, 21, 29, 37, 65, 69, 77, 85), and the lift out
-#   of the break (bar 64: B7 stab, silence, pickup; bar 65 in E minor).
-# Accepted lint: LEVEL-NOOP for the hats and toms (sustain 0) under the arp voice's level 11; their loudness is set
-#   by decay.
-sidwave: 1.7
+# Neon Run: a driving theme for an action game.
+# D minor, lifted to E minor, 136.7 BPM.
+# Look at voice 1, which plays bass, kick and snare through one filter.
+sidsource: 1.8
 title: "Neon Run"
 tempo: 136.7
 mode: "PAL"
@@ -135,7 +101,7 @@ instruments:
     wavetable: [{wave: "pulse", note: "+12"}, {wave: "pulse"}]
     pulsetable: {loop: 2, steps: [{set: 246}, {add: 70, frames: 20}, {add: -14, frames: 50}, {add: 14, frames: 50}]}
     vibrato: {depth: 0.35, rate: 6.2, delay: 12, fade: 14}
-  # Falls and bends need a wavetable without pitch steps; the click is a noise frame instead.
+  # For falls and bends: the click is a noise frame, not a pitch step.
   fall:
     waveform: "pulse"
     adsr: [0, 5, 10, 5]
@@ -542,3 +508,6 @@ sections:
     layers: {v1: "coda", v2: "coda", v3: "coda"}
 timeline: ["intro", "a", "b", "solo", "break", "a2", "a2b", "coda"]
 end: {hold_beats: 0, release: true}
+
+# Accepted lint: LEVEL-NOOP for the hats and toms (sustain 0) under the arp voice's level 11; their loudness is set
+#   by decay.

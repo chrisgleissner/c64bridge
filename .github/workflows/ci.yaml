@@ -93,12 +93,12 @@ jobs:
       ref: ${{ github.sha }}
     secrets: inherit
 
-  sidwave-render:
-    name: Render SIDWAVE sample assets
+  sidsource-render:
+    name: Render SIDSOURCE sample assets
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/render-sidwave-examples.yaml
+    uses: ./.github/workflows/render-sidsource-examples.yaml
     with:
       ref: ${{ github.sha }}
 

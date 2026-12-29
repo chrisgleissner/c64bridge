@@ -96,7 +96,7 @@ embeddings), then `npm run test -- --platform=c64u --target=mock`, `npm run test
 6. Knowledge gaps, each fact sourced as in `fact-check.md`: cc65, Oscar64 and llvm-mos specifics
    (zero page use, calling convention, linker configuration, startup), stable raster and open
    border recipes, bitmap and multicolour setup, 8/16-bit multiply and divide, a safe zero page
-   map. Not yet fact-checked: `data/gamedev/references.md`, `sidwave.md`, printer documents.
+   map. Not yet fact-checked: `data/gamedev/references.md`, `sidsource.md`, printer documents.
 7. `doc/hardening-behavior.md` and `AGENTS.md`: user-visible changes of round 6 (collect them from
    the commit bodies of each branch), including: a missing `C64BRIDGE_CONFIG` file is an error;
    `U2_HOST` never receives the C64U password; redirects are not followed; `play_preset` and the

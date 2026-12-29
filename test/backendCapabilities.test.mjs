@@ -12,7 +12,7 @@ import { startViceMockServer } from "../src/vice/mockServer.js";
 import { createLogger } from "./meta/helpers.mjs";
 
 const platforms = ["c64u", "u2", "vice"];
-const score = `sidwave: 1.7
+const score = `sidsource: 1.7
 title: Capability Test
 mode: PAL
 tempo: 120
@@ -106,14 +106,14 @@ for (const platform of platforms) {
     assert.deepEqual(switches, [platform, platform]);
     assert.equal(recordings.length, 1);
     assert.equal(recordings[0].durationSeconds, 1);
-    assert.ok(recordings[0].expectedSidwave.includes("voices:"));
+    assert.ok(recordings[0].expectedSidSource.includes("voices:"));
     assert.equal(result.structuredContent.data.results[0].verification.mode, "audio-analysis");
     assert.equal(result.structuredContent.data.results[0].verification.maxRms, 0.08);
   });
 
   test(`PRG analysis pipeline dispatches and verifies on ${platform}`, async () => {
     const events = [];
-    const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidwave: score, verifySilenceBefore: false, verifySilenceAfter: false, waitBeforeCaptureMs: 0, analysisDurationSeconds: 1 }, context(platform, {
+    const result = await toolRegistry.invoke("c64_sound", { op: "pipeline", sidsource: score, verifySilenceBefore: false, verifySilenceAfter: false, waitBeforeCaptureMs: 0, analysisDurationSeconds: 1 }, context(platform, {
       async runPrg(prg) { events.push("play"); assert.ok(prg.length > 100); return { success: true }; },
       async recordAndAnalyzeAudio() { events.push("analyze"); return analysis; },
       async sidSilenceAll() { return { success: true }; },
@@ -196,7 +196,7 @@ test("explicit U2 screenshot requests reject before switching or rendering any b
 for (const op of ["pipeline", "compile_play"]) {
   test(`VICE ${op} SID playback rejects before silencing, recording, or launching`, async () => {
     let effects = 0;
-    const result = await toolRegistry.invoke("c64_sound", { op, sidwave: score, output: "sid" }, context("vice", {
+    const result = await toolRegistry.invoke("c64_sound", { op, sidsource: score, output: "sid" }, context("vice", {
       async sidSilenceAll() { effects++; }, async recordAndAnalyzeAudio() { effects++; }, async sidplayAttachment() { effects++; },
     }));
     assert.equal(result.metadata.error.code, "unsupported_platform");
@@ -205,7 +205,7 @@ for (const op of ["pipeline", "compile_play"]) {
 }
 
 test("VICE can export SID files without playback", async () => {
-  const result = await toolRegistry.invoke("c64_sound", { op: "compile_play", sidwave: score, output: "sid", dryRun: true }, context("vice", {}));
+  const result = await toolRegistry.invoke("c64_sound", { op: "compile_play", sidsource: score, output: "sid", dryRun: true }, context("vice", {}));
   assert.equal(result.isError, undefined, JSON.stringify(result));
 });
 

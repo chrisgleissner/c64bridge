@@ -125,7 +125,7 @@ Clips, as frame ranges from the first frame of each state (`clipRanges` in `shot
 | 4 | `c64_memory` | `{"op":"read","address":"shot_y","length":2}` | no active shot |
 | 5 | `c64_debug` | `{"op":"create_checkpoint","address":"sfx","label":"sound effect requested"}` | checkpoint id |
 | 6 | `c64_input` | `{"op":"joystick","port":2,"controls":["fire"],"action":"press"}` | |
-| 7 | `c64_debug` | `{"op":"wait_for_state","expectedPC":"sfx","timeoutMs":5000,"pollMs":10}` | `matched: true`, register A = `sidwave_fx_shot` |
+| 7 | `c64_debug` | `{"op":"wait_for_state","expectedPC":"sfx","timeoutMs":5000,"pollMs":10}` | `matched: true`, register A = `sidsource_fx_shot` |
 | 8 | `c64_memory` | `{"op":"disassemble","address":"sfx","instructionCount":6}` | disassembly with labels |
 | 9 | `c64_memory` | `{"op":"read","address":"shot_y","length":2}` | one new shot at `py` - 14 |
 | 10 | `c64_graphics` | `{"op":"capture_frame","count":1,"includePixels":true}` | the stopped picture, mark `stopped` |
@@ -157,7 +157,7 @@ Then 18 s of recording and one capture (mark `playing`). The sound is aligned to
 Then 20 s of recording (mark `playing`). The `play_preset` enum from `tools/list` is stored in `shot.json` as
 `presets`. The architecture diagram uses this recording for its sound token.
 
-## Shot `sidwave` (the music chapter)
+## Shot `sidsource` (the music chapter)
 
 Scores: `video/shots/data/bridge_tune.yaml` (v1, lead waveform triangle) and `bridge_tune_v2.yaml` (identical except
 the lead waveform `saw`).
@@ -168,13 +168,13 @@ the lead waveform `saw`).
 | 2, 5 | `c64_sound` | `{"op":"validate","inputPath":"<v1, v2>"}` (must be valid) |
 | 3, 6 | `c64_sound` | `{"op":"lint","inputPath":"<v1, v2>"}` (no actionable findings) |
 | 4, 7 | `c64_sound` | `{"op":"compile","inputPath":"<v1, v2>","output":"prg","outputPath":"W/<name>.prg","overwrite":true}` |
-| 8 | `c64_sound` | `{"op":"play","inputPath":"video/shots/data/bridge_tune.yaml","outputDir":"video/.cache/work/sidwave"}` (mark `v1`) |
-| 9 | `c64_sound` | `{"op":"play","inputPath":"video/shots/data/bridge_tune_v2.yaml","outputDir":"video/.cache/work/sidwave"}` (mark `v2`) |
+| 8 | `c64_sound` | `{"op":"play","inputPath":"video/shots/data/bridge_tune.yaml","outputDir":"video/.cache/work/sidsource"}` (mark `v1`) |
+| 9 | `c64_sound` | `{"op":"play","inputPath":"video/shots/data/bridge_tune_v2.yaml","outputDir":"video/.cache/work/sidsource"}` (mark `v2`) |
 | 10 | `c64_sound` | `{"op":"convert","inputPath":"video/shots/data/bridge_tune.yaml","to":"goattracker","outputPath":"W/bridge_tune.sng","overwrite":true}` |
-| 11 | `c64_sound` | `{"op":"convert","inputPath":"W/bridge_tune.sng","to":"sidwave","outputPath":"W/bridge_tune_roundtrip.yaml","overwrite":true}` |
-| 12 | `c64_sound` | `{"op":"play","inputPath":"W/bridge_tune_roundtrip.yaml","outputDir":"video/.cache/work/sidwave"}` (mark `roundtrip`) |
+| 11 | `c64_sound` | `{"op":"convert","inputPath":"W/bridge_tune.sng","to":"sidsource","outputPath":"W/bridge_tune_roundtrip.yaml","overwrite":true}` |
+| 12 | `c64_sound` | `{"op":"play","inputPath":"W/bridge_tune_roundtrip.yaml","outputDir":"video/.cache/work/sidsource"}` (mark `roundtrip`) |
 | 13 on | `c64_memory` | `{"op":"write","address":...,"bytes":...}`: five writes per play ($00CC, $0286, $D020, $D800, $0400) |
-| last two | `c64_sound` | `{"op":"render","inputPath":"<v1, v2>","action":"stems","outputDir":"video/.cache/work/sidwave/stems-<v1, v2>","durationSeconds":18,"model":"8580","overwrite":true}` |
+| last two | `c64_sound` | `{"op":"render","inputPath":"<v1, v2>","action":"stems","outputDir":"video/.cache/work/sidsource/stems-<v1, v2>","durationSeconds":18,"model":"8580","overwrite":true}` |
 
 The compiled player draws nothing, so while each song plays the shot writes a text screen (title, voices, lead
 waveform) into screen and colour RAM with the recorded `c64_memory write` calls, then captures it. The recording must

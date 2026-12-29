@@ -87,7 +87,7 @@ test("two overlapping tones are not reported as their common period, a note that
 test("returns structure with global metrics and voices", async () => {
   const a4 = genSine(440, 0.4, SR);
   const res = await analyzePcmForTest(a4, SR);
-  assert.equal(res.sidwave, 1.0);
+  assert.equal(res.sidsource, 1.0);
   assert.ok(res.analysis.durationSeconds > 0);
   assert.ok(Array.isArray(res.analysis.voices));
   assert.ok("average_pitch_deviation" in res.analysis.global_metrics);
@@ -95,9 +95,9 @@ test("returns structure with global metrics and voices", async () => {
   assert.ok("max_rms" in res.analysis.global_metrics);
 });
 
-test("handles expectedSidwave with patterns", async () => {
+test("handles expectedSidSource with patterns", async () => {
   const c4 = genSine(261.63, 0.5, SR);
-  const expectedSidwave = {
+  const expectedSidSource = {
     voices: [
       {
         patterns: {
@@ -108,11 +108,11 @@ test("handles expectedSidwave with patterns", async () => {
       }
     ]
   };
-  const res = await analyzePcmForTest(c4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(c4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
   const notes = res.analysis.voices[0].detected_notes.filter((n) => n.note);
   assert.ok(notes.length > 0);
-  // Should have deviation_cents since we provided expectedSidwave
+  // Should have deviation_cents since we provided expectedSidSource
   const hasDeviation = notes.some((n) => typeof n.deviation_cents === "number");
   assert.ok(hasDeviation);
 });
@@ -125,10 +125,10 @@ test("computeRms fallback path works without meyda", async () => {
   assert.ok(res.analysis.durationSeconds > 0);
 });
 
-test("uses expectedSidwave parsed doc to compute deviations", async () => {
+test("uses expectedSidSource parsed doc to compute deviations", async () => {
   const c4 = genSine(261.63, 0.4, SR);
-  const expectedSidwave = {
-    sidwave: 1.7,
+  const expectedSidSource = {
+    sidsource: 1.7,
     title: "Demo",
     tempo: 100,
     mode: "PAL",
@@ -137,16 +137,16 @@ test("uses expectedSidwave parsed doc to compute deviations", async () => {
     ],
     timeline: [ { bars: 1, layers: { v1: "main" } } ],
   };
-  const res = await analyzePcmForTest(c4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(c4, SR, expectedSidSource);
   const notes = res.analysis.voices[0].detected_notes.filter((n) => n.note);
   assert.ok(notes.length > 0);
   // Deviation should be a finite number thanks to expected set
   assert.ok(Number.isFinite(notes[0].deviation_cents));
 });
 
-test("handles expectedSidwave with groove instead of notes", async () => {
+test("handles expectedSidSource with groove instead of notes", async () => {
   const e4 = genSine(329.63, 0.5, SR);
-  const expectedSidwave = {
+  const expectedSidSource = {
     voices: [
       {
         patterns: {
@@ -157,21 +157,21 @@ test("handles expectedSidwave with groove instead of notes", async () => {
       }
     ]
   };
-  const res = await analyzePcmForTest(e4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(e4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 
-test("handles invalid expectedSidwave gracefully", async () => {
+test("handles invalid expectedSidSource gracefully", async () => {
   const a4 = genSine(440, 0.3, SR);
-  const invalidSidwave = "not a valid sidwave";
-  const res = await analyzePcmForTest(a4, SR, invalidSidwave);
+  const invalidSidSource = "not a valid sidsource";
+  const res = await analyzePcmForTest(a4, SR, invalidSidSource);
   assert.ok(res.analysis.voices.length > 0);
   // Should still work without crashing
 });
 
 test("parses note names with sharps and flats", async () => {
   const fSharp4 = genSine(369.99, 0.3, SR);
-  const expectedSidwave = {
+  const expectedSidSource = {
     voices: [
       {
         patterns: {
@@ -182,13 +182,13 @@ test("parses note names with sharps and flats", async () => {
       }
     ]
   };
-  const res = await analyzePcmForTest(fSharp4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(fSharp4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 
 test("handles patterns without notes or groove", async () => {
   const a4 = genSine(440, 0.3, SR);
-  const expectedSidwave = {
+  const expectedSidSource = {
     voices: [
       {
         patterns: {
@@ -199,13 +199,13 @@ test("handles patterns without notes or groove", async () => {
       }
     ]
   };
-  const res = await analyzePcmForTest(a4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(a4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 
-test("handles invalid note names in expected sidwave", async () => {
+test("handles invalid note names in expected sidsource", async () => {
   const a4 = genSine(440, 0.3, SR);
-  const expectedSidwave = {
+  const expectedSidSource = {
     voices: [
       {
         patterns: {
@@ -216,7 +216,7 @@ test("handles invalid note names in expected sidwave", async () => {
       }
     ]
   };
-  const res = await analyzePcmForTest(a4, SR, expectedSidwave);
+  const res = await analyzePcmForTest(a4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 

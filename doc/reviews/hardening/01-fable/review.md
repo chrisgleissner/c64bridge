@@ -1036,14 +1036,14 @@ An MCP client reads the `c64://platform/status` resource (the documented pre-fli
 - **Confidence:** High
 - **Effort:** S
 - **Status:** OPEN
-- **Files/functions reviewed:** src/c64Client.ts `hzToSidFrequency` (2190-2195), `sidNoteOn` (856-906); src/sidwaveCompiler.ts `hzToSidFrequency` (190-193); src/knowledge.ts SID formula doc (line 100); c64://sound/sid/spec
+- **Files/functions reviewed:** src/c64Client.ts `hzToSidFrequency` (2190-2195), `sidNoteOn` (856-906); src/sidsourceCompiler.ts `hzToSidFrequency` (190-193); src/knowledge.ts SID formula doc (line 100); c64://sound/sid/spec
 
 **Failure scenario:**
-`c64_sound {op:"note_on", note:"A4"}` (or `frequencyHz:440`, or `music_generate`, or any sidwave compilation). `hzToSidFrequency` computes `round(hz * 65536 / phi2)`. The SID oscillator is a **24-bit** phase accumulator: the correct register value is `Fn = Fout * 2^24 / Fclk` (Fclk≈985248 PAL), i.e. the divisor constant must be 16777216 (2^24), not 65536 (2^16). For A4=440 Hz the code yields `round(440*65536/985248) = 29` (`$001D`), which plays back as `29*985248/2^24 ≈ 1.7 Hz` — sub-audible — instead of the correct `Fn≈7493` (`$1D45`). Every note is a factor of 256 too low. The tool reports success and the register write happens; only the pitch is wrong.
+`c64_sound {op:"note_on", note:"A4"}` (or `frequencyHz:440`, or `music_generate`, or any sidsource compilation). `hzToSidFrequency` computes `round(hz * 65536 / phi2)`. The SID oscillator is a **24-bit** phase accumulator: the correct register value is `Fn = Fout * 2^24 / Fclk` (Fclk≈985248 PAL), i.e. the divisor constant must be 16777216 (2^24), not 65536 (2^16). For A4=440 Hz the code yields `round(440*65536/985248) = 29` (`$001D`), which plays back as `29*985248/2^24 ≈ 1.7 Hz` — sub-audible — instead of the correct `Fn≈7493` (`$1D45`). Every note is a factor of 256 too low. The tool reports success and the register write happens; only the pitch is wrong.
 
-**Current-code evidence:** src/c64Client.ts:2192 `Math.round((hz * 65536) / phi2)`; identical error in src/sidwaveCompiler.ts:192; and src/knowledge.ts:100 documents the same wrong formula (`freq_value = (frequency_Hz × 65536) / clock_rate`), so the mistake is codebase-wide and self-consistent. The audio test (test/audioModule.test.mjs:455) only asserts the call succeeds, never the register value, so it does not catch it.
+**Current-code evidence:** src/c64Client.ts:2192 `Math.round((hz * 65536) / phi2)`; identical error in src/sidsourceCompiler.ts:192; and src/knowledge.ts:100 documents the same wrong formula (`freq_value = (frequency_Hz × 65536) / clock_rate`), so the mistake is codebase-wide and self-consistent. The audio test (test/audioModule.test.mjs:455) only asserts the call succeeds, never the register value, so it does not catch it.
 
-**Why production-reachable:** `sid_note_on`, `music_generate`, and sidwave compilation are the documented SID-playback paths.
+**Why production-reachable:** `sid_note_on`, `music_generate`, and sidsource compilation are the documented SID-playback paths.
 
 **Why this degrades C64 control, development, or trust:** The SID melodic feature is fundamentally broken — notes are inaudible/wrong-octave — while reporting success; a user composing music gets no usable pitch.
 

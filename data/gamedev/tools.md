@@ -12,7 +12,7 @@ Default for assembly: `c64_project` with `toolchain: "64tass"` (diagnostics with
 |---|---|
 | Single-file snippet | `upload_run_asm` (ca65, 64tass, ACME and Kick Assembler spellings; no linker) | <!-- A:TCH-019 -->
 | Convert PNG or WAV to sprites, fonts, tiles, Upic, sampler PCM; import SpritePad, Spritemate, CharPad `.ctm` v5 hires, Tiled `.tmx`, Petmate, Koala, Art Studio files (checked against public format docs, not editor files) | `c64_graphics` `convert_*`, `import`; `c64_sound` `convert_sample` | <!-- A:TCH-038 A:TCH-039 -->
-| Music and effects (game build with player) | `c64_sidwave` `compose`, `compile`; `c64_sound` `audition_sfx` (`c64://gamedev/workflow#4`) | <!-- A:TCH-040 -->
+| Music and effects (game build with player) | `c64_sidsource` `compose`, `compile`; `c64_sound` `audition_sfx` (`c64://gamedev/workflow#4`) | <!-- A:TCH-040 -->
 | Tests and debug | `c64_test` (`run_scenario`, `unit`, `fuzz`, `matrix`; hook: `c64://gamedev/test-hook`), `c64_debug` | <!-- A:TCH-041 -->
 | Disk or cartridge image with your files, run a CRT (VICE too); one `.bas` or `.asm` source to a PRG file | `c64_disk` `build_image` (path `.d64`, `.crt` or `.prg`), `c64_program` `run_crt` | <!-- A:TCH-042b A:TOOL-973b -->
 
@@ -59,14 +59,14 @@ Study only: `cadaver/c64gameframework` (24-sprite multiplexer, scrolling; README
 Not needed for new projects: SparkleCPP, LZSA, ByteBoozer 2, `C64_Multiplexor_C_LIB` (non-commercial README text) (alt: bitfire, Exomizer, Oscar64 `sprites.h`). Not verified: Krill's loader, Spindle, Pucrunch. <!-- A:TCH-071 A:TCH-072 -->
 
 ## 6. Assets
-Default: the c64bridge converters (section 1) for sprites, fonts, tiles, Upic and editor files; `c64_graphics` `render_bitmap` with `display: false`, `outputPath` and `fileFormat` (`koala` or `artstudio`) for a hires or multicolour bitmap from a PNG; RECOIL to check any generated image; SIDWAVE `compile` for game music and effects. Use `png2prg` only if PETSCII, ECM or MCI conversion from PNG is needed, GoatTracker 2 only for an existing `.sng` song. <!-- A:TCH-098 -->
+Default: the c64bridge converters (section 1) for sprites, fonts, tiles, Upic and editor files; `c64_graphics` `render_bitmap` with `display: false`, `outputPath` and `fileFormat` (`koala` or `artstudio`) for a hires or multicolour bitmap from a PNG; RECOIL to check any generated image; SIDSOURCE `compile` for game music and effects. Use `png2prg` only if PETSCII, ECM or MCI conversion from PNG is needed, GoatTracker 2 only for an existing `.sng` song. <!-- A:TCH-098 -->
 | Tool | Verdict | Interface | Licence | Basis |
 |---|---|---|---|---|
 | png2prg | `use if` PETSCII, ECM or MCI from PNG is needed | `png2prg -m petscii image.png`; modes also koala, hires, ecm, mcibitmap, sprites; `-v` lists colour clashes; input must already obey C64 colour limits | none stated | v1.12 (2025-05-10) | <!-- A:TCH-073 -->
 | RECOIL | `use` to check generated images | `recoil2png [-o OUTPUTFILE] INPUTFILE...`; the input needs its native extension; 500+ formats | MIT | recoil-7.0.0 (2026-11-09) | <!-- A:TCH-074 -->
 | GoatTracker 2 | `use if` a `.sng` song exists | `gt2reloc song.sng out.{bin\|prg\|sid} [options]`: `-D` sound effect support, `-N`/`-P`, `-W` player address, `-Z` zero page | GPL (readme) | 2.77 (2025-01-20); the readme gives no player size or rastertime | <!-- A:TCH-075 -->
 | PSID64, sidreloc, SIDDump | `use` to make a PRG from a `.sid`; to relocate one; to measure one | `psid64 -o out.prg in.sid` (`-n`: no driver); `sidreloc [-p page] in.sid out.sid` (fails on compressed code); SIDDump prints SID writes per frame | GPL-2.0; MIT; BSD (3-clause text) | PSID64 v1.3 (2023-08-03); sidreloc 1.0 (2012-05-28); SIDDump V1.11 | <!-- A:TCH-076 -->
-Not needed for new projects: Retropixels (archived 2026-05), Spritemate, Petmate, CharPad, SpritePad, VChar64 (alt: `import`, which reads their files), Miniplayer 2, SID-Wizard, CheeseCutter, SIDId, pygoattracker, monobit (alt: SIDWAVE, `convert_font`). Tiled has public TMX and JSON formats, no C64 exporter found. No headless export found (not verified) for SID Factory II, Furnace, JCH editor, DefMON, MusicStudio. <!-- A:TCH-099 A:TCH-078 A:TCH-079 -->
+Not needed for new projects: Retropixels (archived 2026-05), Spritemate, Petmate, CharPad, SpritePad, VChar64 (alt: `import`, which reads their files), Miniplayer 2, SID-Wizard, CheeseCutter, SIDId, pygoattracker, monobit (alt: SIDSOURCE, `convert_font`). Tiled has public TMX and JSON formats, no C64 exporter found. No headless export found (not verified) for SID Factory II, Furnace, JCH editor, DefMON, MusicStudio. <!-- A:TCH-099 A:TCH-078 A:TCH-079 -->
 Formats an agent can write directly: Koala (layout in the png2prg README); GoatTracker `.sng` (readme 6.1), `.ins` (6.2) and effect data (6.3; INS2SND2 refuses an effect above 128 bytes) (https://sources.debian.org/data/main/g/goattracker/2.76%2Bds-2/readme.txt); Petmate JSON; Spritemate `.spm` JSON; PSID/RSID (`c64://sound/sid/file-format`). <!-- A:TCH-100 -->
 
 ## 7. Testing, debugging, CI

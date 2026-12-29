@@ -1,4 +1,4 @@
-// The Short's music beat: the SIDWave text of the recorded score, one block per voice in the lane of that voice's
+// The Short's music beat: the SIDSource text of the recorded score, one block per voice in the lane of that voice's
 // scope, which turns into the waveform.
 import { box, h } from "../lib/dom.js";
 import { easeInOut, progress } from "../lib/ease.js";
@@ -8,7 +8,7 @@ const COLUMNS = 44;
 const VOICE_COLOURS = [8, 5, 15];
 const scores = new Map();
 
-/** The lines of each voice of a SIDWave score, verbatim and cut to the width of a lane: [[line, ...], ...]. */
+/** The lines of each voice of a SIDSource score, verbatim and cut to the width of a lane: [[line, ...], ...]. */
 export function voiceLines(score, columns = COLUMNS) {
   const body = /^voices:\n([\s\S]*?)^timeline:/m.exec(score)?.[1];
   const voices = (body ?? "").split(/^(?= {2}- id:)/m).filter((part) => part.startsWith("  - id:"));

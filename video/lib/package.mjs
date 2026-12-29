@@ -62,7 +62,7 @@ LINKS
 Source and docs: ${REPOSITORY}
 npm: https://www.npmjs.com/package/c64bridge
 Play Pulse Guard, the game in this video (joystick in port 2): ${REPOSITORY}/tree/main/examples/pulse-guard
-Ideas for music requests: ${REPOSITORY}/blob/main/doc/sidwave-cookbook.md
+Ideas for music requests: ${REPOSITORY}/blob/main/doc/sidsource-cookbook.md
 
 CHAPTERS
 ${chapters(timeline).map(({ seconds, title }) => `${clock(seconds)} ${title}`).join("\n")}

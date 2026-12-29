@@ -257,15 +257,15 @@ knowledgeTest(["TOOL-548"], "capture_frame and bundle_run are the only operation
   const bounded = listAllowlistKeys().filter((k) => lookupAllowlist(k).cancellation === "bounded").sort();
   assert.deepEqual(bounded, ["c64_graphics.capture_frame", "c64_program.bundle_run"]);
 });
-knowledgeTest(["TOOL-537"], "host-only SIDWave operations hold no lease and are never blocked by an exclusive lease", () => {
+knowledgeTest(["TOOL-537"], "host-only SIDSource operations hold no lease and are never blocked by an exclusive lease", () => {
   __resetLeasesForTests();
   const lease = acquireLease({ taskId: "t1", backendId: "c64u", mode: "exclusive", tool: "c64_graphics", op: "capture_sequence", pinned: false });
   try {
     for (const op of ["formats", "inspect", "convert", "validate", "lint", "format", "transform", "complete", "reconstruct", "render", "extract_instruments", "analyze_music", "compare", "sid_info", "sid_edit", "preserve"]) {
-      assert.equal(classifyOperation("c64_sidwave", op, "read", "c64u"), "host-only", op);
-      assertForegroundAllowed({ tool: "c64_sidwave", op, effect: "read", backendId: "c64u" });
+      assert.equal(classifyOperation("c64_sidsource", op, "read", "c64u"), "host-only", op);
+      assertForegroundAllowed({ tool: "c64_sidsource", op, effect: "read", backendId: "c64u" });
     }
-    for (const op of ["compose", "compile", "retarget"]) assert.notEqual(classifyOperation("c64_sidwave", op, "read", "c64u"), "host-only", op);
+    for (const op of ["compose", "compile", "retarget"]) assert.notEqual(classifyOperation("c64_sidsource", op, "read", "c64u"), "host-only", op);
   } finally { releaseLease(lease); __resetLeasesForTests(); }
 });
 

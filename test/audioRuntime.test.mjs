@@ -182,7 +182,7 @@ describe("audio runtime integration", () => {
 
     const result = await recordAndAnalyzeAudio({
       durationSeconds: 0.5,
-      expectedSidwave: {
+      expectedSidSource: {
         voices: [
           {
             patterns: {
@@ -211,7 +211,7 @@ describe("audio runtime integration", () => {
     assert.equal(instances[0]?.quitCalled, undefined);
   });
 
-  test("recordAndAnalyzeAudio falls back to manual RMS and tolerates invalid expected SIDWAVE", async () => {
+  test("recordAndAnalyzeAudio falls back to manual RMS and tolerates invalid expected SIDSOURCE", async () => {
     const instances = [];
     class FakeAudioIO {
       constructor() {
@@ -250,7 +250,7 @@ describe("audio runtime integration", () => {
 
     const result = await recordAndAnalyzeAudio({
       durationSeconds: 0.5,
-      expectedSidwave: "{not valid yaml",
+      expectedSidSource: "{not valid yaml",
     });
 
     assert.ok(result.analysis.global_metrics.average_rms > 0);
@@ -263,7 +263,7 @@ describe("audio runtime integration", () => {
 
     const result = await recordAndAnalyzeAudio({
       durationSeconds: 0.5,
-      expectedSidwave: {
+      expectedSidSource: {
         voices: [
           {
             patterns: {
@@ -314,7 +314,7 @@ describe("audio runtime integration", () => {
 
     const recorded = await audioModule.invoke(
       "record_and_analyze_audio",
-      { durationSeconds: 0.5, expectedSidwave: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
+      { durationSeconds: 0.5, expectedSidSource: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
       ctx,
     );
     assert.equal(recorded.isError, undefined);
@@ -323,7 +323,7 @@ describe("audio runtime integration", () => {
 
     const analyzed = await audioModule.invoke(
       "analyze_audio",
-      { request: "does the music sound right?", durationSeconds: 0.5, expectedSidwave: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
+      { request: "does the music sound right?", durationSeconds: 0.5, expectedSidSource: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
       ctx,
     );
 

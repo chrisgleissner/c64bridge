@@ -1,7 +1,7 @@
 // Pulse Guard (examples/pulse-guard/README.md, GDEV-694) on an Ultimate 64: the title screen is shown, the title song
 // plays, and joystick fire injected over REST (machine:input, port 2) starts a game. All checks read C64 memory over REST.
 //   title screen: the header text is in screen RAM and the game's frame counter advances (main loop and raster interrupt run);
-//   title song:   the SIDWave player's working RAM (sidwave_ram) changes from one read to the next while the song plays;
+//   title song:   the SIDSource player's working RAM (sidsource_ram) changes from one read to the next while the song plays;
 //   game start:   after a fire press the game state changes from title (0) to play (1) with wave 1 and a shield.
 // The game is built from the repository sources (examples/pulse-guard/build.mjs) into the case's work directory.
 import { buildGame } from "../../../../examples/pulse-guard/build.mjs";
@@ -37,7 +37,7 @@ export default {
     await ctx.sleep(1500);
 
     // Title screen: header text in screen RAM (row 0, column 6), and frames advancing at the PAL rate.
-    const head = "c64bridge  +  sidwave showcase";
+    const head = "c64bridge  +  sidsource showcase";
     const screen = await ctx.readmem(0x0400 + 6, head.length);
     const t0 = Date.now();
     const a = await ctx.readmem(L.vars, varsLen);
@@ -56,7 +56,7 @@ export default {
     // Title song: the player's working RAM changes between reads 250 ms apart while the song plays.
     const reads = [];
     for (let i = 0; i < 12; i++) {
-      reads.push(await ctx.readmem(L.sidwave_ram, L.sidwave_ram_end - L.sidwave_ram));
+      reads.push(await ctx.readmem(L.sidsource_ram, L.sidsource_ram_end - L.sidsource_ram));
       await ctx.sleep(250);
     }
     const changed = changedReads(reads);

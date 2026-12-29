@@ -1,4 +1,4 @@
-import { SIDWAVE_SCORE_RESOURCES, SIDWAVE_EXAMPLES_URI } from "sidwave/examples";
+import { SIDSOURCE_SCORE_RESOURCES, SIDSOURCE_EXAMPLES_URI } from "sidsource/examples";
 
 export const RESOURCE_URIS = {
   guide: {
@@ -48,15 +48,15 @@ export const RESOURCE_URIS = {
     recipes: "c64://assembly/recipes",
   },
   sound: {
-    examples: SIDWAVE_EXAMPLES_URI,
+    examples: SIDSOURCE_EXAMPLES_URI,
     sid: {
       spec: "c64://sound/sid/spec",
       fileFormat: "c64://sound/sid/file-format",
       bestPractices: "c64://sound/sid/best-practices",
     },
-    sidwave: {
-      quick: "c64://sound/sidwave/quick",
-      spec: "c64://sound/sidwave/spec",
+    sidsource: {
+      quick: "c64://sound/sidsource/quick",
+      spec: "c64://sound/sidsource/spec",
     },
   },
   graphics: {
@@ -137,10 +137,10 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.assembly.spec6510,
   RESOURCE_URIS.assembly.recipes,
   RESOURCE_URIS.sound.sid.spec,
-  RESOURCE_URIS.sound.sidwave.quick,
-  RESOURCE_URIS.sound.sidwave.spec,
+  RESOURCE_URIS.sound.sidsource.quick,
+  RESOURCE_URIS.sound.sidsource.spec,
   RESOURCE_URIS.sound.examples,
-  ...SIDWAVE_SCORE_RESOURCES.map(({ name }) => `${SIDWAVE_EXAMPLES_URI}/${name}`),
+  ...SIDSOURCE_SCORE_RESOURCES.map(({ name }) => `${SIDSOURCE_EXAMPLES_URI}/${name}`),
   RESOURCE_URIS.sound.sid.fileFormat,
   RESOURCE_URIS.sound.sid.bestPractices,
   RESOURCE_URIS.graphics.vic.spec,

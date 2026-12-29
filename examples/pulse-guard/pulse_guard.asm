@@ -1,11 +1,11 @@
-; PULSE GUARD - the c64bridge + SIDWave showcase game. PAL C64, joystick in port 2.
+; PULSE GUARD - the c64bridge + SIDSource showcase game. PAL C64, joystick in port 2.
 ;
-; Assembled by build.mjs with 6502-toolkit. "music.acme" is the symbol file of the SIDWave game build of
+; Assembled by build.mjs with 6502-toolkit. "music.acme" is the symbol file of the SIDSource game build of
 ; pulse_guard.yaml; "art.acme" is generated from art.txt.
 ;
 ; Timing: one raster interrupt per frame at line 250. It copies the sprite shadow registers to the VIC,
-; scrolls the stars and calls the SIDWave player (or starts the requested song). The main loop runs once per
-; frame after the interrupt, updates the game and starts sound effects with sidwave_sfx.
+; scrolls the stars and calls the SIDSource player (or starts the requested song). The main loop runs once per
+; frame after the interrupt, updates the game and starts sound effects with sidsource_sfx.
 ;
 ; Coordinates: x is stored in half pixels (sprite X = 2 * x), so one byte covers the screen.
 
@@ -94,7 +94,7 @@ start:  sei
         sta seed
         lda #SONG_TITLE
         ldx #0
-        jsr sidwave_init
+        jsr sidsource_init
         jsr title_enter
         lda #$01
         sta $d01a
@@ -182,7 +182,7 @@ irq:    cld
         lda song_req
         bmi .play
         ldx #0
-        jsr sidwave_init
+        jsr sidsource_init
         lda #$ff
         sta song_req
         jmp .done
@@ -192,7 +192,7 @@ irq:    cld
         sta $dd05
         lda #%00011001          ; force load, one shot, start
         sta $dd0e
-        jsr sidwave_play
+        jsr sidsource_play
         lda #0
         sta $dd0e
         sec
@@ -454,7 +454,7 @@ random: lda seed
 ; sfx: start effect A on any voice it allows; preserves X
 sfx:    stx sfx_x
         ldy #$ff
-        jsr sidwave_sfx
+        jsr sidsource_sfx
         ldx sfx_x
         rts
 
@@ -686,7 +686,7 @@ game_start:
         jsr print
         jsr draw_shield
         jsr wave_start
-        lda #sidwave_fx_start
+        lda #sidsource_fx_start
         jsr sfx
         rts
 
@@ -832,7 +832,7 @@ fire:   lda cooldown
         sta shot_y,x
         lda #9
         sta cooldown
-        lda #sidwave_fx_shot
+        lda #sidsource_fx_shot
         jsr sfx
 .done:  rts
 
@@ -1079,7 +1079,7 @@ new_bomb:
         ldy #1
 .set:   tya
         sta odx,x
-        lda #sidwave_fx_bomb
+        lda #sidsource_fx_bomb
         jsr sfx
 .none:  rts
 
@@ -1165,7 +1165,7 @@ hit_shots:
         beq .kill
         lda #6
         sta oflash,x
-        lda #sidwave_fx_ping
+        lda #sidsource_fx_ping
         jsr sfx
         ldy tmp2
         jmp .nexts
@@ -1178,7 +1178,7 @@ hit_shots:
         pla
         jsr add_score
         jsr explode
-        lda #sidwave_fx_explode
+        lda #sidsource_fx_explode
         jsr sfx
         ldy tmp2
         jmp .nexts
@@ -1212,7 +1212,7 @@ hit_shots:
         jsr boss_kill
         rts
 .alive: jsr draw_boss_bar
-        lda #sidwave_fx_ping
+        lda #sidsource_fx_ping
         jsr sfx
         ldy tmp2
 .nexts: dey
@@ -1254,7 +1254,7 @@ hit_player:
         bcs .full
         inc shield
         jsr draw_shield
-.full:  lda #sidwave_fx_pickup
+.full:  lda #sidsource_fx_pickup
         jsr sfx
         jmp .next
 .enemy: lda invuln
@@ -1298,7 +1298,7 @@ damage: lda state
         beq .dead
         dec shield
         jsr draw_shield
-        lda #sidwave_fx_hurt
+        lda #sidsource_fx_hurt
         jsr sfx
         ldx tmp2
         rts
@@ -1309,7 +1309,7 @@ damage: lda state
         sta border
         sta shot_y
         sta shot_y+1
-        lda #sidwave_fx_blast
+        lda #sidsource_fx_blast
         jsr sfx
         ldx tmp2
         rts
@@ -1448,7 +1448,7 @@ warn_update:
         lda timer
         cmp #20
         bne .a
-        lda #sidwave_fx_alarm
+        lda #sidsource_fx_alarm
         jsr sfx
 .a:     lda timer
         and #15
@@ -1464,7 +1464,7 @@ warn_update:
 .b:     lda timer
         cmp #85
         bne .c
-        lda #sidwave_fx_alarm
+        lda #sidsource_fx_alarm
         jsr sfx
 .c:     lda timer
         cmp #170
@@ -1613,7 +1613,7 @@ boss_kill:
         lda #$00
         ldy #$50
         jsr add_score
-        lda #sidwave_fx_blast
+        lda #sidsource_fx_blast
         jsr sfx
         ; bombs in flight vanish
         ldx #OBJS-1
@@ -1651,7 +1651,7 @@ bdie_update:
         lda timer
         and #15
         bne .no
-        lda #sidwave_fx_explode
+        lda #sidsource_fx_explode
         jsr sfx
 .no:    lda timer
         cmp #100
@@ -1978,7 +1978,7 @@ logo_colour: !byte 1,13,3,14,14,4,6
 shine_rows:  !byte 2,3,4,5,6,7,8, 10,11,12,13,14,15,16
 
 msg_head:   !byte 0,6,15
-            !scr "c64bridge  +  sidwave showcase"
+            !scr "c64bridge  +  sidsource showcase"
             !byte $ff
 msg_joy:    !byte 18,3,12
             !scr "joystick in port 2   fire to shoot"

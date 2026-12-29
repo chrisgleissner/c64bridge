@@ -1,25 +1,25 @@
-// The sid-music skill, the SIDWave cookbook, the HIL and CI rendering documents and the c64bridge additions to the SIDWave
-// specification against the tool schemas (mcp/tools.json), the bundled examples and the constants of the sidwave 0.11.0 package.
+// The sid-music skill, the SIDSource cookbook, the HIL and CI rendering documents and the c64bridge additions to the SIDSource
+// specification against the tool schemas (mcp/tools.json), the bundled examples and the constants of the sidsource 0.11.0 package.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
 import { toolRegistry } from "../../src/tools/registry/index.js";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { DEFAULT_THRESHOLDS, FRAME_SECONDS, HOP_SECONDS } from "sidwave/similarity";
-import { DEFAULT_QUALITY_THRESHOLDS } from "sidwave/quality";
-import { DEFAULT_THRESHOLD_DB } from "sidwave/fidelity";
-import { DEFAULT_COMPOSER2_PROFILES, generateSidwave } from "sidwave/generate";
-import { composeScore } from "../../src/sidwaveComposer.js";
-import { SIDWAVE_EXAMPLES, readSidwaveExample } from "sidwave/examples";
+import { DEFAULT_THRESHOLDS, FRAME_SECONDS, HOP_SECONDS } from "sidsource/similarity";
+import { DEFAULT_QUALITY_THRESHOLDS } from "sidsource/quality";
+import { DEFAULT_THRESHOLD_DB } from "sidsource/fidelity";
+import { DEFAULT_COMPOSER2_PROFILES, generateSidSource } from "sidsource/generate";
+import { composeScore } from "../../src/sidsourceComposer.js";
+import { SIDSOURCE_EXAMPLES, readSidSourceExample } from "sidsource/examples";
 import { listedOperationNames } from "../helpers/listingLines.mjs";
 import { read, root } from "./soundOracles.mjs";
 
 const skill = read(".github/skills/sid-music/SKILL.md");
-const cookbook = read("doc/sidwave-cookbook.md");
-const hil = read("doc/sidwave-hil.md");
-const ci = read("doc/sidwave-ci-rendering.md");
-const addendum = read("scripts/sidwave-spec-mcp.md");
+const cookbook = read("doc/sidsource-cookbook.md");
+const hil = read("doc/sidsource-hil.md");
+const ci = read("doc/sidsource-ci-rendering.md");
+const addendum = read("scripts/sidsource-spec-mcp.md");
 const tools = JSON.parse(read("mcp/tools.json"));
 const toolList = Array.isArray(tools) ? tools : tools.tools;
 const opsOf = (name) => listedOperationNames(toolList.find((t) => t.name === name));
@@ -41,7 +41,7 @@ knowledgeTest(["SWV-001", "SWV-010", "SWV-018", "SWV-020", "SWV-022", "SWV-040",
   // the two sound tools have the documented operations
   for (const op of ["play", "play_preset", "compile_play", "pipeline", "generate", "analyze", "record_analyze", "audition_sfx", "play_sid_file"]) assert.ok(opsOf("c64_sound").includes(op), op);
   for (const op of ["sample_render", "render", "convert", "validate", "lint", "format", "compile", "transform", "retarget", "reconstruct", "analyze_music", "compare", "sid_info", "sid_edit", "preserve",
-    "compose", "complete", "inspect", "formats", "extract_instruments"]) assert.ok(opsOf("c64_sidwave").includes(op), op);
+    "compose", "complete", "inspect", "formats", "extract_instruments"]) assert.ok(opsOf("c64_sidsource").includes(op), op);
 });
 
 knowledgeTest(["SWV-018"], "an operation that does not exist is reported", () => {
@@ -50,7 +50,7 @@ knowledgeTest(["SWV-018"], "an operation that does not exist is reported", () =>
 });
 
 // ---- examples named in the skill ----
-const exampleNames = new Set(SIDWAVE_EXAMPLES.map((e) => e.name));
+const exampleNames = new Set(SIDSOURCE_EXAMPLES.map((e) => e.name));
 const sourceOf = (name) => fs.readFileSync(path.join(root, "data/sound/examples", `${name}.yaml`), "utf8");
 
 knowledgeTest(["SWV-013", "SWV-014", "SWV-015"], "the examples that the skill recommends exist, with the properties the skill gives", () => {
@@ -62,21 +62,21 @@ knowledgeTest(["SWV-013", "SWV-014", "SWV-015"], "the examples that the skill re
   assert.match(sourceOf("drum_and_bass"), /^speed: 2$/m, "drum_and_bass runs at speed 2");
   assert.ok(!/speed 4 drums/.test(skill), "drum_and_bass was wrongly described as speed 4 drums");
   assert.match(skill, /`drum_and_bass` for a wavetable break kit at speed 2/);
-  assert.match(head("drum_and_bass"), /wavetable drums/);
+  assert.match(sourceOf("drum_and_bass"), /wavetable/);
   assert.match(sourceOf("metal_sync"), /sync/i);
   assert.match(sourceOf("metal_sync"), /ring/i);
   assert.match(head("chamber_waltz"), /3\/4/);
   assert.match(head("title_fanfare"), /brass/);
-  assert.match(head("acid_line"), /filter/);
+  assert.match(sourceOf("acid_line"), /filter/);
   assert.match(sourceOf("arp_ballad"), /pwm|pulse/i);
   assert.match(sourceOf("digi_groove"), /^samples:/m);
-  assert.match(head("stereo_echo"), /2 SIDs/);
+  assert.match(head("stereo_echo"), /second SID/);
   assert.match(head("ultisid_orchestra"), /8 SIDs/);
   assert.match(head("wall_of_sid"), /9 SIDs/);
 });
 
-knowledgeTest(["SWV-016"], "the library instruments named in the skill occur in the SIDWave specification of the sidwave package", () => {
-  const spec = fs.readFileSync(path.join(root, "node_modules/sidwave/data/sound/sidwave.md"), "utf8");
+knowledgeTest(["SWV-016"], "the library instruments named in the skill occur in the SIDSource specification of the sidsource package", () => {
+  const spec = fs.readFileSync(path.join(root, "node_modules/sidsource/data/sound/sidsource.md"), "utf8");
   for (const name of ["kick", "snare", "hat", "filter_bass", "chip_arp_major", "chip_arp_minor", "bell_ring", "sync_lead"]) {
     assert.ok(spec.includes(`lib:${name}`), `lib:${name}`);
     assert.ok(skill.includes(`lib:${name}`), `skill names lib:${name}`);
@@ -111,7 +111,7 @@ knowledgeTest(["SWV-017"], "an octave source keeps the ring modulation products 
 
 // ---- thresholds in the HIL document ----
 const num = (s) => Number(s.replace(",", "."));
-knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference comparison equal the constants of sidwave/similarity", () => {
+knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference comparison equal the constants of sidsource/similarity", () => {
   assert.equal(DEFAULT_THRESHOLDS.chromaMedian, 0.6);
   assert.equal(DEFAULT_THRESHOLDS.onset, 0.5);
   assert.equal(DEFAULT_THRESHOLDS.controlMargin, 0.2);
@@ -126,7 +126,7 @@ knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference
   assert.ok(num("0.6") !== DEFAULT_THRESHOLDS.onset, "a wrong threshold would differ");
 });
 
-knowledgeTest(["SWV-172"], "the 6 dB presence threshold equals DEFAULT_THRESHOLD_DB of sidwave/fidelity", () => {
+knowledgeTest(["SWV-172"], "the 6 dB presence threshold equals DEFAULT_THRESHOLD_DB of sidsource/fidelity", () => {
   assert.equal(DEFAULT_THRESHOLD_DB, 6);
   assert.match(hil, /exceeds 6 dB and the fundamental alone exceeds 6 dB/);
 });
@@ -157,12 +157,12 @@ export function checkQualityTable(markdown, thresholds) {
   return problems;
 }
 
-knowledgeTest(["SWV-181", "SWV-182", "SWV-183", "SWV-184", "SWV-185", "SWV-186", "SWV-187", "SWV-188", "SWV-189", "SWV-284"], "the quality gate table equals DEFAULT_QUALITY_THRESHOLDS of sidwave/quality", () => {
+knowledgeTest(["SWV-181", "SWV-182", "SWV-183", "SWV-184", "SWV-185", "SWV-186", "SWV-187", "SWV-188", "SWV-189", "SWV-284"], "the quality gate table equals DEFAULT_QUALITY_THRESHOLDS of sidsource/quality", () => {
   assert.deepEqual(checkQualityTable(hil, DEFAULT_QUALITY_THRESHOLDS), []);
 });
 
-knowledgeTest(["SWV-284"], "the quality gate table has one row for every check that sidwave/quality produces", () => {
-  const source = fs.readFileSync(path.resolve("node_modules/sidwave/dist/audio/sidwaveQuality.js"), "utf8");
+knowledgeTest(["SWV-284"], "the quality gate table has one row for every check that sidsource/quality produces", () => {
+  const source = fs.readFileSync(path.resolve("node_modules/sidsource/dist/audio/sidSourceQuality.js"), "utf8");
   const checks = new Set([...source.matchAll(/checks\.(\w+) =/g)].map((m) => m[1]));
   assert.equal(checks.size, 10, [...checks].join(", "));
   assert.equal(QUALITY_ROWS.length, checks.size, "a check without a table row, or a row without a check");
@@ -176,20 +176,20 @@ knowledgeTest(["SWV-181", "SWV-185"], "a changed threshold in the quality gate t
 
 // ---- CI rendering ----
 knowledgeTest(["SWV-200", "SWV-205", "SWV-207"], "the render counts (14 examples, 13 without samples, 28 files) follow from the public examples", () => {
-  const withSamples = SIDWAVE_EXAMPLES.filter((e) => /^samples:/m.test(readSidwaveExample(e.name)));
-  assert.equal(SIDWAVE_EXAMPLES.length, 14);
+  const withSamples = SIDSOURCE_EXAMPLES.filter((e) => /^samples:/m.test(readSidSourceExample(e.name)));
+  assert.equal(SIDSOURCE_EXAMPLES.length, 14);
   assert.deepEqual(withSamples.map((e) => e.name), ["digi_groove"]);
-  assert.equal(SIDWAVE_EXAMPLES.length - withSamples.length, 13);
-  assert.match(ci, /renders the 14 public SIDWAVE example scores/);
+  assert.equal(SIDSOURCE_EXAMPLES.length - withSamples.length, 13);
+  assert.match(ci, /renders the 14 public SIDSOURCE example scores/);
   assert.match(ci, /The 13 examples without CIA2 samples/);
   assert.match(ci, /attaches the 28 MP3\/YAML files/);
-  assert.equal(SIDWAVE_EXAMPLES.length * 2, 28);
-  assert.ok(readSidwaveExample("game_songs").includes("title"), "game_songs has a song named title");
+  assert.equal(SIDSOURCE_EXAMPLES.length * 2, 28);
+  assert.ok(readSidSourceExample("game_songs").includes("title"), "game_songs has a song named title");
   assert.match(ci, /`game_songs` holds three songs; its MP3 contains the first one, `title`/);
 });
 
 knowledgeTest(["SWV-215"], "the pinned ROM commit of the CI document is the one in the Dockerfile", () => {
-  const docker = read("Dockerfile.sidwave-render");
+  const docker = read("Dockerfile.sidsource-render");
   const commit = /pinned to commit `([0-9a-f]{40})`/.exec(ci)[1];
   assert.equal(commit, "ad178dbe4d48cd6a317737a8e0e7e662f7e33d32");
   assert.ok(docker.includes(`open-roms/${commit}/`));
@@ -199,14 +199,14 @@ knowledgeTest(["SWV-215"], "the pinned ROM commit of the CI document is the one 
 });
 
 knowledgeTest(["SWV-213"], "the render script applies a 10 dB gain to the sample example only", () => {
-  const script = read("scripts/render-sidwave-examples.mjs");
+  const script = read("scripts/render-sidsource-examples.mjs");
   assert.match(script, /audioGainDb: doc\.samples \? 10 : 0/);
   assert.match(ci, /fixed 10 dB gain/);
 });
 
 // ---- generated pieces in the specification additions ----
-knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profiles in the additions equal the sidwave composer 2 output, and generate and compose both use it", () => {
-  const composed = (style) => generateSidwave({ composer: 2, style, seed: 1, system: "PAL" });
+knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profiles in the additions equal the sidsource composer 2 output, and generate and compose both use it", () => {
+  const composed = (style) => generateSidSource({ composer: 2, style, seed: 1, system: "PAL" });
   assert.equal(composed("chiptune").tempo, 130);
   assert.equal(composed("ambient").tempo, 80);
   assert.equal(composed("funk").tempo, 105);
@@ -218,28 +218,28 @@ knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profile
   // Behaviour, not wording: composeScore returns the arrangement of composer 2, and the two ops call it.
   assert.equal("sections" in composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C4" }), true);
   assert.match(read("src/tools/audio.ts"), /composeScore\(\{\s*root: parsed\.root, style, seed: parsed\.seed, system,?\s*\}\)/);
-  assert.match(read("src/tools/sidwaveOperations.ts"), /composeScore\(\{[^}]*style, seed, system/);
-  assert.deepEqual(composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, generateSidwave({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, "the options reach the composer unchanged");
+  assert.match(read("src/tools/sidsourceOperations.ts"), /composeScore\(\{[^}]*style, seed, system/);
+  assert.deepEqual(composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, generateSidSource({ style: "chiptune", seed: 1, system: "PAL", root: "C3" }).score, "the options reach the composer unchanged");
 });
 
 knowledgeTest(["SWV-278", "SWV-277"], "sample_render defaults to a kick at 4000 Hz and writes below artifacts/samples", () => {
-  const schema = toolRegistry.list().find((t) => t.name === "c64_sidwave").inputSchema.properties;
+  const schema = toolRegistry.list().find((t) => t.name === "c64_sidsource").inputSchema.properties;
   assert.equal(schema.rate.default, 4000);
-  const source = read("src/tools/registry/sidwave.ts");
+  const source = read("src/tools/registry/sidsource.ts");
   assert.match(source, /definition \?\? \{ kit: "kick" \}, rate \?\? 4000/);
   assert.match(source, /defaultHostOutputDir\("artifacts", "samples"\)/);
   assert.match(addendum, /defaults to a kick at 4,000 Hz/);
 });
 
 knowledgeTest(["SWV-050", "SWV-005"], "a SID file on VICE is reconstructed for 30 s by default and renders 30 s", () => {
-  assert.match(read("src/tools/sidwavePlay.ts"), /const SID_HORIZON_SECONDS = 30;/);
-  assert.match(read("src/tools/sidwaveRender.ts"), /const SID_SECONDS = 30;/);
+  assert.match(read("src/tools/sidsourcePlay.ts"), /const SID_HORIZON_SECONDS = 30;/);
+  assert.match(read("src/tools/sidsourceRender.ts"), /const SID_SECONDS = 30;/);
   assert.match(skill, /For a SID file on VICE set `durationSeconds` for more than the first 30 s/);
   assert.match(skill, /a SID file renders 30 s unless `durationSeconds` is set/);
 });
 
 knowledgeTest(["SWV-022"], "render with action stems refuses a SID file, as the skill says", () => {
-  assert.match(read("src/tools/sidwaveRender.ts"), /Stems need a score: use action solo for each voice of a SID file/);
+  assert.match(read("src/tools/sidsourceRender.ts"), /Stems need a score: use action solo for each voice of a SID file/);
   assert.match(skill, /a SID file is refused: use `solo` per voice/);
   assert.ok(!/for one file per voice of a score, `action: "solo"`/.test(skill));
 });

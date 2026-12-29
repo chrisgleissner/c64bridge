@@ -1,15 +1,7 @@
-# Jazz-funk | 115.67 BPM | E Dorian (solo in G Dorian) | 1 SID
-# Techniques: Speed 2 and 16th swing 0.56; a slap bass with five articulations (thumb slap with a saw click, popped octave through a noise flick, dead ghost, hammer-on grace, band-pass solo pop) whose pulse width and resonant low-pass close on every note, sharing voice 1 with a kick and three snares that carry their own filter tables; rootless four-tone e-piano voicings as 100 Hz wavetable chords behind a two-octave tine frame, one frame per tone in the solo, broken into single tines in the bridge, and interleaved with three noise hats on voice 2; a clav that becomes the lead on voice 3; three lead colours (copper pulse, reed with noise attack, glass triangle) with scoops, blue-note bends, mordents, trills, fall-offs and one 32nd run.
-# Learn: The motif (pickups 5 b7 into 1, rest, b3 2 1 b7 tied; then b5 sliding to 5, 4 b3 1 and two beats left for the bass) is stated by the copper lead in the head, augmented on the glass lead in the half-time bridge, broken into a three-note cell displaced by five sixteenths in the tag, and recapitulated before the final E13#11. The solo transposes the head harmony up a minor third and alternates two bars of lead with two bars of bass; F13 (the tritone substitute for B7) brings it back to E.
-# Form (bar = 2.07 s): bass alone 1-4 (0:00) | groove 5-12 (0:08) | head 13-20 (0:25) | head with answering stabs 21-28 (0:41) | half-time bridge 29-36 (0:58) | solo, G Dorian, lead and bass trading two bars 37-44 (1:15) | solo peak 45-52 (1:31) | stop time 53-56 (1:48) | last head 57-64 (1:56) | tag 65-76 (2:13), turnaround three times, held E13#11 under a two-octave bass gliss, 2:38.
-# Harmony: head Em9 A13 | Cmaj7 B7#9 | Em9 A13 | Gmaj9 C#m7b5 F#7b9 | Bm11 Bb13 | Am9 D13 | Cmaj7 C#m7b5 | D13 B7#9/D# (bass C C# D D# E chromatic); bridge Am9 | D13 | Gmaj9 | C#m7b5 F#7b9 | Bm11 over a B pedal (2 bars) | Ebmaj7 | D7#9; solo Gm9 C13 | Ebmaj7 D7#9 | Cm9 F13 | Bbmaj7 Am7b5 D7#9 ... F13; tag Em9 A13 | Cmaj7 B7#9 | G13 C9 | F#7#9 B7b9, ending E13#11.
-# Signature: bars 1-4, the slap bass alone; bar 53, unison off-beat hits of bass, e-piano and lead.
-# Surprise: bar 56, three beats of silence and a falling 32nd run on the lead alone into the last head.
-# Phrases: head 2+2+4 bars; the bridge melody is 3 + 5 bars; the tag cell repeats every five sixteenths against the bar.
-# Accepted lint: TABLE-CUT where a bass sixteenth cuts the kick or snare tail on the shared voice (the interleave is the
-# point); LEVEL-NOOP for the sustain-0 hats, whose dynamics come from chip volume; ARP-FAST for the e-piano chords at one
-# call (10 ms) per tone, which fuse into one chord with a buzz at speed 2.
-sidwave: 1.7
+# Copper Steps: jazz-funk led by a slap bass.
+# E Dorian, solo in G Dorian, 115.67 BPM.
+# Look at bars 1-4, where the bass plays alone.
+sidsource: 1.8
 title: "Copper Steps"
 tempo: 115.67
 mode: "PAL"
@@ -395,3 +387,7 @@ timeline: ["bass_alone", "groove", "head", "head_stabs", "bridge", "solo", "solo
 accent: 2
 end: {hold_beats: 0, release: true}
 swing: 0.56
+
+# Accepted lint: TABLE-CUT where a bass sixteenth cuts the kick or snare tail on the shared voice (the interleave is the
+# point); LEVEL-NOOP for the sustain-0 hats, whose dynamics come from chip volume; ARP-FAST for the e-piano chords at one
+# call (10 ms) per tone, which fuse into one chord with a buzz at speed 2.

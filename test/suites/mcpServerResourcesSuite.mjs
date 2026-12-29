@@ -18,7 +18,7 @@ const expectedResources = [
   { uri: RESOURCE_URIS.basic.pitfalls, domain: "languages", priority: "reference", includeInIndex: true },
   { uri: RESOURCE_URIS.assembly.spec6510, domain: "languages", priority: "critical", includeInIndex: true },
   { uri: RESOURCE_URIS.sound.sid.spec, domain: "audio", priority: "critical", includeInIndex: true },
-  { uri: RESOURCE_URIS.sound.sidwave.spec, domain: "audio", priority: "reference", includeInIndex: true },
+  { uri: RESOURCE_URIS.sound.sidsource.spec, domain: "audio", priority: "reference", includeInIndex: true },
   { uri: RESOURCE_URIS.sound.sid.fileFormat, domain: "audio", priority: "reference", includeInIndex: true },
   { uri: RESOURCE_URIS.sound.sid.bestPractices, domain: "audio", priority: "reference", includeInIndex: true },
   { uri: RESOURCE_URIS.graphics.vic.spec, domain: "graphics", priority: "critical", includeInIndex: true },

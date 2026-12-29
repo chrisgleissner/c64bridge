@@ -146,13 +146,13 @@
       "description": "Registers. Also c64://sound/{sid/best-practices,sid/file-format}."
     },
     {
-      "name": "SIDWave card",
-      "uri": "c64://sound/sidwave/quick",
+      "name": "SIDSource card",
+      "uri": "c64://sound/sidsource/quick",
       "description": "Read before composing."
     },
     {
-      "name": "SIDWave format",
-      "uri": "c64://sound/sidwave/spec",
+      "name": "SIDSource format",
+      "uri": "c64://sound/sidsource/spec",
       "description": "Every field; read single sections. 129 KB."
     },
     {

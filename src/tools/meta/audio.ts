@@ -1,10 +1,10 @@
 import { switchBackendChecked } from "../backendSwitch.js";
-import { SIDWAVE_EXAMPLES, SIDWAVE_EXAMPLES_URI, readSidwaveExample, type SidwaveExampleName } from "sidwave/examples";
-import { cancelGeneratedSidPlayback, compileSidwaveForPlayback, playbackSetupWarnings, startCompiledSidwave } from "../audio.js";
+import { SIDSOURCE_EXAMPLES, SIDSOURCE_EXAMPLES_URI, readSidSourceExample, type SidSourceExampleName } from "sidsource/examples";
+import { cancelGeneratedSidPlayback, compileSidSourceForPlayback, playbackSetupWarnings, startCompiledSidSource } from "../audio.js";
 import { clearViceSymbols } from "../translation/symbolRegistry.js";
-import { compileSidwaveToPrg } from "sidwave/compiler";
-import { parseSidwave } from "sidwave/sidwave";
-import { hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../../sidwaveHost.js";
+import { compileSidSourceToPrg } from "sidsource/compiler";
+import { parseSidSource } from "sidsource/sidsource";
+import { hostSidSourceReadOptions, hostSidSourceReadOptionsFor } from "../../sidsourceHost.js";
 import { noAudioMeasurement, recordAndAnalyzeAudio } from "../../audio/record_and_analyze_audio.js";
 import type { ToolDefinition, ToolExecutionContext } from "../types.js";
 import { jsonResult } from "../responses.js";
@@ -23,14 +23,14 @@ const DEFAULT_PRESET_ANALYSIS_DURATION_SECONDS = 4;
 const DEFAULT_PRESET_WAIT_MS = 400;
 
 type PresetBackend = "vice" | "c64u" | "u2";
-type MusicPresetName = SidwaveExampleName | "fuer_elise";
-const MUSIC_PRESET_NAMES = [...SIDWAVE_EXAMPLES.map(({ name }) => name), "fuer_elise"] as const;
+type MusicPresetName = SidSourceExampleName | "fuer_elise";
+const MUSIC_PRESET_NAMES = [...SIDSOURCE_EXAMPLES.map(({ name }) => name), "fuer_elise"] as const;
 
 interface MusicPresetDefinition {
   readonly key: MusicPresetName;
   readonly title: string;
   readonly description: string;
-  readonly sidwave: string;
+  readonly sidsource: string;
 }
 
 interface ResolvedMusicPreset {
@@ -55,26 +55,26 @@ const LEGACY_PRESET_ALIAS = String.fromCharCode(
   109,
 );
 
-const EXAMPLE_PRESETS = new Map<string, typeof SIDWAVE_EXAMPLES[number]>(
-  SIDWAVE_EXAMPLES.map((entry) => [entry.name, entry]),
+const EXAMPLE_PRESETS = new Map<string, typeof SIDSOURCE_EXAMPLES[number]>(
+  SIDSOURCE_EXAMPLES.map((entry) => [entry.name, entry]),
 );
 
 /** Source-level fixtures for compiler compatibility checks. */
-export const getMusicPresetSidwave = readSidwaveExample;
+export const getMusicPresetSidSource = readSidSourceExample;
 
 const presetInput = stringSchema({ minLength: 1, default: "chiptune_drive" });
 const presetSchema = { ...presetInput, jsonSchema: { ...presetInput.jsonSchema, enum: MUSIC_PRESET_NAMES } };
 
 const musicCompilePlayAnalyzeArgsSchema = objectSchema({
-  description: "Compile a SIDWAVE score, play it, then record and analyze the audio output.",
+  description: "Compile a SIDSOURCE score, play it, then record and analyze the audio output.",
   properties: {
     configure: optionalSchema(booleanSchema({ description: "Set up SID playback." })),
-    sidwave: optionalSchema(stringSchema({ description: "SIDWAVE source in YAML or JSON format.", minLength: 1 })),
+    sidsource: optionalSchema(stringSchema({ description: "SIDSOURCE source in YAML or JSON format.", minLength: 1 })),
     cpg: optionalSchema(stringSchema({ description: "Legacy CPG input format.", minLength: 1 })),
     output: optionalSchema(stringSchema({ description: "PRG or Ultimate SID attachment.", enum: ["prg", "sid"], default: "prg" }), "prg"),
     waitBeforeCaptureMs: optionalSchema(numberSchema({ description: "Capture delay in ms.", minimum: 0, maximum: 5000 }), DEFAULT_PLAYBACK_WAIT_MS),
     analysisDurationSeconds: optionalSchema(numberSchema({ description: "Capture seconds.", minimum: 0.5, maximum: 20 }), DEFAULT_ANALYSIS_DURATION_SECONDS),
-    expectedSidwave: optionalSchema(stringSchema({ description: "Reference SIDWAVE.", minLength: 1 })),
+    expectedSidSource: optionalSchema(stringSchema({ description: "Reference SIDSOURCE.", minLength: 1 })),
     verifySilenceBefore: optionalSchema(booleanSchema({ default: false }), false),
     verifySilenceAfter: optionalSchema(booleanSchema({ default: false }), false),
     silenceDurationSeconds: optionalSchema(numberSchema({ minimum: 0.5, maximum: 10 }), DEFAULT_SILENCE_DURATION_SECONDS),
@@ -122,7 +122,7 @@ const musicPlayPresetArgsSchema = objectSchema({
 
 type AnalyzeAudioParams = {
   durationSeconds: number;
-  expectedSidwave?: string | Record<string, unknown>;
+  expectedSidSource?: string | Record<string, unknown>;
   signal?: AbortSignal;
 };
 
@@ -186,7 +186,7 @@ function resolveAnalyzer(context: ToolExecutionContext): AnalyzeAudioFn {
   return (args) => recordAndAnalyzeAudio(withSignal(args));
 }
 
-function normalizeSidwaveInput(input?: string | Record<string, unknown>): string | Record<string, unknown> | undefined {
+function normalizeSidSourceInput(input?: string | Record<string, unknown>): string | Record<string, unknown> | undefined {
   if (typeof input === "string") {
     const trimmed = input.trim();
     return trimmed.length > 0 ? trimmed : undefined;
@@ -211,10 +211,10 @@ export function resolveMusicPreset(preset?: string): ResolvedMusicPreset {
   const normalizedKey = requestedKey === LEGACY_PRESET_ALIAS ? "fuer_elise" : requestedKey;
   const example = EXAMPLE_PRESETS.get(normalizedKey);
   const definition: MusicPresetDefinition | undefined = example ? {
-    key: example.name, title: example.title, description: example.style, sidwave: readSidwaveExample(example.name),
+    key: example.name, title: example.title, description: example.style, sidsource: readSidSourceExample(example.name),
   } : normalizedKey === "fuer_elise" ? {
     key: "fuer_elise", title: "Für Elise", description: "A compact SID arrangement of Beethoven's Bagatelle in A minor.",
-    sidwave: readSidwaveExample("fuer_elise"),
+    sidsource: readSidSourceExample("fuer_elise"),
   } : undefined;
   if (!definition) {
     throw new ToolExecutionError("Unknown music preset", {
@@ -363,8 +363,8 @@ export const tools: ToolDefinition[] = [
           }
         }
 
-        const document = parseSidwave(preset.sidwave, hostSidwaveReadOptions);
-        const compiled = compileSidwaveToPrg(document, { loop: preset.key !== "title_fanfare" });
+        const document = parseSidSource(preset.sidsource, hostSidSourceReadOptions);
+        const compiled = compileSidSourceToPrg(document, { loop: preset.key !== "title_fanfare" });
         const analyzer = resolveAnalyzer(context);
         const verify = parsed.verify === true;
         const waitBeforeCaptureMs = parsed.waitBeforeCaptureMs ?? DEFAULT_PRESET_WAIT_MS;
@@ -380,7 +380,7 @@ export const tools: ToolDefinition[] = [
             await trySilenceSid(context);
 
             await cancelGeneratedSidPlayback(context.client);
-            const playback = await startCompiledSidwave(context.client, document, compiled, backend, { configure: parsed.configure });
+            const playback = await startCompiledSidSource(context.client, document, compiled, backend, { configure: parsed.configure });
             const warnings = [...compiled.warnings, ...playbackSetupWarnings(document, backend, parsed.configure)];
             if (playback.success) clearViceSymbols(); // labels belong to one program
             const backendResult: Record<string, unknown> = {
@@ -405,7 +405,7 @@ export const tools: ToolDefinition[] = [
               }
               const capture = await captureMeasurement(analyzer, {
                 durationSeconds: analysisDurationSeconds,
-                expectedSidwave: preset.sidwave,
+                expectedSidSource: preset.sidsource,
               }, backend, context.signal);
               if ("measured" in capture) {
                 verification = capture;
@@ -461,8 +461,8 @@ export const tools: ToolDefinition[] = [
           availableBackends,
           restoredBackend: restoreActiveBackend ? startingBackend : await context.client.getActiveBackendType(),
           verificationEnabled: verify,
-          resourceUri: `${SIDWAVE_EXAMPLES_URI}/${preset.key}`,
-          ...(parsed.includeScore ? { sidwave: preset.sidwave } : {}),
+          resourceUri: `${SIDSOURCE_EXAMPLES_URI}/${preset.key}`,
+          ...(parsed.includeScore ? { sidsource: preset.sidsource } : {}),
           results,
           ...(restoreError ? { restoreError } : {}),
         };
@@ -485,15 +485,15 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: "music_compile_play_analyze",
-    description: "Compile a SIDWAVE score, play it on the C64, capture the output, and analyze the recording.",
+    description: "Compile a SIDSOURCE score, play it on the C64, capture the output, and analyze the recording.",
     inputSchema: musicCompilePlayAnalyzeArgsSchema.jsonSchema,
     async execute(args, context) {
       try {
         const parsed = musicCompilePlayAnalyzeArgsSchema.parse(args ?? {});
 
-        const source = normalizeSidwaveInput(parsed.sidwave ?? parsed.cpg);
+        const source = normalizeSidSourceInput(parsed.sidsource ?? parsed.cpg);
         if (!source) {
-          throw new ToolExecutionError("Provide sidwave or cpg source");
+          throw new ToolExecutionError("Provide sidsource or cpg source");
         }
 
         const format = (parsed.output ?? "prg") as "prg" | "sid";
@@ -509,10 +509,10 @@ export const tools: ToolDefinition[] = [
         const silenceRmsThreshold = parsed.silenceRmsThreshold ?? DEFAULT_RMS_THRESHOLD;
         const postSilenceWaitMs = parsed.postSilenceWaitMs ?? DEFAULT_POST_SILENCE_WAIT_MS;
         const silenceWaitMs = parsed.silenceWaitMs ?? DEFAULT_SILENCE_WAIT_MS;
-        const expectedSidwave = normalizeSidwaveInput(parsed.expectedSidwave ?? parsed.sidwave ?? parsed.cpg);
+        const expectedSidSource = normalizeSidSourceInput(parsed.expectedSidSource ?? parsed.sidsource ?? parsed.cpg);
 
-        const score = parseSidwave(source, hostSidwaveReadOptionsFor());
-        const { document, compiled, sid, warnings: compileWarnings } = compileSidwaveForPlayback(score, format);
+        const score = parseSidSource(source, hostSidSourceReadOptionsFor());
+        const { document, compiled, sid, warnings: compileWarnings } = compileSidSourceForPlayback(score, format);
 
         const analyzer = resolveAnalyzer(context);
         // Without an audio capture backend the score is still compiled and played; the analysis is skipped and said so.
@@ -541,7 +541,7 @@ export const tools: ToolDefinition[] = [
         let playbackDetails: Record<string, unknown> | null = null;
 
         await cancelGeneratedSidPlayback(context.client);
-        const playback = await startCompiledSidwave(context.client, document, compiled, platform, { configure: parsed.configure, sid });
+        const playback = await startCompiledSidSource(context.client, document, compiled, platform, { configure: parsed.configure, sid });
         if (!playback.success) {
           throw new ToolExecutionError("Playback failed", {
             details: { response: normaliseDetails(playback.details) ?? playback.details ?? playback },
@@ -586,8 +586,8 @@ export const tools: ToolDefinition[] = [
         }
 
         const analysisParams: AnalyzeAudioParams = { durationSeconds: analysisDurationSeconds };
-        if (expectedSidwave) {
-          analysisParams.expectedSidwave = expectedSidwave;
+        if (expectedSidSource) {
+          analysisParams.expectedSidSource = expectedSidSource;
         }
 
         const capture = await captureMeasurement(analyzer, analysisParams, platform, context.signal);

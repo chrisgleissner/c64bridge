@@ -13,7 +13,7 @@ artifacts/
 build/
 coverage/
 dist/
-vendor/sidwave-tarballs/
+vendor/sidsource-tarballs/
 external/
 generated/**/*.js
 generated/**/*.js.map

@@ -1,6 +1,6 @@
 // The music chapter (SPEC.md section 6.3, S09a-c): the score panel and what its parts mean, the
 // voice oscilloscopes, the conversion view and the GoatTracker round trip. Every text, note, number and wave comes from
-// the files, responses and sound recorded by shot `sidwave` (facts.sidwave, facts.formats, the shot directory).
+// the files, responses and sound recorded by shot `sidsource` (facts.sidsource, facts.formats, the shot directory).
 import { box, h } from "../lib/dom.js";
 import { easeInOut, easeOut, progress } from "../lib/ease.js";
 import { wrapWords } from "../lib/json.js";
@@ -16,8 +16,8 @@ const SAW = colour(7);
 const TRIANGLE = colour(13);
 
 function music(ctx) {
-  const found = ctx.facts.sidwave;
-  if (!found) throw new Error("facts.sidwave is missing: shot sidwave is not recorded");
+  const found = ctx.facts.sidsource;
+  if (!found) throw new Error("facts.sidsource is missing: shot sidsource is not recorded");
   return found;
 }
 
@@ -75,7 +75,7 @@ export function scoreParts(rows) {
   const timeline = index(/^timeline:/);
   const theme = index(/^ {6}theme: \{groove/, voice2);
   return {
-    head: { frames: [], lit: [index(/^sidwave:/), index(/^title:/), index(/^tempo:/)], top: 0 },
+    head: { frames: [], lit: [index(/^sidsource:/), index(/^title:/), index(/^tempo:/)], top: 0 },
     instrument: { frames: [{ tag: "INSTRUMENT", from: instruments, to: kit }], lit: [index(/waveform:/, lead), index(/adsr:/, lead), index(/filtertable:/, bass)], top: instruments - 2 },
     pattern: { frames: [{ tag: "PATTERN", from: voice2, to: sections }], lit: [theme, theme + 1, theme + 2], top: voice2 - 4 },
     section: {
@@ -129,7 +129,7 @@ const scorePanel = {
     // The check: a line of success runs down the file, then the whole panel takes its colour.
     const scan = checking ? progress(since, 20, 60) : 0;
     return h("div", { class: `score${checking && scan >= 1 ? " checked" : ""}`, style: { width: `${w}px`, height: `${height}px`, ...wipe(t) } },
-      h("div", { class: "score-head" }, h("span", { "data-critical": true }, file.file), h("span", { class: "muted" }, "SIDWave score")),
+      h("div", { class: "score-head" }, h("span", { "data-critical": true }, file.file), h("span", { class: "muted" }, "SIDSource score")),
       h("div", { class: "score-view", style: { top: `${HEAD}px`, height: `${view}px` } },
         h("div", { class: "score-doc", style: { transform: `translateY(${-scroll}px)` } }, body, frames)),
       scan > 0 && scan < 1 ? h("div", { class: "score-scan", style: { top: `${HEAD + scan * view}px` } }) : undefined);
@@ -260,7 +260,7 @@ const CARDS = {
     const { doc, file, text: source } = music(ctx).scores.v1;
     const facts = [`${doc.voices.length} voices`, `${Object.keys(doc.instruments).length} instruments`, `tempo ${doc.tempo}, ${doc.mode}, SID ${doc.sids[0].model}`];
     return [
-      text({ x: 22, y: 40, w: 596, h: 100 }, "SIDWave", "music-title"),
+      text({ x: 22, y: 40, w: 596, h: 100 }, "SIDSource", "music-title"),
       text({ x: 22, y: 150, w: 596, h: 44 }, "a song as a text file", "music-line big"),
       text({ x: 22, y: 224, w: 596, h: 40 }, `${file}: ${source.trimEnd().split("\n").length} lines`, "music-mono"),
       facts.map((fact, i) => text({ x: 22, y: 300 + i * 56, w: 596, h: 44 }, fact, "music-bullet", { opacity: String(progress(t, 40 + i * 20, 10)) })),
@@ -389,7 +389,7 @@ const voiceScopes = {
   name: "voice-scopes",
   slot: "scope",
   async render(ctx, beat, t) {
-    const shot = ctx.shot("sidwave");
+    const shot = ctx.shot("sidsource");
     const stems = shot.info.files.stems;
     const time = (beat.skip ? shot.info.leadSeconds : 0) + t / VIDEO_FPS;
     const urls = stems[beat.mark].map((stem) => `${shot.base}/${stem.file}`);
@@ -477,7 +477,7 @@ const screenNote = {
   name: "screen-note",
   slot: "tech",
   render(ctx) {
-    const writes = ctx.shot("sidwave").trace;
+    const writes = ctx.shot("sidsource").trace;
     const found = (address) => writes?.some((record) => typeof record.raw === "string" && record.raw.includes('"c64_memory"') && record.raw.includes(`"${address}"`));
     if (writes && !(found("$0400") && found("$D800"))) throw new Error("the recording holds no screen writes");
     return h("div", { class: "music-tech" },
@@ -595,7 +595,7 @@ const conversion = {
       beam,
       drawing(AREA, lines + hub),
       header(0, "reads"), header(AREA.w - CHIP.wide, "writes"),
-      text({ x: AREA.x + HUB_BOX.x + 8, y: AREA.y + HUB_BOX.y + 164, w: HUB_BOX.w - 16, h: 64 }, "SIDWave", "format-hub centre", { opacity: String(shown) }),
+      text({ x: AREA.x + HUB_BOX.x + 8, y: AREA.y + HUB_BOX.y + 164, w: HUB_BOX.w - 16, h: 64 }, "SIDSource", "format-hub centre", { opacity: String(shown) }),
       ...chips,
     ];
   },
@@ -650,7 +650,7 @@ const roundtripLosses = {
       lost.map((loss) => wrapWords(loss.message.split(" | ")[0], 54).map((line, i) => h("div", { class: "line" }, `${i ? "  " : "- "}${line}`))),
       h("div", { class: "line muted" }, "approximated:"),
       wrapWords(approximated.map((loss) => loss.code).join(", "), 54).map((line) => h("div", { class: "line" }, `  ${line}`)),
-      h("div", { class: "line hl" }, `import to sidwave: losses [${losses.roundtrip.map((loss) => loss.code).join(", ")}]`));
+      h("div", { class: "line hl" }, `import to sidsource: losses [${losses.roundtrip.map((loss) => loss.code).join(", ")}]`));
   },
 };
 
@@ -670,7 +670,7 @@ const roundtripCard = {
       text({ x: 22, y: 24, w: 596, h: 34 }, "round trip", "music-label"),
       row(82, 20, warn(), `${count("lost")} kinds of data lost`, "filter, vibrato and wavetable steps"),
       row(212, 45, warn(), `${count("approx")} approximated`, "timing and instrument settings"),
-      found.roundtrip.playing ? row(342, 70, svgSpan(tick(52)), "it plays", `back as SIDWave, ${found.roundtripBytes} byte PRG`) : undefined);
+      found.roundtrip.playing ? row(342, 70, svgSpan(tick(52)), "it plays", `back as SIDSource, ${found.roundtripBytes} byte PRG`) : undefined);
   },
 };
 
@@ -680,12 +680,12 @@ const roundtrip = {
   slot: "overlay",
   async render(ctx, beat, t) {
     const found = music(ctx);
-    const shot = ctx.shot("sidwave");
+    const shot = ctx.shot("sidsource");
     const { v1, roundtrip: back } = found.scores;
     const boxes = [
-      { x: 0, title: "SIDWave", file: v1.file, detail: `${v1.doc.voices.length} voices`, at: 0 },
+      { x: 0, title: "SIDSource", file: v1.file, detail: `${v1.doc.voices.length} voices`, at: 0 },
       { x: 412, title: "GoatTracker", file: v1.file.replace(".yaml", ".sng"), detail: `${found.sngBytes} bytes`, at: 22 },
-      { x: 824, title: "SIDWave", file: back.file.replace("bridge_tune_", "..."), detail: `${back.doc.voices.length} voices`, at: 44 },
+      { x: 824, title: "SIDSource", file: back.file.replace("bridge_tune_", "..."), detail: `${back.doc.voices.length} voices`, at: 44 },
     ];
     const [top, height, width] = [20, 188, 328];
     const mid = top + height / 2;

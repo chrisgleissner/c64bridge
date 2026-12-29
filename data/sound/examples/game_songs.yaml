@@ -1,8 +1,7 @@
-# Three songs for a game | 110 BPM title tune, 140 in game, 90 game over | 4/4 | A minor | 1 SID
-# Techniques: SIDWave 1.4 songs. One set of instruments, patterns and named sections serves a title tune, an in-game loop and a game-over jingle; each song has its own timeline and tempo.
-# Learn: A game calls init with A = 0, 1 or 2 to switch songs. Song 0 and song 1 loop (song 1 returns to its "drive" section, so its intro plays once); song 2 plays once and ends in silence. The player stays one block of code for all three songs.
-# Accepted lint: HR-GAP: the title tune and the jingle rest on whole-bar chords on purpose, which leaves one gap between notes.
-sidwave: 1.7
+# Level One: title, in-game and game-over music.
+# A minor, 110, 140 and 90 BPM.
+# Look at "songs": three tunes share one player and one set of instruments.
+sidsource: 1.8
 title: "Level One"
 tempo: 110
 mode: "PAL"
@@ -55,3 +54,5 @@ songs:
     tempo: 90
     loop: false
     timeline: ["fallen", {bars: 2, layers: {v3: "low"}}]
+
+# Accepted lint: HR-GAP: the title tune and the jingle rest on whole-bar chords on purpose, which leaves one gap between notes.

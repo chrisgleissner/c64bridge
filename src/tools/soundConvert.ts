@@ -1,6 +1,6 @@
 // c64_sound offline converter (roadmap F5): WAV to Ultimate Audio sampler data. No backend is used.
 import { addressNumberSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
-import { PROPERTIES } from "./sidwaveShared.js";
+import { PROPERTIES } from "./sidsourceShared.js";
 import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";

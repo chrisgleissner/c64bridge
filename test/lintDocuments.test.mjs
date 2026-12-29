@@ -16,7 +16,7 @@ function lintFragment(text) {
   const names = new Set();
   for (;;) {
     const complete = source + [...names].map((name, index) => `${name} = ${0x20 + index}\n`).join("");
-    // The skill for sound includes a file that c64_sidwave writes.
+    // The skill for sound includes a file that c64_sidsource writes.
     const built = assembleWithDiagnostics(complete, { resolveInclude: () => "" });
     const missing = built.diagnostics.flatMap(({ message }) => [...message.matchAll(/[Uu]ndefined symbol:? "?([A-Za-z_.][\w.]*)/g)]).map((match) => match[1]).filter((name) => !names.has(name));
     if (missing.length === 0) {

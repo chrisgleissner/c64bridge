@@ -12,7 +12,7 @@ import { audioModule } from "../src/tools/audio.js";
 import { buildImage, readImage } from "../src/tools/diskFiles.js";
 import { metaModule } from "../src/tools/meta/index.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
-import { ok, rejected, workspace } from "./helpers/sidwaveCalls.mjs";
+import { ok, rejected, workspace } from "./helpers/sidsourceCalls.mjs";
 import { SCORE } from "./helpers/musicFixtures.mjs";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -116,7 +116,7 @@ test("[A:TOOL-985b] the report of a batch or shuffle run never replaces a progra
   await keeps(program, () => metaModule.invoke("program_shuffle", { root: work, extensions: ["prg"], outputPath: at("reports") }, { ...offline("vice"), client }));
 });
 
-const LIBRARY = `sidwave: 1.7
+const LIBRARY = `sidsource: 1.7
 library: { name: t, version: 1.0.0, licence: CC0-1.0, provenance: { author: t, source: original, created: 2026-12-22 } }
 instruments:
   lead: { waveform: pulse }
@@ -127,7 +127,7 @@ test("[A:TOOL-985b A:TOOL-985c] score operations never write over a library that
   const library = write("lib.yaml", LIBRARY);
   const score = write("song.yaml", importing);
   for (const args of [
-    { op: "format" }, { op: "transform", action: "transpose", semitones: 2 }, { op: "compile" }, { op: "convert", to: "sidwave" }, { op: "render", durationSeconds: 1 },
+    { op: "format" }, { op: "transform", action: "transpose", semitones: 2 }, { op: "compile" }, { op: "convert", to: "sidsource" }, { op: "render", durationSeconds: 1 },
   ]) {
     const before = fs.readFileSync(library, "utf8");
     await rejected({ ...args, inputPath: score, outputPath: library, overwrite: true }, /output file is an input file/);
@@ -143,6 +143,6 @@ test("[A:TOOL-985b] a score is not compiled over one of its sample files", async
   const groove = fs.readFileSync(path.resolve("data/sound/examples/digi_groove.yaml"), "utf8");
   const score = groove.replace(/^ {4}kick: .*$/m, `    kick: { file: ${JSON.stringify(sample)}, file_rate: 8000 }`);
   assert.notEqual(score, groove);
-  await keeps(sample, async () => rejected({ op: "compile", sidwave: score, outputPath: sample, overwrite: true }, /input file/).then(() => { throw new Error("refused"); }), /refused/);
-  await keeps(sample, () => audioModule.invoke("music_compile_and_play", { sidwave: score, dryRun: true, outputPath: sample }, offline("vice")));
+  await keeps(sample, async () => rejected({ op: "compile", sidsource: score, outputPath: sample, overwrite: true }, /input file/).then(() => { throw new Error("refused"); }), /refused/);
+  await keeps(sample, () => audioModule.invoke("music_compile_and_play", { sidsource: score, dryRun: true, outputPath: sample }, offline("vice")));
 });

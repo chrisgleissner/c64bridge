@@ -25,7 +25,7 @@ const SKILLS_ROOT = path.join(ASSET_ROOT, ".github/skills");
 // Curated reference specs (memory map, VIC-II, SID, game development, Ultimate devices ...).
 // Example sources and the context files are indexed through their own paths.
 const DATA_ROOT = path.join(ASSET_ROOT, "data");
-const SIDWAVE_EXAMPLES_DIR = path.join(DATA_ROOT, "sound/examples");
+const SIDSOURCE_EXAMPLES_DIR = path.join(DATA_ROOT, "sound/examples");
 const DATA_DOC_EXCLUDE_DIRS = new Set(["context", "basic/examples", "assembly/examples"]);
 // Plans and reviews are internal engineering notes, not C64 reference material.
 const DOC_EXCLUDE_DIRS = new Set(["plans", "reviews"]);
@@ -52,7 +52,7 @@ const DEVELOPER_ONLY_FILES = new Set([
 // Historical records outside doc/plans and doc/reviews (disposition historical in doc/knowledge/inventory.tsv): dated
 // notes that are not active guidance. knowledge:check fails while the index holds a chunk of a historical file.
 const HISTORICAL_FILES = new Set([
-  "doc/sidwave-1.3-handover.md",
+  "doc/sidsource-1.3-handover.md",
 ]);
 
 function isDeveloperOnlyFile(file: string): boolean {
@@ -634,7 +634,7 @@ async function collectSources({ basicDirs, asmDirs, externalDirs, docFiles, embe
   const docs = docFiles ?? [
     ...(await collectFiles(DATA_ROOT, [".md"])).filter(isIndexedMarkdownFile),
     ...(await collectFiles(SKILLS_ROOT, [".md"])).filter(isIndexedMarkdownFile),
-    ...await collectFiles(SIDWAVE_EXAMPLES_DIR, [".yaml", ".yml"]),
+    ...await collectFiles(SIDSOURCE_EXAMPLES_DIR, [".yaml", ".yml"]),
     ...envDocFiles(),
   ];
   const dir = resolveEmbeddingsDir(embeddingsDir);
@@ -743,8 +743,8 @@ export async function buildAllIndexes(options: BuildIndexOptions & {
         (absoluteFile.startsWith(path.resolve(DATA_ROOT) + path.sep) && isCuratedDataDoc(absoluteFile)));
     const isExternalFile = externalRoots.some((root) => absoluteFile === root || absoluteFile.startsWith(root + path.sep));
     const isPlainText = ext === ".txt" || ext === ".text";
-    const isSidwaveExample = (ext === ".yaml" || ext === ".yml") &&
-      absoluteFile.startsWith(SIDWAVE_EXAMPLES_DIR + path.sep);
+    const isSidSourceExample = (ext === ".yaml" || ext === ".yml") &&
+      absoluteFile.startsWith(SIDSOURCE_EXAMPLES_DIR + path.sep);
 
     if (isDocFile) {
       const chunks = chunkMarkdownSections(stripAssertionMarkers(text), source.file);
@@ -769,7 +769,7 @@ export async function buildAllIndexes(options: BuildIndexOptions & {
       continue;
     }
 
-    if (isSidwaveExample) {
+    if (isSidSourceExample) {
       // Index the annotated header and a short source excerpt. Large scores
       // are available in full through their file-backed knowledge resource.
       const excerpt = text.split(/\r?\n/).slice(0, 24).join("\n");

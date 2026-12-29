@@ -2,8 +2,8 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { Buffer } from "node:buffer";
 import { audioModule } from "../src/tools/audio.js";
-import { compileSidwaveToPrg } from "sidwave/compiler";
-import { parseSidwave } from "sidwave/sidwave";
+import { compileSidSourceToPrg } from "sidsource/compiler";
+import { parseSidSource } from "sidsource/sidsource";
 
 function createLogger() {
   return {
@@ -14,9 +14,9 @@ function createLogger() {
   };
 }
 
-function buildSidwaveDoc() {
+function buildSidSourceDoc() {
   return {
-    sidwave: 1.7,
+    sidsource: 1.7,
     title: "Test Song",
     tempo: 110,
     mode: "PAL",
@@ -64,7 +64,7 @@ test("music_generate reports a seeded score and plays its compiled PRG", async (
   assert.deepEqual(result.metadata.progression, ["i", "iv", "VII", "III"]);
   assert.ok(Number.isInteger(result.metadata.seed));
   assert.equal(played.length, 1);
-  const expected = compileSidwaveToPrg(parseSidwave(result.metadata.sidwave), { loop: false });
+  const expected = compileSidSourceToPrg(parseSidSource(result.metadata.sidsource), { loop: false });
   assert.deepEqual(played[0], expected.prg);
   assert.equal(result.metadata.prgSize, expected.prg.length);
 });
@@ -102,7 +102,7 @@ test("music_generate reads the clock and launches on the same pinned backend", a
   assert.deepEqual(touched, [first, first]);
 });
 
-test("music_compile_and_play compiles SIDWAVE to PRG and runs on C64", async () => {
+test("music_compile_and_play compiles SIDSOURCE to PRG and runs on C64", async () => {
   let runPrgCalls = 0;
   let sidAttachmentCalls = 0;
 
@@ -123,7 +123,7 @@ test("music_compile_and_play compiles SIDWAVE to PRG and runs on C64", async () 
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: buildSidwaveDoc() },
+    { sidsource: buildSidSourceDoc() },
     ctx,
   );
 
@@ -154,7 +154,7 @@ test("music_compile_and_play can emit SID and use attachment playback", async ()
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: buildSidwaveDoc(), output: "sid" },
+    { sidsource: buildSidSourceDoc(), output: "sid" },
     ctx,
   );
 
@@ -225,7 +225,7 @@ test("music_compile_and_play handles C64 firmware failure for PRG", async () => 
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: buildSidwaveDoc() },
+    { sidsource: buildSidSourceDoc() },
     ctx,
   );
 
@@ -245,7 +245,7 @@ test("music_compile_and_play handles C64 firmware failure for SID", async () => 
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: buildSidwaveDoc(), output: "sid" },
+    { sidsource: buildSidSourceDoc(), output: "sid" },
     ctx,
   );
 
@@ -260,12 +260,12 @@ test("music_compile_and_play wraps unexpected errors", async () => {
     },
     logger: createLogger(),
   };
-  const result = await audioModule.invoke("music_compile_and_play", { sidwave: buildSidwaveDoc() }, ctx);
+  const result = await audioModule.invoke("music_compile_and_play", { sidsource: buildSidSourceDoc() }, ctx);
   assert.equal(result.isError, true);
   assert.ok(result.content[0].text.includes("unexpected boom"));
 });
 
-test("music_compile_and_play validates sidwave input", async () => {
+test("music_compile_and_play validates sidsource input", async () => {
   const ctx = {
     client: {
       runPrg: async () => ({ success: true }),
@@ -275,12 +275,12 @@ test("music_compile_and_play validates sidwave input", async () => {
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: null },
+    { sidsource: null },
     ctx,
   );
 
   assert.equal(result.isError, true);
-  assert.ok(result.content[0].text.includes("sidwave or cpg"));
+  assert.ok(result.content[0].text.includes("sidsource or cpg"));
 });
 
 test("music_compile_and_play respects dryRun flag", async () => {
@@ -297,7 +297,7 @@ test("music_compile_and_play respects dryRun flag", async () => {
 
   const result = await audioModule.invoke(
     "music_compile_and_play",
-    { sidwave: buildSidwaveDoc(), dryRun: true },
+    { sidsource: buildSidSourceDoc(), dryRun: true },
     ctx,
   );
 
@@ -618,8 +618,8 @@ test("music_generate rejects the arguments of the removed composer 1", async () 
 });
 
 test("music_compile_and_play accepts cpg text input on dry run", async () => {
-  const sidwaveText = `
-sidwave: 1.7
+  const sidsourceText = `
+sidsource: 1.7
 title: Test Song
 tempo: 110
 mode: PAL
@@ -641,7 +641,7 @@ timeline:
       v1: main
 `;
   const result = await audioModule.invoke("music_compile_and_play", {
-    cpg: sidwaveText,
+    cpg: sidsourceText,
     dryRun: true,
   }, {
     client: {},
@@ -653,9 +653,9 @@ timeline:
   assert.equal(result.metadata.ranOnC64, false);
 });
 
-test("music_compile_and_play rejects empty sidwave strings", async () => {
+test("music_compile_and_play rejects empty sidsource strings", async () => {
   const result = await audioModule.invoke("music_compile_and_play", {
-    sidwave: "   ",
+    sidsource: "   ",
     dryRun: true,
   }, {
     client: {},
@@ -676,7 +676,7 @@ test("record_and_analyze_audio analyzes through the client instead of the host m
         recordAndAnalyzeAudio: async (options) => {
           calls.push(options);
           return {
-            sidwave: 1,
+            sidsource: 1,
             analysis: {
               source: "ultimate-stream",
               durationSeconds: 1.5,
@@ -731,13 +731,13 @@ test("music_compile_and_play shows compiler warnings and BASIC free memory", asy
   const patterns = (id) => Object.fromEntries(Array.from({ length: bars }, (_, bar) => [`P${bar}`, {
     length: 0.125, groove: Array.from({ length: 32 }, (_, i) => notes[(i * (id + 2) + bar * (id + 1) + (i >> 2) * bar) % 16]),
   }]));
-  const sidwave = {
-    sidwave: 1.7,
+  const sidsource = {
+    sidsource: 1.7,
     tempo: 120,
     voices: [1, 2, 3].map((id) => ({ id, waveform: "triangle", patterns: patterns(id) })),
     timeline: Array.from({ length: bars }, (_, bar) => ({ bars: 1, layers: { v1: `P${bar}`, v2: `P${bar}`, v3: `P${bar}` } })),
   };
-  const result = await audioModule.invoke("music_compile_and_play", { sidwave, output: "prg", dryRun: true }, { client: {}, logger: createLogger() });
+  const result = await audioModule.invoke("music_compile_and_play", { sidsource, output: "prg", dryRun: true }, { client: {}, logger: createLogger() });
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
   assert.match(result.content[0].text, /Warning: The PRG ends at \$[0-9A-F]+, past BASIC's memory/);
   assert.equal(result.structuredContent?.data?.basicFreeBytes, 0);
@@ -757,6 +757,6 @@ test("music_generate returns a style resource and omits the score by default", a
   const result = await audioModule.invoke("music_generate", { style: "ambient" }, ctx);
   assert.equal(result.isError, undefined);
   assert.equal(result.metadata.styleExampleUri, "c64://sound/examples/ambient_filter");
-  assert.equal(result.metadata.sidwave, undefined);
+  assert.equal(result.metadata.sidsource, undefined);
   assert.equal(result.metadata.timeline, undefined);
 });

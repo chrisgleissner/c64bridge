@@ -19,9 +19,9 @@ function getTextContent(result) {
   return result.content.find((entry) => entry.type === "text");
 }
 
-function buildTestSidwaveDoc() {
+function buildTestSidSourceDoc() {
   return {
-    sidwave: 1.7,
+    sidsource: 1.7,
     title: "Duck Test",
     tempo: 110,
     mode: "PAL",
@@ -537,7 +537,7 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
     await withSharedMcpClient(async (ctx) => {
       const { result: audioResult, supported: audioSupported } = await callTool(ctx, "c64_sound", {
         op: "compile_play",
-        sidwave: buildTestSidwaveDoc(),
+        sidsource: buildTestSidSourceDoc(),
         dryRun: true,
       });
 

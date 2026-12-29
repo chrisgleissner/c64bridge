@@ -1,7 +1,7 @@
 [
   ["play a tune on the c64", "c64_sound"],
-  ["compose music score", "c64_sidwave"],
-  ["convert midi to sid", "c64_sidwave"],
+  ["compose music score", "c64_sidsource"],
+  ["convert midi to sid", "c64_sidsource"],
   ["mount d64 image", "c64_disk"],
   ["turn disk drive on", "c64_drive"],
   ["take screenshot", "c64_graphics"],

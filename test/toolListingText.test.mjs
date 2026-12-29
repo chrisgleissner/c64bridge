@@ -93,8 +93,8 @@ test("the listing states the forms of a call that its names do not show", () => 
   assert.match(property("c64_memory", "condition"), /more: c64:\/\/help\/c64_memory#wait_until$/);
   assert.match(property("c64_program", "listing"), /label, line, line-line or \$C020, with commas/);
   assert.match(toolHelp(schemaOf("c64_graphics").tool, "analyze_motion"), /region: .*width, height/);
-  // "SCORE" in the description of c64_sidwave stands for these two arguments.
-  assert.match(schemaOf("c64_sidwave").description, / SCORE: sidwave or inputPath\. op:\n/);
+  // "SCORE" in the description of c64_sidsource stands for these two arguments.
+  assert.match(schemaOf("c64_sidsource").description, / SCORE: sidsource or inputPath\. op:\n/);
 });
 
 test("the shapes that c64_test lists for a timeline step and a unit case pass its validators", async () => {

@@ -94,7 +94,7 @@ test("exemplar testhook.asm is the include of data/gamedev/test-hook.md", () => 
 
 test("exemplar resources serve every project file and nothing else", () => {
   const base = RESOURCE_URIS.gamedev.exemplar;
-  for (const file of [...manifest.sources, ...manifest.scenarios, "c64project.json", "music/starfall.sidwave.yaml"]) {
+  for (const file of [...manifest.sources, ...manifest.scenarios, "c64project.json", "music/starfall.sidsource.yaml"]) {
     assert.ok(Object.prototype.hasOwnProperty.call(EXEMPLAR_FILES, file), `${file} is not served`);
   }
   for (const file of Object.keys(EXEMPLAR_FILES)) {

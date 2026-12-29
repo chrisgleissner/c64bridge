@@ -132,7 +132,7 @@ Rationale: These tools provide maximum value with minimal implementation effort.
   - Effort: 35 minutes
 - [x] `music_compile_play_analyze` — Implementation notes:
   - **Priority #4** — Complete music development workflow in one tool; high value for composition.
-  - Compile SIDWAVE→PRG or SID, play, then record-and-analyze; export analysis JSON and summary.
+  - Compile SIDSOURCE→PRG or SID, play, then record-and-analyze; export analysis JSON and summary.
   - Agent state: compilation cache, expected score, analysis logs.
   - REST: POST /v1/runners:run_prg or POST /v1/runners:sidplay
   - Dependencies: `silence_and_verify`

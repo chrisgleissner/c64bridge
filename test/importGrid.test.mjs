@@ -4,9 +4,9 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseSidwave } from "sidwave";
-import { exportEvents } from "sidwave/export";
-import { convertOnGrid, exactGrid } from "../src/tools/sidwaveGrid.js";
+import { parseSidSource } from "sidsource";
+import { exportEvents } from "sidsource/export";
+import { convertOnGrid, exactGrid } from "../src/tools/sidsourceGrid.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -28,7 +28,7 @@ function midi(notes, { bpm = 125 } = {}) {
 }
 const run = (count, step, length = step - 10) => Array.from({ length: count }, (_, i) => [i * step, length, 72 + [0, 4, 7][i % 3]]);
 /** The note starts of a score in beats. */
-const starts = (score) => exportEvents(parseSidwave(score)).voices.flatMap((voice) => voice.notes).map((note) => note.on.tick / 480);
+const starts = (score) => exportEvents(parseSidSource(score)).voices.flatMap((voice) => voice.notes).map((note) => note.on.tick / 480);
 const beatsOf = (notes) => notes.map(([tick]) => tick / PPQ);
 function near(actual, expected, tolerance = 0.011) {
   assert.equal(actual.length, expected.length);
@@ -48,12 +48,12 @@ async function sound(args, { client = {}, id = "vice" } = {}) {
 test("[A:TOOL-992] a MIDI file of triplets keeps the time of every note", async () => {
   const notes = run(48, 160);
   fs.writeFileSync(at("triplets.mid"), midi(notes));
-  const { data, error } = await sound({ op: "convert", inputPath: at("triplets.mid"), to: "sidwave", includeScore: true, verify: true });
+  const { data, error } = await sound({ op: "convert", inputPath: at("triplets.mid"), to: "sidsource", includeScore: true, verify: true });
   assert.equal(error, undefined);
   assert.equal(Math.round(1 / data.defaults.grid), 3);
   assert.deepEqual(quantised(data.losses), []);
   assert.equal(data.metrics.sourceVsOutput.noteF1, 1);
-  near(starts(data.sidwave), beatsOf(notes));
+  near(starts(data.sidsource), beatsOf(notes));
 });
 
 for (const [name, notes, cells] of [
@@ -63,7 +63,7 @@ for (const [name, notes, cells] of [
   ["16ths and triplets", [...run(12, 160), ...run(16, 120).map(([tick, ...rest]) => [tick + 1920, ...rest])], 12],
 ]) {
   test(`[A:TOOL-992] the grid is the coarsest that holds every note start: ${name}`, async () => {
-    const result = await convertOnGrid(midi(notes, { bpm: 100 }), "midi", { from: "midi", to: "sidwave" });
+    const result = await convertOnGrid(midi(notes, { bpm: 100 }), "midi", { from: "midi", to: "sidsource" });
     assert.equal(Math.round(1 / result.defaults.grid), cells);
     assert.deepEqual(quantised(result.losses), []);
     near(starts(result.score), beatsOf(notes));
@@ -72,7 +72,7 @@ for (const [name, notes, cells] of [
 
 test("[A:TOOL-993] a performance off any grid is imported in 16ths, and the moved notes are a loss that names grid", async () => {
   const notes = run(16, 480, 200).map(([tick, ...rest], i) => [tick + [0, 37, 71, 13][i % 4], ...rest]);
-  const result = await convertOnGrid(midi(notes), "midi", { from: "midi", to: "sidwave" });
+  const result = await convertOnGrid(midi(notes), "midi", { from: "midi", to: "sidsource" });
   assert.equal(result.defaults.grid, 0.25);
   const [loss] = quantised(result.losses);
   assert.equal(loss.count, 12);
@@ -84,12 +84,12 @@ test("[A:TOOL-993] a performance off any grid is imported in 16ths, and the move
 test("[A:TOOL-993] grid sets the grid, and a coarser one than the music is a loss", async () => {
   const notes = run(48, 160);
   fs.writeFileSync(at("set.mid"), midi(notes));
-  const { data } = await sound({ op: "convert", inputPath: at("set.mid"), to: "sidwave", grid: 0.25, includeScore: true });
+  const { data } = await sound({ op: "convert", inputPath: at("set.mid"), to: "sidsource", grid: 0.25, includeScore: true });
   assert.equal(data.defaults.grid, undefined);
   assert.equal(quantised(data.losses)[0].count, 32);
-  const fine = await sound({ op: "convert", inputPath: at("set.mid"), to: "sidwave", grid: 1 / 12, includeScore: true });
+  const fine = await sound({ op: "convert", inputPath: at("set.mid"), to: "sidsource", grid: 1 / 12, includeScore: true });
   assert.deepEqual(quantised(fine.data.losses), []);
-  near(starts(fine.data.sidwave), beatsOf(notes));
+  near(starts(fine.data.sidsource), beatsOf(notes));
   const other = await sound({ op: "convert", inputPath: path.resolve("data/sound/examples/fuer_elise.yaml"), to: "midi", grid: 0.25 });
   assert.match(other.error, /grid applies to MIDI, MusicXML, ABC and MUS files only/);
 });
@@ -98,17 +98,17 @@ test("[A:TOOL-993b] a rounded grid of triplets is the exact one for every format
   const mixed = midi([...run(12, 160), ...run(16, 120).map(([tick, ...rest]) => [tick + 1920, ...rest])]);
   const abc = Buffer.from("X:1\nT:Triplets\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\n(3CEG (3ceg C2 D2|\n");
   for (const [format, bytes] of [["midi", mixed], ["musicxml", Buffer.from(xml(4, 12))], ["abc", abc]]) {
-    const exact = await convertOnGrid(bytes, format, { from: format, to: "sidwave", grid: 1 / 12 });
+    const exact = await convertOnGrid(bytes, format, { from: format, to: "sidsource", grid: 1 / 12 });
     for (const grid of [0.083, 0.08333, 0.083333, 0.0833333333]) {
-      const rounded = await convertOnGrid(bytes, format, { from: format, to: "sidwave", grid });
+      const rounded = await convertOnGrid(bytes, format, { from: format, to: "sidsource", grid });
       assert.equal(rounded.score, exact.score, `${format} ${grid}`);
       assert.deepEqual(quantised(rounded.losses), []);
     }
   }
   assert.deepEqual([0.333333, 0.667, 1.3333, 0.1667, 0.0417, 0.020833].map((grid) => Math.round(48 * exactGrid(grid) * 1e9) / 1e9), [16, 32, 64, 8, 2, 1]);
   for (const grid of [0.25, 0.2, 0.125, 0.0625, 0.03125, 0.375, 0.5, 0.6, 1, 1.5, 4, 0.08]) assert.equal(exactGrid(grid), grid);
-  const score = "sidwave: 1.7\ntempo: 120\nvoices:\n  - { id: 1, waveform: pulse, patterns: { a: { notes: [C4, E4, G4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: a } }\n";
-  const quantise = async (grid) => (await sound({ op: "transform", action: "quantise", sidwave: score, grid, includeScore: true, outputPath: at(`q-${grid}.yaml`) })).data?.sidwave;
+  const score = "sidsource: 1.7\ntempo: 120\nvoices:\n  - { id: 1, waveform: pulse, patterns: { a: { notes: [C4, E4, G4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: a } }\n";
+  const quantise = async (grid) => (await sound({ op: "transform", action: "quantise", sidsource: score, grid, includeScore: true, outputPath: at(`q-${grid}.yaml`) })).data?.sidsource;
   assert.ok(await quantise(1 / 12));
   assert.equal(await quantise(0.083333), await quantise(1 / 12 + 1e-7));
 });
@@ -117,16 +117,16 @@ test("[A:TOOL-993c] a tempo that the MIDI or MusicXML importer limits is a loss"
   const xmlAt = (bpm) => Buffer.from(xml(12, 4).replace('tempo="125"', `tempo="${bpm}"`));
   for (const [format, make] of [["midi", (bpm) => midi(run(8, 480), { bpm })], ["musicxml", xmlAt]]) {
     for (const [bpm, tempo] of [[250, 220], [20, 30]]) {
-      const result = await convertOnGrid(make(bpm), format, { from: format, to: "sidwave" });
+      const result = await convertOnGrid(make(bpm), format, { from: format, to: "sidsource" });
       assert.match(result.score, new RegExp(`tempo: ${tempo}\\b`));
       const [loss] = result.losses.filter(({ code }) => code === `${format}.tempo.clamped`);
       assert.deepEqual([loss.count, loss.severity, result.severity], [1, "approx", "approx"], JSON.stringify(result.losses));
       assert.match(loss.message, /a tempo outside 30 to 220 BPM/);
     }
-    assert.deepEqual((await convertOnGrid(make(200), format, { from: format, to: "sidwave" })).losses, []);
+    assert.deepEqual((await convertOnGrid(make(200), format, { from: format, to: "sidsource" })).losses, []);
   }
   fs.writeFileSync(at("fast.mid"), midi(run(8, 480), { bpm: 250 }));
-  const { data } = await sound({ op: "convert", inputPath: at("fast.mid"), to: "sidwave", outputPath: at("fast.yaml") });
+  const { data } = await sound({ op: "convert", inputPath: at("fast.mid"), to: "sidsource", outputPath: at("fast.yaml") });
   assert.equal(data.losses[0].code, "midi.tempo.clamped");
   // The advice of the message: a score may be faster than the importer writes it.
   fs.writeFileSync(at("fast250.yaml"), fs.readFileSync(at("fast.yaml"), "utf8").replaceAll("tempo: 220", "tempo: 250"));
@@ -151,16 +151,16 @@ const xml = (duration, count) => `<?xml version="1.0"?><score-partwise version="
 
 test("[A:TOOL-992] a MusicXML file of triplets keeps the time of every note, and a forced grid reports the moves", async () => {
   const source = Buffer.from(xml(4, 12));
-  const result = await convertOnGrid(source, "musicxml", { from: "musicxml", to: "sidwave" });
+  const result = await convertOnGrid(source, "musicxml", { from: "musicxml", to: "sidsource" });
   near(starts(result.score), Array.from({ length: 24 }, (_, i) => i / 3));
   assert.deepEqual(quantised(result.losses), []);
-  const coarse = await convertOnGrid(source, "musicxml", { from: "musicxml", to: "sidwave", grid: 0.5 });
+  const coarse = await convertOnGrid(source, "musicxml", { from: "musicxml", to: "sidsource", grid: 0.5 });
   assert.match(quantised(coarse.losses)[0].message, /^16 of 24 note starts moved to the grid of 1\/2 beat, by up to 0\.167 beats/);
 });
 
 test("[A:TOOL-992] an ABC tune with triplets keeps the time of every note", async () => {
   const source = Buffer.from("X:1\nT:Triplets\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\n(3CEG (3ceg C2 D2|(3CEG (3ceg C2 D2|\n");
-  const result = await convertOnGrid(source, "abc", { from: "abc", to: "sidwave" });
+  const result = await convertOnGrid(source, "abc", { from: "abc", to: "sidsource" });
   assert.equal(Math.round(1 / result.defaults.grid), 3);
   assert.ok(!result.losses.some((loss) => /moved or resized/.test(loss.message)), JSON.stringify(result.losses));
   const bar = [0, 1 / 3, 2 / 3, 1, 4 / 3, 5 / 3, 2, 3];
@@ -168,5 +168,5 @@ test("[A:TOOL-992] an ABC tune with triplets keeps the time of every note", asyn
 });
 
 test("a file that cannot be read is refused with the importer's message", async () => {
-  await assert.rejects(convertOnGrid(Buffer.from("MThd"), "midi", { from: "midi", to: "sidwave" }), /./);
+  await assert.rejects(convertOnGrid(Buffer.from("MThd"), "midi", { from: "midi", to: "sidsource" }), /./);
 });

@@ -77,7 +77,7 @@
       "_meta": {
         "requiredResources": [
           "c64://sound/sid/spec",
-          "c64://sound/sidwave/quick",
+          "c64://sound/sidsource/quick",
           "c64://guide/fast-paths"
         ],
         "optionalResources": [
@@ -195,7 +195,7 @@
       "_meta": {
         "requiredResources": [
           "c64://sound/sid/spec",
-          "c64://sound/sidwave/quick",
+          "c64://sound/sidsource/quick",
           "c64://sound/sid/file-format",
           "c64://sound/sid/best-practices"
         ],
@@ -204,7 +204,7 @@
         ],
         "tools": [
           "c64_sound",
-          "c64_sidwave"
+          "c64_sidsource"
         ],
         "tags": [
           "sid",

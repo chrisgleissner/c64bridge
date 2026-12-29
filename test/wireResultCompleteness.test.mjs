@@ -51,14 +51,14 @@ const CALLS = {
     // The place in the task folder and the owner are bookkeeping of the server.
     ["c64_system", { op: "list_tasks" }, { ignore: ["ownerPid", "ownerSession", "id", "type", "folder", "maxIterations", "nextRunAt", "startedAt", "updatedAt", "stoppedAt", "lastResult"] }],
     ["c64_test", { op: "unit", source: "* = $1000\nf: lda #1\n rts\n", entry: "f", cases: [{ in: {}, expect: { a: 2 } }] }],
-    ["c64_sidwave", { op: "formats" }, { ignore: ["losses", "approximateNote"] }], // the text says that formats with from states them
-    ["c64_sidwave", { op: "validate", inputPath: "tune.yaml" }],
-    ["c64_sidwave", { op: "lint", inputPath: "tune.yaml" }],
-    ["c64_sidwave", { op: "inspect", inputPath: "tune.yaml" }],
-    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }, { ignore: ["method", "runs", "barLabels", "occurrences", "summary"] }], // completeFile names the file that holds them
-    ["c64_sidwave", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
-    ["c64_sidwave", { op: "sid_info", inputPath: "tune.sid" }],
-    ["c64_sidwave", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
+    ["c64_sidsource", { op: "formats" }, { ignore: ["losses", "approximateNote"] }], // the text says that formats with from states them
+    ["c64_sidsource", { op: "validate", inputPath: "tune.yaml" }],
+    ["c64_sidsource", { op: "lint", inputPath: "tune.yaml" }],
+    ["c64_sidsource", { op: "inspect", inputPath: "tune.yaml" }],
+    ["c64_sidsource", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }, { ignore: ["method", "runs", "barLabels", "occurrences", "summary"] }], // completeFile names the file that holds them
+    ["c64_sidsource", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
+    ["c64_sidsource", { op: "sid_info", inputPath: "tune.sid" }],
+    ["c64_sidsource", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
     ["c64_project", { op: "init", dir: "game", name: "game", toolchain: "builtin" }],
     ["c64_project", { op: "build", dir: "game" }],
     ["c64_project", { op: "status", dir: "game" }],

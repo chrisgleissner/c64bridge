@@ -3,7 +3,7 @@
 ;
 ; Raster plan, three interrupts per frame, all chained through the KERNAL vector $0314:
 ;   irq_a line  30: load sprite zone 1 (hardware sprites 0-7) from the shown shadow tables s1_*
-;   irq_b line 121: load sprite zone 2 (the same hardware sprites) from s2_*, then music (sidwave_play)
+;   irq_b line 121: load sprite zone 2 (the same hardware sprites) from s2_*, then music (sidsource_play)
 ;   irq_c line 251: frame clock (th_tick), star glyphs, screen flip, watchdog, frame flag
 ; Each interrupt first acknowledges the raster interrupt, clears the decimal flag (the score code
 ; runs with SED) and programs the next one, so an interrupt that runs late delays the next one
@@ -231,7 +231,7 @@ cs2:    lda SCR_A,x
         ; music
         lda #0
         ldx #$ff
-        jsr sidwave_init
+        jsr sidsource_init
         ; vectors and first interrupt
         lda #<irq_a
         sta $0314
@@ -483,7 +483,7 @@ irq_b:
         sta $d015
 irq_b_music:
         ; the music runs here, after the zone 2 registers, so that irq_c stays short (NTSC headroom)
-        jsr sidwave_play
+        jsr sidsource_play
 irq_b_end:
         jmp $ea81
 
@@ -1321,7 +1321,7 @@ play_sfx:
         stx sfx_x
         sty sfx_y
         ldy #$ff
-        jsr sidwave_sfx
+        jsr sidsource_sfx
         ldx sfx_x
         ldy sfx_y
         rts

@@ -1,8 +1,7 @@
-# Rhapsody "A Window in Rain" | 12/8 ballad, 4/4 theatre and rock, 12/8 coda | A minor, C major, Eb/C minor, E minor, A minor to A major | 8580 | 1 SID
-# Techniques: A four-movement rhapsody: 12/8 triplet ballad, cut to staccato 4/4 theatre, a fast E-minor rock movement, then a slower 12/8 coda. The carried E5 becomes the theatre's first chord; the three-note head of the ballad becomes block chords, then a fourfold rock diminution. One SID: harp bass and six-tone left-hand arpeggio, counterline, ornaments and filter ownership on v1.
-# Learn: Hear one E-C / B-A falling-lilt motif change scale, rhythm and role instead of repeating a verse. The shock is the held E5 cut into the Eb theatre at bar 33; after the hard-rock B7, the coda returns the lilt in A major. Signature: the motif's return over a bare harp in the last 10 bars.
-# Accepted lint: LEVEL-NOOP (7 sustain-zero percussion triggers); HR-GAP (1 deliberate recitative rest at bar 60).
-sidwave: 1.7
+# A Window in Rain: a rhapsody in four movements.
+# A minor to A major, 125.31 BPM.
+# Look at how the timeline moves from 12/8 to 4/4 and back.
+sidsource: 1.8
 title: "A Window in Rain"
 tempo: 125.31
 meter: "12/8"
@@ -195,7 +194,7 @@ instruments:
     wavetable: [{wave: "pulse", note: "+12"}, {wave: "pulse"}]
     pulsetable: &rockpw {loop: 2, steps: [{set: 400}, {add: 150, frames: 10}, {add: -40, frames: 18}, {add: 40, frames: 18}]}
     vibrato: &rockvib {depth: 0.5, rate: 6.6, delay: 10, fade: 12}
-  # Bends need a wavetable without pitch steps: the click is a noise frame.
+  # For bends: the click is a noise frame, not a pitch step.
   rbend:
     waveform: "pulse"
     adsr: [0, 5, 12, 6]
@@ -439,3 +438,5 @@ sections:
 timeline: ["intro", "verse1", "verse2", "chorus", "solo", "theatre", "accel", "b7", "rock_a", "rock_b", "rock_c", "rock_d", "ramp", "coda", "coda_end"]
 accent: 2
 end: {hold_beats: 0, release: true}
+
+# Accepted lint: LEVEL-NOOP (7 sustain-zero percussion triggers); HR-GAP (1 deliberate recitative rest at bar 60).

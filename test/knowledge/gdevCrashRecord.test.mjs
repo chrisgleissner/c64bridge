@@ -1,4 +1,4 @@
-// data/gamedev/crash-record.md: the fixture listing of the document is executed on the sidwave 6502 model with the
+// data/gamedev/crash-record.md: the fixture listing of the document is executed on the sidsource 6502 model with the
 // KERNAL interrupt entries (bytes checked against the KERNAL-03 and KERNAL-02 images), and the c64_debug diagnose
 // statements are compared with the tool through the mock backends.
 import assert from "#test/assert";
@@ -11,7 +11,7 @@ import { assemble64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 import { spawnSync } from "node:child_process";
 import { gateRom } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
-import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { Cpu6502 } from "../../node_modules/sidsource/dist/sidSourceEmulator.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseRecordedCrash } from "../../src/testing/crashDiagnosis.js";
 import { debugModuleGroup } from "../../src/tools/debug.js";
 import { setViceSymbols } from "../../src/tools/translation/symbolRegistry.js";

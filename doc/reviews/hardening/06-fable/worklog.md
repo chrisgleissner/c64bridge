@@ -166,7 +166,7 @@ Column meanings:
 | MEDIA-16 | done | `dde4ca93` | `test/batchAndDisplayState.test.mjs` | author only | no |
 | MEDIA-18 | done | `a28a77c9` | `test/printerModule.test.mjs` | author only | no |
 | MEDIA-4 | done | `8ba4ed6e` | `test/audioToolsPlaybackOwnership.test.mjs` | author only | yes |
-| SOUND-1 | done | `60a2e85f` | `test/sidwaveNumericStrings.test.mjs` | author only | no |
+| SOUND-1 | done | `60a2e85f` | `test/sidsourceNumericStrings.test.mjs` | author only | no |
 | SOUND-2 | done | `eb9715ba` | `test/audioAnalysisLowNotes.test.mjs`, `test/audioRuntime.test.mjs` | author only | no |
 | SOUND-3 | done | `eb9715ba` | `test/audioAnalysisLowNotes.test.mjs`, `test/audioRuntime.test.mjs` | author only | no |
 | SOUND-5 | done | `eb9715ba` | `test/audioAnalysisLowNotes.test.mjs`, `test/audioRuntime.test.mjs` | author only | no |
@@ -174,9 +174,9 @@ Column meanings:
 | SOUND-7 | done | `8a2c3db1` | `test/audioGenerateTiming.test.mjs` | author only | no |
 | SOUND-8 | done | `f070050f` | `test/audioCompileExport.test.mjs`, `test/audioRuntime.test.mjs` | author only | no |
 | SOUND-9 | done | `0e2f104b` | `test/audioModule.test.mjs` | author only | no |
-| SOUND-12 | done | `2b435c81` | `test/sidwaveNumericStrings.test.mjs` | author only | no |
+| SOUND-12 | done | `2b435c81` | `test/sidsourceNumericStrings.test.mjs` | author only | no |
 | SOUND-13 | done | `f070050f`, `0e2f104b`, `eb9715ba` | `test/audioCompileExport.test.mjs`, `test/audioRuntime.test.mjs`, `test/audioModule.test.mjs` (+1) | author only | no |
-| SOUND-17 | done | `a3ce2291` | `test/sidwaveNumericStrings.test.mjs` | author only | no |
+| SOUND-17 | done | `a3ce2291` | `test/sidsourceNumericStrings.test.mjs` | author only | no |
 | KNOWLEDGE-1 | done | `a4adc9f7` | `test/ragGoldenQueries.test.mjs`, `test/ragRanking.test.mjs` | author only | n/a |
 | WORKFLOW-4 | done (alias of KNOWLEDGE-1) | no commit body names WORKFLOW-4; fixed by the KNOWLEDGE-1 commits: `a4adc9f7` | see KNOWLEDGE-1 | author only | n/a |
 | KNOWLEDGE-2 | done | `a4adc9f7` | `test/ragGoldenQueries.test.mjs`, `test/ragRanking.test.mjs` | author only | n/a |

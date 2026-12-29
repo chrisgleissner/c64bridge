@@ -195,8 +195,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
           node scripts/validate-release.mjs "$RELEASE_VERSION"
           git diff --exit-code
-          # The local sidwave tarballs of development are not in the repository; a release needs registry versions.
-          node scripts/sidwave-dependency.mjs check
+          # The local sidsource tarballs of development are not in the repository; a release needs registry versions.
+          node scripts/sidsource-dependency.mjs check
 
       - name: Install dependencies
         run: npm ci
@@ -239,7 +239,7 @@ jobs:
           mkdir -p "$PACKAGE_DIR"
           tar -xzf "$RELEASE_TARBALL" -C "$PACKAGE_DIR"
           node scripts/verify-package.mjs "$PACKAGE_DIR/package"
-          # Install the tarball into an empty project, as a user does, so that its registry dependencies (sidwave,
+          # Install the tarball into an empty project, as a user does, so that its registry dependencies (sidsource,
           # 6502-toolkit) are resolved like on a user's machine, and validate the installed copy.
           CONSUMER_DIR="$RUNNER_TEMP/release-consumer"
           mkdir -p "$CONSUMER_DIR"
@@ -482,13 +482,13 @@ jobs:
         run: ./mcp-publisher logout || true
 
   render_examples:
-    name: Render SIDWAVE release assets
+    name: Render SIDSOURCE release assets
     needs: release
     if: ${{ needs.release.outputs.skip_release_notes != 'true' }}
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/render-sidwave-examples.yaml
+    uses: ./.github/workflows/render-sidsource-examples.yaml
     with:
       ref: ${{ format('refs/tags/{0}', needs.release.outputs.tag) }}
 
@@ -510,11 +510,11 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
-      - name: Download validated SIDWAVE render assets
+      - name: Download validated SIDSOURCE render assets
         uses: actions/download-artifact@v7
         with:
-          name: sidwave-examples
-          path: sidwave-examples
+          name: sidsource-examples
+          path: sidsource-examples
 
       - name: Update GitHub release notes
         env:
@@ -632,7 +632,7 @@ jobs:
           });
           NODE
 
-      - name: Attach SIDWAVE MP3/YAML assets to the tag release
+      - name: Attach SIDSOURCE MP3/YAML assets to the tag release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.release.outputs.tag }}
@@ -647,7 +647,7 @@ jobs:
           const tag = process.env.RELEASE_TAG;
           const repository = process.env.GITHUB_REPOSITORY;
           if (!token || !tag || !repository) throw new Error('Missing release asset upload context');
-          const root = 'sidwave-examples';
+          const root = 'sidsource-examples';
           const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
           const names = Object.keys(manifest.songs);
           if (names.length !== 14 || new Set(names).size !== 14) throw new Error('Expected 14 rendered songs');
@@ -676,5 +676,5 @@ jobs:
             const contentType = filename.endsWith('.mp3') ? 'audio/mpeg' : 'application/yaml';
             await request(upload, { method: 'POST', headers: { 'Content-Type': contentType }, body: bytes });
           }
-          console.log(`Attached ${names.length * 2} hash-checked SIDWAVE assets to ${tag}.`);
+          console.log(`Attached ${names.length * 2} hash-checked SIDSOURCE assets to ${tag}.`);
           NODE

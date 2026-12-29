@@ -153,7 +153,7 @@ Start with a small 6510 routine, or bring a PRG and its symbol file. In VICE, th
 
 [![Pulse Guard: title screen, gameplay and the Iron Moth boss](doc/img/pulse-guard.gif)](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4)
 
-Pulse Guard is a vertical shooter for the PAL C64 with five songs and nine sound effects, all in one [SIDWave](#compose-for-the-sid-with-sidwave) score. An AI coding agent (Claude Sonnet) wrote the code, graphics and music, and later review passes fixed defects.
+Pulse Guard is a vertical shooter for the PAL C64 with five songs and nine sound effects, all in one [SIDSource](#compose-for-the-sid-with-sidsource) score. An AI coding agent (Claude Sonnet) wrote the code, graphics and music, and later review passes fixed defects.
 
 [Video with sound](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) (1 minute) · [Download the PRG](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg) (joystick in port 2) · [Source and build instructions](examples/pulse-guard/README.md)
 
@@ -163,15 +163,15 @@ Pulse Guard is a vertical shooter for the PAL C64 with five songs and nine sound
 These are items 1, 2 and 5 of the work list in the brief the agent received, quoted word for word. The full brief also asked for audio clips and a video, and set working rules, such as using only original or public-domain material. Another Claude agent wrote the brief from the maintainer's request for release material.
 
 ```text
-1. A small showcase game with original music and sound effects (SIDWave effects engine with
-   priorities), built with `sidwave compile --target game` and an assembler include or symbols, in
+1. A small showcase game with original music and sound effects (SIDSource effects engine with
+   priorities), built with `sidsource compile --target game` and an assembler include or symbols, in
    `examples/pulse-guard/`: source, score(s), a build script, the PRG, a short README with the
    measured player cycle cost. It must be fun for at least a minute and look presentable (title
    screen, readable graphics). Extend the existing example programs if that is the fastest route to
    good quality.
 
 2. Two or three original demo tunes in clearly different styles (for example driving chiptune,
-   atmospheric, boss fight), written as SIDWave scores, musically careful: structure with intro,
+   atmospheric, boss fight), written as SIDSource scores, musically careful: structure with intro,
    themes and variation, working bass and drums, no wrong notes against the harmony. Plus
    self-authored or clearly public-domain source material for a conversion demo: one MIDI file and
    one tracker file authored by you.
@@ -182,20 +182,20 @@ These are items 1, 2 and 5 of the work list in the brief the agent received, quo
 
 </details>
 
-### Compose for the SID with SIDWave
+### Compose for the SID with SIDSource
 
 [SIDSource](https://chrisgleissner.github.io/sidsource/) is a text format and compiler for SID music. Give your agent an idea, a score, a MIDI tune or a ProTracker module. It can compose, convert, play and render music, and lists what each conversion lost. For games, it builds music and sound effects for 64tass, ACME or ca65, within your cycle limit. [Sound tools](#c64_sound)
 
 > In VICE: play my MIDI file harbour_lights.mid on the C64's SID and tell me what was lost in the conversion.
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
-- **What your agent reads:** the SIDSource [quick card](data/sound/sidwave-quick.md) first, and the [language specification](data/sound/sidwave.md) only for details. Both come from the [sidsource project](https://chrisgleissner.github.io/sidsource/); C64 Bridge adds notes on its tools to the specification. <!-- A:SWV-012 -->
-- **Learn the format yourself:** the [eight-lesson tutorial](https://github.com/chrisgleissner/sidsource/blob/main/sidsource/doc/tutorial.md) builds a score step by step. Then try the [prompt cookbook](doc/sidwave-cookbook.md), the [example scores](data/sound/examples/) and the [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
+- **What your agent reads:** the SIDSource [quick card](data/sound/sidsource-quick.md) first, and the [language specification](data/sound/sidsource.md) only for details. Both come from the [sidsource project](https://chrisgleissner.github.io/sidsource/); C64 Bridge adds notes on its tools to the specification. <!-- A:SWV-012 -->
+- **Learn the format yourself:** the [eight-lesson tutorial](https://github.com/chrisgleissner/sidsource/blob/main/sidsource/doc/tutorial.md) builds a score step by step. Then try the [prompt cookbook](doc/sidsource-cookbook.md), the [example scores](data/sound/examples/) and the [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Recover a tune:** `reconstruct` with `audible: true` writes a score that aims at the sound of a SID file, samples included. <!-- A:SWV-305 -->
   `compare` with `audible: true` then calculates how much of it sounds different from the original, and where. <!-- A:SWV-306 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output. The comparison uses hearing thresholds and has not been checked with listeners.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite (3.15a build 7dfaa155a, 2026-12-12 UTC), by reading its memory and capturing its audio. Nobody listened. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite (3.15a build 7dfaa155a, 2026-12-12 UTC), by reading its memory and capturing its audio. Nobody listened. <!-- A:SWV-130 --> [Details](doc/sidsource-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -336,7 +336,7 @@ The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on
 
 **Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 
-**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`), `c64_sidwave` (`convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
+**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`), `c64_sidsource` (`convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
 
 - With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. <!-- A:TOOL-065 -->
   Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
@@ -413,7 +413,7 @@ Contributions are welcome: bug reports, feature ideas, fixes, tests and document
 Your agent can consult these manuals through MCP while it works. The links below are there for when you want to look up a detail yourself.
 
 - **Game development** · [Reading plan by game type](data/gamedev/index.md) · [Frame timing and memory layout](data/gamedev/architecture.md) · [Toolchains](data/gamedev/toolchain.md)
-- **SID composition** · [SIDWave quick card](data/sound/sidwave-quick.md) · [SIDWave language specification](data/sound/sidwave.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
+- **SID composition** · [SIDSource quick card](data/sound/sidsource-quick.md) · [SIDSource language specification](data/sound/sidsource.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
 - **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md) · [Networking](data/ultimate/networking.md) · [Sampled audio and picture streaming](data/ultimate/streaming.md)
 - **VICE debugging** · [Binary Monitor](data/vice/vice-binary-monitor-spec.md)
 
@@ -740,53 +740,53 @@ Switch the active backend between C64U/U64 hardware, U2-family cartridges, and t
 | --- | --- | --- | --- | --- | --- | --- |
 | `select` | Switch the active runtime backend without restarting the MCP server. | `backend` | — | ✅ | ✅ | ✅ |
 
-#### c64_sidwave
+#### c64_sidsource
 
-Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host, without playing them (playback: c64_sound).
+Write, check, convert, compile, render and analyse SIDSource scores and other music files on the host, without playing them (playback: c64_sound).
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidwave`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
-| `compare` | Compare two scores or SIDs: register differences and verification level. audible: true rates how much of comparePath sounds different from the original in inputPath, and where (level T0: registers only, faster). | `comparePath` | `sidwave`, `inputPath`, `song`, `durationSeconds`, `level`, `ladder`, `audible` | ✅ | ✅ | ✅ |
-| `compile` | Compile a score to PRG, SID or game files, without playing. | — | `sidwave`, `inputPath`, `output`, `outputPath`, `outputDir`, `overwrite`, `loop`, `song`, `origin`, `dataOrigin`, `zeroPage`, `symbols`, `assembler`, `relocation`, `maxCycles`, `forDevice` | ✅ | ✅ | ✅ |
-| `complete` | Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Supports verification. | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `bars`, `voice`, `target`, `bass`, `drums`, `section`, `after`, `at`, `seed`, `harmony`, `instrument`, `verify` | ✅ | ✅ | ✅ |
+| `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidsource`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
+| `compare` | Compare two scores or SIDs: register differences and verification level. audible: true rates how much of comparePath sounds different from the original in inputPath, and where (level T0: registers only, faster). | `comparePath` | `sidsource`, `inputPath`, `song`, `durationSeconds`, `level`, `ladder`, `audible` | ✅ | ✅ | ✅ |
+| `compile` | Compile a score to PRG, SID or game files, without playing. | — | `sidsource`, `inputPath`, `output`, `outputPath`, `outputDir`, `overwrite`, `loop`, `song`, `origin`, `dataOrigin`, `zeroPage`, `symbols`, `assembler`, `relocation`, `maxCycles`, `forDevice` | ✅ | ✅ | ✅ |
+| `complete` | Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Supports verification. | `action` | `sidsource`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `bars`, `voice`, `target`, `bass`, `drums`, `section`, `after`, `at`, `seed`, `harmony`, `instrument`, `verify` | ✅ | ✅ | ✅ |
 | `compose` | Compose a new score with form and harmony, without playing. | — | `style="chiptune"`, `profile`, `seed`, `system`, `root`, `cycleBudget`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
-| `convert` | Convert music formats. Supports verification. | — | `sidwave`, `inputPath`, `to`, `from`, `outputPath`, `overwrite`, `strict`, `verify`, `song`, `voices`, `sids`, `grid`, `system`, `model`, `durationSeconds`, `includeScore`, `driverPath` | ✅ | ✅ | ✅ |
-| `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidwave`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
-| `format` | Write a score in canonical form. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
+| `convert` | Convert music formats. Supports verification. | — | `sidsource`, `inputPath`, `to`, `from`, `outputPath`, `overwrite`, `strict`, `verify`, `song`, `voices`, `sids`, `grid`, `system`, `model`, `durationSeconds`, `includeScore`, `driverPath` | ✅ | ✅ | ✅ |
+| `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidsource`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
+| `format` | Write a score in canonical form. | — | `sidsource`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `formats` | List conversion formats. | — | `from` | ✅ | ✅ | ✅ |
-| `inspect` | Detect and describe a music file. | — | `sidwave`, `inputPath`, `from` | ✅ | ✅ | ✅ |
-| `lint` | List a score's musical and hardware problems. | — | `sidwave`, `inputPath`, `loop` | ✅ | ✅ | ✅ |
+| `inspect` | Detect and describe a music file. | — | `sidsource`, `inputPath`, `from` | ✅ | ✅ | ✅ |
+| `lint` | List a score's musical and hardware problems. | — | `sidsource`, `inputPath`, `loop` | ✅ | ✅ | ✅ |
 | `preserve` | Preservation bundle by action: create (default; from a SID, into outputDir) or verify (read-only; inputPath: the bundle folder). | `inputPath` | `action`, `outputDir`, `overwrite`, `song`, `durationSeconds`, `level`, `ladder`, `stilPath`, `hvscPath`, `hvscDir`, `includeOriginal`, `rightsPermitted` | ✅ | ✅ | ✅ |
 | `reconstruct` | Experimental: approximate score from a SID file or register trace, with a verdict. audible: true aims at the sound instead of the exact register writes and also recovers samples; slower. | `inputPath` | `outputPath`, `overwrite`, `includeScore`, `song`, `durationSeconds`, `from`, `system`, `audible` | ✅ | ✅ | ✅ |
-| `render` | Render WAV by action: mix (default), stems (not SID), solo or mute (voice). | — | `sidwave`, `inputPath`, `action`, `voice`, `from`, `song`, `durationSeconds`, `model`, `outputPath`, `outputDir`, `overwrite` | ✅ | ✅ | ✅ |
-| `retarget` | Adapt a score to a clock, SID model, SID count or budget. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `system`, `model`, `sids`, `budgetCycles`, `budgetBytes`, `allowChanges`, `forDevice` | ✅ | ✅ | ✅ |
-| `sample_render` | Render a SIDWAVE sample to WAV. | — | `definition`, `rate=4000`, `outputDir` | ✅ | ✅ | ✅ |
+| `render` | Render WAV by action: mix (default), stems (not SID), solo or mute (voice). | — | `sidsource`, `inputPath`, `action`, `voice`, `from`, `song`, `durationSeconds`, `model`, `outputPath`, `outputDir`, `overwrite` | ✅ | ✅ | ✅ |
+| `retarget` | Adapt a score to a clock, SID model, SID count or budget. | — | `sidsource`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `system`, `model`, `sids`, `budgetCycles`, `budgetBytes`, `allowChanges`, `forDevice` | ✅ | ✅ | ✅ |
+| `sample_render` | Render a SIDSOURCE sample to WAV. | — | `definition`, `rate=4000`, `outputDir` | ✅ | ✅ | ✅ |
 | `sid_edit` | Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations "3:05 0:41" into a Songlengths database). | `inputPath`, `action` | `fields`, `durations`, `songlengthsPath`, `hvscDir`, `hvscPath`, `outputPath`, `overwrite` | ✅ | ✅ | ✅ |
 | `sid_info` | SID header, song lengths, STIL notes and player. | `inputPath` | `songlengthsPath`, `stilPath`, `hvscDir`, `hvscPath`, `sidIdPath` | ✅ | ✅ | ✅ |
-| `transform` | Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `semitones`, `bpm`, `factor`, `order`, `grid`, `seed`, `maxShift`, `from`, `to`, `scope` | ✅ | ✅ | ✅ |
-| `validate` | Check a score. | — | `sidwave`, `inputPath` | ✅ | ✅ | ✅ |
+| `transform` | Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). | `action` | `sidsource`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `semitones`, `bpm`, `factor`, `order`, `grid`, `seed`, `maxShift`, `from`, `to`, `scope` | ✅ | ✅ | ✅ |
+| `validate` | Check a score. | — | `sidsource`, `inputPath` | ✅ | ✅ | ✅ |
 
 #### c64_sound
 
-Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidwave.
+Play supported music files (op play, host file in inputPath). SID control, sound effects, presets, audio capture and analysis. Scores: c64_sidsource.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave`, `interface`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
-| `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
+| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidSource`, `interface`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
+| `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidsource`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
 | `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"`, `exact`, `interface`, `channelMode`, `sampleRate` | ✅ |  |  |
-| `compile_play` | Compile and optionally play SIDWAVE. | — | `configure`, `sidwave`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
+| `compile_play` | Compile and optionally play SIDSOURCE. | — | `configure`, `sidsource`, `cpg`, `format`, `output="prg"`, `dryRun=false`, `outputPath`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `convert_sample` | WAV to sampler PCM. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `sampleRate`, `bits`, `channels`, `reuOffset`, `platform` | ✅ | ✅ | ✅ |
-| `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
+| `generate` | Compose and play a seeded SIDSOURCE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
 | `note_off` | Release a SID voice. | `voice` | — | ✅ | ✅ | ✅ |
 | `note_on` | Start a SID voice. | — | `voice=1`, `note`, `frequencyHz`, `system`, `waveform="pulse"`, `pulseWidth=2048`, `attack=1`, `decay=1`, `sustain=15`, `release=3` | ✅ | ✅ | ✅ |
-| `pipeline` | Compile, play and analyze SIDWAVE. Supports verification. | — | `configure`, `sidwave`, `cpg`, `output="prg"`, `waitBeforeCaptureMs=500`, `analysisDurationSeconds=3`, `expectedSidwave`, `verifySilenceBefore=false`, `verifySilenceAfter=false`, `silenceDurationSeconds=1.5`, `silenceRmsThreshold=0.02`, `postSilenceWaitMs=200`, `silenceWaitMs=150` | ✅ | ✅ | ✅ |
-| `play` | Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): converts, runs, reports losses. | — | `sidwave`, `inputPath`, `from`, `song`, `voices`, `sids`, `grid`, `system`, `durationSeconds`, `configure`, `outputDir` | ✅ | ✅ | ✅ |
+| `pipeline` | Compile, play and analyze SIDSOURCE. Supports verification. | — | `configure`, `sidsource`, `cpg`, `output="prg"`, `waitBeforeCaptureMs=500`, `analysisDurationSeconds=3`, `expectedSidSource`, `verifySilenceBefore=false`, `verifySilenceAfter=false`, `silenceDurationSeconds=1.5`, `silenceRmsThreshold=0.02`, `postSilenceWaitMs=200`, `silenceWaitMs=150` | ✅ | ✅ | ✅ |
+| `play` | Play any music file (SIDSource, SID, MIDI, MOD, tracker and notation formats, PRG): converts, runs, reports losses. | — | `sidsource`, `inputPath`, `from`, `song`, `voices`, `sids`, `grid`, `system`, `durationSeconds`, `configure`, `outputDir` | ✅ | ✅ | ✅ |
 | `play_mod_file` | Play an Ultimate MOD file. | `path` | — | ✅ | ✅ |  |
 | `play_preset` | Compile and play a built-in SID preset. Supports verification. | — | `includeScore`, `configure`, `preset="chiptune_drive"`, `platforms`, `verify=false`, `analysisDurationSeconds=4`, `waitBeforeCaptureMs=400`, `restoreActiveBackend=true` | ✅ | ✅ | ✅ |
 | `play_sid_file` | Play an Ultimate SID file. | `path` | `songnr` | ✅ | ✅ |  |
-| `record_analyze` | Analyze a recording from the Ultimate stream or host microphone on other backends. | `durationSeconds` | `expectedSidwave`, `interface`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
+| `record_analyze` | Analyze a recording from the Ultimate stream or host microphone on other backends. | `durationSeconds` | `expectedSidSource`, `interface`, `channelMode`, `sampleRate` | ✅ | ✅ | ✅ |
 | `reset` | Reset SID registers. | — | `hard=false` | ✅ | ✅ | ✅ |
 | `set_volume` | Set SID volume ($D418). | `volume` | `filterMode` | ✅ | ✅ | ✅ |
 | `silence_all` | Silence all SID voices. Supports verification. | — | `verify=false` | ✅ | ✅ | ✅ |
@@ -886,9 +886,9 @@ VICE resources, snapshots.
 | [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
 | [`c64://assembly/recipes`](data/assembly/recipes.md) | Tested routines for tools and text adventures: text input and output, memory and strings. |
 | [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
-| [`c64://sound/sidwave/quick`](data/sound/sidwave-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
-| [`c64://sound/sidwave/spec`](data/sound/sidwave.md) | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
-| [`c64://sound/examples`](data/sound/examples/) | Music presets with annotated SIDWAVE scores. |
+| [`c64://sound/sidsource/quick`](data/sound/sidsource-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
+| [`c64://sound/sidsource/spec`](data/sound/sidsource.md) | Every field, range, default and error of the SIDSOURCE format, for details the quick card does not cover. |
+| [`c64://sound/examples`](data/sound/examples/) | Music presets with annotated SIDSOURCE scores. |
 | [`c64://sound/examples/chiptune_drive`](data/sound/examples/chiptune_drive.yaml) | Chip arpeggios, gliding pulse lead and drum break |
 | [`c64://sound/examples/ambient_filter`](data/sound/examples/ambient_filter.yaml) | Slow pads, filtered bass and ring modulated bells |
 | [`c64://sound/examples/funk_bass`](data/sound/examples/funk_bass.yaml) | Syncopated filter bass, chord chops and sync accents |

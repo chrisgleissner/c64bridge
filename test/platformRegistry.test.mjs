@@ -52,7 +52,7 @@ test("HARD01-030 c64_select_backend stops a music_generate song on the old backe
   const viceFacade = { type: "vice" };
   client.pinFacade = async () => viceFacade;
   client.runPrg = async (_prg, facade) => { events.push(["run", facade]); return { success: true }; };
-  client.stopSidwavePlayback = async (facade) => { events.push(["stop", facade]); };
+  client.stopSidSourcePlayback = async (facade) => { events.push(["stop", facade]); };
   const switchBackend = client.switchBackend?.bind(client);
   client.switchBackend = (backend) => { events.push(["switch", backend]); return switchBackend?.(backend); };
 

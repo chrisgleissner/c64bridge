@@ -1,4 +1,4 @@
-/** Fields that the SIDWave conversion view must show for each recorded format. */
+/** Fields that the SIDSource conversion view must show for each recorded format. */
 export function conversionFormats(formats) {
   if (!Array.isArray(formats)) throw new TypeError("formats must be an array");
   return formats.map((format) => ({

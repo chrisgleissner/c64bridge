@@ -222,7 +222,7 @@ for (const [mode, operation, blocked] of [
 
 test("the inner invoke enforces the access mode for a call task even when the start check is bypassed", () => withState(() => withEnv({ C64BRIDGE_ACCESS: "read-only" }, async () => {
   // submitCall goes straight to toolRegistry.invoke, so only the inner check can stop a write operation here.
-  const task = await submitCall({ tool: "c64_sound", op: "pipeline", args: { sidwave: "x" }, ctx: platformCtx(screenClient("")) });
+  const task = await submitCall({ tool: "c64_sound", op: "pipeline", args: { sidsource: "x" }, ctx: platformCtx(screenClient("")) });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(task.state, "failed");
   assert.match(task.error, /is blocked: it has effect "write"/);

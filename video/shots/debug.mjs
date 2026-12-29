@@ -72,13 +72,13 @@ export default {
       if (hit?.matched !== true) throw new Error(`call 7 did not stop at sfx: ${stop.text}`);
       const a = hit.registers?.find((register) => register.name === "A")?.value;
       if (!Number.isInteger(a)) throw new Error(`call 7 reports no register A: ${stop.text}`);
-      if (a === labels.sidwave_fx_shot) break;
-      if (retries === MAX_RETRIES) throw new Error(`sfx was not entered with effect ${labels.sidwave_fx_shot} after ${MAX_RETRIES} retries (A = ${a})`);
+      if (a === labels.sidsource_fx_shot) break;
+      if (retries === MAX_RETRIES) throw new Error(`sfx was not entered with effect ${labels.sidsource_fx_shot} after ${MAX_RETRIES} retries (A = ${a})`);
       retries += 1;
       await shot.call(13, "c64_debug", { op: "continue_execution" });
     }
     const disassembly = await shot.call(8, "c64_memory", { op: "disassemble", address: "sfx", instructionCount: 6 });
-    if (!disassembly.text.includes("sidwave_sfx")) throw new Error(`the disassembly names no label: ${disassembly.text}`);
+    if (!disassembly.text.includes("sidsource_sfx")) throw new Error(`the disassembly names no label: ${disassembly.text}`);
     const after = memoryBytes(await shot.call(9, "c64_memory", { op: "read", address: "shot_y", length: 2 }));
     const py = await readByte("py");
     const fired = [...after].filter((y) => y !== 0);

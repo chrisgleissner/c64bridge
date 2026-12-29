@@ -35,7 +35,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROM_FILES = { BASIC: "basic-901226-01.bin", "KERNAL-03": "kernal-901227-03.bin", "KERNAL-02": "kernal-901227-02.bin", CHARGEN: "chargen-901225-01.bin" };
 
 // Link bases that differ from the file's directory (the file is copied elsewhere) and build outputs that are not tracked.
-const LINK_BASE = { "scripts/sidwave-spec-mcp.md": "data/sound" };
+const LINK_BASE = { "scripts/sidsource-spec-mcp.md": "data/sound" };
 const UNTRACKED_OUTPUT = /^(dist|external)(\/|$)/;
 // Tests whose sources contain made-up A:<ID> tokens as input for the checker and the marker stripper.
 const CHECKER_FIXTURE_TESTS = new Set(["test/knowledgeConformance.test.mjs", "test/assertionMarkers.test.mjs"]);
@@ -1910,27 +1910,27 @@ export async function loadRagIndex() {
   };
 }
 
-/** The version pinned in the SIDWAVE row of the "Source code" table of sources.md (for example 0.11.0), or null. */
-export function pinnedSidwaveVersion(text) {
-  const row = text.split(/\r?\n/).find((l) => l.startsWith("| `SIDWAVE` |")) ?? "";
+/** The version pinned in the SIDSOURCE row of the "Source code" table of sources.md (for example 0.11.0), or null. */
+export function pinnedSidSourceVersion(text) {
+  const row = text.split(/\r?\n/).find((l) => l.startsWith("| `SIDSOURCE` |")) ?? "";
   return /\|\s*(\d+\.\d+\.\d+)\s*\|\s*$/.exec(row)?.[1] ?? null;
 }
 
 /**
  * readSource for checkSourceRanges: 1541U* codes from a local clone of 1541ultimate (FIRMWARE_REPO, else
  * ~/dev/c64/1541ultimate) at the pinned revision, VICE from the extracted 3.11 release (VICE_SOURCE_DIR, else
- * ~/dev/c64/vice-src/vice-3.11), SIDWAVE from the installed package node_modules/sidwave when its version is the pinned
- * one (review cycle 4, finding 4: a src:SIDWAVE code names the package file, not the generated copy in data/sound, which
+ * ~/dev/c64/vice-src/vice-3.11), SIDSOURCE from the installed package node_modules/sidsource when its version is the pinned
+ * one (review cycle 4, finding 4: a src:SIDSOURCE code names the package file, not the generated copy in data/sound, which
  * holds the C64 Bridge addendum and has other line numbers), BRIDGE from the working tree of this repository. Other
  * sources, and these when absent, are not checked.
  * KNOWLEDGE_SOURCES=0 disables it.
  */
-export function localSourceReader(sourcesText, { sidwaveDir = path.join(REPO, "node_modules/sidwave") } = {}) {
+export function localSourceReader(sourcesText, { sidsourceDir = path.join(REPO, "node_modules/sidsource") } = {}) {
   if (process.env.KNOWLEDGE_SOURCES === "0") return undefined;
   const revs = sourceRevisions(sourcesText);
-  let sidwaveVersion;
-  try { sidwaveVersion = JSON.parse(fs.readFileSync(path.join(sidwaveDir, "package.json"), "utf8")).version; } catch { sidwaveVersion = undefined; }
-  const sidwavePinned = Boolean(sidwaveVersion) && sidwaveVersion === pinnedSidwaveVersion(sourcesText);
+  let sidsourceVersion;
+  try { sidsourceVersion = JSON.parse(fs.readFileSync(path.join(sidsourceDir, "package.json"), "utf8")).version; } catch { sidsourceVersion = undefined; }
+  const sidsourcePinned = Boolean(sidsourceVersion) && sidsourceVersion === pinnedSidSourceVersion(sourcesText);
   const fw = process.env.FIRMWARE_REPO ?? path.join(os.homedir(), "dev/c64/1541ultimate");
   const vice = process.env.VICE_SOURCE_DIR ?? path.join(os.homedir(), "dev/c64/vice-src/vice-3.11");
   const haveRev = new Map();
@@ -1952,8 +1952,8 @@ export function localSourceReader(sourcesText, { sidwaveDir = path.join(REPO, "n
     } else if (code === "BRIDGE") {
       // This repository: always present, so the ranges are checked in CI too (review cycle 5, M6).
       out = fs.existsSync(path.join(REPO, p)) && fs.statSync(path.join(REPO, p)).isFile() ? fs.readFileSync(path.join(REPO, p), "utf8") : null;
-    } else if (code === "SIDWAVE" && sidwavePinned) {
-      out = fs.existsSync(path.join(sidwaveDir, p)) ? fs.readFileSync(path.join(sidwaveDir, p), "utf8") : null;
+    } else if (code === "SIDSOURCE" && sidsourcePinned) {
+      out = fs.existsSync(path.join(sidsourceDir, p)) ? fs.readFileSync(path.join(sidsourceDir, p), "utf8") : null;
     }
     cache.set(key, out);
     return out;

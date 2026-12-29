@@ -97,7 +97,7 @@ Notes:
 - The low nibble of `+7A` is the SID count and the high nibble selects the address layout. The first SID is at `$D400`. A valid value at `+7B` gives the second SID's address using the encoding above. Otherwise the layout starts from `$D400`. <!-- A:FMT-094 -->
 - In `flags`, bits 4 to 5 select one model for every SID, bits 6 to 7 select the stereo layout, and bits 8 to 9 select the panning mode. Bit 10 indicates a song length table at the end of the file, and bit 11 reserves `$DF00` to `$DFFF` for the FM chip. <!-- A:FMT-095 -->
 - The name, author and release text share 96 bytes from `+16`. Zero bytes separate the strings. libsidplayfp uses the three fixed-width fields if it cannot read three nonempty strings from this area. <!-- A:FMT-096 -->
-- SIDWave writes version 5 for scores with more than three SIDs or without a SID at `$D400`. It exports up to ten SIDs and can move them to fit the file's address layout. Export warnings report moves and details the file cannot store. <!-- A:FMT-097 -->
+- SIDSource writes version 5 for scores with more than three SIDs or without a SID at `$D400`. It exports up to ten SIDs and can move them to fit the file's address layout. Export warnings report moves and details the file cannot store. <!-- A:FMT-097 -->
 
 ## RSID restrictions
 
