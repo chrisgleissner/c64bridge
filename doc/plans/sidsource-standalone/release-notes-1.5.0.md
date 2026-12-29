@@ -10,7 +10,7 @@
     grep -v '^#' release-assets.txt | while read -r source name; do cp "$source" "$d/$name"; done &&
     gh release upload 1.5.0 "$d"/* -R chrisgleissner/c64bridge
   ```
-- Update the figures if the SIDSource version changes before the release: reconstruction results and tracker fidelity. After such a change, also run `build.mjs`, `render.mjs`, `verify.mjs` and `record.mjs` in `examples/sidsource-showcase`, compare the figures in its README and in the showcase paragraph below, and replace the files to upload if they changed.
+- Update the figures if the SIDSource version changes before the release: reconstruction results and tracker fidelity. After such a change, also run `build.mjs`, `render.mjs`, `verify.mjs` and `record.mjs` in `examples/sidwave-showcase`, compare the figures in its README and in the showcase paragraph below, and replace the files to upload if they changed.
 
 ## Release text
 
@@ -22,7 +22,7 @@
 >
 > **Video:** [one minute of Pulse Guard](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) with music and sound effects, recorded from VICE
 
-The clips and the video come from [Pulse Guard](https://github.com/chrisgleissner/c64bridge/blob/main/examples/sidsource-showcase/README.md), a showcase game in the repository whose five songs and nine sound effects are one SIDSource score ([PRG](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg), joystick in port 2). Its player and music take 14,925 bytes; the worst play call takes 5,392 of the 19,656 cycles of a PAL frame in the SIDSource emulator (5,507 with an effect started on every call), and the longest call measured in 191 seconds of scripted play in VICE took 5,383. Play beyond the start of a game was tested by a script in VICE only; on an Ultimate 64 the title screen, the title song and the start of a game were checked. The MIDI source in the first conversion clip is played by a small synthesiser that is part of the example.
+The clips and the video come from [Pulse Guard](https://github.com/chrisgleissner/c64bridge/blob/main/examples/sidwave-showcase/README.md), a showcase game in the repository whose five songs and nine sound effects are one SIDSource score ([PRG](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg), joystick in port 2). Its player and music take 14,925 bytes; the worst play call takes 5,392 of the 19,656 cycles of a PAL frame in the SIDSource emulator (5,507 with an effect started on every call), and the longest call measured in 191 seconds of scripted play in VICE took 5,383. Play beyond the start of a game was tested by a script in VICE only; on an Ultimate 64 the title screen, the title song and the start of a game were checked. The MIDI source in the first conversion clip is played by a small synthesiser that is part of the example.
 
 C64 Bridge 1.5.0 adds SIDSource to your AI client: compose, convert, play, render and build SID music through the `c64_sound` tool.
 
