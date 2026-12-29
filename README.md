@@ -16,7 +16,7 @@ Your agent can:
 
 - **Run and debug.** Start a program, read the screen or RAM, set breakpoints in VICE, and use the results to fix the program.
 - **Drive real hardware.** Upload programs, mount disks and change settings on a C64 Ultimate, Ultimate 64 or U2 cartridge.
-- **Make SID music.** Compose, convert, analyse and play C64 music with [SIDWave](https://chrisgleissner.github.io/sidwave/), a standalone music toolkit for composers and game developers, and integrate music and sound effects into games.
+- **Make SID music.** Compose, convert, analyse and play C64 music with [SIDSource](https://chrisgleissner.github.io/sidsource/), a standalone music toolkit for composers and game developers, and integrate music and sound effects into games.
 - **Look things up.** Search a built-in knowledge base on C64 programming and hardware.
 
 **Watch the showcase video (9 minutes):** see what an AI coding agent can do with a C64 through C64 Bridge, how a request reaches VICE or Ultimate hardware, and how to install it.
@@ -184,13 +184,13 @@ These are items 1, 2 and 5 of the work list in the brief the agent received, quo
 
 ### Compose for the SID with SIDWave
 
-[SIDWave](https://chrisgleissner.github.io/sidwave/) is a text format and compiler for SID music. Give your agent an idea, a score, a MIDI tune or a ProTracker module. It can compose, convert, play and render music, and lists what each conversion lost. For games, it builds music and sound effects for 64tass, ACME or ca65, within your cycle limit. [Sound tools](#c64_sound)
+[SIDSource](https://chrisgleissner.github.io/sidsource/) is a text format and compiler for SID music. Give your agent an idea, a score, a MIDI tune or a ProTracker module. It can compose, convert, play and render music, and lists what each conversion lost. For games, it builds music and sound effects for 64tass, ACME or ca65, within your cycle limit. [Sound tools](#c64_sound)
 
 > In VICE: play my MIDI file harbour_lights.mid on the C64's SID and tell me what was lost in the conversion.
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
-- **What your agent reads:** the SIDWave [quick card](data/sound/sidwave-quick.md) first, and the [language specification](data/sound/sidwave.md) only for details. Both come from the [sidwave project](https://chrisgleissner.github.io/sidwave/); C64 Bridge adds notes on its tools to the specification. <!-- A:SWV-012 -->
-- **Learn the format yourself:** the [eight-lesson tutorial](https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/tutorial.md) builds a score step by step. Then try the [prompt cookbook](doc/sidwave-cookbook.md), the [example scores](data/sound/examples/) and the [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
+- **What your agent reads:** the SIDSource [quick card](data/sound/sidwave-quick.md) first, and the [language specification](data/sound/sidwave.md) only for details. Both come from the [sidsource project](https://chrisgleissner.github.io/sidsource/); C64 Bridge adds notes on its tools to the specification. <!-- A:SWV-012 -->
+- **Learn the format yourself:** the [eight-lesson tutorial](https://github.com/chrisgleissner/sidsource/blob/main/sidsource/doc/tutorial.md) builds a score step by step. Then try the [prompt cookbook](doc/sidwave-cookbook.md), the [example scores](data/sound/examples/) and the [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Recover a tune:** `reconstruct` with `audible: true` writes a score that aims at the sound of a SID file, samples included. <!-- A:SWV-305 -->
   `compare` with `audible: true` then calculates how much of it sounds different from the original, and where. <!-- A:SWV-306 -->
