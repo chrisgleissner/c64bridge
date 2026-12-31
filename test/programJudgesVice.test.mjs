@@ -51,7 +51,7 @@ async function runGroup(vice, first) {
         for (let next = waiting.shift(); next; next = waiting.shift()) {
           try {
             // The program before still runs, so the machine is reset, unlike one that has just booted.
-            reports[next.index] = { text: await invoke(backend, next.args, (fn) => fn(client, { ...tools, bootToBasic: (options) => tools.bootToBasic({ ...options, reuse: false }) })) };
+            reports[next.index] = { text: await invoke(backend, next.args, (fn) => fn(client, tools)) };
           } catch (error) {
             reports[next.index] = { error };
             return;

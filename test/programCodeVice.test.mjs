@@ -195,6 +195,13 @@ vicetest("a BRK and a JAM end the run with their place, whether the code looks a
   }
 });
 
+vicetest("a program that reads timers and the raster line is equal to itself", async (run) => {
+  const code = "for (let i = 0; i < 3; i += 1) { run(7); log(peek(0xdc04), peek(0xdc05), peek(0xd012), peek(0xa2), cpu().line, cpu().cycle); }";
+  const runs = [];
+  for (let n = 0; n < 3; n += 1) runs.push(await run({ program: "* = $c000\nstart: jmp start", compare: "* = $c000\nstart: jmp start", code }));
+  for (const { text } of runs) assert.ok(!/differ/.test(text), text);
+});
+
 vicetest("two versions of a program are compared, and a cancelled call leaves nothing", async (run) => {
   const { text } = await run({ program: BAND, compare: BAND.replace("#110", "#112"), code: "run(3); log('band', column(360)); log('count', peek('count'));" });
   assert.match(text, /^Ran first and second: 3 frames each, .*\nThe logs differ in 1 of 2 lines \(- first, \+ second; frame: text\):\n- 3: band .*\[110,6\].*\n\+ 3: band .*\[112,6\]/, text);

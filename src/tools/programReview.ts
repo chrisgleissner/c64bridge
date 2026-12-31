@@ -241,16 +241,15 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const runs = args.bothStandards ? 2 : 1;
   // After a short boot VICE does not type yet, and the keys must fit into the buffer of the KERNAL.
   const shortBoot = [...args.script ?? [], ...args.pilot ?? []].every(({ key = "" }) => key.length <= KEYS_AT_ONCE);
-  const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0, reuse = true } = {}): Promise<Checked> => {
+  const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0 } = {}): Promise<Checked> => {
     if (withDisk) return await onDisk(client, tools, async (disk) => {
       await disk.start(drive.disk, drive.state);
-      // The drive is another one now.
-      return await play(client, tools, { index, reuse: false, changeDisk: (action) => disk.change(action) });
+      return await play(client, tools, { index, changeDisk: (action) => disk.change(action) });
     });
-    return await play(client, tools, { index, reuse });
+    return await play(client, tools, { index });
   };
-  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, reuse, changeDisk }: { readonly index: number; readonly reuse: boolean; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
-    const boot = () => tools.bootToBasic({ shortBoot, reuse });
+  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, changeDisk }: { readonly index: number; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
+    const boot = () => tools.bootToBasic({ shortBoot });
     const bootToBasic = withDisk ? bootWithDisk(boot, client) : boot;
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
@@ -296,14 +295,14 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     let missing: string | undefined;
     try {
       await client.resourceSet(STANDARD, other);
-      second = await run(client, tools, { index: 1, reuse: false });
+      second = await run(client, tools, { index: 1 });
     } catch (error) {
       ctx.signal?.throwIfAborted();
       missing = `${name}: ${reason(error)}`;
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
-    return { first: await run(client, tools, { reuse: false }), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
+    return { first: await run(client, tools), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
   });
   const { first } = both;
   let { second, missing } = both;

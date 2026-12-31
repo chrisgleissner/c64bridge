@@ -130,10 +130,10 @@ export interface ExclusiveMonitorTools {
   /** Puts a disk image into drive 8, or takes the disk out (""); only in a second emulator that changes disks. */
   readonly attachDisk?: (file: string) => Promise<void>;
   /**
-   * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine. With `reuse` a
-   * machine that has just booted, because this operation has started VICE, is not reset; ask for it only before the first use.
+   * Always resets, also a machine that has just booted: how long that one has run depends on the load of the computer.
+   * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine.
    */
-  readonly bootToBasic: (options?: { readonly shortBoot?: boolean; readonly reuse?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  readonly bootToBasic: (options?: { readonly shortBoot?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
   readonly loadSnapshot: (file: string) => Promise<number>;
 }
 
@@ -1849,7 +1849,6 @@ export class ViceBackend implements C64Facade {
         bootToBasic: async (options = {}) => {
           await this.settleAttachedImage(client);
           await this.detachCartridge(client);
-          if (options.reuse && this.startedIn === this.operation) return this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs: 20_000 }));
           return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs(), ...(options.shortBoot ? { shortBoot: true } : {}) }));
         },
       }));

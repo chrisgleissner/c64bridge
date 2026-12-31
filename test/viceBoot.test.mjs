@@ -18,21 +18,22 @@ const RAM_TEST = Buffer.from("e6c2b1c1aaa95591c1d1c1d00f2a91c1d1c1d0088a91c1c8d0
 const PROMPT = 0xe5cd;
 
 /** A machine that stops at the checkpoints in the order of a boot: the test of the RAM, then `at`, by default the prompt. */
-function bootingMachine({ page = 3, code = RAM_TEST, drivePc = 0xec12, cartridge = false, prompt = true, foreign = false, silent = false, clock = true } = {}) {
+function bootingMachine({ page = 3, code = RAM_TEST, drivePc = 0xec12, driveType = 1541, cartridge = false, prompt = true, foreign = false, silent = false, clock = true } = {}) {
   const memory = Buffer.alloc(0x10000);
   const machine = {
-    isOpen: true, memory, writes: [], checkpoints: new Map(), exits: 0, waits: [], running: true,
+    isOpen: true, memory, writes: [], checkpoints: new Map(), exits: 0, resets: 0, waits: [], running: true,
     async checkpointCreate({ start }) { const id = machine.checkpoints.size + 10; machine.checkpoints.set(id, start); return { id }; },
     async checkpointDelete(id) { machine.checkpoints.delete(id); },
     async banksAvailable() { return [{ id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 3, name: "io" }]; },
     async cpuHistoryGet() { if (!clock) throw new Error("VICE command 0x86 failed"); return [{ cycle: 20_000n }]; },
     async registersAvailable() { return [{ id: 3, name: "PC" }]; },
-    async registersGet() { return [{ id: 3, value: drivePc }]; },
+    async registersGet() { return [{ id: 3, value: Array.isArray(drivePc) ? drivePc.length > 1 ? drivePc.shift() : drivePc[0] : drivePc }]; },
+    async resourceGet() { return { value: driveType }; },
     async memGet(start, end) { return Buffer.from(memory.subarray(start, end + 1)); },
     async memGetBank(start, end) { return start === 0x8000 && cartridge ? Buffer.alloc(end - start + 1, 0xaa) : machine.memGet(start, end); },
     async memSet(start, bytes) { machine.writes.push([start, ...bytes]); bytes.copy(memory, start); },
     async exitMonitor() { machine.exits += 1; },
-    async reset() { code.copy(memory, 0xfd6c); memory[0xc2] = page; },
+    async reset() { machine.resets += 1; code.copy(memory, 0xfd6c); memory[0xc2] = page; },
     async stopWithin(ms) {
       machine.waits.push(ms);
       const at = (address) => [...machine.checkpoints].find(([, start]) => start === address)?.[0];
@@ -80,6 +81,19 @@ test("the RAM is tested as usual where the test may end elsewhere or a drive may
   const whole = bootingMachine();
   await resetAndWaitForBasic(whole, { ...WAIT, shortBoot: false });
   assert.deepEqual(pages(whole), [], "a caller that has not asked for the short boot");
+});
+
+test("every short boot leaves the test of the RAM out, so that equal programs start at the same cycle", async () => {
+  const interrupted = bootingMachine({ drivePc: [0xf2be, 0xfe67, 0xec12] });
+  const own = [];
+  assert.equal((await resetAndWaitForBasic(interrupted, { ...WAIT, onCheckpoint: (id) => own.push(id) })).promptOk, true);
+  assert.equal(interrupted.resets, 3, "an idle drive in its timer interrupt gets another look");
+  assert.deepEqual(pages(interrupted), [0x9f]);
+  assert.equal(interrupted.checkpoints.size, 0, "no checkpoint stays");
+  assert.equal(own.length, 4, "each checkpoint is known to the caller");
+  const off = bootingMachine({ drivePc: 0xf2be, driveType: 0 });
+  await resetAndWaitForBasic(off, WAIT);
+  assert.deepEqual([off.resets, pages(off)], [1, [0x9f]], "a drive that is switched off is not waited for");
 });
 
 test("a stop at the key wait without the prompt does not end the wait, and polling finds the prompt", async () => {
