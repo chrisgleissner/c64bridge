@@ -15,19 +15,19 @@ for (const transport of ["stdio", "http"]) {
         return (era === "legacy" ? client.initializeResult : await client.ok("server/discover")).instructions;
       };
       const short = await instructions("codex-mcp-client");
-      assert.ok(short.length < 450, `${short.length} characters`);
+      assert.ok(short.length < 260, `${short.length} characters`);
       assert.match(await instructions("claude-code"), /^c64bridge controls a Commodore 64\./);
     });
   }
 }
 
-test("the short instructions name the first calls in their first line, and only tools and operations that exist", () => {
-  const [first, second] = instructionsFor("codex-mcp-client", "", "vice").split("\n");
-  assert.ok(first.length <= 230, String(first.length));
-  assert.match(second, /c64:\/\/help\/<tool>#<op>/);
+test("the short instructions name the first calls in one line, and only tools and operations that exist", () => {
+  const text = instructionsFor("codex-mcp-client", "", "vice");
+  assert.ok(!text.includes("\n"), "the list of servers shows one line");
+  assert.match(text, /c64:\/\/help\/<tool>#<op>/);
   const tools = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool).map(({ op }) => op)]));
-  const named = [...first.matchAll(/(c64_[a-z]+)(?: ([a-z]+_[a-z_]+|diagnose))?/g)];
-  assert.equal(named.length, 4);
+  const named = [...text.matchAll(/(c64_[a-z]+)(?: ([a-z]+_[a-z_]+|diagnose))?/g)];
+  assert.equal(named.length, 3);
   for (const [, tool, op] of named) assert.ok(op ? tools.get(tool).includes(op) : tools.has(tool), `${tool} ${op}`);
   assert.ok(tools.get("c64_program").includes("run_js"));
 });
