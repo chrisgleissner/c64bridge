@@ -204,6 +204,8 @@ export type BootWaitOptions = {
   stopped?: () => boolean;
   /** Leaves the test of the RAM out. The clock is then below the point from which VICE types keys, so the caller has to write them itself. */
   shortBoot?: boolean;
+  /** Give the RAM the values that it has after power-on, so that what an earlier program left there does not hide a missing initialisation. */
+  cleanMemory?: boolean;
   /** Told each checkpoint that this wait sets itself, so that its hit does not count as a stop of the debugger. */
   onCheckpoint?: (id: number) => void;
 };
@@ -267,8 +269,21 @@ async function skipRamTest(bm: ViceClient): Promise<"skipped" | "drive busy" | "
 const DRIVE_LOOKS = 6;
 const DRIVE_GAP_MS = 15;
 
+/** $00 and $01 are the port of the CPU. */
+const FIRST_RAM = 2;
+/**
+ * The pattern of VICE for a C64: four bytes $00 and four bytes $FF, shifted by two and inverted every 16 KB. A power-on of
+ * VICE also flips a few random bits, so runs would differ, and it resets the drive, which takes longer than the boot.
+ */
+const POWER_ON_RAM = Buffer.from(Array.from({ length: 0x10000 - FIRST_RAM }, (_, index) => ((index + FIRST_RAM + 2) & 4 ? 0xff : 0) ^ ((index + FIRST_RAM) & 0x4000 ? 0xff : 0)));
+
 /** The CPU runs from here on. */
-async function markAndReset(bm: ViceClient): Promise<void> {
+async function markAndReset(bm: ViceClient, cleanMemory: boolean): Promise<void> {
+  if (cleanMemory) {
+    const { ram } = await viceBankIds(bm);
+    // Without the bank the bytes would go into the chips.
+    if (ram !== 0) await bm.memSet(FIRST_RAM, POWER_ON_RAM, ram);
+  }
   await bm.memSet(BOOT_MARKER_ADDRESS, Buffer.from([BOOT_MARKER_VALUE]));
   await bm.reset();
 }
@@ -280,9 +295,9 @@ async function markAndReset(bm: ViceClient): Promise<void> {
 class BootStops {
   private repeats = 0;
 
-  private constructor(private readonly bm: ViceClient, private readonly ids: Set<number>, private ramTest: number | undefined, private readonly stopAt: (start: number) => Promise<number>) {}
+  private constructor(private readonly bm: ViceClient, private readonly ids: Set<number>, private ramTest: number | undefined, private readonly stopAt: (start: number) => Promise<number>, private readonly cleanMemory: boolean) {}
 
-  static async set(bm: ViceClient, options: { shortBoot?: boolean; onCheckpoint?: (id: number) => void } = {}): Promise<BootStops> {
+  static async set(bm: ViceClient, options: { shortBoot?: boolean; cleanMemory?: boolean; onCheckpoint?: (id: number) => void } = {}): Promise<BootStops> {
     const stopAt = async (start: number) => {
       const { id } = await bm.checkpointCreate({ start, stopOnHit: true, operations: { execute: true } });
       options.onCheckpoint?.(id);
@@ -290,7 +305,7 @@ class BootStops {
     };
     const prompt = await stopAt(KEY_WAIT);
     const ramTest = options.shortBoot ? await stopAt(RAM_TEST) : undefined;
-    return new BootStops(bm, new Set(ramTest === undefined ? [prompt] : [prompt, ramTest]), ramTest, stopAt);
+    return new BootStops(bm, new Set(ramTest === undefined ? [prompt] : [prompt, ramTest]), ramTest, stopAt, options.cleanMemory === true);
   }
 
   /** Lets the time pass; "own" when only the checkpoint at the prompt has stopped the CPU, "other" for any other stop. */
@@ -310,7 +325,7 @@ class BootStops {
         if (other?.some((id) => !this.ids.has(id))) return "other";
         this.ramTest = await this.stopAt(RAM_TEST);
         this.ids.add(this.ramTest);
-        await markAndReset(this.bm);
+        await markAndReset(this.bm, this.cleanMemory);
         continue;
       }
       await exitMonitorIfNeeded(this.bm);
@@ -337,10 +352,10 @@ export async function resetAndWaitForBasic(
 ): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
   const timeoutMs = Math.max(1, options.timeoutMs);
   const maxGapMs = Math.max(1, options.maxGapMs ?? 400);
-  const stops = await BootStops.set(bm, { ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.onCheckpoint ? { onCheckpoint: options.onCheckpoint } : {}) });
+  const stops = await BootStops.set(bm, { ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.cleanMemory ? { cleanMemory: true } : {}), ...(options.onCheckpoint ? { onCheckpoint: options.onCheckpoint } : {}) });
   let last: { pointersOk: boolean; promptOk: boolean } = { pointersOk: false, promptOk: false };
   try {
-    await markAndReset(bm);
+    await markAndReset(bm, options.cleanMemory === true);
     const start = nowNs();
     let gap = Math.max(1, options.firstCheckMs);
     let nextGapMs = Math.max(1, options.initialGapMs ?? 120);

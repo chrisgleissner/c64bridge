@@ -28,6 +28,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
+import { instructionsFor } from "./clientInstructions.js";
 import { HELP_URI_PREFIX, operationsOf, toolHelp } from "./tools/toolHelp.js";
 import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, SKILL_INDEX_URI, SKILL_TEXT, listedResource } from "./rag/resourceListing.js";
@@ -141,19 +142,21 @@ const FIRST_CALLS = [
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),
   "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
+  "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
+  "- A picture: c64_graphics render_bitmap, any image to a runnable .prg.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
-  "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}. Put independent calls in one request.",
-  "\"...\" in an operation: more arguments, all in c64://help/<tool>#<op>.",
-  "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
+  "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
+  "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>.",
+  "Switch: c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}.",
   "For a fact that you lack: c64_rag {op:\"docs\", q} finds one passage; c64://...#name reads one section.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, ...).",
-  "Addresses: $HHHH, decimal, or a label from upload_run_asm or a symbolsFile until the next start; bare hex such as 0400 is rejected.",
-  "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
-  "Ultimate hardware reads paths of run_prg/load_prg from its own storage; location: \"host\" uploads a file of this machine.",
-  "In the background: c64_system start_task. Wait for a condition: c64_memory wait_until.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, sid-music, ...).",
+  "Addresses: $HHHH, decimal, or a label from upload_run_asm or a symbolsFile until the next start; bare hex (0400) is rejected.",
+  "Host files: only the working directory, ~/.c64bridge or the temp directory (or C64BRIDGE_ALLOWED_DIRS).",
+  "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads one from here.",
+  "Background: c64_system start_task. Wait for a value: c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
@@ -169,7 +172,7 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
   return [
     ...FIRST_CALLS,
     `Active backend: ${active}; configured: ${client.getAvailableBackends().join(", ")}`
-      + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge, vice: emulator)."
+      + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge)."
       + ` Access mode: ${access} (${ACCESS_MODE_EFFECT[access]}).`
       + " Operations with a [backend] mark run only there.",
     SERVER_INSTRUCTIONS,
@@ -319,6 +322,7 @@ async function main() {
   // creation and handler registration live in this factory. The handler bodies
   // below are unchanged and intentionally not re-indented.
   const createMcpServer = (factoryContext?: { era: "legacy" | "modern" }): Server => {
+  const fullInstructions = serverInstructions(client);
   const server = new Server(
     implementationInfo,
     {
@@ -331,9 +335,12 @@ async function main() {
           extensions: { [SKILLS_EXTENSION_ID]: {}, [TASKS_EXTENSION_ID]: {} },
         }),
       },
-      instructions: serverInstructions(client),
+      instructions: fullInstructions,
     }
   );
+  // The SDK reads this field after it has stored the client's name, and has no option for a text per client. Without the field
+  // every client gets the full text.
+  Object.defineProperty(server, "_instructions", { get: () => instructionsFor(server.getClientVersion()?.name, fullInstructions, getPlatformStatus().id) });
   if (factoryContext?.era === "legacy") attachHttpSession(server);
   registerSkillsHandlers(server);
   registerTaskHandlers(server, factoryContext?.era);

@@ -3,6 +3,11 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { programModule } from "../src/tools/registry/program.js";
 
+for (const op of ["upload_run_asm", "upload_run_basic"]) test(`${op} accepts location host: its path is always one of this computer`, async () => {
+  assert.doesNotMatch(await call({ op, location: "host" }), /Unexpected property/);
+  assert.match(await call({ op, location: "device" }), /Unexpected property "location"/);
+});
+
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 const call = async (args) => {
   const result = await programModule.invoke("c64_program", { path: "/tmp/c64bridge-no-such-program.asm", ...args }, { client: {}, logger: quiet, platform: { id: "vice", features: [], limitedFeatures: [] } });

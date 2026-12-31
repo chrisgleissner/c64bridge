@@ -61,9 +61,9 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
   const began = Date.now();
   const play = async (side: Side, index: number): Promise<Outcome> => {
     const child = new CodeProcess(code);
-    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
-      // With the reset every run starts at the same cycle, so equal programs give equal logs.
-      const bootToBasic = () => tools.bootToBasic({ shortBoot: true });
+    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean; cleanMemory?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
+      // With the same memory and at the same cycle at the start of every run, equal programs give equal logs.
+      const bootToBasic = () => tools.bootToBasic({ shortBoot: true, cleanMemory: true });
       return runCode(client, { bootToBasic, ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}) }, child, {
         prg: side.built.prg, symbols: side.built.symbols, ...namesOf(side.built), mostMs: MOST_MS, ...(disk ? { disk } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
         onFrame: (frame) => { frames[index] = frame; ctx.reportProgress?.(frames.reduce((sum, count) => sum + count, 0), undefined, `frame ${frame}`); },
@@ -99,11 +99,13 @@ async function codeOf(code: string): Promise<string> {
 }
 
 const HELP = "All functions: c64://help/c64_program#run_js.";
+/** For a name that does not exist: with the ones that do, the next attempt needs no look at the help. */
+const FUNCTIONS = "Functions: run(count, each), call(place, {a, x, y}), at(place, each), peek, word, bytes, poke, screen, cpu, joy1, joy2, type, pixel, row, column, picture, shot, disassemble, disk, reset, frame, log. Their arguments: c64://help/c64_program#run_js.";
 
 function failureText({ failure }: CodeRunResult, code: string, { symbols }: Built): string {
   const { message, line, frame } = failure!;
   const unknown = /^ReferenceError: ([\w$]+) is not defined$/.exec(message)?.[1];
-  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : HELP;
+  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : FUNCTIONS;
   const text = line === undefined ? undefined : code.split(/\r?\n/)[line - 1]?.trim();
   return `Stopped in frame ${frame}${line === undefined ? "" : `, line ${line} of the code`}: ${message.replace(/\.$/, "")}.${hint && ` ${hint}`}${text ? `\n  ${clip(text, 160)}` : ""}`;
 }

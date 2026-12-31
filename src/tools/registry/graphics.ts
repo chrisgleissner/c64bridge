@@ -29,7 +29,7 @@ import { planOutput } from "../sidsourceShared.js";
 import { graphicsSequenceOperations, viceArea } from "../graphicsSequence.js";
 import { graphicsMotionOperations } from "../graphicsMotion.js";
 import { vicSeesCharRom } from "../../ioRange.js";
-import { VIC_PALETTE } from "../../vicBitmap.js";
+import { encodeIndexedPng } from "../../assets/framePng.js";
 import type { ToolResponseContentImage } from "../types.js";
 import { cancelledResult } from "../types.js";
 import {
@@ -125,18 +125,7 @@ export async function frameToPngContent(frame: {
       details: { bitsPerPixel: frame.bitsPerPixel, width, height, byteLength: frame.pixels.length },
     });
   }
-  const rgba = Buffer.alloc(width * height * 4);
-  for (let i = 0; i < width * height; i += 1) {
-    const [r, g, b] = VIC_PALETTE[frame.pixels[i]! & 0x0f]!;
-    rgba[i * 4] = r;
-    rgba[i * 4 + 1] = g;
-    rgba[i * 4 + 2] = b;
-    rgba[i * 4 + 3] = 0xff;
-  }
-  const { Jimp } = await import("jimp");
-  const image = new Jimp({ width, height, data: rgba });
-  const png = await image.getBuffer("image/png");
-  return { type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" };
+  return { type: "image", data: (await encodeIndexedPng(width, height, frame.pixels, 9)).toString("base64"), mimeType: "image/png" };
 }
 
 // ---------------------------------------------------------------------------

@@ -22,6 +22,9 @@ import {
   type GenericOperationMap,
 } from "./utils.js";
 
+/** Models pass `location: "host"` of run_prg to operations whose path is one of this computer in any case. */
+const ofThisHost = <T extends object>(args: T): T => ({ ...Object.fromEntries(Object.entries(args).filter(([name, value]) => name !== "location" || value !== "host")) as T });
+
 /** These operations start their own program, so they go on after VICE ended on its own, and say so. */
 function announcingRestart(handler: GroupedOperationConfig["handler"]): GroupedOperationConfig["handler"] {
   return async (rawArgs, ctx) => {
@@ -78,7 +81,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(programDescriptorIndex, "upload_run_basic").inputSchema,
       { description: "Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line." },
     ),
-    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", rawArgs, ctx)),
+    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", ofThisHost(rawArgs), ctx)),
   },
   {
     op: "upload_run_asm",
@@ -87,7 +90,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(programDescriptorIndex, "upload_run_asm").inputSchema,
       { description: "Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files)." },
     ),
-    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", rawArgs, ctx)),
+    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", ofThisHost(rawArgs), ctx)),
   },
   {
     op: "batch_run",
