@@ -45,7 +45,7 @@ knowledgeTest(["TOOL-895"], "capture_frame area: the statements match the schema
   // Schema: enum and default as documented.
   const tool = toolRegistry.list().find((t) => t.name === "c64_graphics");
   const variant = JSON.stringify(tool.inputSchema);
-  assert.match(variant, /"area":\{[^}]*"enum":\["canvas","displayed"\][^}]*"default":"canvas"|"area":\{[^}]*"default":"canvas"[^}]*"enum":\["canvas","displayed"\]/);
+  assert.match(variant, /"area":\{[^}]*"enum":\["canvas","displayed","screen"\][^}]*"default":"canvas"|"area":\{[^}]*"default":"canvas"[^}]*"enum":\["canvas","displayed","screen"\]/);
   // Handler: without `area` the client is asked for the canvas; with it, for what was given.
   const requests = [];
   const ctx = {
@@ -64,6 +64,13 @@ knowledgeTest(["TOOL-895"], "capture_frame area: the statements match the schema
   const { x, y } = recorded.displayedArea;
   assert.equal(crop.pixels[0], snap.pixels[y * recorded.DW + x], "first pixel is canvas pixel (104, 15)");
   assert.equal(crop.pixels[w * h - 1], snap.pixels[(y + h - 1) * recorded.DW + x + w - 1]);
+  // screen is the text window: 32 and 35 pixels inside the displayed area of the recorded geometry.
+  const text = (await viceClient(snap).captureFrames({ count: 1, area: "inner" })).frames[0];
+  assert.deepEqual([text.width, text.height], [320, 200]);
+  assert.equal(text.pixels[0], snap.pixels[(y + 35) * recorded.DW + x + 32]);
+  assert.match(bullet, new RegExp(`320 x 200 text window at \\(${x + 32}, ${y + 35}\\)`));
+  await toolRegistry.invoke("c64_graphics", { op: "capture_frame", area: "screen" }, ctx);
+  assert.equal(requests.at(-1), "inner");
   // Another canvas size: the whole canvas with a warning, as documented.
   const other = await viceClient(canvas(400, 300)).captureFrames({ count: 1, area: "displayed" });
   assert.deepEqual([other.frames[0].width, other.frames[0].height], [400, 300]);
