@@ -3,7 +3,7 @@ import dgram from "node:dgram";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
-import { forgetUserStream, streamRecords } from "../src/streamTargets.js";
+import { forgetUserStream } from "../src/streamTargets.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { shortBackOff, withTakeOver } from "./helpers/streamTakeOver.mjs";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
@@ -43,11 +43,13 @@ async function closedPort() {
   return port;
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** Waits until the start of a stream is over for the server, which reads the stream list after the answer of the device. */
-async function started(stream) {
-  for (const end = Date.now() + 10_000; !streamRecords(stream).some((record) => record.state === "running"); await pause(2)) {
-    if (Date.now() > end) throw new Error(`the ${stream} stream did not start in time`);
-  }
+/** Calls `then` when a stream of `client` is open: the server knows the sender, and a packet arrived if it waits for one. */
+function onOpen(client, then) {
+  const open = client.startCaptureStream.bind(client);
+  client.startCaptureStream = async (...args) => { const capture = await open(...args); then(); return capture; };
+}
+async function until(condition) {
+  for (const end = Date.now() + 10_000; !condition(); await pause(2)) if (Date.now() > end) throw new Error("condition not met in time");
 }
 
 for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mono" }], ["video", { frameInterval: 5 }]]) {
@@ -227,15 +229,17 @@ test("exact finds a missing packet over Ethernet too", async () => {
 test("[A:TOOL-766d] a stream that is redirected after its first packets is named the same way by every kind of capture", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
   const captures = {
     samples: ["audio", () => client.captureSamples({ count: 40_000, timeoutMs: 1_000 })],
-    frames: ["video", () => client.captureFrames({ count: 4 })],
-    session: ["video", () => client.captureFrames({ count: 4, reuseSession: true, keepAliveMs: 5_000 })],
+    frames: ["video", () => client.captureFrames({ count: 6 })],
+    session: ["video", () => client.captureFrames({ count: 6, reuseSession: true, keepAliveMs: 5_000 })],
   };
+  let opened = false;
+  onOpen(client, () => { opened = true; });
   for (const [name, [stream, run]] of Object.entries(captures)) {
-    let sent = 0;
-    wifi.drop = (_stream, number) => { sent = number; return number > (stream === "audio" ? 40 : 2); };
+    opened = false;
+    // The packets stop after the capture began, however many the start took, so it cannot finish before the redirection.
+    wifi.drop = () => opened;
     const failed = run().then(() => "no error", (error) => error.message);
-    await started(stream);
-    for (let i = 0; i < 500 && sent < 20; i += 1) await pause(2);
+    await until(() => opened);
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const message = await failed;
     assert.match(message, /The capture failed\. Another client redirected the/, name);
@@ -244,9 +248,10 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
     wifi.redirect(stream, "127.0.0.1:1", OPTIONS[stream]);
     wifi.streams[stream] = null;
   }
+  opened = false;
   const recording = client.recordVideo({ durationMs: 3_000, fps: 10, stallMs: 300 });
   wifi.drop = () => false;
-  await started("video");
+  await until(() => opened);
   await pause(300);
   wifi.redirect("video", OTHER, OPTIONS.video);
   const warnings = (await recording).warnings.join(" ");
@@ -256,9 +261,10 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
 }));
 
 test("a capture whose stream was stopped by somebody says so", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
+  let opened = false;
+  onOpen(client, () => { opened = true; });
   const failed = client.captureSamples({ count: 40_000 }).then(() => "no error", (error) => error.message);
-  await started("audio");
-  await pause(60);
+  await until(() => opened);
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   wifi.streams.audio = null;
   assert.match(await failed, /does not send the audio stream over Wi-Fi any more/);
