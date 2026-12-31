@@ -119,15 +119,17 @@ function chunk(type: string, data: Uint8Array): Buffer {
 }
 
 /** An RGBA PNG around image data that is already filtered and compressed. */
-export function pngFile(width: number, height: number, data: Uint8Array): Buffer {
+/** Without `palette` the data are RGBA; with it, four bits per pixel that choose one of its colours. */
+export function pngFile(width: number, height: number, data: Uint8Array, palette?: Uint8Array): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 6;
+  header[8] = palette ? 4 : 8;
+  header[9] = palette ? 3 : 6;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
+    ...(palette ? [chunk("PLTE", palette)] : []),
     chunk("IDAT", data),
     chunk("IEND", Buffer.alloc(0)),
   ]);

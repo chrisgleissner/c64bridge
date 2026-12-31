@@ -433,9 +433,6 @@ export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap
 }
 
 export async function image(pictures: ReadonlyArray<ReviewRun["pictures"][number]["picture"]>) {
-  const { width, height, data } = sheet(pictures);
-  const { Jimp } = await import("jimp");
-  const png = await new Jimp({ width, height, data: Buffer.from(data.buffer, data.byteOffset, data.length) }).getBuffer("image/png");
-  if (png.length === 0) throw new ToolExecutionError("The pictures could not be written as PNG.");
-  return { type: "image" as const, data: Buffer.from(png).toString("base64"), mimeType: "image/png" };
+  const { width, height, pixels } = sheet(pictures);
+  return { type: "image" as const, data: (await encodeIndexedPng(width, height, pixels, 9)).toString("base64"), mimeType: "image/png" };
 }
