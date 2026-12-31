@@ -30,30 +30,11 @@ Your agent can:
 
 <!-- AUTO-GENERATED:BENCHMARK-START -->
 
-We compared the same model, the same task, the same computer, with and without C64 Bridge. <!-- A:TOOL-999 -->
+We compared the same model, the same task, the same computer, with and without C64 Bridge.
 
-> **Interim results of a development version, one run per task and side. The Opus series was stopped after three tasks because a fault in C64 Bridge was found and fixed; both of its picture runs ended at the time limit of 40 minutes. A new series on the repaired version will replace these figures.** <!-- A:TOOL-999 -->
+The benchmark is running; no task has results both with and without C64 Bridge yet. <!-- A:TOOL-999 -->
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/img/benchmark-dark.svg">
-  <img src="doc/img/benchmark-light.svg" width="560" alt="Bar chart of tokens and time for a typical task, with and without C64 Bridge, per model. The table below holds the same numbers.">
-</picture>
-
-| Model | Tasks compared | Solved runs: with / without | Tokens per task: with vs without | Time per task: with vs without |
-| --- | --- | --- | --- | --- |
-| GPT-6 Luna | 9 of 9 | 6/9 / 5/9 | **1.3x more** (570k vs 428k) | **1.4x less** (2.5 min vs 3.4 min) |
-| Opus 5.6 | 3 of 9 | 3/3 / 3/3 | **1.3x more** (984k vs 785k) | **1.8x less** (11.4 min vs 20.8 min) |
-
-"Per task" is a typical task: the geometric mean of the task medians. Unsolved runs are included. <!-- A:TOOL-999 -->
-
-Tasks where C64 Bridge brought no advantage or a disadvantage:
-
-- GPT-6 Luna: trainer (1.2x more tokens, 1.1x more time); find-faults (1.4x more tokens, 1.1x more time); speed-up (3.5x more tokens, 1.4x more time); raster (2.1x more tokens, 1.3x more time); hardware-config (2.4x more tokens); disk-tool (10.7x more tokens, 1.8x more time) <!-- A:TOOL-999 -->
-- Opus 5.6: picture (2.2x more tokens, the same time); song (1.1x more tokens, the same time) <!-- A:TOOL-999 -->
-
-24 runs, 1 per task and side, 2026-12-31, C64 Bridge 1.11.0 (commit 9a7a72db), Claude models in Claude Code, GPT models in Codex CLI. Other work ran on the computer, so times are rough. <!-- A:TOOL-999 -->
-
-[Tasks, method, limits and every run](doc/benchmark/README.md)
+[How it is measured](doc/benchmark/README.md)
 
 <!-- AUTO-GENERATED:BENCHMARK-END -->
 

@@ -132,50 +132,9 @@
   <div class="wrap">
     <div class="section-head">
       <p class="kicker">Measured benefit</p>
-      <h2 id="benefit-title">1.3x more tokens. 1.5x less time.</h2>
-      <p>The same model, the same task, the same computer, with and without C64 Bridge. With it, the agent solved 9 of 12 runs; without it, 8 of 12.</p>
+      <h2 id="benefit-title">What C64 Bridge changes, measured.</h2>
+      <p>The same model, the same task, the same computer, with and without C64 Bridge. The benchmark is running; no task has results both with and without C64 Bridge yet.</p>
     </div>
-    <p><b>Interim results of a development version, one run per task and side. The Opus series was stopped after three tasks because a fault in C64 Bridge was found and fixed; both of its picture runs ended at the time limit of 40 minutes. A new series on the repaired version will replace these figures.</b></p>
-    <ul class="bench">
-      <li class="bench-card">
-        <h3>GPT-6 Luna</h3>
-        <p class="bench-sub">9 of 9 tasks compared</p>
-        <p class="bench-label">Tokens per task <b>1.3x more</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">570k</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:75.2%"></i></span><span class="bench-value">428k</span></dd></div>
-        </dl>
-        <p class="bench-label">Time per task <b>1.4x less</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:73.4%"></i></span><span class="bench-value">2.5 min</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">3.4 min</span></dd></div>
-        </dl>
-        <p class="bench-solved">Solved runs: <b>6 of 9</b> with, 5 of 9 without</p>
-      </li>
-      <li class="bench-card">
-        <h3>Opus 5.6</h3>
-        <p class="bench-sub">3 of 9 tasks compared</p>
-        <p class="bench-label">Tokens per task <b>1.3x more</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">984k</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:79.7%"></i></span><span class="bench-value">785k</span></dd></div>
-        </dl>
-        <p class="bench-label">Time per task <b>1.8x less</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:54.9%"></i></span><span class="bench-value">11.4 min</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">20.8 min</span></dd></div>
-        </dl>
-        <p class="bench-solved">Solved runs: <b>3 of 3</b> with, 3 of 3 without</p>
-      </li>
-    </ul>
-    <div class="bench-worse">
-      <h3>Where it did not help</h3>
-      <ul>
-        <li><b>GPT-6 Luna:</b> trainer (1.2x more tokens, 1.1x more time); find-faults (1.4x more tokens, 1.1x more time); speed-up (3.5x more tokens, 1.4x more time); raster (2.1x more tokens, 1.3x more time); hardware-config (2.4x more tokens); disk-tool (10.7x more tokens, 1.8x more time)</li>
-        <li><b>Opus 5.6:</b> picture (2.2x more tokens, the same time); song (1.1x more tokens, the same time)</li>
-      </ul>
-    </div>
-    <p class="fine">A typical task is the geometric mean of the task medians; unsolved runs are included. 24 runs, 1 per task and side, 2026-12-31, C64 Bridge 1.11.0 (commit 9a7a72db), Claude models in Claude Code, GPT models in Codex CLI. Other work ran on the computer, so times are rough.</p>
     <p class="more"><a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/benchmark/README.md">Tasks, method, limits and every run</a></p>
   </div>
 </section>
