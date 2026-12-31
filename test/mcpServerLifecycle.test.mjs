@@ -95,7 +95,9 @@ async function startServerWithTask(t) {
     arguments: { op: "start_task", name: "lifecycle", operation: "read", arguments: { address: "$0400", length: 1 }, intervalMs: 100 },
   });
   assert.ok(!started.result?.isError, JSON.stringify(started));
-  return { child, exited, getStderr: () => stderr, request };
+  // After "exit" the last output may still be in the pipes; "close" comes when they are read to their end.
+  const closed = new Promise((resolve) => child.once("close", (code) => resolve({ code })));
+  return { child, exited, closed, getStderr: () => stderr, request };
 }
 
 test("R-02 the server exits within 3 s when stdin closes while a background task runs", async (t) => {
@@ -125,11 +127,12 @@ test("R-02 SIGTERM stops background tasks and exits with the signal exit code", 
 });
 
 test("SIGTERM cancels a running call before the server exits", async (t) => {
-  const { child, exited, request, getStderr } = await startServerWithTask(t);
+  const { child, closed, request } = await startServerWithTask(t);
   const answer = request(3, "tools/call", { name: "c64_memory", arguments: { op: "wait_for_text", pattern: "NEVER SHOWN", timeoutMs: 60_000 } });
   await request(4, "tools/call", { name: "c64_memory", arguments: { op: "read", address: "$0400", length: 1 } });
   child.kill("SIGTERM");
-  assert.equal((await exited).code, 143);
-  assert.match(getStderr().split("shutting down (SIGTERM)")[1] ?? "", /call tool name=c64_memory status=error/);
-  assert.equal((await answer).result.isError, true);
+  assert.equal((await closed).code, 143);
+  const { result } = await answer;
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /was cancelled/);
 });
