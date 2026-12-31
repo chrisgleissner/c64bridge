@@ -13,6 +13,7 @@
 
 ### Bug Fixes
 
+- `run_and_check` with `cases` no longer cuts a transfer of the 1541 short. Before, its look at the machine could end one, so that a correct program failed with a part of its file, or a disk command was lost, more often in long transfers
 - a VICE resource that is refused is answered with what to use instead
 - `run_js` and `run_and_check` start every run at the same cycle. Before, `compare` could report differences between two equal programs that read a timer or the jiffy clock
 - a VICE that ended between two calls is reported, and its labels are dropped. Before, it was started again without a word, and the next call read an empty machine

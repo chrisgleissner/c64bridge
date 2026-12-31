@@ -2,6 +2,7 @@
 import { formatWord } from "../crashDiagnosis.js";
 import { joystickByte, ScenarioValidationError, type JoyDirection } from "../scenario.js";
 import { parseNumericLiteral } from "../../numericArg.js";
+import { isCiaTimer } from "../../vice/ciaRead.js";
 import { typedKeys, type TypedKey } from "../../tools/keyText.js";
 import { parseExpression, type Expression } from "./expression.js";
 import { labelAddress } from "./labels.js";
@@ -212,6 +213,13 @@ export class ScriptPlayer {
   get waiting(): boolean {
     const step = this.steps[this.index];
     return this.typing !== undefined || step?.waitFor !== undefined || (step !== undefined && this.keysUntil !== undefined && this.follows(step));
+  }
+  /** An expectation that is still to come asks for a timer or a control register of a CIA. */
+  get readsTimers(): boolean {
+    return this.steps.slice(this.index).some(({ tests }) => tests.some(({ address = 0, bytes, wanted = 0, value }) => {
+      const ranges = value ? value.reads : [{ from: address, to: address + (bytes ? bytes.length : wanted > 0xff ? 2 : 1) - 1 }];
+      return ranges.some(({ from, to }) => { for (let at = from; at <= to; at += 1) if (isCiaTimer(at)) return true; return false; });
+    }));
   }
   /** Keys are given one by one. */
   get types(): boolean { return this.typing !== undefined; }

@@ -47,6 +47,28 @@ export function ioVisible(port: number): boolean {
 /** The first control register; the timers are registers 4 to 7. */
 const CONTROL = 14;
 
+/** Registers of a CIA that a read leaves alone, by the last digit of the address: the ports, the clock, the shift register and the flags. */
+const HARMLESS = [[0, 3], [8, 13]] as const;
+
+/** Whether an address is a timer or a control register of a CIA, or a mirror of one. */
+export function isCiaTimer(address: number): boolean {
+  const register = address & 15;
+  return (address & 0xfe00) === 0xdc00 && !HARMLESS.some(([first, last]) => register >= first && register <= last);
+}
+
+/**
+ * $D000-$DFFF of a machine that is stopped in every frame, without the timers and the control registers, which give 0. All reads are
+ * sent before the first answer, so a batch takes them.
+ */
+export async function readChipsWithoutTimers(read: (start: number, end: number) => Promise<Buffer>): Promise<Buffer> {
+  const ranges: Array<readonly [number, number]> = [[0xd000, 0xdbff], ...CIA_PAGES.flatMap((page) => HARMLESS.map(([first, last]) => [page + first, page + last] as const)), [0xde00, 0xdfff]];
+  const parts = await Promise.all(ranges.map(([start, end]) => read(start, end)));
+  const chips = Buffer.alloc(0x1000);
+  for (const [index, part] of parts.entries()) part.copy(chips, ranges[index]![0] - 0xd000);
+  for (const page of CIA_PAGES) for (let at = page + REGISTERS; at <= page + 0xff; at += 1) chips[at - 0xd000] = chips[page + (at & 15) - 0xd000]!;
+  return chips;
+}
+
 async function readRegisters(read: (start: number, end: number) => Promise<Buffer>, page: number, timers: CiaTimers, run: () => Promise<void>): Promise<Buffer> {
   if (timers === "together") return read(page, page + REGISTERS - 1);
   if (timers === "apart") {

@@ -2,6 +2,9 @@
 // once are what programCases.test.mjs has only as fakes. Skipped without VICE (see test/helpers/knowledgeVice.mjs).
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ViceBackend } from "../src/device.js";
 import { CASES_EXAMPLE } from "../src/tools/registry/programCheck.js";
@@ -102,6 +105,22 @@ vicetest("a disk keeps its state when a step inserts it or turns the drive on", 
     { name: "off at the start", disk: "drive off", script: [start, { type: "3" }, { waitFor: "NO DRIVE" }, { disk: "on" }, { type: "3" }, { waitFor: "SAVED" }], expectFiles: { NOTES: true } },
   ] });
   assert.match(notes, /^4 cases \(PAL, \d VICE, \d+ s\): all passed\./, notes);
+});
+
+/** Loads BIG to $2000 and prints whether the last address is the one of the whole file. */
+const LOADER = `*=$0801\n .byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00\n*=$080d\n lda #1\n ldx #8\n ldy #0\n jsr $ffba\n lda #3\n ldx #<name\n ldy #>name\n jsr $ffbd\n lda #0\n ldx #0\n ldy #$20\n jsr $ffd5\n bcs short\n cpx #$98\n bne short\n cpy #$5a\n bne short\n ldx #0\nw: lda whole,x\n beq stay\n jsr $ffd2\n inx\n bne w\nshort: ldx #0\ns: lda part,x\n beq stay\n jsr $ffd2\n inx\n bne s\nstay: jmp stay\nname: .text "BIG"\nwhole: .text "WHOLE"\n .byte 0\npart: .text "SHORT"\n .byte 0\n`;
+
+// A read of all registers of a CIA in the wrong moment ends a transfer: in a file of 60 blocks one of the hundreds of stops meets it.
+vicetest("[A:TOOL-975] the stops of a case do not cut a file short that the program loads", async (run) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-big-"));
+  const file = path.join(folder, "big.prg");
+  fs.writeFileSync(file, Buffer.concat([Buffer.of(0x00, 0x20), Buffer.alloc(15_000, 0x55)]));
+  try {
+    const text = await run({ program: LOADER, bothStandards: true, cases: [{ name: "big", disk: { files: [{ name: "BIG", path: file }] }, script: [{ waitFor: "WHOLE", within: 4_000 }] }] });
+    assert.match(text, /^2 cases \(PAL and NTSC, \d VICE, \d+ s\): all passed/, text);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 vicetest("a file that was not closed and a sector that a program wrote are named", async (run) => {

@@ -17,6 +17,7 @@ import { expects, KeyWatch, runCases } from "../src/testing/review/cases.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "../src/testing/review/keyboard.js";
 import { sweepRunFolders, withRunFolder } from "../src/testing/review/runFolder.js";
 import { parseScript } from "../src/testing/review/script.js";
+import { readChipsWithoutTimers } from "../src/vice/ciaRead.js";
 import { TextMonitor } from "../src/vice/textMonitor.js";
 import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
 import { NO_BASIC_LINE, UNDER_ROM } from "./fixtures/startCorpus.mjs";
@@ -552,6 +553,30 @@ test("a disk, cases, a script and a pilot that a client sends as text are read a
 const plan = (name, extra = {}) => ({ name, steps: parseScript([], new Map()), state: {}, files: [], ...extra });
 const PRG = reviewMonitor(ECHO).machine.prg;
 const play = (plans, emulators, size = 2, mostMs = undefined) => runCases(plans, (fn) => emulators.second({}, fn), { prg: PRG, patience: 20, place: String, symbols: new Map(), size, ...(mostMs === undefined ? {} : { mostMs }) });
+
+test("[A:TOOL-975] a case reads the timers and control registers of the CIAs only for an expectation that asks for them", async () => {
+  const timerReads = async (expect) => {
+    const { emulators, text } = await check({ cases: [{ name: "a", script: [{ after: 40 }, { after: 6, expect }] }] });
+    const begin = (reads) => reads.findIndex(({ from, bank }) => bank !== undefined && from === 0xd000) + 1;
+    return { text, count: emulators.monitors.flatMap(({ reads }) => reads.slice(begin(reads))).filter(({ from, to, bank }) => bank !== undefined && bank > 1 && from <= 0xdd07 && to >= 0xdc04 && !(from >= 0xdc08 && to <= 0xdc0d) && !(from >= 0xdd00 && to <= 0xdd03)).length };
+  };
+  const plain = await timerReads({ $D020: ">= 0", $DC00: ">= 0", $DD0D: ">= 0" });
+  // The search for a loop without an end reads them once, after the last step and when the drive has finished.
+  assert.equal(plain.count, 1, plain.text);
+  for (const expect of [{ $DC04: ">= 0" }, { $DD0F: ">= 0" }, { $DC03: [0, 0] }]) assert.ok((await timerReads(expect)).count > 1, JSON.stringify(expect));
+});
+
+test("the chips without the CIA timers keep every other register and its mirrors", async () => {
+  const all = Buffer.from(Array.from({ length: 0x1000 }, (_, index) => (index * 7 + (index >> 8) + 1) & 0xff));
+  // The registers of a CIA repeat every 16 bytes.
+  for (const page of [0xc00, 0xd00]) for (let at = 16; at < 256; at += 1) all[page + at] = all[page + (at & 15)];
+  const asked = [];
+  const chips = await readChipsWithoutTimers(async (from, to) => { asked.push([from, to]); return Buffer.from(all.subarray(from - 0xd000, to - 0xd000 + 1)); });
+  const timer = (address) => address >= 0xdc00 && address < 0xde00 && [4, 5, 6, 7, 14, 15].includes(address & 15);
+  assert.equal(chips.length, 0x1000);
+  for (let at = 0; at < 0x1000; at += 1) assert.equal(chips[at], timer(0xd000 + at) ? 0 : all[at], (0xd000 + at).toString(16));
+  for (const [from, to] of asked) for (let at = from; at <= to; at += 1) assert.ok(!timer(at), `${at.toString(16)} was read`);
+});
 
 test("an emulator that breaks costs its case only, and one that does not start leaves its case to the others", async () => {
   const broken = farm(ECHO);
