@@ -83,8 +83,8 @@ test("a ratio below 1 is written as more, and its task is listed", () => {
   assert.deepEqual(notBetter(model), [{ task: "greeting", text: "2.0x more tokens, 2.0x more time" }]);
 });
 
-test("--check fails on stale files and passes after the regeneration", () => {
-  const { root, file } = fixture();
+/** The files with empty blocks that the report fills. */
+function pages(root) {
   fs.mkdirSync(path.join(root, "doc/benchmark"), { recursive: true });
   fs.mkdirSync(path.join(root, "doc/img"), { recursive: true });
   fs.mkdirSync(path.join(root, "site"), { recursive: true });
@@ -92,6 +92,11 @@ test("--check fails on stale files and passes after the regeneration", () => {
   fs.writeFileSync(path.join(root, "README.md"), block("BENCHMARK-HEADLINE") + block("BENCHMARK"));
   fs.writeFileSync(path.join(root, "site/index.html"), block("BENCHMARK"));
   fs.writeFileSync(path.join(root, "doc/benchmark/README.md"), block("BENCHMARK-SUMMARY") + block("BENCHMARK-TABLES"));
+}
+
+test("--check fails on stale files and passes after the regeneration", () => {
+  const { root, file } = fixture();
+  pages(root);
   assert.equal(main(["--import", file], root).length, 5);
   assert.deepEqual(main(["--check"], root), []);
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
@@ -99,6 +104,24 @@ test("--check fails on stale files and passes after the regeneration", () => {
   assert.ok(readme.includes("greeting (2.0x more tokens, 2.0x more time)"), readme);
   fs.writeFileSync(path.join(root, "README.md"), readme.replace("2 of 9", "9 of 9"));
   assert.deepEqual(main(["--check"], root), ["README.md"]);
+});
+
+test("a note stands before the figures on every page and keeps the headline out of the README", () => {
+  const { root, file } = fixture();
+  pages(root);
+  try {
+    main(["--import", file, "--note", "Interim <results>."], root);
+    const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+    for (const name of ["README.md", "doc/benchmark/README.md"]) assert.match(read(name), /> \*\*Interim <results>\.\*\*/, name);
+    assert.match(read("site/index.html"), /<b>Interim &lt;results&gt;\.<\/b>/);
+    assert.ok(!read("README.md").includes("In our [benchmark]"));
+    assert.deepEqual(main(["--check"], root), []);
+    main(["--import", file], root);
+    assert.ok(read("README.md").includes("In our [benchmark]") && !read("README.md").includes("Interim"));
+    assert.throws(() => main(["--import", file, "--note"], root), /--note needs a text/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("[A:TOOL-999] the published benchmark figures match doc/benchmark/results.json", () => {

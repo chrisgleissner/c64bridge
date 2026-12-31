@@ -2,6 +2,7 @@
 // Builds the published benchmark figures from doc/benchmark/results.json.
 //
 //   node scripts/benchmark-report.mjs --import <jsonl>...   replace results.json with these result files of benchmark/run.py, then regenerate
+//   ... --import <jsonl>... --note "<text>"                  the same, with a remark that stands before the figures
 //   node scripts/benchmark-report.mjs                       regenerate the README, the project page, doc/benchmark/README.md and the charts
 //   node scripts/benchmark-report.mjs --check               fail when one of them is stale
 //
@@ -111,7 +112,7 @@ function total(cells) {
   return out;
 }
 
-export function summarise(runs) {
+export function summarise(runs, note) {
   const tasks = [...TASKS, ...new Set(runs.map((r) => r.task).filter((t) => !TASKS.includes(t)))];
   const models = [...new Set(runs.map((r) => r.model))].sort((a, b) => modelOrder(a).localeCompare(modelOrder(b))).map((model) => {
     const cells = [];
@@ -130,6 +131,7 @@ export function summarise(runs) {
   const dates = compared.map((r) => r.date).sort();
   const perSide = cells.flatMap((c) => [c.bridge.runs, c.direct.runs]);
   return {
+    ...(note ? { note } : {}),
     models,
     taskCount: tasks.length,
     total: total(cells),
@@ -196,7 +198,8 @@ function provenance(s) {
 // --- README --------------------------------------------------------------------------------------------------------------
 
 export function headline(s) {
-  if (!s.total) return "";
+  // Figures with a remark, such as interim ones, do not stand alone at the top of the README.
+  if (!s.total || s.note) return "";
   const t = s.total;
   return `**In our [benchmark](#measured-benefit), an AI agent with C64 Bridge used ${tokensPhrase(t.tokens)} and ${timePhrase(t.seconds)} for the same task, ` +
     `and solved ${t.bridge.solved} of ${t.bridge.runs} runs (without it: ${t.direct.solved} of ${t.direct.runs}).** ${ASSERTION}`;
@@ -206,6 +209,7 @@ export function readmeBlock(s) {
   const lines = ["We compared the same model, the same task, the same computer, with and without C64 Bridge.", ""];
   if (!s.total) return [...lines, `${NO_DATA} ${ASSERTION}`, "", `[How it is measured](${DETAILS})`].join("\n");
   lines[0] += ` ${ASSERTION}`;
+  if (s.note) lines.push(`> **${s.note}** ${ASSERTION}`, "");
   lines.push(
     "<picture>",
     '  <source media="(prefers-color-scheme: dark)" srcset="doc/img/benchmark-dark.svg">',
@@ -310,6 +314,7 @@ export function siteBlock(s) {
     "    </div>",
   ];
   if (t) {
+    if (s.note) out.push(`    <p><b>${escapeXml(s.note)}</b></p>`);
     out.push('    <ul class="bench">');
     for (const m of comparedModels(s)) {
       out.push('      <li class="bench-card">', `        <h3>${m.name}</h3>`, `        <p class="bench-sub">${m.cells.length} of ${s.taskCount} tasks compared</p>`);
@@ -348,6 +353,7 @@ export function detailsSummary(s) {
   if (!s.total) return `${NO_DATA} ${ASSERTION}`;
   const t = s.total;
   const lines = [
+    ...(s.note ? [`> **${s.note}** ${ASSERTION}`, ""] : []),
     `Over all compared models and tasks, an agent with C64 Bridge used ${tokensPhrase(t.tokens)} and ${timePhrase(t.seconds)} for the same task. ${ASSERTION}`,
     `It solved ${t.bridge.solved} of ${t.bridge.runs} runs with C64 Bridge and ${t.direct.solved} of ${t.direct.runs} without. ${ASSERTION}`,
     `${provenance(s)}. ${ASSERTION}`,
@@ -397,8 +403,8 @@ export function replaceBlock(text, name, block, file) {
 /** Path below the root to the content that it must have. */
 export function outputs(root) {
   const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
-  const { runs } = JSON.parse(read(RESULTS));
-  const s = summarise(runs);
+  const { runs, note } = JSON.parse(read(RESULTS));
+  const s = summarise(runs, note);
   const readme = replaceBlock(replaceBlock(read("README.md"), "BENCHMARK-HEADLINE", headline(s), "README.md"), "BENCHMARK", readmeBlock(s), "README.md");
   const details = replaceBlock(replaceBlock(read(DETAILS), "BENCHMARK-SUMMARY", detailsSummary(s), DETAILS), "BENCHMARK-TABLES", detailsTables(s, runs), DETAILS);
   return new Map([
@@ -413,13 +419,16 @@ export function outputs(root) {
 export function main(args, root) {
   const [command, ...files] = args;
   if (command === "--import") {
+    const at = files.indexOf("--note");
+    const note = at < 0 ? undefined : files.splice(at, 2)[1];
+    if (at >= 0 && !note) throw new Error("--note needs a text");
     if (!files.length) throw new Error("--import needs at least one result file");
     const runs = importRuns(files);
     if (!runs.length) throw new Error("the result files hold no valid run");
     fs.mkdirSync(path.join(root, path.dirname(RESULTS)), { recursive: true });
-    fs.writeFileSync(path.join(root, RESULTS), `{\n "runs": [\n${runs.map((r) => `  ${JSON.stringify(r)}`).join(",\n")}\n ]\n}\n`);
+    fs.writeFileSync(path.join(root, RESULTS), `{\n${note ? ` "note": ${JSON.stringify(note)},\n` : ""} "runs": [\n${runs.map((r) => `  ${JSON.stringify(r)}`).join(",\n")}\n ]\n}\n`);
   } else if (command !== undefined && command !== "--check") {
-    throw new Error(`unknown argument ${command}; usage: benchmark-report.mjs [--import <jsonl>... | --check]`);
+    throw new Error(`unknown argument ${command}; usage: benchmark-report.mjs [--import <jsonl>... [--note <text>] | --check]`);
   }
   const stale = [];
   for (const [file, content] of outputs(root)) {

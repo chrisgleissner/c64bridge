@@ -1,7 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 56" width="440" height="56" role="img" aria-label="Tokens and time for a typical task, with and without C64 Bridge" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 380" width="440" height="380" role="img" aria-label="Tokens and time for a typical task, with and without C64 Bridge" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
 <rect x="2" y="0" width="12" height="12" rx="3" fill="#257de0"/>
 <text x="20" y="11" font-size="14" font-weight="400" fill="#1f2328">With C64 Bridge</text>
 <rect x="170" y="0" width="12" height="12" rx="3" fill="#8c959f"/>
 <text x="188" y="11" font-size="14" font-weight="400" fill="#1f2328">Without</text>
-<text x="2" y="50" font-size="14" font-weight="400" fill="#59636e">No comparison data yet.</text>
+<text x="2" y="48" font-size="15" font-weight="700" fill="#1f2328">Tokens for a typical task (shorter is better)</text>
+<text x="2" y="76" font-size="13" font-weight="400" fill="#59636e">GPT-6 Luna (9 of 9 tasks)</text>
+<path d="M2 83h192.9q4 0 4 4v10q0 4 -4 4h-192.9z" fill="#257de0"/>
+<text x="206.9" y="97" font-size="14" font-weight="700" fill="#1f2328">570k</text>
+<path d="M2 103h144.0q4 0 4 4v10q0 4 -4 4h-144.0z" fill="#8c959f"/>
+<text x="158.0" y="117" font-size="14" font-weight="400" fill="#1f2328">428k</text>
+<text x="2" y="143" font-size="13" font-weight="400" fill="#59636e">Opus 5.6 (3 of 9 tasks)</text>
+<path d="M2 150h336.0q4 0 4 4v10q0 4 -4 4h-336.0z" fill="#257de0"/>
+<text x="350.0" y="164" font-size="14" font-weight="700" fill="#1f2328">984k</text>
+<path d="M2 170h267.0q4 0 4 4v10q0 4 -4 4h-267.0z" fill="#8c959f"/>
+<text x="281.0" y="184" font-size="14" font-weight="400" fill="#1f2328">785k</text>
+<text x="2" y="220" font-size="15" font-weight="700" fill="#1f2328">Time for a typical task (shorter is better)</text>
+<text x="2" y="248" font-size="13" font-weight="400" fill="#59636e">GPT-6 Luna (9 of 9 tasks)</text>
+<path d="M2 255h36.8q4 0 4 4v10q0 4 -4 4h-36.8z" fill="#257de0"/>
+<text x="50.8" y="269" font-size="14" font-weight="700" fill="#1f2328">2.5 min</text>
+<path d="M2 275h51.6q4 0 4 4v10q0 4 -4 4h-51.6z" fill="#8c959f"/>
+<text x="65.6" y="289" font-size="14" font-weight="400" fill="#1f2328">3.4 min</text>
+<text x="2" y="315" font-size="13" font-weight="400" fill="#59636e">Opus 5.6 (3 of 9 tasks)</text>
+<path d="M2 322h182.8q4 0 4 4v10q0 4 -4 4h-182.8z" fill="#257de0"/>
+<text x="196.8" y="336" font-size="14" font-weight="700" fill="#1f2328">11.4 min</text>
+<path d="M2 342h336.0q4 0 4 4v10q0 4 -4 4h-336.0z" fill="#8c959f"/>
+<text x="350.0" y="356" font-size="14" font-weight="400" fill="#1f2328">20.8 min</text>
 </svg>
