@@ -143,6 +143,10 @@ test("pre-2026 initialize still works over stdio", async (t) => {
   assert.ok(init.result.capabilities.tools);
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
   assertTools(await rpc({ jsonrpc: "2.0", id: 101, method: "tools/list", params: {} }));
+  for (const [index, method] of ["tools/list", "prompts/list", "resources/list", "resources/templates/list"].entries()) {
+    assert.ok((await rpc({ jsonrpc: "2.0", id: 110 + index, method, params: { cursor: "" } })).result, `${method} with an empty cursor`);
+    assert.equal((await rpc({ jsonrpc: "2.0", id: 120 + index, method, params: { cursor: "stale" } })).error?.code, -32602, method);
+  }
 });
 
 async function startHttp(t) {
