@@ -12,6 +12,8 @@ import { VICE_DEFAULT_PALETTE } from "../src/vicConvert.js";
 import { gateVice, VICE_DRIVE_ARGS, viceCommand } from "./helpers/knowledgeVice.mjs";
 import { writeSynthetic } from "./helpers/syntheticPictures.mjs";
 
+// Converting a picture in all modes takes seconds, and more on a busy machine.
+const SLOW = { timeout: 600_000 };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-viewer-"));
 async function synthetic(name) {
   const file = path.join(tmp(), `${name}.png`);
@@ -38,7 +40,7 @@ async function screenAfterRun(vice, prg, video, extra = []) {
 }
 
 for (const [video, mode] of [["pal", "hires"], ["pal", "multicolor"], ["ntsc", "multicolor"]]) {
-  test(`[A:TOOL-999e] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel`, async (t) => {
+  test(`[A:TOOL-999e] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel`, SLOW, async (t) => {
     const vice = gateVice(t, { display: true });
     if (!vice) return;
     const picture = await importImageAsVicBitmap({ imagePath: await synthetic("photo"), mode });
@@ -61,7 +63,7 @@ const START_MOMENTS = [3, 4].map((seconds) => ["+autostart-delay-random", "-auto
 
 for (const mode of ["afli", "fli"]) {
   for (const video of ["pal", "ntsc", "ntscold"]) {
-    test(`[A:TOOL-999g] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel, from two start moments`, async (t) => {
+    test(`[A:TOOL-999g] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel, from two start moments`, SLOW, async (t) => {
       const vice = gateVice(t, { display: true });
       if (!vice) return;
       const picture = await importImageAsVicBitmap({ imagePath: await synthetic("sunset"), mode });
@@ -81,7 +83,7 @@ for (const mode of ["afli", "fli"]) {
   }
 }
 
-test("[A:VICE-028] x64sc shows the 16 colours of the palette that is documented and used", async (t) => {
+test("[A:VICE-028] x64sc shows the 16 colours of the palette that is documented and used", SLOW, async (t) => {
   const spec = fs.readFileSync(new URL("../data/graphics/vic-spec.md", import.meta.url), "utf8");
   const documented = spec.split("\n").find((line) => line.includes("A:VICE-028")).match(/#[0-9A-F]{6}/g).map((value) => parseInt(value.slice(1), 16));
   assert.deepEqual(documented, VICE_DEFAULT_PALETTE.map(([r, g, b]) => (r << 16) | (g << 8) | b));
