@@ -252,7 +252,8 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     return await play(client, tools, { index });
   };
   const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, changeDisk }: { readonly index: number; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
-    const boot = () => tools.bootToBasic({ shortBoot });
+    // What the program before has left in memory would hide that this one never sets it.
+    const boot = () => tools.bootToBasic({ shortBoot, cleanMemory: true });
     const bootToBasic = withDisk ? bootWithDisk(boot, client) : boot;
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;

@@ -14,6 +14,7 @@ import { screenLayoutFromRegisters } from "../../device.js";
 import { screenCodesToAscii } from "../../petscii.js";
 import { ScreenWatch } from "./screen.js";
 import { Standstill } from "./standstill.js";
+import type { BusyLog } from "./busyLog.js";
 
 export interface ReplayStart {
   /** 64 KB of RAM without ROM and chips, at the first instruction. */
@@ -286,6 +287,10 @@ export class Replay {
   private setsStack = false;
   /** So many of the interrupts in progress never came back. */
   private base = 0;
+  /** The instructions without the waiting, for a diagnosis. */
+  busy: BusyLog | undefined;
+  /** The last finished instruction belonged to a wait that goes on. */
+  private waited = false;
   /** Instructions replayed, and those of them whose address had not been executed before the current call of `feed`. */
   instructions = 0;
   fresh = 0;
@@ -438,15 +443,22 @@ export class Replay {
       }
       if (low === 0 && cycleAt(frame, base + at.cycle) - this.last > LONGEST_INSTRUCTION) this.gap = true;
     }
+    const { busy } = this;
     for (let index = low; index < count && !this.end; index += 1) {
       const item = base + index * stride;
       if (frame[item] !== stride - 1) throw new Error("The CPU history of VICE has items of different sizes.");
       const bytes = item + at.cycle + 9;
+      // The step shows what the instruction before it did, which may have been in the last answer.
+      const before = this.pc;
+      const known = this.pending;
       this.step(
         frame[item + at.pc]! | (frame[item + at.pc + 1]! << 8), frame[item + at.a]!, frame[item + at.x]!, frame[item + at.y]!, frame[item + at.sp]!, frame[item + at.flags]!,
         cycleAt(frame, item + at.cycle), frame[bytes]!, frame[bytes + 1]!, frame[bytes + 2]!,
       );
+      if (busy && known) busy.finished(this.waited, before === this.waitStart);
+      busy?.add(frame, item, stride);
     }
+    busy?.keep();
     return count - low;
   }
 
@@ -482,7 +494,28 @@ export class Replay {
     }
   }
 
+  /**
+   * Whether the main program only goes round in a wait that it has gone round before: then time passes and nothing else
+   * happens. A game spends most of its instructions there.
+   */
+  private onlyWaited(nextPc: number, nextSp: number, nextCycle: number): boolean {
+    const { pc, p1, op } = this;
+    if (pc < this.waitStart || pc > this.waitEnd || (pc >= 0xa000 && inSystem(pc, this.port)) || nextPc < this.waitStart || nextPc > this.waitEnd || nextSp !== this.sp) return false;
+    if (nextCycle >= this.nextFrame || nextCycle > this.screen.next || this.standstill || this.brk || this.waitsForKey || this.inside.length !== this.base) return false;
+    const mode = MODE[op]!;
+    // A key, a byte that the ROM has changed and the keyboard are looked at each time; the clock is counted.
+    if (mode === M_ZP && (p1 === KEY_COUNT || this.spoiled[p1] !== 0 || this.scans !== 0)) return false;
+    if (mode === M_ABS && (this.p2 === 0 || this.p2 === 0xdc)) return false;
+    if (mode === M_ABS ? isClock(p1 | (this.p2 << 8)) : mode === M_ZP && p1 >= 0xa0 && p1 <= 0xa2) this.clockReads += 1;
+    this.path[this.steps++ % this.path.length] = pc;
+    this.lastRun[pc] = this.last;
+    this.idle += nextCycle - this.last;
+    return true;
+  }
+
   private finish(nextPc: number, nextSp: number, nextFlags: number, nextCycle: number): void {
+    this.waited = this.onlyWaited(nextPc, nextSp, nextCycle);
+    if (this.waited) return;
     const { op, pc, sp, ram } = this;
     const size = SIZE[op]!;
     if (size > 1) this.executed[pc + 1]! |= 2;

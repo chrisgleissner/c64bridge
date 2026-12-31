@@ -68,6 +68,21 @@ test("a reset ends in the moment in which the KERNAL waits for a key, without th
   assert.deepEqual(own, [10, 11], "both checkpoints are known to the caller");
 });
 
+test("a start for a check gives the RAM the pattern of a power-on, and any other reset keeps what is there", async () => {
+  const filled = (machine) => machine.writes.filter(([start]) => start === 2);
+  const checked = bootingMachine();
+  await resetAndWaitForBasic(checked, { ...WAIT, cleanMemory: true });
+  const [[, ...bytes]] = filled(checked);
+  assert.equal(bytes.length, 0xfffe);
+  // At $2000 and $4000, as VICE 3.10 fills them; that of a real power-on is compared below.
+  assert.deepEqual(bytes.slice(0x1ffe, 0x2006), [0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0]);
+  assert.deepEqual(bytes.slice(0x3ffe, 0x4006), [0xff, 0xff, 0, 0, 0, 0, 0xff, 0xff]);
+  assert.ok(checked.writes.findIndex(([start]) => start === 2) < checked.writes.findIndex(([start]) => start !== 2), "the marker of the boot comes after it");
+  const kept = bootingMachine();
+  await resetAndWaitForBasic(kept, WAIT);
+  assert.deepEqual(filled(kept), []);
+});
+
 test("the RAM is tested as usual where the test may end elsewhere or a drive may need the time", async () => {
   for (const [what, options] of Object.entries({
     "another KERNAL": { code: Buffer.alloc(RAM_TEST.length, 0xea) }, "a cartridge at $8000": { cartridge: true },
@@ -332,6 +347,14 @@ test("the boot without the test of the RAM leaves the same memory as the whole b
       assert.equal((await resetAndWaitForBasic(client, { shortBoot: !whole, timeoutMs: 20_000, firstCheckMs: 5_000 })).promptOk, true);
       return { cycles: await clock(), memory: await client.memGetBank(0, 0xffff, ram), colours: await client.memGet(0xd800, 0xdbe7), vic: await client.memGet(0xd015, 0xd02e) };
     };
+    await client.memSet(0x0800, noise);
+    assert.equal((await resetAndWaitForBasic(client, { cleanMemory: true, timeoutMs: 20_000, firstCheckMs: 5_000 })).promptOk, true);
+    const fresh = await client.memGetBank(0x0800, 0x9fff, ram);
+    await client.reset(1); // VICE flips a few random bits
+    await waitForBootedPrompt(client, { timeoutMs: 20_000 });
+    const powered = await client.memGetBank(0x0800, 0x9fff, ram);
+    const same = [...fresh.keys()].filter((address) => fresh[address] === powered[address]).length;
+    assert.ok(same > fresh.length * 0.98, `${same} of ${fresh.length} bytes are those of a power-on`);
     await boot(true); // the first reset after the start also resets the drive
     const whole = await boot(true);
     const short = await boot(false);

@@ -15,6 +15,7 @@ import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
 import { ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
+import { BusyLog } from "./busyLog.js";
 import { KEY_COUNT, Replay } from "./replay.js";
 import { DEAD_KEYBOARD, KeyboardWatch } from "./keyboard.js";
 import { awaited, imageOf, LOOK_MS, start, type NoStart } from "./start.js";
@@ -86,6 +87,11 @@ export const MOST_SHOTS = 6;
 const MOST_DIAGNOSES = 3;
 /** Instructions that a diagnosis reads, as c64_debug diagnose does: one frame or two. */
 const DIAGNOSED = 8192;
+/** Instructions of a diagnosis without the waiting, and how many of them there are in equal distances over the run; one more looks at its end. */
+export const DIAGNOSED_BUSY = 2 * DIAGNOSED;
+export const MOST_BUSY = 6;
+/** What depends on how long the program waits, and how it crashed: that is for the first one to say. */
+const NOT_IN_BUSY = /^(?:hang|left_program|handler_too_long|frame_counter_stopped|loop_without_end|compare_without_effect|two_interrupt_sources|code_overwritten|writes_code|ran_into_non_code|return_to_wrong_address|kernal_not_visible|vector_without_kernal|indirect_jump_wraps|brk|jam|pc_outside_code)$/;
 /** So many addresses executed for the first time are a new part of the program. */
 const NEW_CODE = 40;
 /** Instructions of one frame at most, all of 2 cycles. */
@@ -187,6 +193,8 @@ class Runner {
   private ahead = false;
   private cyclesPerInstruction = 3.4;
   private latest: Buffer | undefined;
+  private diagnosed = 0;
+  private busy = 0;
   private latestNew = 0;
 
   constructor(
@@ -206,6 +214,7 @@ class Runner {
     const { player } = options;
     this.replay = await replayFrom(this.client, this.image, this.metadata);
     const { replay } = this;
+    replay.busy = new BusyLog(DIAGNOSED_BUSY, (answer) => { if (this.busy < MOST_BUSY && replay.completed >= this.busy * this.options.frames / MOST_BUSY) this.diagnoseBusy(answer); });
     const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
     replay.onFrame = (frame) => {
       this.keyboard.frame(replay.keyScans > this.keyScans, replay.ram[KEY_COUNT] !== 0);
@@ -373,22 +382,36 @@ class Runner {
     this.latestNew += replay.fresh;
     if (this.latestNew >= NEW_CODE && count >= 2000 && !replay.end) {
       this.latestNew = 0;
-      if (this.diagnoses.length < MOST_DIAGNOSES) this.diagnose();
+      if (this.diagnosed < MOST_DIAGNOSES) this.diagnose();
     }
     this.options.onProgress?.(replay.completed);
   }
 
   private diagnose(chips?: ChipState): void {
-    const { replay, options, image } = this;
     if (!this.latest) return;
-    const history = parseCpuHistory(tail(this.latest, DIAGNOSED), this.metadata);
+    this.diagnosed += 1;
+    const { replay } = this;
+    this.diagnoses.push({ frame: replay.completed, found: this.look(tail(this.latest, DIAGNOSED), (count) => replay.instructions === count, chips) });
+  }
+
+  /** The same for a piece of the run without its waiting. */
+  private diagnoseBusy(answer: Buffer): void {
+    if (answer.readUInt32LE(12) === 0) return;
+    this.busy += 1;
+    const { faults, remarks } = this.look(answer, () => this.busy === 1);
+    const known = ({ kind }: { readonly kind: string }) => !NOT_IN_BUSY.test(kind);
+    this.diagnoses.push({ frame: this.replay.completed, found: { faults: faults.filter(known), remarks: remarks.filter(known) } });
+  }
+
+  private look(answer: Buffer, complete: (count: number) => boolean, chips?: ChipState): Findings {
+    const { replay, options, image } = this;
+    const history = parseCpuHistory(answer, this.metadata);
     const { registers } = replay;
-    const { found } = investigate({
+    return investigate({
       view: { registers: { ...registers, line: replay.lineOf(replay.last), cycle: replay.cycleOf(replay.last) } as never, memory: replay.view(), history, checkpoints: [] },
-      ram: Uint8Array.from(replay.ram), io: Uint8Array.from(replay.io), image, symbols: options.symbols, stopped: false, complete: replay.instructions === history.length,
+      ram: Uint8Array.from(replay.ram), io: Uint8Array.from(replay.io), image, symbols: options.symbols, stopped: false, complete: complete(history.length),
       frameCycles: cyclesPerFrame(replay.timing), lines: 0, ...(options.segments?.length ? { segments: options.segments } : {}), ...(chips ? { chips } : {}),
-    });
-    this.diagnoses.push({ frame: replay.completed, found });
+    }).found;
   }
 
   private async finish(): Promise<void> {
@@ -398,6 +421,8 @@ class Runner {
     if (this.latest && this.latest.readUInt32LE(12) < DIAGNOSED && replay.instructions > this.latest.readUInt32LE(12) && this.kept > DIAGNOSED) {
       this.latest = await this.client.cpuHistoryFrame(DIAGNOSED);
     }
+    // The one of the last moment comes last: it is the state that remains.
+    if (replay.busy) this.diagnoseBusy(replay.busy.take());
     this.diagnose(chips);
     this.wanted = [{ frame: replay.completed, label: "end" }];
     await this.takePicture();

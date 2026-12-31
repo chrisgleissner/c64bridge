@@ -58,7 +58,7 @@ const CAUSES = ["ran_into_non_code", "return_to_wrong_address", "kernal_not_visi
 const LOOPS = ["loop_without_end", "compare_without_effect"];
 /** Other findings of diagnose are observations. These are measured better over the whole run, or follow from the end of the program. */
 const ELSEWHERE = /^(?:hang|left_program|code_overwritten|writes_code|handler_too_long|frame_counter_stopped|basic_error|stuck_pc|stack_low|recorded_crash|sid_|possible_)/;
-const WEIGHTS: Readonly<Record<string, number>> = { irq_not_acknowledged: 98, irq_changes_register: 97, stack_drift: 96, raster_line_unreachable: 92, nmi_not_acknowledged: 90, io_not_visible: 82, kernal_error_ignored: 72, keyboard_ports: 70, reads_past_label: 83 };
+const WEIGHTS: Readonly<Record<string, number>> = { irq_not_acknowledged: 98, irq_changes_register: 97, stack_drift: 96, raster_line_unreachable: 92, nmi_not_acknowledged: 90, io_not_visible: 82, kernal_error_ignored: 72, keyboard_ports: 70, reads_past_label: 83, writes_past_label: 81, collision_read_twice: 84, pointer_without_carry: 78, carry_not_set: 76 };
 const OTHER = 35;
 const VIC = 60;
 /** What to do about a finding is for diagnose to say; here it can be wanted. */
@@ -69,9 +69,15 @@ interface Diagnosed { readonly kind: string; readonly frame: number; readonly te
 /** What diagnose found at some moment of the run, each once. The last moment comes first: it is the state that remains. */
 function diagnosed(diagnoses: ReportInput["diagnoses"]): Diagnosed[] {
   const all = new Map<string, Diagnosed>();
-  for (const { frame, found } of [...diagnoses].reverse()) for (const { kind, text } of [...found.faults, ...found.remarks]) {
-    const key = kernel(text);
-    if (!all.has(key)) all.set(key, { kind, frame, text });
+  for (const { frame, found } of [...diagnoses].reverse()) {
+    const before = [...all.values()];
+    for (const { kind, text } of [...found.faults, ...found.remarks]) {
+      const key = kernel(text);
+      // The same defect seen from another place, such as another ADC after the same SED. Addresses of the chips name no place.
+      const places = addresses(text);
+      const again = before.some((entry) => entry.kind === kind && [...addresses(entry.text)].some((address) => !/^D[0-7]/.test(address) && places.has(address)));
+      if (!all.has(key) && !again) all.set(key, { kind, frame, text });
+    }
   }
   return [...all.values()];
 }

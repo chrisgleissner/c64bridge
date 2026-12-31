@@ -61,9 +61,9 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
   const began = Date.now();
   const play = async (side: Side, index: number): Promise<Outcome> => {
     const child = new CodeProcess(code);
-    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
-      // With the reset every run starts at the same cycle, so equal programs give equal logs.
-      const bootToBasic = () => tools.bootToBasic({ shortBoot: true });
+    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean; cleanMemory?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
+      // With the same memory and at the same cycle at the start of every run, equal programs give equal logs.
+      const bootToBasic = () => tools.bootToBasic({ shortBoot: true, cleanMemory: true });
       return runCode(client, { bootToBasic, ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}) }, child, {
         prg: side.built.prg, symbols: side.built.symbols, ...namesOf(side.built), mostMs: MOST_MS, ...(disk ? { disk } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
         onFrame: (frame) => { frames[index] = frame; ctx.reportProgress?.(frames.reduce((sum, count) => sum + count, 0), undefined, `frame ${frame}`); },
