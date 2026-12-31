@@ -3,7 +3,7 @@ import dgram from "node:dgram";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
-import { forgetUserStream } from "../src/streamTargets.js";
+import { forgetUserStream, streamRecords } from "../src/streamTargets.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { shortBackOff, withTakeOver } from "./helpers/streamTakeOver.mjs";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
@@ -43,6 +43,12 @@ async function closedPort() {
   return port;
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits until the start of a stream is over for the server, which reads the stream list after the answer of the device. */
+async function started(stream) {
+  for (const end = Date.now() + 10_000; !streamRecords(stream).some((record) => record.state === "running"); await pause(2)) {
+    if (Date.now() > end) throw new Error(`the ${stream} stream did not start in time`);
+  }
+}
 
 for (const [stream, option] of [["audio", { sampleRate: 24000, channelMode: "mono" }], ["video", { frameInterval: 5 }]]) {
   test(`a wired ${stream} stream started with Wi-Fi options is restarted after a capture that replaced it`, () => withDevice({}, async ({ call, state }) => {
@@ -228,6 +234,7 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
     let sent = 0;
     wifi.drop = (_stream, number) => { sent = number; return number > (stream === "audio" ? 40 : 2); };
     const failed = run().then(() => "no error", (error) => error.message);
+    await started(stream);
     for (let i = 0; i < 500 && sent < 20; i += 1) await pause(2);
     wifi.redirect(stream, OTHER, OPTIONS[stream]);
     const message = await failed;
@@ -239,7 +246,7 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
   }
   const recording = client.recordVideo({ durationMs: 3_000, fps: 10, stallMs: 300 });
   wifi.drop = () => false;
-  for (let i = 0; i < 200 && !wifi.streams.video; i += 1) await pause(2);
+  await started("video");
   await pause(300);
   wifi.redirect("video", OTHER, OPTIONS.video);
   const warnings = (await recording).warnings.join(" ");
@@ -250,7 +257,7 @@ test("[A:TOOL-766d] a stream that is redirected after its first packets is named
 
 test("a capture whose stream was stopped by somebody says so", () => withDevice(WIFI_ONLY, async ({ client, wifi }) => {
   const failed = client.captureSamples({ count: 40_000 }).then(() => "no error", (error) => error.message);
-  for (let i = 0; i < 200 && !wifi.streams.audio; i += 1) await pause(2);
+  await started("audio");
   await pause(60);
   wifi.redirect("audio", OTHER, OPTIONS.audio);
   wifi.streams.audio = null;
