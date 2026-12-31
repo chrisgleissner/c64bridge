@@ -365,6 +365,11 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 | `TRUE` | −1 ($FFFF) | Result of a true comparison (no keyword) | <!-- A:BAS-021 -->
 | `FALSE` | 0 | Result of a false comparison (no keyword) | <!-- A:BAS-021 -->
 
+### 8.1 Screen colours: change or set the border color and background color
+
+`POKE 53280,c` ($D020) sets the border colour and `POKE 53281,c` ($D021) the background colour. <!-- A:VIC-032 -->
+Colour numbers `c`: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark gray, 12 medium gray, 13 light green, 14 light blue, 15 light gray. <!-- A:VIC-039 -->
+
 ---
 
 ## 9. Validation Rules

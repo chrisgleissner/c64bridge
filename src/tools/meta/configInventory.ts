@@ -107,6 +107,8 @@ export async function captureConfigSnapshot(
   const categories: Record<string, unknown> = {};
   const failed: Array<{ category: string; item?: string; error: string }> = [];
 
+  const absent = new Set<(typeof inventory)[number]>();
+
   for (const entry of inventory) {
     try {
       const reply = await client.configGet(entry.category, entry.item);
@@ -118,12 +120,17 @@ export async function captureConfigSnapshot(
       setSnapshotValue(categories, entry, value);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      // VICE 3.10 lacks resources of 3.11 (monitor error 0x1, object does not exist): not part of its configuration.
+      if (/\bBM error 0x1\b/.test(message)) {
+        absent.add(entry);
+        continue;
+      }
       failed.push({ category: entry.category, ...(entry.item ? { item: entry.item } : {}), error: message });
       setSnapshotValue(categories, entry, { _error: message });
     }
   }
 
-  return { inventory, categories, failed };
+  return { inventory: inventory.filter((entry) => !absent.has(entry)), categories, failed };
 }
 
 /** An answer that carries firmware errors instead of the category is a failed read, whatever its HTTP status. */

@@ -161,7 +161,7 @@ test("HARD01-024 debug response/error logging never emits the raw X-Password val
 
   const response = {
     status: 200,
-    data: { ok: true },
+    data: { ok: true, errors: [] },
     config: requestConfig,
     headers: { "x-password": "super-secret", "content-type": "application/json" },
   };
@@ -453,7 +453,7 @@ test("HARD03-006 a value in the query string of a configuration write is not log
     url: "/v1/configs/Audio%20Mixer/Vol%20UltiSid%201?value=hunter3",
   });
   client.instance.interceptors.response.handlers[0].fulfilled({
-    status: 200, data: {}, config: requestConfig, headers: {},
+    status: 200, data: { errors: [] }, config: requestConfig, headers: {},
   });
   assert.equal(JSON.stringify([logger.logs.info, logger.logs.debug]).includes("hunter3"), false);
 });

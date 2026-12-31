@@ -461,3 +461,23 @@ test("VICE configGet skips a resource the build lacks and lists it", async () =>
     assert.deepEqual(all._unavailable, ["Sid8AddressStart"]);
   });
 });
+
+test("on a VICE without the ninth and tenth SID, snapshot, diff and restore are complete", async () => {
+  await withMocks("vice", async (client, vice) => {
+    vice.removeResource("Sid9AddressStart");
+    vice.removeResource("Sid10AddressStart");
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-sid9-")), "snapshot.json");
+    const taken = await config(client, "vice", { op: "snapshot", path: file });
+    assert.equal(taken.structuredContent.data.partial, undefined, JSON.stringify(taken.structuredContent));
+    const written = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.ok(!Object.keys(written.categories.VICE).some((name) => /Sid(9|10)Address/.test(name)));
+    const unchanged = await config(client, "vice", { op: "restore", path: file });
+    assert.equal(unchanged.structuredContent.data.restored, true, JSON.stringify(unchanged.structuredContent));
+    await client.configSet("VICE", "REU", "1");
+    const diff = await config(client, "vice", { op: "diff", path: file });
+    assert.equal(diff.structuredContent.data.partial, undefined, JSON.stringify(diff.structuredContent));
+    const restored = await config(client, "vice", { op: "restore", path: file });
+    assert.equal(restored.structuredContent.data.restored, true, JSON.stringify(restored.structuredContent));
+    assert.equal(restored.structuredContent.data.changedItems, 1);
+  });
+});

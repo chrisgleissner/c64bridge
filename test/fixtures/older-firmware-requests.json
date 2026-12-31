@@ -708,7 +708,7 @@
   },
   {
    "call": "capture_samples",
-   "error": "socket hang up",
+   "error": "socket hang up. The connection was cut before the whole answer arrived, so the call may or may not have taken effect: check the machine, then repeat.",
    "warnings": [],
    "requests": [
     "PUT /v1/streams/audio:start?ip=HOST:PORT"
@@ -716,19 +716,19 @@
   },
   {
    "call": "capture_frame 2",
-   "error": "Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "error": "Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s. Check that the device is on and C64U_HOST is right, or use c64_select_backend vice.",
    "warnings": [],
    "requests": []
   },
   {
    "call": "start audio",
-   "error": "C64 backend reported failure while starting stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "error": "C64 backend reported failure while starting stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s. Check that the device is on and C64U_HOST is right, or use c64_select_backend vice.",
    "warnings": [],
    "requests": []
   },
   {
    "call": "stop audio",
-   "error": "C64 backend reported failure while stopping stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s",
+   "error": "C64 backend reported failure while stopping stream: Device unreachable at http://HOST:PORT: the previous request got no response; not sending more requests for N s. Check that the device is on and C64U_HOST is right, or use c64_select_backend vice.",
    "warnings": [],
    "requests": []
   },

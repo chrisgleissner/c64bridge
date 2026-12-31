@@ -2,6 +2,7 @@ import type { StreamOptions } from "../streamLink.js";
 import { parseSidSource, midiToHz, noteNameToMidi } from "sidsource/sidsource";
 import { arrangeSidSource } from "sidsource/compiler";
 import { hostSidSourceReadOptionsFor } from "../sidsourceHost.js";
+import { ToolValidationError } from "../tools/errors.js";
 import { isBeatingCluster, isHarmonicSeries, semitoneBeatSeconds } from "./singlePitch.js";
 import { detectOnsets, matchSpeed, noteRate } from "./tempo.js";
 
@@ -242,6 +243,22 @@ function convertInt16ToFloat32(buf: Buffer): Float32Array {
   return out;
 }
 
+/**
+ * The reference score of an analysis. One that cannot be read is an error: a comparison that did not happen must not
+ * end in a verdict.
+ */
+export function readExpectedSidSource(input: unknown): ReturnType<typeof parseSidSource> | undefined {
+  if (!input) return undefined;
+  try {
+    return parseSidSource(input as any, hostSidSourceReadOptionsFor());
+  } catch (error) {
+    throw new ToolValidationError(
+      `expectedSidSource cannot be read (it takes score text or an object, not a file path): ${error instanceof Error ? error.message : String(error)}`,
+      { path: "$.expectedSidSource", cause: error },
+    );
+  }
+}
+
 export async function analyzePcm(
   signal: Float32Array,
   sampleRate: number,
@@ -334,14 +351,7 @@ export async function analyzePcm(
   const maxRms = rmsValues.length ? round(maxRmsRaw, 0.0001) : 0;
 
   // Map to detected notes with deviations
-  let expected: ReturnType<typeof parseSidSource> | undefined;
-  if (expectedSidSource) {
-    try {
-      expected = parseSidSource(expectedSidSource as any, hostSidSourceReadOptionsFor());
-    } catch {
-      expected = undefined;
-    }
-  }
+  const expected = readExpectedSidSource(expectedSidSource);
 
   const score = expected ? readScore(expected) : null;
   const analyzedVoiceSource = source === "wav" ? "host WAV" : "mixed SID output (the voices are not separated)";

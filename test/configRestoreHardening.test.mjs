@@ -86,9 +86,9 @@ test("debug HTTP logging never writes credential values from configuration respo
   const onResponse = client.instance.interceptors.response.handlers[0].fulfilled;
   const meta = (path) => ({ startedAt: Date.now(), method: "GET", path });
   const cases = [
-    ["/v1/configs/Network%20settings", { "Network settings": { "Network Password": "SECRET-A", "FTP Password": "SECRET-B", Hostname: "c64u" } }],
-    ["/v1/configs/WiFi%20settings/Password", { "WiFi settings": { Password: { current: "SECRET-C", default: "SECRET-D" } } }],
-    ["/v1/configs", JSON.stringify({ "Network settings": { "Telnet Password": "SECRET-E" } })],
+    ["/v1/configs/Network%20settings", { "Network settings": { "Network Password": "SECRET-A", "FTP Password": "SECRET-B", Hostname: "c64u" }, errors: [] }],
+    ["/v1/configs/WiFi%20settings/Password", { "WiFi settings": { Password: { current: "SECRET-C", default: "SECRET-D" } }, errors: [] }],
+    ["/v1/configs", JSON.stringify({ "Network settings": { "Telnet Password": "SECRET-E" }, errors: [] })],
   ];
   for (const [path, data] of cases) {
     onResponse({ status: 200, data, headers: {}, config: { method: "get", url: path, __c64Meta: meta(path) } });
