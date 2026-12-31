@@ -2966,7 +2966,8 @@ export class C64Client {
     if (facade.type !== "c64u") throw new Error("Stream status is only available on C64 Ultimate and Ultimate 64");
     const { group, port } = await this.resolveVideoGroup(facade);
     const stream = `${group}:${port}`;
-    const streams = await listRunningStreams(facade).catch(() => null);
+    // Null: the firmware has no list. A refusal, a server error and no answer go to the caller.
+    const streams = await listRunningStreams(facade);
     const listed = streams ? { streams } : {};
     const elsewhere = streams?.filter((entry) => entry.stream === "video") ?? [];
     const empty = { ...listed, stream, framesPerSecond: null, newestPacketAgeMs: null, sourceAddress: null, listenMs: options.listenMs } as const;
