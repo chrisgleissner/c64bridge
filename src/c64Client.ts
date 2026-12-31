@@ -686,6 +686,11 @@ export class C64Client {
    * through the tool registry are bound as a whole (`runOnSelectedBackend`);
    * pin when the work outlives the call or runs without the registry.
    */
+  /** After VICE ended on its own: the sentence for a call that starts its own program, once. */
+  async takeViceRestartNotice(): Promise<string | undefined> {
+    return (await this.facadePromise).takeRestartNotice?.();
+  }
+
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
   }
