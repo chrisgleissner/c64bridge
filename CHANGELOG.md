@@ -4,7 +4,7 @@
 
 ### Features
 
-- `c64_sound record_analyze` and `analyze` work on VICE: they record the sound that VICE computes, without audio hardware or PortAudio, up to 120 s, and `outputPath` keeps the WAV file.
+- `c64_sound record_analyze` and `analyze` work on VICE: they record the sound that VICE computes, without audio hardware or PortAudio, up to 120 s, and `outputPath` keeps the WAV file. `sid_silent` checks run on VICE too.
 - `c64_program run_and_check` shows the text of the screen when the program ended at the BASIC prompt, and a step that waits for `READY.` counts as done then
 - `c64_program run_js` has `disassemble(a, n)`, which lists code in memory with its labels, also after a program has unpacked itself
 - `c64_rag` answers how to set the border and background colour
