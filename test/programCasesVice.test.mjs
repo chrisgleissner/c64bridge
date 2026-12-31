@@ -154,3 +154,11 @@ vicetest("both standards with a disk work one after the other, also when the dri
   assert.doesNotMatch(text, /^Fault/m);
   assert.match(text, /^\d+ frames \(PAL\): .*\n\d+ frames \(NTSC\): /s, text);
 });
+
+vicetest("a program that ends at the prompt is reported with the text of the screen, once for both standards", async (run) => {
+  const program = '10 print chr$(147)"hello world":print "second"';
+  const text = await run({ program, bothStandards: true, script: [{ waitFor: "READY.", after: 100, expect: { text: "SECOND" } }] });
+  assert.match(text, /^The program returned to BASIC in frame \d+ \(PAL\)\.\n/, text);
+  assert.match(text, /\nScreen at the end:\nHELLO WORLD\nSECOND\nREADY\.\n/, text);
+  assert.equal(text.match(/Screen at the end/g).length, 1, text);
+});

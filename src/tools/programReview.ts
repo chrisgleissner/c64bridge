@@ -12,7 +12,7 @@ import { codePlace } from "../debugger/flow.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
-import { addLines, reportRun, reportText, sameText, shorten, type RunReport } from "../testing/review/report.js";
+import { addLines, reportRun, reportText, sameText, screenLines, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
@@ -179,6 +179,7 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   return [
     second.summary, ...faults.slice(0, MOST_ONLY).map((text) => `Fault on ${name}: ${shorten(text, 240)}`), ...rates(first, second, name, other),
     ...seen.slice(0, MOST_ONLY).map((text) => `Only on ${name}, may be wanted: ${shorten(text, 240)}`), ...(more > 0 ? [`And ${more} more only on ${name}.`] : []),
+    ...(second.screen === first.screen ? [] : screenLines(second, ` on ${name}`)),
   ];
 }
 

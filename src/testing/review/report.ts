@@ -44,6 +44,8 @@ export interface RunReport {
   /** What was looked at, and values. */
   readonly measured: string;
   readonly activity?: Activity;
+  /** The non-blank rows of the screen of a program that has ended at the prompt. */
+  readonly screen?: string;
 }
 
 const addresses = (text: string) => new Set([...text.matchAll(/\$([0-9A-F]{4})\b/g)].map((match) => match[1]!));
@@ -138,6 +140,7 @@ export function reportRun(input: ReportInput): RunReport {
     summary: lines(`${outcome.text}${left}`), faults: faults.map(lines), seen: seen.map(({ text }) => lines(text)),
     measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}`,
     activity: placed(activityOf(replay, symbols), input.lineOf),
+    ...(replay.returned === undefined ? {} : { screen: replay.screenText().split("\n").map((row) => row.trim()).filter((row) => row !== "").join("\n") }),
   };
 }
 
@@ -172,6 +175,17 @@ export function shorten(text: string, length: number): string {
   return end <= length + 60 ? `${text.slice(0, end)}...` : `${clip(text, length)} ${place[0]}`;
 }
 
+const LONGEST_SCREEN = 600;
+
+/** The screen with a line that names it; of a long one the last rows, where the prompt and the last output are. */
+export function screenLines({ screen }: RunReport, where = ""): string[] {
+  if (!screen) return [];
+  const rows = screen.split("\n");
+  let kept = rows.length;
+  while (rows.slice(-kept).join("\n").length > LONGEST_SCREEN) kept -= 1;
+  return [`Screen at the end${where}${kept < rows.length ? ` (the last ${kept} rows)` : ""}:`, ...rows.slice(-kept)];
+}
+
 /** A finding in a few words. */
 const brief = (text: string) => shorten(text.replace(/^Frame \d+: /, ""), 85).replace(/(?<!\.)[.:]$/, "");
 /** The same finding of another run of the program: its numbers and addresses may differ. */
@@ -184,7 +198,8 @@ const MOST_SEEN = 5;
  * The report: the first line, the faults, what stands out most of the rest, and what was looked at. `known` has the texts of
  * earlier reports about this program, which need no second explanation; the new ones are added.
  */
-export function reportText({ summary, faults, seen, measured }: RunReport, extra: readonly string[] = [], known = new Set<string>()): string {
+export function reportText(report: RunReport, extra: readonly string[] = [], known = new Set<string>()): string {
+  const { summary, faults, seen, measured } = report;
   const earlier = new Set(known);
   const line = (head: string) => (text: string) => {
     known.add(sameText(text));
@@ -194,6 +209,6 @@ export function reportText({ summary, faults, seen, measured }: RunReport, extra
   return [
     summary, ...faults.slice(0, MOST_FAULTS).map(line("Fault: ")), ...more(faults, MOST_FAULTS),
     ...(seen.length > 0 ? ["May be wanted:", ...seen.slice(0, MOST_SEEN).map(line("- ")), ...more(seen, MOST_SEEN)] : []),
-    ...(measured ? [measured] : []), ...extra,
+    ...(measured ? [measured] : []), ...screenLines(report), ...extra,
   ].join("\n");
 }

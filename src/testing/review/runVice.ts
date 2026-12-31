@@ -221,7 +221,10 @@ class Runner {
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
-      if (this.over(frame) || this.ended) break;
+      if (this.over(frame) || this.ended) {
+        if (replay.returned !== undefined) player.settle(frame, view);
+        break;
+      }
       if (Date.now() > this.deadline) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.

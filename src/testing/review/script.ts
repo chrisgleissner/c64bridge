@@ -269,6 +269,20 @@ export class ScriptPlayer {
     }
   }
 
+  /**
+   * The program has ended at the prompt and its screen stays as it is: a step that only waits for a text on it, and may look at
+   * the memory, needs no more frames.
+   */
+  settle(frame: number, view: ScriptView): void {
+    for (let step = this.steps[this.index]; step?.waitFor !== undefined && !this.typing; step = this.steps[this.index]) {
+      const { joy, key, typed, disk, shot, waitFor } = step;
+      if (joy || key !== undefined || typed || disk !== undefined || shot !== undefined || !shows(view.text(), waitFor)) return;
+      this.judge(step, frame, view);
+      this.index += 1;
+      this.from = frame;
+    }
+  }
+
   private fail(text: string): void {
     this.failedAt ??= this.place;
     this.failures.push(text);
