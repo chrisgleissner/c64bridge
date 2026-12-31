@@ -19,15 +19,19 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 import sandbox
+import codex
 import evidence
 from apiproxy import ApiProxy
 
 TASKS = ["greeting", "find-faults", "raster", "disk-tool", "trainer", "speed-up",
          "picture", "song", "hardware-config"]
 QUALITY = ["arcade", "collection", "quality-3"]  # judged by judge.py; quality-3 is sealed
+CPUS, MEMORY = 2, "8G"  # limits of one run, the same for both arms
 # Only tasks that are here: speed-up, disk-tool and quality-3 are not published.
 TASKS, QUALITY = ([t for t in names if any(os.path.isdir(os.path.join(HERE, base, "tasks", t)) for base in ("", "sealed", "sealed-quality"))] for names in (TASKS, QUALITY))
-CPUS, MEMORY = 2, "8G"  # limits of one run, the same for both arms
+LIMIT = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", f"CPUQuota={CPUS * 100}%", "-p", f"MemoryMax={MEMORY}",
+         "-p", "MemorySwapMax=0", "-p", "TasksMax=600", "nice", "-n", "5"]
+CLI = "/opt/codex/bin/codex"
 BUILTIN = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
 MCP_EXTRA = ["ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"]
 NOTE_COMMON = ("You work alone in /work; nobody answers questions. The network is off. python3, node and the usual shell "
@@ -87,6 +91,10 @@ def data_fd(data):
     return r
 
 
+def gpt(a):
+    return a.model.startswith("gpt-")
+
+
 def build(arm, run_dir, a, sock=None, stub_script=None, device=None):
     """Returns (command, file descriptors to pass). Used by the runner and by prove.py."""
     aux = os.path.join(run_dir, "aux")
@@ -95,7 +103,7 @@ def build(arm, run_dir, a, sock=None, stub_script=None, device=None):
     c = sandbox.base(os.path.join(aux, "etc"))
     fds = []
     c += ["--bind", os.path.join(run_dir, "work"), "/work", "--chdir", "/work",
-          "--ro-bind", a.claude, "/opt/claude/claude",
+          "--ro-bind", codex.package() if gpt(a) else a.claude, "/opt/codex" if gpt(a) else "/opt/claude/claude", *(["--setenv", "BENCH_CLI", CLI] if gpt(a) else []),
           "--ro-bind", os.path.join(HERE, "lib/inner.sh"), "/opt/bench/inner.sh",
           "--ro-bind", os.path.join(aux, "prompt.txt"), "/opt/bench/prompt.txt",
           "--setenv", "DISABLE_AUTOUPDATER", "1", "--setenv", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1",
@@ -141,20 +149,30 @@ def build(arm, run_dir, a, sock=None, stub_script=None, device=None):
             json.dump(stub_script, f)
         c += ["--bind", stub, "/stub", "--ro-bind", os.path.join(HERE, "lib/stubapi.py"), "/opt/bench/stubapi.py",
               "--setenv", "BENCH_STUB", "1"]
+    elif gpt(a):
+        sessions = os.path.join(aux, "sessions")
+        os.makedirs(sessions, exist_ok=True)
+        with open(os.path.join(aux, "config.toml"), "w") as f:
+            f.write(codex.config(note, mcp["mcpServers"]["c64bridge"] if arm == "bridge" else None))
+        fd = data_fd(codex.login_json(sandbox.HOST_HOME, a.wall + 600))
+        fds.append(fd)
+        c += ["--perms", "0600", "--ro-bind-data", str(fd), "/home/bench/.codex/auth.json", "--bind", sock, "/run/api.sock",
+              "--ro-bind", os.path.join(aux, "config.toml"), "/home/bench/.codex/config.toml", "--bind", sessions, "/home/bench/.codex/sessions"]
     else:
         fd = data_fd(login_json(a.wall + 600))
         fds.append(fd)
         c += ["--perms", "0600", "--ro-bind-data", str(fd), "/home/bench/.claude/.credentials.json",
               "--bind", sock, "/run/api.sock"]
+    if gpt(a):
+        c += ["/bin/bash", "/opt/bench/inner.sh", *codex.command(a.model, a.effort)]
+        return LIMIT + c, fds
     c += ["/bin/bash", "/opt/bench/inner.sh", "-p", "--model", a.model, "--output-format", "stream-json", "--verbose",
           "--max-turns", str(a.turns), "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
           "--no-session-persistence", "--include-partial-messages", "--permission-mode", "dontAsk", "--tools", ",".join(tools),
           "--allowedTools", ",".join(allowed), "--append-system-prompt", note, "--effort", a.effort] + cli
     if a.usd:
         c += ["--max-budget-usd", str(a.usd)]
-    limit = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", f"CPUQuota={CPUS * 100}%", "-p", f"MemoryMax={MEMORY}",
-             "-p", "MemorySwapMax=0", "-p", "TasksMax=600"]
-    return limit + ["nice", "-n", "5"] + c, fds
+    return LIMIT + c, fds
 
 
 def server_answers(server):
@@ -439,7 +457,7 @@ def one(job, a, series_dir, results, lock, info, both=None):
         # The socket path must stay short (108 bytes), so the proxy listens in a private temporary folder.
         with tempfile.TemporaryDirectory(prefix="bench-") as sock_dir:
             sock = os.path.join(sock_dir, "s")
-            proxy = ApiProxy(sock, os.path.join(run_dir, "network.log"))
+            proxy = ApiProxy(sock, os.path.join(run_dir, "network.log"), *([codex.ALLOWED] if gpt(a) else []))
             device = device_for(a.server, sock + "d", run_dir + "/device.json", run_dir + "/work") if cfg.get("device") else contextlib.nullcontext()
             with device as dev:
                 cmd, fds = build(arm, run_dir, ra, sock, device=dev)
@@ -452,12 +470,14 @@ def one(job, a, series_dir, results, lock, info, both=None):
             with contextlib.suppress(threading.BrokenBarrierError):
                 both.wait()
         init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
-        s = summarise(events)
+        s = codex.summarise(events, os.path.join(run_dir, "aux/sessions")) if gpt(a) else summarise(events)
+        if gpt(a):
+            init = {"model": s["session_model"], "claude_code_version": None}
         rec = {"task": task, "arm": arm, "run": n, "model": init.get("model"), "effort": a.effort,
                "server": info, "claude_version": init.get("claude_code_version"),
                "tool_search": a.tool_search, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
                "load1": load, **host, "paired_start": bool(both), "cpu_limit": CPUS, "memory_limit": MEMORY, "seconds": round(seconds, 1), "timed_out": timed_out, "exit": code,
-               "wall_limit": ra.wall, "turn_limit": ra.turns, "usd_limit": ra.usd, "isolation_errors": check_init(init, arm), **s}
+               "wall_limit": ra.wall, "turn_limit": ra.turns, "usd_limit": ra.usd, "isolation_errors": codex.check(s, arm) if gpt(a) else check_init(init, arm), **s}
         # A usage limit or an API error says nothing about the arms: such a run does not count and is repeated.
         failed = not timed_out and s["stop"] not in ("success", "error_max_turns", "error_max_budget_usd")
         if failed or (s.get("is_error") and s["stop"] == "success"):

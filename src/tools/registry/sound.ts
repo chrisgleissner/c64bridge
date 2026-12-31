@@ -245,7 +245,7 @@ const soundOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "record_analyze",
       ensureDescriptor(audioDescriptorIndex, "record_and_analyze_audio").inputSchema,
-      { description: "Analyze a recording from the Ultimate stream or host microphone on other backends." },
+      { description: "Record and analyze the sound: Ultimate stream, VICE itself, host microphone on u2." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(audioModule, "record_and_analyze_audio", rawArgs, ctx),
   },

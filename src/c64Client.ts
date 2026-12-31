@@ -65,9 +65,11 @@ import {
   analyzeStereoStream,
   normalizeAudioDuration,
   recordAndAnalyzeAudio,
+  analyzeViceSound,
   type AnalysisResult,
   type RecordAndAnalyzeParams,
 } from "./audio/record_and_analyze_audio.js";
+import { recordViceSound, wavFile } from "./vice/soundRecording.js";
 import type {
   ViceClient,
   ViceCheckpoint,
@@ -2490,14 +2492,26 @@ export class C64Client {
 
   /**
    * Records and analyzes audio. On the C64 Ultimate the PCM comes from the
-   * device audio stream; other backends have no stream, so the host microphone is used.
+   * device audio stream and VICE records its own output; the Ultimate II has neither, so the host microphone is used.
    */
   async recordAndAnalyzeAudio(params: RecordAndAnalyzeParams): Promise<AnalysisResult> {
     params.signal?.throwIfAborted();
     const durationSeconds = normalizeAudioDuration(params.durationSeconds);
     const facade = await this.facadePromise;
+    if (facade.type === "vice") {
+      const vice = facade as ViceBackend;
+      // The queue of the backend keeps every other command away, which would stop the CPU during the recording.
+      const recording = await vice.withExclusiveMonitor((client) => recordViceSound(client, { seconds: durationSeconds, ...(params.signal ? { signal: params.signal } : {}) }));
+      const result = await analyzeViceSound(recording.samples, recording.channels, params.expectedSidSource, params.signal);
+      const ignored = ignoredStreamOptions(params.stream, "vice");
+      const outputPath = await params.saveWav?.(wavFile(recording));
+      return ignored || outputPath
+        ? { ...result, capture: { ...(outputPath ? { outputPath } : {}), ...(ignored ? { warnings: [ignored] } : {}) } }
+        : result;
+    }
     if (facade.type !== "c64u") {
-      const { stream, ...local } = params;
+      const { stream, saveWav, ...local } = params;
+      if (saveWav) throw new ToolValidationError("outputPath needs the vice backend.", { path: "$.outputPath" });
       const ignored = ignoredStreamOptions(stream, facade.type);
       const result = await recordAndAnalyzeAudio(local);
       return ignored ? { ...result, capture: { ...result.capture, warnings: [ignored] } } : result;

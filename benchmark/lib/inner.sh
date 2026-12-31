@@ -17,4 +17,4 @@ if [ -n "$BENCH_XVFB" ]; then
 fi
 unset BENCH_STUB BENCH_XVFB
 sleep 1
-exec /opt/claude/claude "$@" < /opt/bench/prompt.txt
+exec "${BENCH_CLI:-/opt/claude/claude}" "$@" < /opt/bench/prompt.txt

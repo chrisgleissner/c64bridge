@@ -209,8 +209,8 @@ export function createWifiState(options = {}) {
     ethernet: true, wifi: true, wiredArrives: true, listed: true, fpga: true, lines: PICTURE_LINES, screenshot: true,
     drop: () => false, mangle: (_stream, packet) => packet, streams: { video: null, audio: null },
     // What a start over Wi-Fi answers after the firmware stopped the running stream: "ok", an error {status, text}, "none" (it runs, the
-    // answer is lost) or "late" (the answer is lost, and the running stream is replaced lateMs later).
-    startAnswer: () => "ok", lateMs: 500,
+    // answer is lost) or "late" (the answer is lost, and the running stream is replaced lateMs later, or when the promise lateUntil resolves).
+    startAnswer: () => "ok", lateMs: 500, lateUntil: null,
     // The same for a wired start, which leaves the running stream alone when it fails.
     wiredStartAnswer: () => "ok",
     // What a stop answers: "ok", an error {status, text}, which stops nothing, or "none" (it stops, the answer is lost).
@@ -295,7 +295,7 @@ export function createWifiRoutes({ state, sendJson, soundPair, parseTarget }) {
     const answer = wifi.startAnswer(stream, params.get("ip"));
     if (answer === "late") {
       res.destroy();
-      await new Promise((resolve) => setTimeout(resolve, wifi.lateMs));
+      await (wifi.lateUntil ?? new Promise((resolve) => setTimeout(resolve, wifi.lateMs)));
       if (closed) return true;
     }
     // The firmware stops the running stream before it starts the new one, and can fail in between.

@@ -4,12 +4,16 @@
 
 ### Features
 
+- `c64_graphics render_bitmap` converts any picture with the colours that fit each cell best, chooses hires or multicolor and the background itself, and writes a runnable PRG with `outputPath: "name.prg"`
+- `c64_graphics capture_frame` writes the picture to a file with `outputPath`, and `area: "screen"` gives exactly the 320x200 pixels of the screen (VICE)
+- `c64_sound record_analyze` and `analyze` work on VICE: they record the sound that VICE computes, without audio hardware or PortAudio, up to 120 s, and `outputPath` keeps the WAV file. `sid_silent` checks run on VICE too.
 - `c64_program run_and_check` shows the text of the screen when the program ended at the BASIC prompt, and a step that waits for `READY.` counts as done then
 - `c64_program run_js` has `disassemble(a, n)`, which lists code in memory with its labels, also after a program has unpacked itself
 - `c64_rag` answers how to set the border and background colour
 
 ### Bug Fixes
 
+- a VICE resource that is refused is answered with what to use instead
 - `run_js` and `run_and_check` start every run at the same cycle. Before, `compare` could report differences between two equal programs that read a timer or the jiffy clock
 - a VICE that ended between two calls is reported, and its labels are dropped. Before, it was started again without a word, and the next call read an empty machine
 - an answer that does not come from an Ultimate, such as the page of a router, or that lists errors, is a failure. Before, memory writes, configuration changes and resets reported success
@@ -20,6 +24,9 @@
 - a checkpoint that stops the CPU while a program is loaded is named with what to do; a cancelled `create_checkpoint` removes its checkpoint
 - `c64_vice` snapshots: a missing or foreign file and a folder that cannot be written are named
 - `c64_program batch_run` gives the reason of a failure and the number of programs that did not run
+- `run_and_check` and `run_js` accept `location: "host"` and `verify: true` from `run_prg`, which describe what they do anyway
+- a signal that ends the server cancels its running calls, so that the server and VICE end sooner
+- list requests with an unknown cursor are refused with error -32602
 
 ## 1.11.0 - 2026-12-27
 

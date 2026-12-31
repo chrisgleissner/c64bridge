@@ -3,6 +3,7 @@ import { parseSidSource, midiToHz, noteNameToMidi } from "sidsource/sidsource";
 import { arrangeSidSource } from "sidsource/compiler";
 import { hostSidSourceReadOptionsFor } from "../sidsourceHost.js";
 import { ToolValidationError } from "../tools/errors.js";
+import { VICE_RECORDING_RATE } from "../vice/soundRecording.js";
 import { isBeatingCluster, isHarmonicSeries, semitoneBeatSeconds } from "./singlePitch.js";
 import { detectOnsets, matchSpeed, noteRate } from "./tempo.js";
 
@@ -25,6 +26,8 @@ export interface RecordAndAnalyzeParams {
   signal?: AbortSignal;
   /** Interface and options of the stream of the Ultimate; the host microphone ignores them. */
   stream?: StreamOptions;
+  /** VICE only: keeps the recording as a WAV file and returns its path. */
+  saveWav?: (wav: Buffer) => Promise<string>;
 }
 
 export interface DetectedNote {
@@ -69,7 +72,7 @@ export interface TempoFinding {
 export interface AnalysisResult {
   sidsource: number;
   analysis: {
-    source: "microphone" | "ultimate-stream" | "wav";
+    source: "microphone" | "ultimate-stream" | "vice" | "wav";
     durationSeconds: number;
     voices: VoiceAnalysis[];
     pitch?: PitchFinding;
@@ -81,7 +84,7 @@ export interface AnalysisResult {
       max_rms: number | null;
     };
   };
-  /** How the sound came from the Ultimate: interface, format and, over Wi-Fi, what was lost and filled. */
+  /** How the sound came from the Ultimate (interface, format and, over Wi-Fi, what was lost) or where VICE's was kept. */
   capture?: {
     interface?: "ethernet" | "wifi";
     streamFormat?: string;
@@ -89,6 +92,7 @@ export interface AnalysisResult {
     filledMs?: number;
     /** Sound at the end that did not come. */
     missingMs?: number;
+    outputPath?: string;
     warnings?: readonly string[];
     [key: string]: unknown;
   };
@@ -100,7 +104,8 @@ export function noAudioMeasurement(backend: string, error?: unknown) {
   const reason = microphoneUnavailable
     ? "the host microphone is unavailable because naudiodon (PortAudio) is not installed."
     : `host microphone capture did not provide a measurement: ${detail}`;
-  const message = backend === "vice" || backend === "u2"
+  // VICE records itself: its errors say what to do, and no microphone is involved.
+  const message = backend === "u2" || (backend === "vice" && microphoneUnavailable)
     ? `No measurement: the ${backend} backend has no audio stream (only c64u streams audio), and ${reason}`
     : `No measurement: ${detail || reason}`;
   return { measured: false, message } as const;
@@ -203,6 +208,18 @@ export async function analyzeStereoStream(
 ): Promise<AnalysisResult> {
   const [left, right] = stereoToCenteredChannels(interleaved);
   return analyzePcm(left, sampleRate, "ultimate-stream", expectedSidSource, right, signal);
+}
+
+/** Analyzes a recording that VICE made of itself. Each channel is one group of SIDs and has its own constant offset. */
+export async function analyzeViceSound(
+  samples: Int16Array,
+  channels: number,
+  expectedSidSource?: unknown,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
+  const interleaved = channels === 2 ? samples : Int16Array.from({ length: samples.length * 2 }, (_, i) => samples[i >> 1]!);
+  const [left, right] = stereoToCenteredChannels(interleaved);
+  return analyzePcm(left, VICE_RECORDING_RATE, "vice", expectedSidSource, channels === 2 ? right : undefined, signal);
 }
 
 function stereoToCenteredChannels(interleaved: Int16Array): [Float32Array, Float32Array] {
