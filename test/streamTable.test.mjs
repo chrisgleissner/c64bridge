@@ -136,7 +136,7 @@ const OLD = [
 ];
 
 async function run(stream, link, action, fault, before, [runs, says, after = runs === CAPTURE ? NONE : runs], listed = true) {
-  const mock = await startMockC64Server({ wifiStreams: { listed, ethernet: true, lateMs: fault === "start later than the wait" ? 2_600 : 500 } });
+  const mock = await startMockC64Server({ wifiStreams: { listed, ethernet: true } });
   const client = new C64Client(mock.baseUrl);
   const ctx = { client, rag: {}, logger, platform: { id: "c64u", features: [], limitedFeatures: [] }, setPlatform: noop };
   const { state } = mock;
@@ -168,6 +168,12 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
     let stops = 0;
     wifi.stopAnswer = () => (fault.includes("stop refused") ? REFUSED : fault === "stop unanswered" && (stops += 1) === 1 ? "none" : "ok");
     if (fault.includes("packet")) wifi.drop = () => true;
+    // The late start happens after the call gave up, however long the call takes on a busy computer.
+    let startNow = noop;
+    if (fault === "start later than the wait") wifi.lateUntil = new Promise((resolve) => { startNow = resolve; });
+    // Another client acts while the capture runs, so the device sends less sound than the capture needs until then.
+    const interrupted = action === "capture" && /^(taken|stopped)/.test(fault);
+    if (interrupted) { state.audioPacketLimit = 12; wifi.drop = (_stream, number) => number >= 12; }
     if (fault === "taken before") other();
 
     const abort = new AbortController();
@@ -183,6 +189,7 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
       await pause(60);
       if (fault.startsWith("taken")) other();
       if (fault.startsWith("stopped")) { if (link === "wifi") { other(); wifi.streams[stream] = null; } else await fetch(`${mock.baseUrl}/v1/streams/${stream}:stop`, { method: "PUT" }); }
+      if (interrupted) state.audioPacketLimit = 0;
       if (fault.startsWith("cancelled")) abort.abort();
       if (fault.startsWith("server")) await client.endCaptures();
     }
@@ -193,11 +200,13 @@ async function run(stream, link, action, fault, before, [runs, says, after = run
     if (says) assert.match(said, says);
     else assert.ok(!/could not|redirected|restarted|no more|left running/.test(said), said);
 
+    startNow();
     if (fault === "start later than the wait") await until(() => receiver() !== OTHER);
     wifi.stopAnswer = () => "ok";
     wifi.startAnswer = wifi.wiredStartAnswer = () => "ok";
     if (runs === NONE && after === NONE && listed) {
       wifi.drop = () => false;
+      state.audioPacketLimit = null;
       await call(stream === "audio" ? "c64_sound" : "c64_graphics", { op: stream === "audio" ? "capture_samples" : "capture_frame", count: 2, interface: link });
       assert.equal(receiver(), NONE, "after a further capture");
     }
