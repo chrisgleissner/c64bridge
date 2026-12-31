@@ -1123,17 +1123,9 @@ test("C64Client backend selection and switching", async (t) => {
         assert.equal(viceFrames.frames.length, 1);
 
         const streamLogBefore = c64u.state.streamActionLog.length;
-        // No audio stream exists on VICE, so this takes the microphone path. It may fail without an audio backend.
-        const viceRecording = await client.recordAndAnalyzeAudio({ durationSeconds: 0.5 }).then(
-          (value) => value,
-          (error) => error,
-        );
+        // VICE records itself; this fake has no sound resources, so the recording fails in VICE and never tries a microphone.
+        await assert.rejects(client.recordAndAnalyzeAudio({ durationSeconds: 0.5 }), /resource get/);
         assert.equal(c64u.state.streamActionLog.length, streamLogBefore, "VICE analysis must not start a C64U stream");
-        if (viceRecording instanceof Error) {
-          assert.match(viceRecording.message, /Audio backend not available/);
-        } else {
-          assert.equal(viceRecording.analysis.source, "microphone");
-        }
 
         const viceInfo = await client.info();
         assert.equal(viceInfo?.emulator, "vice");
