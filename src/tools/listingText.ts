@@ -107,7 +107,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         + `\`if\`: ${EXPRESSION_SYNTAX}.`,
       watch: "Expressions as in pilot: value at the end and range.",
       bothStandards: "Also runs on the other video standard.",
-      programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
+      programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u, vice)]} each.",
     },
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],
   },
