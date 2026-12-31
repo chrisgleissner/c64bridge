@@ -5,6 +5,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { programModule } from "../src/tools/registry/program.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
@@ -199,7 +200,12 @@ test("a program with code of its own below the BRK handler of the KERNAL loses n
 test("a mistake names the frame, the line and its text, and keeps the log until then", async () => {
   const { text, result } = await run("log('a');\nrun(3);\nlog('b', nothing);");
   assert.equal(result.isError, true);
-  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\. All functions: c64:\/\/help\/c64_program#run_js\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\. Functions: run\(count, each\), .*, log\. Their arguments: c64:\/\/help\/c64_program#run_js\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  const standard = Object.getOwnPropertyNames(vm.runInNewContext("globalThis"));
+  const { log: names } = await run("log(Object.getOwnPropertyNames(globalThis).join(' '))");
+  const offered = names[0].replace(/^\d+: /, "").split(" ").filter((name) => !standard.includes(name) && name !== "console");
+  assert.ok(offered.length > 15 && offered.includes("joy2"), names[0]);
+  for (const name of offered) assert.match(text, new RegExp(`[ ,]${name}\\b.*Their arguments`), `the text names ${name}`);
   const similar = await run("peek('cuont')");
   assert.match(similar.text, /line 1 of the code: Error: "cuont" is no label of the program; did you mean "count"\?\.\n/);
   const syntax = await run("run(;");
