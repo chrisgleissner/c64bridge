@@ -2,10 +2,10 @@ import { ToolError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { runWithCode, type CodeArgs } from "../programCode.js";
 import { booleanSchema, listed, literalSchema, objectSchema, optionalSchema, stringSchema } from "../schema.js";
 import { withStartLock } from "../startLock.js";
-import { disk, hostPath, orInText } from "./programCheck.js";
+import { asForRunPrg, disk, hostPath, orInText } from "./programCheck.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
-const schema = objectSchema({
+const schema = asForRunPrg(objectSchema({
   description: "Test a C64 program with your JavaScript, which runs on this computer, not on the C64: it steps the program on VICE by frame, reads memory and screen, moves the joystick, and calls single routines and times them.",
   properties: {
     op: literalSchema("run_js"),
@@ -19,7 +19,7 @@ const schema = objectSchema({
   },
   required: ["op", "code"],
   additionalProperties: false,
-});
+}));
 
 /** For any program with the labels `x` and `score` and a text on the screen. */
 export const CODE_EXAMPLE = {

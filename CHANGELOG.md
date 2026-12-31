@@ -21,6 +21,9 @@
 - a checkpoint that stops the CPU while a program is loaded is named with what to do; a cancelled `create_checkpoint` removes its checkpoint
 - `c64_vice` snapshots: a missing or foreign file and a folder that cannot be written are named
 - `c64_program batch_run` gives the reason of a failure and the number of programs that did not run
+- `run_and_check` and `run_js` accept `location: "host"` and `verify: true` from `run_prg`, which describe what they do anyway
+- a signal that ends the server cancels its running calls, so that the server and VICE end sooner
+- list requests with an unknown cursor are refused with error -32602
 
 ## 1.11.0 - 2026-12-27
 

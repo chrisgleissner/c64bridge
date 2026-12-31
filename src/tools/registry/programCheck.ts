@@ -71,11 +71,23 @@ const oneCase = objectSchema({
 });
 
 export const orInText = <T>(schema: Schema<T>): Schema<T> => ({ jsonSchema: schema.jsonSchema, parse: (value, path) => schema.parse(partsInText(value), path) });
+/**
+ * run_prg takes location and verify, and models pass them here too. location "host" and verify true are what run_and_check and
+ * run_js do anyway, so they are accepted; any other value is refused as an unknown property.
+ */
+export const asForRunPrg = <T>(schema: Schema<T>): Schema<T> => ({
+  jsonSchema: schema.jsonSchema,
+  parse: (value, path) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return schema.parse(value, path);
+    const args = Object.entries(value).filter(([key, given]) => !(key === "location" && given === "host") && !(key === "verify" && given === true));
+    return schema.parse(Object.fromEntries(args), path);
+  },
+});
 const steps = optionalSchema(arraySchema(step, { maxItems: 100 }));
 const cases = optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 }));
 const rules = optionalSchema(arraySchema(rule, { maxItems: 60 }));
 
-const schema = objectSchema({
+const schema = asForRunPrg(objectSchema({
   description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}), reports what became of it, faults and measurements by line, plus an image.`,
   properties: {
     op: literalSchema("run_and_check"),
@@ -93,7 +105,7 @@ const schema = objectSchema({
   },
   required: ["op"],
   additionalProperties: false,
-});
+}));
 
 /** Plays test/fixtures/pilot/bee.asm: a title, a bee on joystick 2, flowers for 10 points and a wasp. */
 export const PILOT_EXAMPLE = {
