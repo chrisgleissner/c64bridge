@@ -56,12 +56,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "run start launch load BASIC program listing, test and check a game, demo or tool after a change, typed input, save and load, disk errors, NTSC, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       ...bare("load_prg", "run_prg", "run_crt", "batch_run", "cross_platform_greeting"),
-      upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
-      upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
+      upload_run_basic: "Run BASIC V2. To PRG or disk: c64_disk build_image.",
+      upload_run_asm: "Assemble (ACME, ca65, 64tass) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
       run_and_check: "Test: find crashes, hangs, faults by line.",
-      run_js: "Own test: host JavaScript, times routines.",
-      lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
+      run_js: "Own test: JavaScript on the host runs the C64, reads memory, screen; times routines.",
+      lint: "Check assembly: IRQ, zero page, ROM, timing faults.",
     },
     params: {
       path: "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate.",
@@ -116,7 +116,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "read write peek poke RAM memory address, hex dump, disassemble, search bytes, copy fill compare, read text on the screen, wait for text, list BASIC, find lives variable, zero page",
     ops: {
       read: "Up to 4096 bytes.",
-      find_variable: "Find where a program keeps a value: start, let it change, narrow down.",
+      find_variable: "Find where a program keeps a value: start, change, narrow down.",
       ...bare("wait_until", "write", "read_screen", "wait_for_text", "list_basic", "disassemble", "fill_memory", "search_memory", "compare_memory", "copy_memory", "save_memory"),
     },
     params: {
@@ -168,13 +168,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data.",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
-      record: "GIF, at most 30 s.",
+      record: "GIF, up to 30 s.",
       capture_frame: "Screenshot with format png, else only frame data.",
       render_petscii_art: "From a prompt, text or bitmap.",
       render_bitmap: "Show an image; format hires or multicolor.",
       convert_sprites: "Image to sprite data; mode hires or multicolor.",
       convert_font: "Image to charset, tiles and map, or Upic picture.",
-      import: "SpritePad, CharPad, Tiled, Petmate, Koala ... file to data.",
+      import: "SpritePad, CharPad, Tiled, Petmate, Koala ... to data.",
       capture_sequence: "Save as PNGs.",
       analyze_motion: "Find flicker, judder, stalls, tearing.",
       ...bare("render_petscii_text", "render_sprite", "get_display_state", "convert_led", "compare_frames"),
