@@ -8,7 +8,7 @@ import path from "node:path";
 import { programModule } from "../src/tools/registry/program.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
-import { publishedToolDescription } from "../src/tools/types.js";
+import { publishedInputSchema, publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
@@ -523,4 +523,15 @@ test("an unknown label of a label file says that the source knows constants as w
 test("the help and the listing name disassemble", () => {
   const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
   assert.match(toolHelp(tool, "run_js"), /disassemble\(a, n\)/);
+});
+
+test("the listing names every function of the code, so that a client need not read the help first", () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
+  const listed = publishedInputSchema(tool.inputSchema, { tool: tool.name, verbose: false }).properties.code.description;
+  const sandbox = fs.readFileSync(new URL("../src/testing/code/sandbox.ts", import.meta.url), "utf8");
+  const api = sandbox.slice(sandbox.indexOf("const api = {"), sandbox.indexOf("for (const [name, value] of Object.entries(api))"));
+  // The functions are the entries at the first level of the object; console repeats log.
+  const names = [...api.matchAll(/^  (?:(\w+)(?:\(|:)|(joy1): )/gm)].map((match) => match[1] ?? match[2]).concat("joy2", "cpu", "log", "frame").filter((name) => name !== "console");
+  assert.ok(names.length >= 20, names.join());
+  for (const name of names) assert.match(listed, new RegExp(`\\b${name}\\b`), name);
 });

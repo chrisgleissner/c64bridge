@@ -60,7 +60,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
       run_and_check: "Test: find crashes, hangs, faults by line.",
-      run_js: "Own test: JavaScript outside the C64 steps it by frame, reads memory, screen, moves joystick, stops at labels, times routines.",
+      run_js: "Own test: host JavaScript, times routines.",
       lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
     },
     params: {
@@ -81,7 +81,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       },
       cases: { type: "array", items: { type: "object" }, description: '{name, script, disk: full}' },
       ...bare("source", "bothStandards", "compare"),
-      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))).',
+      code: 'run(n,fn) peek("x") word bytes poke screen cpu frame call joy1 joy2 type at pixel row column picture shot log reset disk disassemble(a,n)',
     },
     unlisted: [
       "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile", "run_js.symbolsFile",
