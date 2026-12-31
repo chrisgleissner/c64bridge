@@ -1938,8 +1938,8 @@ export class ViceBackend implements C64Facade {
       const readiness = await this.resetToBasicPrompt(client, resetTimeoutMs());
       if (readiness.stopped) {
         // A checkpoint stopped the CPU during the boot. Leave it there: no load, no RUN, no exit.
-        const pc = await readProgramCounter(client);
-        throw new Error(`A checkpoint stopped the CPU${pc === undefined ? "" : ` at $${pc.toString(16).toUpperCase().padStart(4, "0")}`} during the reset; the program was not loaded. Resume to continue.`);
+        throw new Error(`${await this.stoppingCheckpointText(client)} stopped the CPU during the reset; the program was not loaded. `
+          + `Delete or disable it (c64_debug delete_checkpoint or toggle_checkpoint, id ${[...this.session?.stopCheckpointIds ?? []].join(", ") || "from list_checkpoints"}), run the program, then set it again.`);
       }
       if (!readiness.promptOk) {
         try { await client.exitMonitor(); } catch {}
@@ -1949,6 +1949,15 @@ export class ViceBackend implements C64Facade {
       await finish(client, loadAddress, loadAddress + body.length);
       await client.exitMonitor();
     });
+  }
+
+  /** "Checkpoint 1 (store $0400)" for the checkpoint that holds the CPU. */
+  private async stoppingCheckpointText(client: ViceClient): Promise<string> {
+    const [id] = this.session?.stopCheckpointIds ?? [];
+    if (id === undefined) return "A checkpoint";
+    const { start, operations } = await client.checkpointGet(id);
+    const kinds = [operations.execute && "exec", operations.load && "load", operations.store && "store"].filter(Boolean).join("/");
+    return `Checkpoint ${id} (${kinds} ${formatViceAddress(start)})`;
   }
 
   /**
