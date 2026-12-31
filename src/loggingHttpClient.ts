@@ -386,6 +386,12 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
     (response) => {
       (response.config as TimedRequestConfig).__c64Timers?.idle?.stop();
       handleResponse(response, logger);
+      const refusal = refusedAnswer(response);
+      if (refusal) {
+        appendFirmwareErrors(refusal);
+        handleError(refusal, logger);
+        return Promise.reject(scrubRequestError(refusal));
+      }
       return response;
     },
     (error: AxiosError) => {
@@ -422,6 +428,49 @@ function nameFailedConnect(error: AxiosError): void {
   const path = redactConfigPath(method, meta?.path ?? (config ? resolvePath(config) : "UNKNOWN"));
   const elapsed = meta ? ` after ${Date.now() - meta.startedAt} ms` : "";
   error.message = `${method} ${path}: ${error.message}; nothing was sent${elapsed}`;
+}
+
+/** Routes whose answer is not JSON: binary attachments, and the fixed HTML page of /v1/help. */
+const NOT_JSON_ROUTES = /\/v1\/(help|machine:(readmem|menu_screen|screenshot|measure))\b/;
+
+/**
+ * The `errors` array of a firmware answer, or undefined when the body is none. Every JSON answer of the firmware has
+ * one (ResponseWrapper::json_response, software/api/routes.h). Firmware before 1541ultimate e7871e636 does not escape
+ * strings, so a quote in a value gives invalid JSON; it still is a whole object that ends in its `errors` list.
+ */
+function firmwareErrorList(body: unknown): unknown[] | undefined {
+  if (typeof body === "string") {
+    const list = /^\s*\{[\s\S]*"errors"\s*:\s*\[([\s\S]*)\]\s*\}\s*$/.exec(body)?.[1]?.trim();
+    return list === undefined ? undefined : list ? [list] : [];
+  }
+  const errors = (body as { errors?: unknown } | null | undefined)?.errors;
+  return Array.isArray(errors) ? errors : undefined;
+}
+
+/**
+ * The failure that a 2xx answer stands for: it is not from an Ultimate (a router page, a cut-off body), or it lists
+ * errors. The other PUT and POST routes hand their errors to the caller (C64uBackend.actionResult), which reports them.
+ */
+function refusedAnswer(response: AxiosResponse): AxiosError | undefined {
+  const path = resolvePath(response.config);
+  // A binary route that answers with JSON instead is judged by its reader, which checks the length.
+  if (!path.includes("/v1/") || NOT_JSON_ROUTES.test(path)) return undefined;
+  const method = (response.config.method ?? "get").toUpperCase();
+  const body: unknown = response.data;
+  const errors = firmwareErrorList(body);
+  const judgedByCaller = method !== "GET" && typeof body !== "string" && !/machine:(writemem|debugreg|input)\b/.test(path);
+  if (errors && (errors.length === 0 || judgedByCaller)) return undefined;
+  const route = `${method} ${redactConfigPath(method, path)}`;
+  return new axios.AxiosError(
+    errors
+      ? `The device refused ${route}`
+      : `The server at ${response.config.baseURL ?? ""} does not answer as an Ultimate (${route}); check C64U_HOST (U2_HOST for an Ultimate II)`,
+    "ERR_BAD_RESPONSE",
+    response.config,
+    response.request,
+    // A foreign body is not repeated to the caller.
+    { ...response, data: errors ? (typeof body === "string" ? { errors } : body) : undefined },
+  );
 }
 
 /** Longest firmware error text appended to an error message. */

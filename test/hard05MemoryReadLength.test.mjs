@@ -47,7 +47,7 @@ test("short, long and JSON error bodies are errors", async () => {
   };
   for (const [name, handler] of Object.entries(bodies)) {
     await withDevice(handler, async (client) => {
-      await assert.rejects(client.readMemoryRaw(0x0400, 16), /bytes instead of|without data/, name);
+      await assert.rejects(client.readMemoryRaw(0x0400, 16), /bytes instead of|without data|refused/, name);
       const result = await client.readMemory("$0400", "16");
       assert.equal(result.success, false, name);
     });
