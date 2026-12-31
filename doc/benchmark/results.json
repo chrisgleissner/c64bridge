@@ -1,0 +1,10 @@
+{
+ "runs": [
+  {"model":"claude-haiku-5-5","task":"greeting","arm":"direct","run":1,"solved":true,"defects":0,"tokens":567640,"seconds":231.2,"turns":25,"toolCalls":24,"costUsd":0.0222,"effort":"high","date":"2026-12-31","reused":true},
+  {"model":"claude-sonnet-5-6","task":"greeting","arm":"direct","run":1,"solved":true,"defects":0,"tokens":157817,"seconds":253.1,"turns":13,"toolCalls":12,"costUsd":0.115,"effort":"high","date":"2026-12-31","reused":true},
+  {"model":"claude-sonnet-5-6","task":"trainer","arm":"direct","run":1,"solved":true,"defects":0,"tokens":598401,"seconds":1623.9,"turns":21,"toolCalls":20,"costUsd":0.3473,"effort":"high","date":"2026-12-31","reused":true},
+  {"model":"claude-sonnet-5-6","task":"find-faults","arm":"direct","run":1,"solved":true,"defects":0,"tokens":501036,"seconds":715.6,"turns":14,"toolCalls":13,"costUsd":0.4055,"effort":"high","date":"2026-12-31","reused":true},
+  {"model":"claude-sonnet-5-6","task":"speed-up","arm":"direct","run":1,"solved":true,"defects":0,"tokens":483922,"seconds":1553.7,"turns":16,"toolCalls":15,"costUsd":0.3681,"effort":"high","date":"2026-12-31","reused":true},
+  {"model":"claude-sonnet-5-6","task":"raster","arm":"direct","run":1,"solved":false,"defects":1,"tokens":1691349,"seconds":657.5,"turns":33,"toolCalls":32,"costUsd":0.9208,"effort":"high","date":"2026-12-31","reused":true}
+ ]
+}

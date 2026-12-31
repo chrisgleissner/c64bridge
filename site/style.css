@@ -153,6 +153,28 @@ section { position: relative; padding-block: clamp(48px, 7vw, 88px); }
 /* The four targets are one kind of thing, so they share one colour. */
 .connects li { border-bottom-color: var(--teal); }
 
+/* ---------- measured benefit ---------- */
+.bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.bench-card { min-width: 0; padding: clamp(16px, 2.4vw, 24px); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 18px; }
+.bench-card h3 { font-size: 1.35rem; }
+.bench-sub { font-size: .85rem; color: var(--faint); }
+.bench-label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; margin: 20px 0 8px; font-weight: 600; }
+.bench-label b { font: 700 1.5rem/1.2 var(--display); color: var(--brand); }
+.bench dl div + div { margin-top: 8px; }
+.bench dt { font-size: .85rem; line-height: 1.4; color: var(--muted); }
+.bench dd { display: flex; align-items: center; gap: 10px; }
+.bench-bar { flex: 1; min-width: 0; }
+.bench-bar i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--brand); }
+.bench-direct .bench-bar i { background: var(--faint); }
+.bench-value { flex: none; width: 5em; white-space: nowrap; text-align: right; font: 600 .875rem/1.4 var(--mono); }
+.bench-solved { margin-top: 20px; font-size: .94rem; color: var(--muted); }
+.bench-solved b { color: var(--text); }
+.bench-worse { margin-top: 24px; padding: clamp(16px, 2.4vw, 24px); border: 1px solid var(--border); border-radius: 14px; }
+.bench-worse h3 { font-size: 1.1rem; margin-bottom: 8px; }
+.bench-worse li { color: var(--muted); font-size: .94rem; }
+.bench-worse li + li { margin-top: 8px; }
+.bench-worse b { color: var(--text); }
+
 /* ---------- the loop ---------- */
 .loop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .step { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }

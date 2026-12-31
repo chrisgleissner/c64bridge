@@ -102,6 +102,7 @@ data/ultimate/upic.md	knowledge	resource	audited
 data/vice/vice-binary-monitor-spec.md	knowledge	resource	audited	
 doc/agent-state-spec.md	other	no	audited	
 doc/audit/secret-handling.md	review-history	no	historical	
+doc/benchmark/README.md	contributor-doc	no	audited	AUTO-GENERATED regions come from doc/benchmark/results.json
 doc/c64u/c64-rest-api.md	user-doc	packaged	audited	
 doc/developer.md	contributor-doc	packaged	audited	
 doc/hardening-behavior.md	user-doc	packaged	audited	

@@ -10,6 +10,9 @@
 
 C64 Bridge is a Model Context Protocol (MCP) server that connects coding agents such as Claude Code and Codex to the VICE emulator or to Ultimate hardware.
 
+<!-- AUTO-GENERATED:BENCHMARK-HEADLINE-START -->
+<!-- AUTO-GENERATED:BENCHMARK-HEADLINE-END -->
+
 ![Logo](./doc/img/logo.png)
 
 Your agent can:
@@ -23,10 +26,23 @@ Your agent can:
 
 [![Watch the C64 Bridge showcase video on YouTube](./doc/img/video-poster.jpg)](https://www.youtube.com/watch?v=jA33ZkNf-ho)
 
+## Measured benefit
+
+<!-- AUTO-GENERATED:BENCHMARK-START -->
+
+We compared the same model, the same task, the same computer, with and without C64 Bridge.
+
+The benchmark is running; no task has results both with and without C64 Bridge yet. <!-- A:TOOL-999 -->
+
+[How it is measured](doc/benchmark/README.md)
+
+<!-- AUTO-GENERATED:BENCHMARK-END -->
+
 ## Contents
 
 <!-- AUTO-GENERATED:TOC-START -->
 
+- [Measured benefit](#measured-benefit)
 - [Quick start](#quick-start)
 - [Project showcases](#project-showcases)
 - [Configuration](#configuration)
