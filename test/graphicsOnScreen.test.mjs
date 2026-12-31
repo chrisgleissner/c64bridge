@@ -10,6 +10,7 @@ import { Jimp } from "jimp";
 import { C64Client } from "../src/c64Client.js";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
+import { writeSynthetic } from "./helpers/syntheticPictures.mjs";
 
 const picture = (mode) => ({
   mode, bitmapData: new Uint8Array(8000), screenRam: new Uint8Array(1000), colorRam: new Uint8Array(1000), backgroundColor: 0, borderColor: 0,
@@ -146,5 +147,16 @@ test("real VICE: PETSCII pictures and texts of 25 rows are complete on the scree
     const screen = (await call("c64_memory", { op: "read_screen" })).screen.split("\n");
     assert.equal(screen[0].trimEnd(), "LINE 1");
     assert.equal(screen[24].trimEnd(), "LINE 25");
+  });
+});
+
+test("[A:TOOL-999h] real VICE: render_bitmap runs the viewer of an FLI picture and the screen shows the converted picture", { skip: !realVice }, async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-fli-")), "sunset.png");
+  await writeSynthetic("sunset", file);
+  await realViceSession({ port: 6538, display: ":138" }, async (call) => {
+    await pause(3000);
+    const shown = await call("c64_graphics", { op: "render_bitmap", imagePath: file });
+    assert.equal(shown.mode, "afli");
+    assert.equal(shown.screenMatches, true);
   });
 });
