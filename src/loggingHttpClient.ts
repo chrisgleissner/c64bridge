@@ -106,11 +106,16 @@ export const DEVICE_DOWN_BACKOFF_MS = 3_000;
 export class DeviceUnreachableError extends Error {
   readonly retryInMs: number;
   constructor(baseUrl: string | undefined, retryInMs: number) {
-    super(`Device unreachable${baseUrl ? ` at ${baseUrl}` : ""}: the previous request got no response; not sending more requests for ${Math.max(1, Math.ceil(retryInMs / 1000))} s`);
+    super(`Device unreachable${baseUrl ? ` at ${baseUrl}` : ""}: the previous request got no response; not sending more requests for ${Math.max(1, Math.ceil(retryInMs / 1000))} s. ${NO_DEVICE_HINT}`);
     this.name = "DeviceUnreachableError";
     this.retryInMs = retryInMs;
   }
 }
+
+/** The one next step for each cause of a failed request. */
+const NO_PASSWORD_HINT = "Set C64U_PASSWORD (U2_PASSWORD) to the device's network password.";
+const NO_DEVICE_HINT = "Check that the device is on and C64U_HOST is right, or use c64_select_backend vice.";
+const CUT_ANSWER_HINT = "The connection was cut before the whole answer arrived, so the call may or may not have taken effect: check the machine, then repeat.";
 
 const TRANSPORT_FAILURE_CODES = new Set([
   "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH",
@@ -408,6 +413,7 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
       }
       nameFailedConnect(error);
       appendFirmwareErrors(error);
+      appendNextStep(error);
       handleError(error, logger);
       return Promise.reject(scrubRequestError(error));
     },
@@ -489,10 +495,12 @@ function appendFirmwareErrors(error: AxiosError): void {
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
     const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     const text = new TextDecoder().decode(bytes.subarray(0, 64 * 1024)).trim();
-    if (!text.startsWith("{")) return;
-    try { data = JSON.parse(text); } catch { return; }
+    // Another server's error page is shown as text: the bytes would print as one number each.
+    try { data = text.startsWith("{") ? JSON.parse(text) : text; } catch { data = text; }
     response.data = data;
   }
+  // The result repeats the body, so the start of a page is enough.
+  if (typeof data === "string" && data.length > 200) response.data = `${data.slice(0, 200)}...`;
   if (!data || typeof data !== "object" || !Array.isArray((data as { errors?: unknown }).errors)) return;
   const errors = (data as { errors: unknown[] }).errors
     .filter((entry) => entry !== undefined && entry !== null && String(entry).trim() !== "")
@@ -501,6 +509,15 @@ function appendFirmwareErrors(error: AxiosError): void {
   let text = redactText(errors.join("; "));
   if (text.length > FIRMWARE_ERROR_TEXT_MAX) text = `${text.slice(0, FIRMWARE_ERROR_TEXT_MAX)}...`;
   error.message = `${error.message}: ${text}`;
+}
+
+function appendNextStep(error: AxiosError): void {
+  const status = error.response?.status;
+  const cut = error.response
+    ? status! < 300 && /aborted/i.test(error.message)
+    : error.code === "ECONNRESET" || error.code === "EPIPE";
+  const hint = status === 403 ? NO_PASSWORD_HINT : cut ? CUT_ANSWER_HINT : isUnsentRequest(error) ? NO_DEVICE_HINT : undefined;
+  if (hint) error.message = `${error.message.replace(/\.$/, "")}. ${hint}`;
 }
 
 function readPasswordHeader(headers: unknown): string | undefined {

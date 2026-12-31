@@ -69,7 +69,7 @@ test("a connect that never completes is abandoned after the connect limit and re
   assert.ok(elapsed >= 290 && elapsed < 2_000, `gave up after the three connect limits, not the request timeout: ${elapsed} ms`);
   assert.match(error.message, /^PUT \/v1\/machine:reset: /);
   assert.match(error.message, /did not complete/);
-  assert.match(error.message, /after \d+ ms$/);
+  assert.match(error.message, /after \d+ ms\./);
   assert.ok(isTransportFailure(error), "counts as a transport failure, so the device is marked down");
   assert.equal(server.requests.length, 0, "no request reached the server");
 });
