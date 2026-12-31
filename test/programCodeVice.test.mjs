@@ -356,3 +356,12 @@ vicetest("call gives the cycles of a routine to the cycle, over many frames as w
   // slow: LDY 2; 256 times LDX 2, 256 DEX and BNE with 1279, DEY 2 and BNE 3, the last one 2; RTS 6.
   assert.deepEqual(log, [`1 ${2 + 5 * 2 + 4 * 3 + 2 + 2 + 6} ${2 + 256 * (2 + 1279 + 2 + 3) - 1 + 6}`, "0 true"], text);
 });
+
+vicetest("disassemble reads the program of the RAM and the ROM that the CPU sees", async (run) => {
+  const { log, text } = await run({
+    program: "* = $c000\nstart: inc count\n jmp start\ncount: .byte 0",
+    code: 'run(2); log(disassemble("start", 2)); log(disassemble("cpu $ff48", 1));',
+  });
+  assert.match(text, /\n\d+: start:\nC000 EE06C0 INC \$C006 ;count\nC003 4C00C0 JMP \$C000 ;start\n\d+: FF48 48 PHA\b/, text);
+  assert.equal(log.length, 2, text);
+});

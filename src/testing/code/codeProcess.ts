@@ -30,6 +30,7 @@ export type CodeRequest = { readonly actions?: readonly CodeAction[]; readonly p
   /** The function of an address is done; `stop` ends the run that led there. */
   | { readonly op: "go"; readonly stop: boolean }
   | { readonly op: "label"; readonly name: string }
+  | { readonly op: "disassemble"; readonly address: number; readonly count: number; readonly bytes: readonly number[] }
   | { readonly op: "type"; readonly text: string }
   | { readonly op: "shot"; readonly name: string }
   | { readonly op: "disk"; readonly action: string }
@@ -42,6 +43,8 @@ export interface CodeAnswer {
   readonly state?: CodeState;
   readonly error?: string;
   readonly address?: number;
+  /** Instructions as text, one per line. */
+  readonly listing?: string;
   readonly text?: string;
   /** The text is the one that the code has had last. */
   readonly sameText?: boolean;
@@ -229,7 +232,7 @@ export class CodeProcess {
     const text = whole.replace(/ +$/gm, "").replace(/\n+$/, "");
     this.logged += text.length + 8;
     if (this.logged > MOST_LOG) { this.dropped += 1; return; }
-    this.log.push({ frame, text: text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE)}...` : text });
+    this.log.push({ frame, text: text.split("\n").map((line) => line.length > LONGEST_LINE ? `${line.slice(0, LONGEST_LINE)}...` : line).join("\n") });
   }
 }
 

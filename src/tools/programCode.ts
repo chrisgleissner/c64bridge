@@ -110,15 +110,17 @@ function failureText({ failure }: CodeRunResult, code: string, { symbols }: Buil
 
 /** The first and the last lines when the log is long. */
 function shorten(lines: readonly string[], most: number): { readonly text: string; readonly whole: boolean } {
-  const cut = lines.map((line) => clip(line, 1_100));
-  if (cut.join("\n").length <= most) return { text: cut.join("\n"), whole: cut.every((line, index) => line === lines[index]) };
+  // An entry of the log may have several lines, such as a disassembly.
+  const all = lines.join("\n").split("\n");
+  const cut = all.map((line) => clip(line, 1_100));
+  if (cut.join("\n").length <= most) return { text: cut.join("\n"), whole: cut.every((line, index) => line === all[index]) };
   const take = (list: readonly string[], room: number) => {
     let used = 0;
     return list.findIndex((line) => (used += line.length + 1) > room);
   };
   const first = Math.max(1, take(cut, most * 0.6));
   const last = Math.max(1, take([...cut].reverse(), most * 0.4));
-  return { text: [...cut.slice(0, first), `... ${lines.length - first - last} lines ...`, ...cut.slice(-last)].join("\n"), whole: false };
+  return { text: [...cut.slice(0, first), `... ${all.length - first - last} lines ...`, ...cut.slice(-last)].join("\n"), whole: false };
 }
 
 async function report(outcomes: readonly Outcome[], code: string, seconds: number): Promise<ToolRunResult> {
@@ -141,7 +143,7 @@ async function report(outcomes: readonly Outcome[], code: string, seconds: numbe
     if (first.log.length + second.log.length > 0) parts.push(`The logs: ${outcomes.map(({ side }, index) => save(`log-${side.name.replace(/[^\w.-]+/g, "_")}.txt`, lines[index]!)).join(", ")}`);
   } else if (first.log.length > 0) {
     const { text, whole } = shorten(lines[0]!, LONGEST_LOG);
-    parts.push(`Log (frame: text)${whole ? "" : `, all ${first.log.length} lines in ${save("log.txt", lines[0]!)}`}:`, text);
+    parts.push(`Log (frame: text)${whole ? "" : `, all ${lines[0]!.join("\n").split("\n").length} lines in ${save("log.txt", lines[0]!)}`}:`, text);
   } else if (!first.run.failure && first.run.result === undefined) parts.push("The code logged nothing and returned nothing.");
   each(({ run }) => run.changes === undefined ? undefined : `Disk: ${run.changes}.`);
   if (first.side.built.note) parts.push(first.side.built.note);

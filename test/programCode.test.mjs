@@ -478,3 +478,36 @@ test("the first hidden BRK is named, also when the program reaches the handler o
     assert.match(text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 .*the interrupt handler irq/, text);
   }
 });
+
+test("disassemble gives the instructions from a label or an address as text, with labels, from the RAM or what the CPU sees", async () => {
+  const { text, result } = await run(`
+    const lines = disassemble("$c000", 3).split("\\n"); log(lines.length, lines.join(" | "));
+    log(disassemble("tick", 2));
+    poke(0x4000, [0xa7, 0x02, 0x4c, 0x00, 0xc0]); log(disassemble(0x4000, 2));
+    log(disassemble("cpu $4000", 1), disassemble(0xfffe, 5).split("\\n").length <= 2);`);
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /\n0: 3 C000 A900 LDA #\$00 \| C002 85C6 STA \$C6 \| C004 8D[0-9A-F]{2}C0 STA \$C0[0-9A-F]{2} ;count\n/, text);
+  assert.match(text, /\n0: tick:\nC0[0-9A-F]{2} EE[0-9A-F]{2}C0 INC \$C0[0-9A-F]{2} ;count\nC0[0-9A-F]{2} AD00DC LDA \$DC00( ;\w+)?\n/, text);
+  assert.match(text, /\n0: 4000 A702 LAX\* \$02\n4002 4C00C0 JMP \$C000( ;\w+)?\n0: 4000 A702 LAX\* \$02 true/, text);
+});
+
+test("disassemble says what is wrong with its arguments", async () => {
+  assert.match((await run('disassemble("main");')).text, /disassemble: the count must be a whole number from 1 on/);
+  assert.match((await run('disassemble("main", 5000);')).text, /disassemble: at most 4096 instructions/);
+  assert.match((await run('disassemble("mian", 1);')).text, /"mian" is no label of the program; did you mean "main"\?/);
+});
+
+test("a long disassembly in the log is whole in the file", async () => {
+  const { text } = await run('log(disassemble(0x2000, 600));');
+  const file = /all 600 lines in (\S+?):\n/.exec(text)?.[1];
+  assert.ok(file, text.slice(0, 400));
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+  assert.equal(lines.length, 600);
+  assert.match(lines[599], /^[0-9A-F]{4} /);
+  assert.ok(text.length < 4000, `${text.length}`);
+});
+
+test("the help and the listing name disassemble", () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
+  assert.match(toolHelp(tool, "run_js"), /disassemble\(a, n\)/);
+});
