@@ -35,6 +35,13 @@ const C64_SCREENSHOT_PALETTE = [
   0xb2b2b2ff,
 ] as const;
 
+/** The error of a program that did not start, with the reason of the backend. */
+function playbackFailure(kind: "PRG" | "CRT", details: unknown): ToolExecutionError {
+  const record = details as { message?: unknown; errors?: unknown[] } | undefined;
+  const reason = typeof details === "string" ? details : record?.message ?? record?.errors?.[0];
+  return new ToolExecutionError(`${kind} playback failed${typeof reason === "string" && reason ? `: ${reason}` : ""}`, { details: record });
+}
+
 type GreetingBackend = "vice" | "c64u" | "u2";
 
 function hasOwnProperty(value: object, key: string): boolean {
@@ -738,11 +745,11 @@ export const tools: ToolDefinition[] = [
             const ext = programPath.toLowerCase().split(".").pop();
             if (ext === "prg") {
               const run = await (ctx.client as any).runPrgFile(programPath);
-              if (!run.success) throw new ToolExecutionError("PRG playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("PRG", run.details);
               clearViceSymbols(); // labels belong to one program
             } else if (ext === "crt") {
               const run = await (ctx.client as any).runCrtFile(programPath);
-              if (!run.success) throw new ToolExecutionError("CRT playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("CRT", run.details);
               clearViceSymbols(); // labels belong to one program
             }
 
@@ -854,11 +861,11 @@ export const tools: ToolDefinition[] = [
             const ext = program.path.toLowerCase().split(".").pop();
             if (ext === "prg") {
               const run = await (ctx.client as any).runPrgFile(program.path);
-              if (!run.success) throw new ToolExecutionError("PRG playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("PRG", run.details);
               clearViceSymbols(); // labels belong to one program
             } else if (ext === "crt") {
               const run = await (ctx.client as any).runCrtFile(program.path);
-              if (!run.success) throw new ToolExecutionError("CRT playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("CRT", run.details);
               clearViceSymbols(); // labels belong to one program
             }
 
@@ -966,6 +973,7 @@ export const tools: ToolDefinition[] = [
           passed: results.filter(r => r.status === "pass").length,
           failed: results.filter(r => r.status === "fail").length,
           errors: results.filter(r => r.status === "error").length,
+          ...(results.length < programs.length ? { notRun: programs.length - results.length } : {}),
         };
         await fs.writeFile(reportPath, JSON.stringify({ summary, results }, null, 2), "utf8");
 
