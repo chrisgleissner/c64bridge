@@ -30,6 +30,8 @@ http.createServer(async (req, res) => {
       const part = [...(await new Response(body, { headers: { "content-type": type } }).formData()).values()].find((p) => typeof p !== "string");
       prg = Buffer.from(part ? await part.arrayBuffer() : []);
     }
+    // The device resets the machine before it loads the program, and the KERNAL then clears $0200-$03FF.
+    state.memory.fill(0, 0x0200, 0x0400);
     if (prg.length > 2) state.memory.set(prg.subarray(2, 2 + 0x10000 - prg.readUInt16LE(0)), prg.readUInt16LE(0));
     entry.prg = sha(prg);
     entry.configs = structuredClone(state.configs);
