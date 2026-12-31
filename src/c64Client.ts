@@ -6,6 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { buildViewerPrg } from "./assets/viewerPrg.js";
 import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -1204,6 +1205,12 @@ export class C64Client {
     readonly screenAddress?: number;
   }): Promise<RunBasicResult & { details?: BitmapDisplayResult | unknown }> {
     try {
+      // An FLI picture lives only while a program switches the screen RAM on every raster line, so that program is run.
+      if (bitmap.fli || (bitmap.mode !== "hires" && bitmap.mode !== "multicolor")) {
+        const run = await this.runPrg(buildViewerPrg(bitmap));
+        return { ...run, details: run.success ? { mode: bitmap.mode } : run.details };
+      }
+      const mode = bitmap.mode;
       const layout = resolveVicBitmapMemoryLayout(
         options?.bitmapAddress ?? 0x2000,
         options?.screenAddress ?? 0x0400,
@@ -1218,13 +1225,13 @@ export class C64Client {
       }
 
       const registers = buildVicBitmapRegisters(layout, {
-        mode: bitmap.mode,
+        mode,
         backgroundColor: bitmap.backgroundColor,
         borderColor: bitmap.borderColor,
         currentDd00,
       });
 
-      const cursor = await this.bitmapCursorHold(facade, bitmap.mode, layout);
+      const cursor = await this.bitmapCursorHold(facade, mode, layout);
       const cells = [
         { address: layout.screenAddress, bytes: bitmap.screenRam },
         { address: layout.colorRamAddress, bytes: bitmap.colorRam },

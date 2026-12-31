@@ -14,7 +14,7 @@ const LINEAR = Float64Array.from({ length: 256 }, (_, value) => {
 });
 
 /** Writes the OKLab values of a linear RGB colour to out[at..at+2]. */
-function toOklab(r: number, g: number, b: number, out: Float64Array, at: number): void {
+export function toOklab(r: number, g: number, b: number, out: Float64Array, at: number): void {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -25,7 +25,7 @@ function toOklab(r: number, g: number, b: number, out: Float64Array, at: number)
 
 interface PaletteSpaces { readonly linear: Float64Array; readonly lab: Float64Array }
 
-function spaces(palette: readonly Rgb[]): PaletteSpaces {
+export function spaces(palette: readonly Rgb[]): PaletteSpaces {
   const linear = new Float64Array(48);
   const lab = new Float64Array(48);
   palette.forEach((rgb, i) => {
@@ -76,8 +76,8 @@ export function targetPicture(
 /** Weight of the grain that two mixed colours of very different brightness or hue leave visible. */
 const MIX_PENALTY = 0.02;
 /** Colour pairs a <= b; PAIR[a * 16 + b] is the number of the pair. */
-const PAIRS: ReadonlyArray<readonly [number, number]> = Array.from({ length: 16 }, (_, a) => Array.from({ length: 16 - a }, (__, i) => [a, a + i] as const)).flat();
-const PAIR = new Uint8Array(256);
+export const PAIRS: ReadonlyArray<readonly [number, number]> = Array.from({ length: 16 }, (_, a) => Array.from({ length: 16 - a }, (__, i) => [a, a + i] as const)).flat();
+export const PAIR = new Uint8Array(256);
 PAIRS.forEach(([a, b], i) => { PAIR[a * 16 + b] = i; PAIR[b * 16 + a] = i; });
 
 /** Squared OKLab distance from a pixel to what a pair of colours can show, and the share of the second colour. */
@@ -92,7 +92,7 @@ function mixError(lab: Float64Array, p: number, palette: Float64Array, a: number
 }
 
 /** The segments between the colours of PAIRS in OKLab: start, direction and what the projection needs. */
-function segments(palette: Float64Array): Float64Array {
+export function segments(palette: Float64Array): Float64Array {
   const out = new Float64Array(PAIRS.length * 8);
   PAIRS.forEach(([a, b], k) => {
     for (let c = 0; c < 3; c += 1) {
@@ -110,9 +110,9 @@ function segments(palette: Float64Array): Float64Array {
 const slots = new Int32Array(8);
 
 /** The costs of one cell: per pixel and colour, or per pixel and pair of colours when the picture is dithered. */
-class CellCosts {
+export class CellCosts {
   readonly single: Float64Array;
-  private readonly pair: Float64Array | undefined;
+  readonly pair: Float64Array | undefined;
 
   constructor(picture: TargetPicture, pixels: readonly number[], palette: Float64Array, segment: Float64Array | undefined) {
     const n = pixels.length;
@@ -192,7 +192,7 @@ class CellCosts {
 }
 
 /** The best colours of a hires cell. */
-function bestPair(costs: CellCosts): number[] {
+export function bestPair(costs: CellCosts): number[] {
   let best = [0, 0];
   let least = Infinity;
   for (const [a, b] of PAIRS) {
@@ -267,6 +267,19 @@ export function convertCells(picture: TargetPicture, palette: readonly Rgb[], di
   const all = Array.from({ length: 16 }, (_, c) => c);
   const colors = cells.map((cell) => (multicolor ? bestTriple(cell, common, all).colors : bestPair(cell)));
 
+  const pixels = renderPixels(picture, palette, dither, (x, y) => colors[(y >> 3) * 40 + Math.floor(x / cellWidth)]!);
+  return { pixels, background: common };
+}
+
+/**
+ * One palette index per pixel, out of the colours that `setAt` allows there. A set of one colour is fixed: the pixel
+ * takes it and passes no error on.
+ */
+export function renderPixels(
+  picture: TargetPicture, palette: readonly Rgb[], dither: DitherMode, setAt: (x: number, y: number) => readonly number[],
+): Uint8Array {
+  const { width } = picture;
+  const shown = spaces(palette);
   const out = new Uint8Array(width * picture.height);
   const work = dither === "diffusion" ? Float64Array.from(picture.linear) : picture.linear;
   const probe = new Float64Array(3);
@@ -275,7 +288,8 @@ export function convertCells(picture: TargetPicture, palette: readonly Rgb[], di
     for (let step = 0; step < width; step += 1) {
       const x = backwards ? width - 1 - step : step;
       const p = y * width + x;
-      const set = colors[(y >> 3) * 40 + Math.floor(x / cellWidth)]!;
+      const set = setAt(x, y);
+      if (set.length === 1) { out[p] = set[0]!; continue; }
       const exact = picture.exact[p]!;
       if (exact >= 0 && set.includes(exact)) { out[p] = exact; continue; }
       if (dither === "ordered" && exact < 0) {
@@ -315,7 +329,7 @@ export function convertCells(picture: TargetPicture, palette: readonly Rgb[], di
       }
     }
   }
-  return { pixels: out, background: common };
+  return out;
 }
 
 const BLUR = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];

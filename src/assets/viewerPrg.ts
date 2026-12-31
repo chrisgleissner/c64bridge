@@ -1,5 +1,6 @@
 // A stand-alone program that shows a converted bitmap: LOAD and RUN on any PAL or NTSC C64.
 import type { PreparedVicBitmap } from "../vicBitmap.js";
+import { buildFliViewerPrg } from "./fliViewer.js";
 
 const LOAD_ADDRESS = 0x0801;
 /** Screen RAM and bitmap lie where the VIC-II shows them, so the program has to copy only the colour RAM. */
@@ -13,6 +14,7 @@ const BASIC_STUB = [0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 
 const word = (value: number): [number, number] => [value & 0xff, value >> 8];
 
 export function buildViewerPrg(picture: PreparedVicBitmap): Uint8Array {
+  if (picture.fli) return buildFliViewerPrg({ ...picture, fli: picture.fli });
   const poke = (value: number, address: number): number[] => [0xa9, value, 0x8d, ...word(address)]; // LDA #, STA
   const setBits = (bits: number, address: number): number[] => [0xad, ...word(address), 0x09, bits, 0x8d, ...word(address)]; // LDA, ORA #, STA
   // 1000 bytes of colour RAM in four parts of 250.
