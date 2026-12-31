@@ -28,7 +28,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { instructionsFor } from "./clientInstructions.js";
+import { answerPerClient } from "./clientInstructions.js";
 import { HELP_URI_PREFIX, operationsOf, toolHelp } from "./tools/toolHelp.js";
 import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, SKILL_INDEX_URI, SKILL_TEXT, listedResource } from "./rag/resourceListing.js";
@@ -338,9 +338,7 @@ async function main() {
       instructions: fullInstructions,
     }
   );
-  // The SDK reads this field after it has stored the client's name, and has no option for a text per client. Without the field
-  // every client gets the full text.
-  Object.defineProperty(server, "_instructions", { get: () => instructionsFor(server.getClientVersion()?.name, fullInstructions, getPlatformStatus().id) });
+  answerPerClient(server, fullInstructions, getPlatformStatus().id);
   if (factoryContext?.era === "legacy") attachHttpSession(server);
   registerSkillsHandlers(server);
   registerTaskHandlers(server, factoryContext?.era);
