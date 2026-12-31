@@ -4,7 +4,7 @@
 
 <!-- AUTO-GENERATED:BENCHMARK-SUMMARY-START -->
 
-The benchmark is running; no task has results both with and without C64 Bridge yet. <!-- A:TOOL-999 -->
+No comparison is published yet. <!-- A:TOOL-999 -->
 
 <!-- AUTO-GENERATED:BENCHMARK-SUMMARY-END -->
 
@@ -73,11 +73,5 @@ All valid runs, also those of tasks that do not yet have both sides. Cost is wha
 
 | Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date | Earlier series |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Haiku 5.5 | greeting | without | 1 | yes | 0 | 567,640 | 231 | 25 | 24 | 0.02 | 2026-12-31 | yes |
-| Sonnet 5.6 | greeting | without | 1 | yes | 0 | 157,817 | 253 | 13 | 12 | 0.12 | 2026-12-31 | yes |
-| Sonnet 5.6 | trainer | without | 1 | yes | 0 | 598,401 | 1624 | 21 | 20 | 0.35 | 2026-12-31 | yes |
-| Sonnet 5.6 | find-faults | without | 1 | yes | 0 | 501,036 | 716 | 14 | 13 | 0.41 | 2026-12-31 | yes |
-| Sonnet 5.6 | speed-up | without | 1 | yes | 0 | 483,922 | 1554 | 16 | 15 | 0.37 | 2026-12-31 | yes |
-| Sonnet 5.6 | raster | without | 1 | no | 1 | 1,691,349 | 658 | 33 | 32 | 0.92 | 2026-12-31 | yes |
 
 <!-- AUTO-GENERATED:BENCHMARK-TABLES-END -->

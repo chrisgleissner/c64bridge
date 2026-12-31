@@ -37,6 +37,17 @@ function fixture() {
   return { root, file };
 }
 
+/** The three pages that the script writes, with empty blocks. */
+function pages(root) {
+  fs.mkdirSync(path.join(root, "doc/benchmark"), { recursive: true });
+  fs.mkdirSync(path.join(root, "doc/img"), { recursive: true });
+  fs.mkdirSync(path.join(root, "site"), { recursive: true });
+  const block = (name) => `<!-- AUTO-GENERATED:${name}-START -->\n<!-- AUTO-GENERATED:${name}-END -->\n`;
+  fs.writeFileSync(path.join(root, "README.md"), block("BENCHMARK-HEADLINE") + block("BENCHMARK"));
+  fs.writeFileSync(path.join(root, "site/index.html"), block("BENCHMARK"));
+  fs.writeFileSync(path.join(root, "doc/benchmark/README.md"), block("BENCHMARK-SUMMARY") + block("BENCHMARK-TABLES"));
+}
+
 test("the import keeps valid runs and only the published fields", () => {
   const { file } = fixture();
   const runs = importRuns([file]);
@@ -85,13 +96,7 @@ test("a ratio below 1 is written as more, and its task is listed", () => {
 
 test("--check fails on stale files and passes after the regeneration", () => {
   const { root, file } = fixture();
-  fs.mkdirSync(path.join(root, "doc/benchmark"), { recursive: true });
-  fs.mkdirSync(path.join(root, "doc/img"), { recursive: true });
-  fs.mkdirSync(path.join(root, "site"), { recursive: true });
-  const block = (name) => `<!-- AUTO-GENERATED:${name}-START -->\n<!-- AUTO-GENERATED:${name}-END -->\n`;
-  fs.writeFileSync(path.join(root, "README.md"), block("BENCHMARK-HEADLINE") + block("BENCHMARK"));
-  fs.writeFileSync(path.join(root, "site/index.html"), block("BENCHMARK"));
-  fs.writeFileSync(path.join(root, "doc/benchmark/README.md"), block("BENCHMARK-SUMMARY") + block("BENCHMARK-TABLES"));
+  pages(root);
   assert.equal(main(["--import", file], root).length, 5);
   assert.deepEqual(main(["--check"], root), []);
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
@@ -99,6 +104,18 @@ test("--check fails on stale files and passes after the regeneration", () => {
   assert.ok(readme.includes("greeting (2.0x more tokens, 2.0x more time)"), readme);
   fs.writeFileSync(path.join(root, "README.md"), readme.replace("2 of 9", "9 of 9"));
   assert.deepEqual(main(["--check"], root), ["README.md"]);
+});
+
+test("without a comparison the README and the project page say nothing about the benchmark", () => {
+  const { root } = fixture();
+  pages(root);
+  try {
+    fs.writeFileSync(path.join(root, "doc/benchmark/results.json"), '{ "runs": [] }');
+    main([], root);
+    for (const name of ["README.md", "site/index.html"]) assert.ok(!/bench|benefit/i.test(fs.readFileSync(path.join(root, name), "utf8").replace(/<!--.*?-->/g, "")), name);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("[A:TOOL-999] the published benchmark figures match doc/benchmark/results.json", () => {

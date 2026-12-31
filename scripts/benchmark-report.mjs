@@ -178,7 +178,7 @@ const notBetterLines = (s) => comparedModels(s).flatMap((m) => {
   const list = notBetter(m);
   return list.length ? [{ name: m.name, text: list.map((x) => `${x.task} (${x.text})`).join("; ") }] : [];
 });
-const NO_DATA = "The benchmark is running; no task has results both with and without C64 Bridge yet.";
+const NO_DATA = "No comparison is published yet.";
 const NONE_WORSE = "In every compared task, C64 Bridge used fewer tokens and less time and solved at least as large a share of the runs.";
 
 function agents(s) {
@@ -202,10 +202,11 @@ export function headline(s) {
     `and solved ${t.bridge.solved} of ${t.bridge.runs} runs (without it: ${t.direct.solved} of ${t.direct.runs}).** ${ASSERTION}`;
 }
 
+/** Without a comparison the README and the project page do not mention the benchmark. */
 export function readmeBlock(s) {
-  const lines = ["We compared the same model, the same task, the same computer, with and without C64 Bridge.", ""];
-  if (!s.total) return [...lines, `${NO_DATA} ${ASSERTION}`, "", `[How it is measured](${DETAILS})`].join("\n");
-  lines[0] += ` ${ASSERTION}`;
+  if (!s.total) return "";
+  const lines = ["## Measured benefit", "", "We compared the same model, the same task, the same computer, with and without C64 Bridge.", ""];
+  lines[2] += ` ${ASSERTION}`;
   lines.push(
     "<picture>",
     '  <source media="(prefers-color-scheme: dark)" srcset="doc/img/benchmark-dark.svg">',
@@ -298,6 +299,7 @@ export function chart(s, theme) {
 
 export function siteBlock(s) {
   const t = s.total;
+  if (!t) return "";
   const title = t ? `${capitalise(tokensPhrase(t.tokens))}. ${capitalise(timePhrase(t.seconds))}.` : "What C64 Bridge changes, measured.";
   const out = [
     '<section id="benefit" aria-labelledby="benefit-title">',
