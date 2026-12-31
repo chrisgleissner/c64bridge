@@ -17,7 +17,7 @@ export const RESULTS = "doc/benchmark/results.json";
 const DETAILS = "doc/benchmark/README.md";
 const DETAILS_URL = "https://github.com/chrisgleissner/c64bridge/blob/main/doc/benchmark/README.md";
 const ASSERTION = "<!-- A:TOOL-999 -->";
-const FAMILIES = ["haiku", "sonnet", "opus"];
+const FAMILIES = ["luna", "haiku", "sonnet", "opus"];
 const ARMS = ["bridge", "direct"];
 
 // --- data ----------------------------------------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ export function importRuns(files) {
         seconds: row.seconds,
         turns: row.turns,
         toolCalls: row.tool_call_count,
-        costUsd: Math.round(row.cost_usd * 10000) / 10000,
+        costUsd: row.cost_usd === null ? null : Math.round(row.cost_usd * 10000) / 10000,
         effort: row.effort,
         date: String(row.started).slice(0, 10),
         // A run that was copied from an earlier series lies in that series' folder.
@@ -74,7 +74,9 @@ function taskOrder(task) {
 
 export function modelName(model) {
   const match = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(model);
-  return match ? `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2]}.${match[3]}` : model;
+  if (match) return `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2]}.${match[3]}`;
+  const gpt = /^gpt-([\d.]+)-([a-z]+)$/.exec(model);
+  return gpt ? `GPT-${gpt[1]} ${gpt[2][0].toUpperCase()}${gpt[2].slice(1)}` : model;
 }
 
 export function median(values) {
@@ -179,11 +181,16 @@ const notBetterLines = (s) => comparedModels(s).flatMap((m) => {
 const NO_DATA = "The benchmark is running; no task has results both with and without C64 Bridge yet.";
 const NONE_WORSE = "In every compared task, C64 Bridge used fewer tokens and less time and solved at least as large a share of the runs.";
 
+function agents(s) {
+  const names = comparedModels(s).map((m) => m.model);
+  return [names.some((n) => n.startsWith("claude-")) && "Claude models in Claude Code", names.some((n) => n.startsWith("gpt-")) && "GPT models in Codex CLI"].filter(Boolean).join(", ");
+}
+
 function provenance(s) {
   const dates = s.firstDate === s.lastDate ? s.firstDate : `${s.firstDate} to ${s.lastDate}`;
   const perSide = s.minRuns === s.maxRuns ? `${s.minRuns}` : `${s.minRuns} to ${s.maxRuns}`;
   const versions = s.versions.length === 1 ? `C64 Bridge ${s.versions[0]}` : `C64 Bridge versions ${s.versions.join(", ")}`;
-  return `${s.comparedRuns} runs, ${perSide} per task and side, ${dates}, ${versions}, Claude models in Claude Code`;
+  return `${s.comparedRuns} runs, ${perSide} per task and side, ${dates}, ${versions}, ${agents(s)}`;
 }
 
 // --- README --------------------------------------------------------------------------------------------------------------
@@ -367,12 +374,12 @@ export function detailsTables(s, runs) {
     }
   }
   lines.push("", "### Every run", "",
-    `All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports. "Defects" are quality defects that the hidden checker found in a delivery. ${ASSERTION}`, "",
+    `All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. ${ASSERTION}`, "",
     "| Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date | Earlier series |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const r of runs) {
     lines.push(`| ${modelName(r.model)} | ${r.task} | ${r.arm === "bridge" ? "with" : "without"} | ${r.run} | ${r.solved ? "yes" : "no"} | ${r.defects} ` +
-      `| ${r.tokens.toLocaleString("en-US")} | ${Math.round(r.seconds)} | ${r.turns} | ${r.toolCalls} | ${r.costUsd.toFixed(2)} | ${r.date} | ${r.reused ? "yes" : ""} |`);
+      `| ${r.tokens.toLocaleString("en-US")} | ${Math.round(r.seconds)} | ${r.turns} | ${r.toolCalls} | ${r.costUsd === null ? "" : r.costUsd.toFixed(2)} | ${r.date} | ${r.reused ? "yes" : ""} |`);
   }
   return lines.join("\n");
 }

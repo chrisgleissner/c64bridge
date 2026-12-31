@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { geometricMean, importRuns, main, median, notBetter, ratioText, summarise } from "../scripts/benchmark-report.mjs";
+import { geometricMean, importRuns, main, median, modelName, notBetter, ratioText, summarise } from "../scripts/benchmark-report.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MODEL = "claude-sonnet-5-6";
@@ -45,6 +45,15 @@ test("the import keeps valid runs and only the published fields", () => {
   assert.ok(!text.includes("/home/") && !text.includes("private words") && !text.includes("results/"), text);
   assert.equal(runs.find((r) => r.task === "raster" && r.arm === "direct" && r.run === 1).reused, true);
   assert.equal(runs.find((r) => r.task === "song").solved, false);
+});
+
+test("a Codex run has a model name of its own and no cost", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bench-report-"));
+  const file = path.join(root, "luna.jsonl");
+  fs.writeFileSync(file, JSON.stringify(row("greeting", "bridge", 1, 200, 20, { model: "gpt-6-luna", cost_usd: null })));
+  const [run] = importRuns([file]);
+  assert.equal(run.costUsd, null);
+  assert.equal(modelName(run.model), "GPT-6 Luna");
 });
 
 test("figures: medians per task and arm, geometric mean over the tasks that have both arms", () => {

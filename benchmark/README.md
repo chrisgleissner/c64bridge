@@ -4,7 +4,7 @@ This folder repeats the measurement of [doc/benchmark](../doc/benchmark/README.m
 
 ## Requirements
 
-- Claude Code (`claude`), logged in. A run gets the access token only.
+- Claude Code (`claude`), logged in, for `--model claude-...`, or Codex CLI (`codex`), logged in with ChatGPT, for `--model gpt-...`. A run gets the access token only.
 - `bwrap` (bubblewrap), `socat`, `Xvfb`, `systemd-run --user`, Python 3 with Pillow, Node.js 24 or later.
 - VICE 3.10 (`x64sc`, `petcat`, `c1541`) and 64tass. The variables `BENCH_X64SC`, `BENCH_PETCAT`, `BENCH_C1541`, `BENCH_64TASS` and `BENCH_VICE_SHARE` name other places than `/usr/local` and `~/.local/bin`.
 - A built C64 Bridge checkout (`npm ci && npm run build`).

@@ -24,7 +24,7 @@ The benchmark is running; no task has results both with and without C64 Bridge y
 
 ## The two sides
 
-The model, the task text, the effort level (high) and the computer are the same. Each run is a fresh headless Claude Code process, and neither side is told that there is another one. <!-- A:TOOL-999b -->
+The model, the task text, the effort level (high) and the computer are the same. Each run is a fresh headless process of the agent, Claude Code for the Claude models and Codex CLI for the GPT models, and neither side is told that there is another one. <!-- A:TOOL-999b -->
 
 - **Without C64 Bridge:** a shell, Python and Node.js, VICE with its text and binary monitor, 64tass, petcat, c1541 and the VICE and 64tass manuals. The agent may write its own scripts. <!-- A:TOOL-999b -->
 - **With C64 Bridge:** all of the above, and the C64 Bridge MCP server. <!-- A:TOOL-999b -->
@@ -43,11 +43,12 @@ A checker that the agent cannot see runs the delivered files in VICE after the r
 ## Limits
 
 - There are few runs per task and side, so a single figure can move a lot when a run is repeated.
-- One harness (Claude Code) and Claude models only. Other agents and models may behave differently.
+- Two agents (Claude Code and Codex CLI) and their models only. Other agents and models may behave differently.
+- Tokens are the sum of input, cached input and output, as each agent reports them. The two agents count and cache differently, so compare the two sides of one model, not two models.
 - Other work ran on the computer at the same time, so times are rough.
 - The author of C64 Bridge wrote the tasks and the checkers.
-- The tasks trainer, find-faults, raster and speed-up were seen during the development of C64 Bridge. picture, song, hardware-config and disk-tool were not used for tuning.
-- Runs without C64 Bridge from the first series were reused; the table marks them.
+- The tasks trainer, find-faults, raster and speed-up were seen during the development of C64 Bridge. After a first run of picture and song, the picture converter was rewritten and sound recording was added for VICE, both for any picture and any program; all runs shown here were made after that. hardware-config and disk-tool were not used for development.
+- Both sides of a pair started at the same moment, so that they met the same load on the computer.
 
 ## Repeat it
 
@@ -68,7 +69,7 @@ Medians. "Factor" is without divided by with, written as what C64 Bridge needed.
 
 ### Every run
 
-All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports. "Defects" are quality defects that the hidden checker found in a delivery. <!-- A:TOOL-999 -->
+All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. <!-- A:TOOL-999 -->
 
 | Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date | Earlier series |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
