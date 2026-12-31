@@ -26,6 +26,7 @@ export const BUDGETS = Object.freeze({
 export const FORBIDDEN_PATTERNS = Object.freeze([
   /^src\//,
   /^test\//,
+  /^benchmark\//,
   /^doc\/img\//,
   /^examples\/(?!README\.md$|starfall\/)/, // repository examples except the shipped reference game; data/sound/examples is a different folder and ships
   /^node_modules\//, // dependencies are installed from their own packages, never shipped inside this one

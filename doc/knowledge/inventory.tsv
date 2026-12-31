@@ -32,6 +32,16 @@ CLAUDE.md	agent-instructions	no	audited
 CONTRIBUTING.md	contributor-doc	no	audited	
 README.md	user-doc	packaged	audited	AUTO-GENERATED regions come from src/tools registry and are checked at their source
 SECURITY.md	user-doc	no	audited	
+benchmark/README.md	contributor-doc	no	rules	process text; no device facts
+benchmark/tasks/arcade/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/collection/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/find-faults/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/greeting/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/hardware-config/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/picture/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/raster/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/song/task.md	other	no	rules	benchmark task text, an order to an agent
+benchmark/tasks/trainer/task.md	other	no	rules	benchmark task text, an order to an agent
 data/README.md	knowledge	packaged	audited	
 data/api/basic-api-spec.md	knowledge	resource	audited	
 data/api/kernal-api-spec.md	knowledge	resource	audited	

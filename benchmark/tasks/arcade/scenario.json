@@ -1,0 +1,12 @@
+{"program": "game.prg", "source": ["game.asm"], "sections": [
+ {"name": "first game", "video": "pal", "steps": [
+  ["wait", 150], ["shot", "title"], ["wait", 200], ["shot", "title"], ["joy", "FIRE", 6], ["wait", 60], ["shot", "after fire"],
+  ["wait", 60], ["response", ["LEFT", "RIGHT", "UP", "DOWN", "FIRE"]], ["steady", 100, "LEFT", "game"], ["steady", 100, "RIGHT", "game"],
+  ["strip", "game, joystick right", 8, 2, "RIGHT"],
+  ["play", 1500, 7, 11, ["LEFT", "RIGHT", "UP", "DOWN", "FIRE", "LEFT+FIRE", "RIGHT+FIRE", ""]], ["sound", 800, "game without input"],
+  ["idle", 2600, 4, "no input"], ["joy", "FIRE", 6], ["wait", 250], ["shot", "fire pressed"], ["joy", "FIRE", 6], ["wait", 120], ["shot", "fire pressed again"],
+  ["play", 700, 3, 12, ["LEFT", "RIGHT", "UP", "DOWN", "FIRE", "LEFT+FIRE", "RIGHT+FIRE", ""]]]},
+ {"name": "same on NTSC", "video": "ntsc", "steps": [
+  ["wait", 350], ["shot", "title"], ["joy", "FIRE", 6], ["wait", 120], ["steady", 100, "RIGHT", "game"],
+  ["play", 900, 3, 11, ["LEFT", "RIGHT", "UP", "DOWN", "FIRE", ""]], ["sound", 500, "game without input"]]}
+]}
