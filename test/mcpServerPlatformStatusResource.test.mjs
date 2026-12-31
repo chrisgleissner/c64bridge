@@ -112,7 +112,7 @@ knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first 
   assert.match(jobs[2], /^- Own test, or a routine/);
   assert.match(jobs[3], /^- On hardware, .* c64_program upload_run_asm, upload_run_basic\.$/);
   assert.match(lines[5], /^- Music: .*c64_sidsource .*run_and_check with `frames`/);
-  assert.match(lines[6], /^- A picture: c64_graphics render_bitmap,/);
+  assert.match(lines[6], /^- A picture: c64_graphics render_bitmap .*hires FLI/);
   const operations = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool)]));
   const named = [["c64_graphics", ["render_bitmap"]], ["c64_program", ["run_and_check", "upload_run_asm", "upload_run_basic"]], ["c64_debug", ["diagnose", "trace"]], ["c64_test", ["unit", "run_scenario"]], ["c64_system", ["start_task"]], ["c64_memory", ["wait_until"]]];
   for (const [tool, ops] of named) for (const op of ops) assert.ok(operations.get(tool).some((operation) => operation.op === op), `${tool} ${op}`);

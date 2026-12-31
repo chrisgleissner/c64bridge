@@ -143,20 +143,20 @@ const FIRST_CALLS = [
   ownTestLine(programOperations),
   "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
   "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
-  "- A picture: c64_graphics render_bitmap, any image to a runnable .prg.",
+  "- A picture: c64_graphics render_bitmap converts any image in seconds, up to hires FLI, to a .prg; try it before writing one.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
   "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>.",
-  "Switch: c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}.",
+  "Switch: c64_select_backend {op:\"select\", backend}.",
   "For a fact that you lack: c64_rag {op:\"docs\", q} finds one passage; c64://...#name reads one section.",
   "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, sid-music, ...).",
-  "Addresses: $HHHH, decimal, or a label from upload_run_asm or a symbolsFile until the next start; bare hex (0400) is rejected.",
+  "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start.",
   "Host files: only the working directory, ~/.c64bridge or the temp directory (or C64BRIDGE_ALLOWED_DIRS).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads one from here.",
-  "Background: c64_system start_task. Wait for a value: c64_memory wait_until.",
+  "Background: c64_system start_task. Wait: c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {

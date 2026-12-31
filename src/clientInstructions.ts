@@ -6,7 +6,7 @@ import type { Server } from "@modelcontextprotocol/server";
  * the full text hide the tools behind them. Its list of servers shows the first line only.
  */
 const REPEATED_INSTRUCTIONS = "Commodore 64: VICE, Ultimate hardware. Check a program or its music: c64_program run_and_check; own test: run_js; "
-  + "fault: c64_debug diagnose; image to .prg: c64_graphics render_bitmap. Arguments: c64://help/<tool>#<op>.";
+  + "fault: c64_debug diagnose; image to FLI .prg: c64_graphics render_bitmap. Arguments: c64://help/<tool>#<op>.";
 
 /** The instructions for the client that has introduced itself. */
 export function instructionsFor(clientName: string | undefined, full: string, backend: string): string {
