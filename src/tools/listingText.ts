@@ -169,9 +169,9 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "GIF, up to 30 s.",
-      capture_frame: "Screenshot with format png, else only frame data.",
+      capture_frame: "Screenshot: png or outputPath.",
       render_petscii_art: "From a prompt, text or bitmap.",
-      render_bitmap: "Show an image; format hires or multicolor.",
+      render_bitmap: "Any picture, best colours per cell; runnable .prg.",
       convert_sprites: "Image to sprite data; mode hires or multicolor.",
       convert_font: "Image to charset, tiles and map, or Upic picture.",
       import: "SpritePad, CharPad, Tiled, Petmate, Koala ... to data.",

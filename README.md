@@ -651,7 +651,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze_motion` | Task-capable. Rows that change, flicker, stand still or scroll; judder, stalls, tearing, sprite visibility. | `sequenceDir` | `sprites`, `scroll`, `region`, `detail` | ✅ | ✅ | ✅ |
-| `capture_frame` | Capture frames: one with the screenshot call of the firmware, else from a running stream or one it starts (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"`, `interface` | ✅ |  | ✅ |
+| `capture_frame` | Capture frames: one with the screenshot call of the firmware, else from a running stream or one it starts (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"`, `outputPath`, `overwrite`, `interface` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area`, `interface` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
@@ -662,7 +662,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
 | `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
 | `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite`, `interface` | ✅ |  |  |
-| `render_bitmap` | Convert an image to VIC-II bitmap, write it to RAM and display it. | `imagePath`, `format` | `bitmapAddress=8192`, `screenAddress=1024`, `borderColor=0`, `backgroundColor=0`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `overwrite` | ✅ | ✅ | ✅ |
+| `render_bitmap` | Convert any picture to a VIC-II bitmap with the best colours per cell, show it; .prg output is a runnable viewer. | `imagePath` | `format="auto"`, `bitmapAddress=8192`, `screenAddress=1024`, `borderColor`, `backgroundColor`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `palette`, `overwrite` | ✅ | ✅ | ✅ |
 | `render_petscii_art` | Create PETSCII art from a prompt, text or bitmap, optionally displaying it. | — | `prompt`, `text`, `maxWidth`, `maxHeight`, `borderColor`, `backgroundColor`, `foregroundColor`, `dryRun=false`, `bitmap` | ✅ | ✅ | ✅ |
 | `render_petscii_text` | Display PETSCII text with optional border and background colours. | `text` | `borderColor`, `backgroundColor` | ✅ | ✅ | ✅ |
 | `render_sprite` | Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). | `sprite` | `index=0`, `x=100`, `y=100`, `color=1`, `multicolour=false`, `dataAddress` | ✅ | ✅ | ✅ |

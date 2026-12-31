@@ -97,7 +97,7 @@ async function wrongPixels(call, pixel) {
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("real VICE: a bitmap rendered at the READY prompt equals its source in every capture, and the cursor returns with text mode", { skip: !realVice }, async () => {
+test("[A:TOOL-999f] real VICE: a bitmap rendered at the READY prompt equals its source in every capture, and the cursor returns with text mode", { skip: !realVice }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-on-screen-"));
   // Two (hires) and four (multicolor, background 5) colours in every 8x8 cell.
   const cell = (x, y) => (x >> 3) * 3 + (y >> 3) * 7;
@@ -110,9 +110,14 @@ test("real VICE: a bitmap rendered at the READY prompt equals its source in ever
     for (const [format, pixel] of [["hires", hires], ["multicolor", multicolor]]) {
       const shown = await call("c64_graphics", { op: "render_bitmap", imagePath: path.join(dir, `${format}.png`), format, backgroundColor: 5 });
       assert.equal(shown.clashes.length, 0);
+      assert.equal(shown.screenMatches, true);
       const wrong = [];
       for (let i = 0; i < 6; i += 1) { await pause(130); wrong.push(await wrongPixels(call, pixel)); }
       assert.deepEqual(wrong, [0, 0, 0, 0, 0, 0], `${format}: wrong pixels per capture`);
+      const screen = await call("c64_graphics", { op: "capture_frame", area: "screen", includePixels: true });
+      assert.deepEqual([screen.frames[0].width, screen.frames[0].height], [320, 200]);
+      const seen = Buffer.from(screen.frames[0].pixels.data, "base64");
+      assert.equal(seen.filter((color, p) => color !== pixel(p % 320, Math.floor(p / 320))).length, 0, `${format}: area screen`);
     }
     // Back in text mode the blink switch is 0 again while the editor waits, so the cursor blinks.
     await call("c64_memory", { op: "write", address: "$D011", bytes: "1b" });

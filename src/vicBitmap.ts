@@ -1,13 +1,29 @@
 import { rangeOverlapsIo } from "./ioRange.js";
 import { readHostFile } from "./hostPaths.js";
 import { ToolValidationError } from "./tools/errors.js";
-import { quantizeDithered, type DitherMode } from "./assets/dither.js";
-import { translateSourceColors } from "./assets/palettes.js";
+import {
+  convertCells,
+  perceptualError,
+  targetPicture,
+  VICE_DEFAULT_PALETTE,
+  type DitherMode,
+  type Rgb,
+  type TargetPicture,
+} from "./vicConvert.js";
+import { KNOWN_PALETTES, translateSourceColors } from "./assets/palettes.js";
 import type { ClashEntry } from "./assets/clash.js";
 import type { ResizeStrategy } from "jimp";
 
 
 export type VicBitmapMode = "hires" | "multicolor";
+
+/** The screen for which the colours are chosen: the default colours of x64sc, or those of the Ultimate 64. */
+export type VicScreenPalette = "vice" | "ultimate64";
+
+const SCREEN_PALETTES: Readonly<Record<VicScreenPalette, readonly Rgb[]>> = {
+  vice: VICE_DEFAULT_PALETTE,
+  ultimate64: KNOWN_PALETTES.ultimate64!,
+};
 
 export interface RgbaImageData {
   readonly width: number;
@@ -17,7 +33,9 @@ export interface RgbaImageData {
 
 export interface BitmapImportOptions {
   readonly imagePath: string;
-  readonly mode: VicBitmapMode;
+  /** Without it, both modes are converted and the one with the smaller error is taken. */
+  readonly mode?: VicBitmapMode;
+  readonly palette?: VicScreenPalette;
   readonly preserveAspect?: boolean;
   readonly backgroundColor?: number;
   readonly borderColor?: number;
@@ -42,6 +60,8 @@ export interface PreparedVicBitmap {
   /** Known palette whose colours were translated by index; absent when the source uses VIC_PALETTE or no known palette. */
   readonly sourcePalette?: string;
   readonly warnings?: readonly string[];
+  /** Mean perceptual error against the source (see perceptualError); set by importImageAsVicBitmap. */
+  readonly meanError?: number;
 }
 
 export interface VicBitmapMemoryLayout {
@@ -161,40 +181,47 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
   const sourceWidth = image.bitmap.width;
   const sourceHeight = image.bitmap.height;
-  const logicalWidth = options.mode === "multicolor" ? 160 : 320;
-  const logicalHeight = 200;
-  const backgroundColor = normaliseColorIndex(options.backgroundColor ?? 0);
-  const borderColor = normaliseColorIndex(options.borderColor ?? backgroundColor);
-  const rgba = await renderImageToLogicalCanvas(image, {
-    width: logicalWidth,
-    height: logicalHeight,
+  const given = options.backgroundColor === undefined ? undefined : normaliseColorIndex(options.backgroundColor);
+  // The colour of transparent pixels and of the bars which preserveAspect leaves.
+  const fill = given ?? 0;
+  const borderColor = normaliseColorIndex(options.borderColor ?? fill);
+  const palette = SCREEN_PALETTES[options.palette ?? "vice"];
+  // Pixel art is not dithered; a picture with many colours is.
+  const dither = options.dither ?? (hasFewColors(image.bitmap.data) ? "none" : "diffusion");
+  const canvas = async (width: number): Promise<RgbaImageData> => renderImageToLogicalCanvas(image, {
+    width,
+    height: 200,
     preserveAspect: options.preserveAspect !== false,
-    backgroundColor,
+    backgroundColor: fill,
     // A multicolour pixel is two hires pixels wide, so the 160x200 canvas shows as 320x200.
-    pixelWidthRatio: options.mode === "multicolor" ? 2 : 1,
+    pixelWidthRatio: width === 160 ? 2 : 1,
   });
+  const square = await canvas(320);
+  const reference = targetPicture(320, 200, square.data, palette, VIC_PALETTE, fill);
 
-  const prepared = convertRgbaToVicBitmap(rgba, {
-    mode: options.mode,
-    backgroundColor,
-    borderColor,
-    dither: options.dither,
-  });
-
-  const warnings = [...colors.warnings];
-  const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, backgroundColor);
-  if (hiddenPixels > 0) {
-    warnings.push(`Transparent pixels became backgroundColor ${backgroundColor}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
+  const modes: readonly VicBitmapMode[] = options.mode ? [options.mode] : ["hires", "multicolor"];
+  let best: { prepared: PreparedVicBitmap; rgba: RgbaImageData; meanError: number } | undefined;
+  for (const mode of modes) {
+    const rgba = mode === "hires" ? square : await canvas(160);
+    const prepared = convertRgbaToVicBitmap(rgba, { mode, backgroundColor: given, fillColor: fill, borderColor, dither, palette });
+    const meanError = perceptualError(reference, displayedPixels(prepared), palette);
+    if (!best || meanError < best.meanError - 1e-9) best = { prepared, rgba, meanError };
   }
-  if (options.mode === "multicolor" && options.preserveAspect !== false && sourceWidth === 160 && sourceHeight === 200) {
+  const { prepared, rgba, meanError } = best!;
+
+  const warnings = [...colors.warnings.map((warning) => warning.replace(/ became the nearest colour index: .*$/, " were matched cell by cell. Draw with the exact RGB values to choose the index."))];
+  const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, fill);
+  if (hiddenPixels > 0) {
+    warnings.push(`Transparent pixels became backgroundColor ${fill}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
+  }
+  if (prepared.mode === "multicolor" && options.preserveAspect !== false && sourceWidth === 160 && sourceHeight === 200) {
     warnings.push("The 160x200 picture was treated as square pixels and scaled to half the width of the screen. Pass preserveAspect: false if its pixels are multicolor pixels.");
   }
-  if (options.mode === "multicolor" && (options.dither ?? "none") === "none" && prepared.clashes!.length > 0) {
-    const better = VIC_PALETTE
-      .map((_, color) => ({ color, cells: convertRgbaToVicBitmap(rgba, { mode: options.mode, backgroundColor: color }).clashes!.length }))
-      .reduce((best, entry) => (entry.cells < best.cells ? entry : best));
-    if (better.cells < prepared.clashes!.length) {
-      warnings.push(`With backgroundColor ${better.color} ${better.cells} cell(s) of this picture clash instead of ${prepared.clashes!.length}.`);
+  const clashCells = prepared.clashes!.length;
+  if (prepared.mode === "multicolor" && given !== undefined && dither === "none" && clashCells > 0) {
+    const free = convertRgbaToVicBitmap(rgba, { mode: "multicolor", fillColor: fill, dither, palette });
+    if (free.clashes!.length < clashCells) {
+      warnings.push(`With backgroundColor ${free.backgroundColor} ${free.clashes!.length} cell(s) of this picture clash instead of ${clashCells}.`);
     }
   }
 
@@ -202,18 +229,39 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     ...prepared,
     sourceWidth,
     sourceHeight,
+    meanError: Math.round(meanError * 100) / 100,
     ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
     warnings,
   };
+}
+
+/** One colour index per pixel of the 320x200 screen that the converted data shows. */
+export function displayedPixels(picture: PreparedVicBitmap): Uint8Array {
+  const out = new Uint8Array(320 * 200);
+  for (let p = 0; p < out.length; p += 1) {
+    const x = p % 320, y = Math.floor(p / 320);
+    const cell = Math.floor(y / 8) * 40 + (x >> 3);
+    const byte = picture.bitmapData[cell * 8 + (y & 7)]!;
+    const screen = picture.screenRam[cell]!;
+    if (picture.mode === "hires") {
+      out[p] = (byte >> (7 - (x & 7))) & 1 ? screen >> 4 : screen & 0x0f;
+    } else {
+      out[p] = [picture.backgroundColor, screen >> 4, screen & 0x0f, picture.colorRam[cell]! & 0x0f][(byte >> (6 - (x & 6))) & 3]!;
+    }
+  }
+  return out;
 }
 
 export function convertRgbaToVicBitmap(
   image: RgbaImageData,
   options: {
     readonly mode: VicBitmapMode;
+    /** Multicolor background; without it the best one is chosen. Also the colour of transparent pixels, else fillColor. */
     readonly backgroundColor?: number;
+    readonly fillColor?: number;
     readonly borderColor?: number;
     readonly dither?: DitherMode;
+    readonly palette?: readonly Rgb[];
   },
 ): PreparedVicBitmap {
   if (image.width <= 0 || image.height <= 0) {
@@ -222,16 +270,19 @@ export function convertRgbaToVicBitmap(
   if (image.data.length !== image.width * image.height * 4) {
     throw new Error("RGBA image buffer length must equal width * height * 4");
   }
+  const multicolor = options.mode === "multicolor";
+  if (image.width !== (multicolor ? 160 : 320) || image.height !== 200) {
+    throw new Error(multicolor ? "Multicolor bitmap conversion requires a 160x200 logical image" : "Hi-res bitmap conversion requires a 320x200 logical image");
+  }
 
-  const backgroundColor = normaliseColorIndex(options.backgroundColor ?? 0);
-  const borderColor = normaliseColorIndex(options.borderColor ?? backgroundColor);
-  const quantized = options.dither && options.dither !== "none"
-    ? quantizeDithered(image.width, image.height, image.data, VIC_PALETTE, options.dither, backgroundColor)
-    : quantizeRgbaImage(image, backgroundColor);
-
-  return options.mode === "multicolor"
-    ? convertMulticolorBitmap(quantized, backgroundColor, borderColor)
-    : convertHiresBitmap(quantized, backgroundColor, borderColor);
+  const fill = normaliseColorIndex(options.fillColor ?? options.backgroundColor ?? 0);
+  const given = options.backgroundColor === undefined ? undefined : normaliseColorIndex(options.backgroundColor);
+  const palette = options.palette ?? VIC_PALETTE;
+  const picture = targetPicture(image.width, image.height, image.data, palette, VIC_PALETTE, fill);
+  const converted = convertCells(picture, palette, options.dither ?? "none", given);
+  // In hires mode no pixel shows $D021, so the reported colour is that of the bars.
+  const backgroundColor = multicolor ? converted.background : fill;
+  return packBitmap(picture, palette, converted.pixels, options.mode, backgroundColor, normaliseColorIndex(options.borderColor ?? fill));
 }
 
 export function resolveVicBitmapMemoryLayout(
@@ -386,58 +437,48 @@ function opaquePixelsLikeTransparent(rgba: Uint8Array | Buffer, transparentColor
   return same;
 }
 
-function quantizeRgbaImage(image: RgbaImageData, transparentColor: number): Uint8Array {
-  const quantized = new Uint8Array(image.width * image.height);
-  for (let index = 0; index < quantized.length; index += 1) {
-    const offset = index * 4;
-    const r = image.data[offset] ?? 0;
-    const g = image.data[offset + 1] ?? 0;
-    const b = image.data[offset + 2] ?? 0;
-    const a = image.data[offset + 3] ?? 0xFF;
-    quantized[index] = a < 64 ? transparentColor : nearestPaletteIndex(r, g, b);
-  }
-  return quantized;
-}
-
-function convertHiresBitmap(
-  quantized: Uint8Array,
+/** Writes the colour indices of the cells as bitmap, screen RAM and colour RAM, and lists the cells that lost colours. */
+function packBitmap(
+  picture: TargetPicture,
+  palette: readonly Rgb[],
+  pixels: Uint8Array,
+  mode: VicBitmapMode,
   backgroundColor: number,
   borderColor: number,
 ): PreparedVicBitmap {
-  if (quantized.length !== 320 * 200) {
-    throw new Error("Hi-res bitmap conversion requires a 320x200 logical image");
-  }
+  const multicolor = mode === "multicolor";
+  const width = picture.width;
+  const cellWidth = width / 40;
+  const wanted = nearestColors(picture, palette);
   const bitmapData = new Uint8Array(BITMAP_BYTE_LENGTH);
   const screenRam = new Uint8Array(SCREEN_RAM_BYTE_LENGTH);
   const colorRam = new Uint8Array(COLOR_RAM_BYTE_LENGTH);
   const clashes: ClashEntry[] = [];
-
-  for (let cellY = 0; cellY < 25; cellY += 1) {
-    for (let cellX = 0; cellX < 40; cellX += 1) {
-      const cellIndex = (cellY * 40) + cellX;
-      const [background, foreground] = pickDominantColors(quantized, 320, cellX * 8, cellY * 8, 8, 8, 2);
-      recordClash(clashes, quantized, 320, cellX * 8, cellY * 8, 8, 8, 1, cellIndex, [background, foreground]);
-      screenRam[cellIndex] = ((foreground & 0x0F) << 4) | (background & 0x0F);
-      colorRam[cellIndex] = backgroundColor & 0x0F;
-
-      for (let row = 0; row < 8; row += 1) {
-        let byte = 0;
-        for (let col = 0; col < 8; col += 1) {
-          const pixelIndex = ((cellY * 8 + row) * 320) + (cellX * 8 + col);
-          const pixelColor = quantized[pixelIndex] ?? background;
-          const bit = chooseNearestCandidate(pixelColor, [background, foreground]) === foreground ? 1 : 0;
-          byte = (byte << 1) | bit;
-        }
-        bitmapData[(cellIndex * 8) + row] = byte;
+  for (let cell = 0; cell < 1000; cell += 1) {
+    const startX = (cell % 40) * cellWidth;
+    const startY = Math.floor(cell / 40) * 8;
+    const used = colorsByCount(pixels, width, startX, startY, cellWidth);
+    // The colours in the order of their use; a slot that the cell does not need repeats a colour that it has.
+    const slots = multicolor ? used.filter((color) => color !== backgroundColor) : used;
+    while (slots.length < (multicolor ? 3 : 2)) slots.push(multicolor ? backgroundColor : slots[0]!);
+    const colors = multicolor ? [backgroundColor, ...slots] : slots;
+    screenRam[cell] = multicolor ? (colors[1]! << 4) | colors[2]! : (colors[1]! << 4) | colors[0]!;
+    colorRam[cell] = multicolor ? colors[3]! : backgroundColor;
+    recordClash(clashes, wanted, width, startX, startY, cellWidth, 8, multicolor ? 2 : 1, cell, colors);
+    for (let row = 0; row < 8; row += 1) {
+      let byte = 0;
+      for (let col = 0; col < cellWidth; col += 1) {
+        const code = colors.indexOf(pixels[(startY + row) * width + startX + col]!);
+        byte = (byte << (8 / cellWidth)) | code;
       }
+      bitmapData[cell * 8 + row] = byte;
     }
   }
-
   return {
-    mode: "hires",
-    sourceWidth: 320,
+    mode,
+    sourceWidth: width,
     sourceHeight: 200,
-    logicalWidth: 320,
+    logicalWidth: width,
     logicalHeight: 200,
     displayWidth: 320,
     displayHeight: 200,
@@ -450,62 +491,32 @@ function convertHiresBitmap(
   };
 }
 
-function convertMulticolorBitmap(
-  quantized: Uint8Array,
-  backgroundColor: number,
-  borderColor: number,
-): PreparedVicBitmap {
-  if (quantized.length !== 160 * 200) {
-    throw new Error("Multicolor bitmap conversion requires a 160x200 logical image");
-  }
-  const bitmapData = new Uint8Array(BITMAP_BYTE_LENGTH);
-  const screenRam = new Uint8Array(SCREEN_RAM_BYTE_LENGTH);
-  const colorRam = new Uint8Array(COLOR_RAM_BYTE_LENGTH);
-  const clashes: ClashEntry[] = [];
-
-  for (let cellY = 0; cellY < 25; cellY += 1) {
-    for (let cellX = 0; cellX < 40; cellX += 1) {
-      const cellIndex = (cellY * 40) + cellX;
-      const selected = fillMissingColors(
-        pickDominantColors(quantized, 160, cellX * 4, cellY * 8, 4, 8, 3, backgroundColor),
-        backgroundColor,
-      );
-      const color01 = selected[0];
-      const color10 = selected[1];
-      const color11 = selected[2];
-      recordClash(clashes, quantized, 160, cellX * 4, cellY * 8, 4, 8, 2, cellIndex, [backgroundColor, color01, color10, color11]);
-      screenRam[cellIndex] = ((color01 & 0x0F) << 4) | (color10 & 0x0F);
-      colorRam[cellIndex] = color11 & 0x0F;
-
-      for (let row = 0; row < 8; row += 1) {
-        let byte = 0;
-        for (let col = 0; col < 4; col += 1) {
-          const pixelIndex = ((cellY * 8 + row) * 160) + (cellX * 4 + col);
-          const pixelColor = quantized[pixelIndex] ?? backgroundColor;
-          const nearest = chooseNearestCandidate(pixelColor, [backgroundColor, color01, color10, color11]);
-          const code = nearest === color01 ? 0x01 : nearest === color10 ? 0x02 : nearest === color11 ? 0x03 : 0x00;
-          byte = (byte << 2) | code;
-        }
-        bitmapData[(cellIndex * 8) + row] = byte;
-      }
+/** The palette colour nearest to each pixel, which a picture without colour limits would show. */
+function nearestColors(picture: TargetPicture, palette: readonly Rgb[]): Uint8Array {
+  const flat = new Uint8Array(16 * 4);
+  palette.forEach(([r, g, b], i) => flat.set([r, g, b, 255], i * 4));
+  const colors = targetPicture(16, 1, flat, palette, [], 0).lab;
+  return Uint8Array.from(picture.exact, (exact, p) => {
+    if (exact >= 0) return exact;
+    let best = 0;
+    let least = Infinity;
+    for (let c = 0; c < 16; c += 1) {
+      const distance = (picture.lab[p * 3]! - colors[c * 3]!) ** 2 + (picture.lab[p * 3 + 1]! - colors[c * 3 + 1]!) ** 2
+        + (picture.lab[p * 3 + 2]! - colors[c * 3 + 2]!) ** 2;
+      if (distance < least) { least = distance; best = c; }
     }
-  }
+    return best;
+  });
+}
 
-  return {
-    mode: "multicolor",
-    sourceWidth: 160,
-    sourceHeight: 200,
-    logicalWidth: 160,
-    logicalHeight: 200,
-    displayWidth: 320,
-    displayHeight: 200,
-    backgroundColor,
-    borderColor,
-    bitmapData,
-    screenRam,
-    colorRam,
-    clashes,
-  };
+function colorsByCount(pixels: Uint8Array, stride: number, startX: number, startY: number, width: number): number[] {
+  const counts = new Uint32Array(16);
+  for (let y = 0; y < 8; y += 1) {
+    for (let x = 0; x < width; x += 1) counts[pixels[(startY + y) * stride + startX + x]!] += 1;
+  }
+  return Array.from({ length: 16 }, (_, color) => color)
+    .filter((color) => counts[color]! > 0)
+    .sort((left, right) => counts[right]! - counts[left]! || left - right);
 }
 
 /** Adds a clash entry when the cell holds a colour outside `allowed`. x scale converts logical to display pixels. */
@@ -541,62 +552,6 @@ function recordClash(
   });
 }
 
-function pickDominantColors(
-  quantized: Uint8Array,
-  stride: number,
-  startX: number,
-  startY: number,
-  width: number,
-  height: number,
-  count: number,
-  excludedColor?: number,
-): number[] {
-  const counts = new Uint32Array(16);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const color = quantized[((startY + y) * stride) + startX + x] ?? 0;
-      if (color === excludedColor) {
-        continue;
-      }
-      counts[color] += 1;
-    }
-  }
-
-  const ranked = Array.from({ length: 16 }, (_, color) => color)
-    .filter((color) => counts[color] > 0)
-    .sort((left, right) => {
-      const countDiff = counts[right] - counts[left];
-      return countDiff !== 0 ? countDiff : left - right;
-    });
-
-  if (excludedColor === undefined && ranked.length === 1) {
-    ranked.push(ranked[0]);
-  }
-
-  return ranked.slice(0, count);
-}
-
-function fillMissingColors(colors: number[], fallback: number): [number, number, number] {
-  const values = [...colors];
-  while (values.length < 3) {
-    values.push(fallback);
-  }
-  return [values[0] ?? fallback, values[1] ?? fallback, values[2] ?? fallback];
-}
-
-function chooseNearestCandidate(color: number, candidates: readonly number[]): number {
-  let best = candidates[0] ?? 0;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (const candidate of candidates) {
-    const distance = paletteDistance(color, candidate);
-    if (distance < bestDistance) {
-      best = candidate;
-      bestDistance = distance;
-    }
-  }
-  return best;
-}
-
 function nearestPaletteIndex(red: number, green: number, blue: number): number {
   let bestIndex = 0;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -609,12 +564,6 @@ function nearestPaletteIndex(red: number, green: number, blue: number): number {
     }
   }
   return bestIndex;
-}
-
-function paletteDistance(left: number, right: number): number {
-  const [leftRed, leftGreen, leftBlue] = VIC_PALETTE[left] ?? VIC_PALETTE[0];
-  const [rightRed, rightGreen, rightBlue] = VIC_PALETTE[right] ?? VIC_PALETTE[0];
-  return squaredDistance(leftRed, leftGreen, leftBlue, rightRed, rightGreen, rightBlue);
 }
 
 function squaredDistance(

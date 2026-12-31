@@ -1,0 +1,158 @@
+// The picture converter of render_bitmap: how close its pictures are to their sources, and what the tool answers.
+// The viewer programs run on a real x64sc in viewerPrgVice.test.mjs.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Jimp } from "jimp";
+import { buildViewerPrg } from "../src/assets/viewerPrg.js";
+import { graphicsModuleGroup } from "../src/tools/registry/graphics.js";
+import { displayedPixels, importImageAsVicBitmap, VIC_PALETTE } from "../src/vicBitmap.js";
+import { convertCells, targetPicture, VICE_DEFAULT_PALETTE } from "../src/vicConvert.js";
+import { SYNTHETIC, writeSynthetic } from "./helpers/syntheticPictures.mjs";
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-vicconvert-"));
+async function synthetic(name) {
+  const file = path.join(tmp(), `${name}.png`);
+  await writeSynthetic(name, file);
+  return file;
+}
+
+// `before` is the mean error of the converter that mapped every pixel to the nearest RGB colour and kept the most
+// frequent colours of a cell (commit d43de3ad, the better of its two modes), measured with perceptualError against
+// the x64sc palette. `limit` is what this converter must stay under.
+const ERRORS = {
+  gradient: { before: 11.54, limit: 5.0 },
+  photo: { before: 11.29, limit: 4.0 },
+  flat: { before: 10.43, limit: 9.9 },
+  transparent: { before: 4.75, limit: 1.8 },
+  tiny: { before: 12.5, limit: 5.5 },
+  huge: { before: 11.33, limit: 4.0 },
+};
+
+for (const [name, { before, limit }] of Object.entries(ERRORS)) {
+  test(`[A:TOOL-999d] the ${name} picture is converted with a mean error below ${limit}, before ${before}`, async () => {
+    assert.ok(name in SYNTHETIC && limit < before);
+    const prepared = await importImageAsVicBitmap({ imagePath: await synthetic(name) });
+    assert.ok(prepared.meanError < limit, `mean error ${prepared.meanError}`);
+  });
+}
+
+test("without a mode the one with the smaller error is taken", async () => {
+  const imagePath = await synthetic("flat");
+  const [auto, hires, multicolor] = await Promise.all([undefined, "hires", "multicolor"].map((mode) => importImageAsVicBitmap({ imagePath, mode })));
+  assert.equal(auto.meanError, Math.min(hires.meanError, multicolor.meanError));
+  assert.equal(auto.mode, auto.meanError === hires.meanError ? "hires" : "multicolor");
+});
+
+test("a cell takes the colours with the smallest error, not the most frequent ones", () => {
+  // One cell: most pixels are two nearly equal greys, a few are white. Keeping the two greys by count loses the white.
+  const rgba = new Uint8Array(320 * 200 * 4);
+  for (let p = 0; p < 320 * 200; p += 1) rgba.set([0, 0, 0, 255], p * 4);
+  for (let y = 0; y < 8; y += 1) {
+    for (let x = 0; x < 8; x += 1) rgba.set(x < 3 ? [...VICE_DEFAULT_PALETTE[11], 255] : x < 6 ? [...VICE_DEFAULT_PALETTE[12], 255] : [255, 255, 255, 255], (y * 320 + x) * 4);
+  }
+  const picture = targetPicture(320, 200, rgba, VICE_DEFAULT_PALETTE, VIC_PALETTE, 0);
+  const { pixels } = convertCells(picture, VICE_DEFAULT_PALETTE, "none");
+  assert.equal(pixels[7], 1, "the white pixels stay white");
+});
+
+test("an exact picture of at most 16 colours has no error, and a given background colour is used", async () => {
+  const file = path.join(tmp(), "exact.png");
+  const image = new Jimp({ width: 320, height: 200, color: 0x000000ff });
+  for (let p = 0; p < 320 * 200; p += 1) image.bitmap.data.set([...VIC_PALETTE[((p % 320) >> 3) % 16], 255], p * 4);
+  await image.write(file);
+  const free = await importImageAsVicBitmap({ imagePath: file });
+  assert.equal(free.meanError, 0);
+  assert.deepEqual([...displayedPixels(free).subarray(0, 320)], Array.from({ length: 320 }, (_, x) => (x >> 3) % 16));
+  const given = await importImageAsVicBitmap({ imagePath: file, mode: "multicolor", backgroundColor: 9 });
+  assert.equal(given.backgroundColor, 9);
+});
+
+test("1x1 pictures and pictures without an opaque pixel are converted", async () => {
+  const dir = tmp();
+  await new Jimp({ width: 1, height: 1, color: 0xffffffff }).write(path.join(dir, "one.png"));
+  const one = await importImageAsVicBitmap({ imagePath: path.join(dir, "one.png") });
+  assert.equal(displayedPixels(one)[100 * 320 + 160], 1);
+  assert.equal(displayedPixels(one)[0], 0, "the bars are black");
+  await new Jimp({ width: 40, height: 30, color: 0x12345600 }).write(path.join(dir, "none.png"));
+  const none = await importImageAsVicBitmap({ imagePath: path.join(dir, "none.png"), backgroundColor: 6 });
+  assert.equal(none.meanError, 0);
+  assert.ok(displayedPixels(none).every((color) => color === 6));
+});
+
+test("[A:TOOL-999c] the colours are matched against the palette of the named screen", async () => {
+  const imagePath = await synthetic("photo");
+  const vice = await importImageAsVicBitmap({ imagePath, mode: "hires" });
+  const ultimate = await importImageAsVicBitmap({ imagePath, mode: "hires", palette: "ultimate64" });
+  assert.notDeepEqual([...vice.bitmapData], [...ultimate.bitmapData]);
+});
+
+test("the viewer program loads below $D000 and holds screen, colours and bitmap", async () => {
+  const picture = await importImageAsVicBitmap({ imagePath: await synthetic("gradient"), mode: "multicolor" });
+  const prg = buildViewerPrg(picture);
+  assert.deepEqual([...prg.subarray(0, 2)], [0x01, 0x08]);
+  const at = (address, length) => [...prg.subarray(2 + address - 0x0801, 2 + address - 0x0801 + length)];
+  assert.deepEqual(at(0x0801, 12), [0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00]);
+  assert.deepEqual(at(0x0c00, 1000), [...picture.screenRam]);
+  assert.deepEqual(at(0x1000, 1000), [...picture.colorRam]);
+  assert.deepEqual(at(0x2000, 8000), [...picture.bitmapData]);
+  assert.equal(0x0801 + prg.length - 2, 0x3f40);
+});
+
+const logger = { debug() {}, info() {}, warn() {}, error() {} };
+const noBackend = new Proxy({}, { get() { throw new Error("backend must not be used"); } });
+async function render(args, { client = noBackend, platform = "vice" } = {}) {
+  const result = await graphicsModuleGroup.invoke("c64_graphics", { op: "render_bitmap", ...args }, { client, logger, platform: { id: platform, features: [], limitedFeatures: [] } });
+  return { result, text: result.content[0].text, data: result.isError ? undefined : JSON.parse(result.content[0].text) };
+}
+
+test("outputPath ending in .prg writes the viewer program without a backend and reports the picture briefly", async () => {
+  const dir = tmp();
+  const imagePath = await synthetic("tiny");
+  const { data } = await render({ imagePath, outputPath: path.join(dir, "show.PRG"), display: false });
+  assert.equal(data.file.fileFormat, "prg");
+  const prepared = await importImageAsVicBitmap({ imagePath, mode: data.mode });
+  assert.deepEqual([...fs.readFileSync(data.file.path)], [...buildViewerPrg(prepared)]);
+  assert.equal(data.meanError, prepared.meanError);
+  assert.equal(data.clashCells, prepared.clashes.length);
+  assert.ok(data.clashes.length <= 48);
+  assert.equal(data.palette, "vice");
+  assert.equal(data.screenMatches, undefined);
+  const again = await render({ imagePath, outputPath: data.file.path, display: false });
+  assert.match(again.text, /already exist/);
+  assert.ok(!(await render({ imagePath, outputPath: data.file.path, display: false, overwrite: true })).result.isError);
+});
+
+test("with format auto a .koa or .art name decides the mode; another name keeps the file format of the mode", async () => {
+  const dir = tmp();
+  const imagePath = await synthetic("tiny");
+  const write = async (name) => (await render({ imagePath, outputPath: path.join(dir, name), display: false })).data;
+  assert.deepEqual([(await write("a.koa")).mode, (await write("b.art")).mode], ["multicolor", "hires"]);
+  for (const name of ["plain", "other.bin"]) {
+    const data = await write(name);
+    assert.equal(data.file.fileFormat, data.mode === "multicolor" ? "koala" : "artstudio");
+  }
+});
+
+test("on a C64 Ultimate the colours of the Ultimate are matched unless palette says otherwise", async () => {
+  const args = { imagePath: await synthetic("tiny"), display: false };
+  const out = () => path.join(tmp(), "a.prg");
+  assert.equal((await render({ ...args, outputPath: out() }, { platform: "c64u" })).data.palette, "ultimate64");
+  assert.equal((await render({ ...args, outputPath: out(), palette: "vice" }, { platform: "c64u" })).data.palette, "vice");
+});
+
+test("after display on VICE the answer says whether the screen shows the converted picture", async () => {
+  const imagePath = await synthetic("tiny");
+  const expected = displayedPixels(await importImageAsVicBitmap({ imagePath, mode: "hires" }));
+  const client = (pixels, width = 320) => ({
+    displayBitmap: async () => ({ success: true, details: {} }),
+    captureFrames: async () => ({ frames: [{ width, height: 200, pixels }] }),
+  });
+  const shown = async (value) => (await render({ imagePath, format: "hires" }, { client: value })).data.screenMatches;
+  assert.equal(await shown(client(expected)), true);
+  assert.equal(await shown(client(new Uint8Array(64000).fill(3))), false);
+  assert.equal(await shown(client(expected, 384)), undefined);
+  assert.equal(await shown({ displayBitmap: async () => ({ success: true }), captureFrames: async () => { throw new Error("no frame"); } }), undefined);
+});

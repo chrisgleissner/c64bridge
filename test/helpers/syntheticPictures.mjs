@@ -1,0 +1,37 @@
+// Pictures that are generated, not stored: the same pixels in every run.
+import { Jimp } from "jimp";
+
+const hash = (a, b, seed) => {
+  let v = (a * 374761393 + b * 668265263 + seed * 1442695041) | 0;
+  v = Math.imul(v ^ (v >>> 13), 1274126177);
+  return ((v ^ (v >>> 16)) >>> 0) / 4294967295;
+};
+const smooth = (t) => t * t * (3 - 2 * t);
+const noise = (x, y, size, seed) => {
+  const X = Math.floor(x / size), Y = Math.floor(y / size), fx = smooth(x / size - X), fy = smooth(y / size - Y);
+  return (hash(X, Y, seed) * (1 - fx) + hash(X + 1, Y, seed) * fx) * (1 - fy)
+    + (hash(X, Y + 1, seed) * (1 - fx) + hash(X + 1, Y + 1, seed) * fx) * fy;
+};
+const photo = (x, y) => [1, 2, 3].map((c) => Math.max(0, Math.min(255, noise(x, y, 48, c) * 200 + noise(x, y, 7, c + 8) * 70 - 10)));
+
+/** name -> [width, height, pixel(x, y) -> [r, g, b] or [r, g, b, a]] */
+export const SYNTHETIC = {
+  gradient: [320, 200, (x, y) => [(x * 255) / 319, (y * 255) / 199, 255 - (x * 255) / 319]],
+  photo: [320, 200, photo],
+  flat: [320, 200, (x, y) => (x < 107 ? [200, 120, 40] : x < 213 ? (y < 100 ? [40, 140, 160] : [120, 200, 230]) : y < 60 ? [90, 30, 90] : [60, 100, 40])],
+  transparent: [320, 200, (x, y) => [...photo(x, y), (x - 160) ** 2 + (y - 100) ** 2 < 8100 ? 255 : 0]],
+  tiny: [8, 5, (x, y) => [x * 36, y * 60, 200 - x * 20]],
+  huge: [1600, 1000, (x, y) => photo(x / 5, y / 5)],
+};
+
+export async function writeSynthetic(name, file) {
+  const [width, height, pixel] = SYNTHETIC[name];
+  const image = new Jimp({ width, height, color: 0x000000ff });
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const [r, g, b, a = 255] = pixel(x, y);
+      image.bitmap.data.set([Math.round(r), Math.round(g), Math.round(b), a], (y * width + x) * 4);
+    }
+  }
+  await image.write(file);
+}
