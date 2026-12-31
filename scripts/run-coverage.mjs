@@ -72,6 +72,7 @@ export async function main() {
   await fs.mkdir(path.join(coverageDir, "matrix"), { recursive: true });
 
   const legOutputs = [];
+  const failures = [];
   const allTestFiles = await listRepoTestFiles(testRoot);
   const isolatedTestSet = new Set(isolatedTests);
   const defaultTestFiles = allTestFiles.filter((f) => !isolatedTestSet.has(f));
@@ -91,13 +92,25 @@ export async function main() {
 
     const reports = [];
     for (const batch of coverageBatches) {
-      reports.push(await runCoverageLeg(leg, legDir, batch.label, batch.files));
+      // The other batches still run, so that one run names every failing test.
+      try {
+        reports.push(await runCoverageLeg(leg, legDir, batch.label, batch.files));
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : String(error));
+      }
     }
+    if (failures.length > 0) continue;
 
     const mergedLeg = mergeReports(await Promise.all(reports.map(readReport)));
     const legPath = path.join(coverageDir, `${leg.name}.lcov.info`);
     await fs.writeFile(legPath, serializeReport(mergedLeg), "utf8");
     legOutputs.push(legPath);
+  }
+
+  if (failures.length > 0) {
+    for (const failure of failures) console.error(failure);
+    process.exitCode = 1;
+    return;
   }
 
   const finalReport = await dropNonCodeLines(
