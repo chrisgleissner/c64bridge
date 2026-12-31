@@ -40,7 +40,7 @@ test("snapshot_restore and mount drop the labels of the program they replace", a
     const image = path.join(dir, "work.d64");
     fs.writeFileSync(image, Buffer.alloc(174848));
     assert.ok(!(await call("c64_vice", { op: "snapshot_save", path: snapshot })).isError);
-    fs.writeFileSync(snapshot, "the mock keeps the content in memory");
+    fs.writeFileSync(snapshot, "VICE Snapshot File\x1a (the mock keeps the content in memory)");
     for (const args of [["c64_vice", { op: "snapshot_restore", path: snapshot }], ["c64_disk", { op: "mount", drive: "drive8", image }], ["c64_disk", { op: "mount", drive: "drive8", image, verify: true }]]) {
       setViceSymbols([["start", 0xc000]]);
       assert.equal(getViceSymbols().size, 1);

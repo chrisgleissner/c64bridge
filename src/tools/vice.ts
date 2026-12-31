@@ -25,6 +25,7 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
+import { snapshotReadProblem, snapshotWriteProblem } from "../vice/snapshotFile.js";
 import { machineResetInfo, RESOURCE_NAME_PATTERN, resourceNameProblem } from "../vice/resourcePolicy.js";
 
 interface ViceOperationMap extends OperationMap {
@@ -142,6 +143,13 @@ async function drivesIn1581Mode(ctx: { client: { viceResourceGet(name: string): 
 
 const SNAPSHOT_1581_ADVICE = "VICE 3.10 cannot restore a snapshot that contains a 1581 drive. Switch the drive to 1541 or 1571 first (c64_drive set_mode), then save the snapshot.";
 
+/** Fails with the reason VICE would not give, where VICE reads and writes the files that this server sees. */
+async function refuseSnapshotPath(ctx: ToolExecutionContext, file: string, problemOf: (file: string) => Promise<string | undefined>): Promise<void> {
+  if (await ctx.client.viceSharesFileSystem?.() === false) return;
+  const problem = await problemOf(file);
+  if (problem) throw new ToolValidationError(problem, { path: "$.path" });
+}
+
 const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
   resource_get: async (args, ctx) => {
     try {
@@ -177,6 +185,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
           { path: "$.op", details: { drives, mode: "1581" } },
         );
       }
+      await refuseSnapshotPath(ctx, path, snapshotWriteProblem);
       await ctx.client.viceSnapshotSave(path);
       return textResult(`Saved VICE snapshot to ${path}.`, { success: true, path });
     } catch (error) {
@@ -187,6 +196,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
     try {
       const parsed = snapshotRestoreArgsSchema.parse(args);
       const path = resolveHostPath(parsed.path, { purpose: "read" });
+      await refuseSnapshotPath(ctx, path, snapshotReadProblem);
       let pc: number;
       try {
         pc = await ctx.client.viceSnapshotRestore(path);

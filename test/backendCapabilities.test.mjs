@@ -304,6 +304,18 @@ for (const platform of platforms) {
     assert.match(report.results[0].error, /PRG playback failed/);
   }));
 
+  test(`batch_run on ${platform} keeps the backend's reason and says how many programs did not run`, async () => withDirectory(async (dir) => {
+    for (const [details, reason] of [[{ message: "ENOENT: no such file" }, "ENOENT"], [{ errors: ["FILE NOT FOUND"] }, "FILE NOT FOUND"], ["runs past $FFFF", "runs past"]]) {
+      const result = await toolRegistry.invoke("c64_program", { op: "batch_run", programs: [{ path: "nope.prg" }, { path: "io.prg" }, { path: "cart.crt" }], durationMs: 1, resetDelayMs: 0, outputPath: dir }, context(platform, {
+        async runPrgFile() { return { success: false, details }; },
+        async reset() { return { success: true }; },
+      }));
+      assert.ok(result.structuredContent.data.results[0].error.startsWith("PRG playback failed: "));
+      assert.ok(result.structuredContent.data.results[0].error.includes(reason));
+      assert.equal(result.structuredContent.data.summary.notRun, 2);
+    }
+  }));
+
   test(`c64_batch respects failed result metadata on ${platform} and stops before the next command`, async () => {
     let reads = 0;
     const result = await toolRegistry.invoke("c64_batch", { commands: [

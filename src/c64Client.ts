@@ -686,6 +686,11 @@ export class C64Client {
    * through the tool registry are bound as a whole (`runOnSelectedBackend`);
    * pin when the work outlives the call or runs without the registry.
    */
+  /** After VICE ended on its own: the sentence for a call that starts its own program, once. */
+  async takeViceRestartNotice(): Promise<string | undefined> {
+    return (await this.facadePromise).takeRestartNotice?.();
+  }
+
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
   }
@@ -4340,6 +4345,11 @@ export class C64Client {
     async viceSnapshotSave(path: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
       const backend = await this.requireViceBackend();
       await backend.withMonitor((client) => backend.saveSnapshot(client, path, options));
+    }
+
+    /** Whether VICE reads and writes the files that this server sees. */
+    async viceSharesFileSystem(): Promise<boolean> {
+      return (await this.requireViceBackend()).sharesFileSystem();
     }
 
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */

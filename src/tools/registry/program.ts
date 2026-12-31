@@ -22,6 +22,15 @@ import {
   type GenericOperationMap,
 } from "./utils.js";
 
+/** These operations start their own program, so they go on after VICE ended on its own, and say so. */
+function announcingRestart(handler: GroupedOperationConfig["handler"]): GroupedOperationConfig["handler"] {
+  return async (rawArgs, ctx) => {
+    const notice = await ctx.client.takeViceRestartNotice?.();
+    const result = await handler(rawArgs, ctx);
+    return notice ? { ...result, content: [...result.content, { type: "text" as const, text: notice }] } : result;
+  };
+}
+
 const programDescriptorIndex = buildDescriptorIndex(programRunnersModule);
 const metaDescriptorIndex = buildDescriptorIndex(metaModule);
 
@@ -45,13 +54,13 @@ const programOperations: GroupedOperationConfig[] = [
         extraProperties: { machine: MACHINE_ARG_SCHEMA },
       },
     ),
-    handler: async (rawArgs, ctx) => {
+    handler: announcingRestart(async (rawArgs, ctx) => {
       // Machine profile: snapshot, apply, start; the profile stays while the program runs (restoreHandle), and is restored here only when the start fails.
       const { rest, profile } = takeMachineArg(rawArgs);
       await checkRunPrg(rawArgs, ctx);
       const run = () => invokeModuleTool(programRunnersModule, "run_prg", rest as typeof rawArgs, ctx);
       return profile ? keepMachineProfile(profile, ctx, run) : run();
-    },
+    }),
   },
   {
     op: "run_crt",
@@ -60,7 +69,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(programDescriptorIndex, "run_crt").inputSchema,
       { description: "Run a CRT cartridge image (Ultimate path; host path on VICE or with location host)." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "run_crt", rawArgs, ctx),
+    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "run_crt", rawArgs, ctx)),
   },
   {
     op: "upload_run_basic",
@@ -69,7 +78,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(programDescriptorIndex, "upload_run_basic").inputSchema,
       { description: "Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", rawArgs, ctx),
+    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", rawArgs, ctx)),
   },
   {
     op: "upload_run_asm",
@@ -78,7 +87,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(programDescriptorIndex, "upload_run_asm").inputSchema,
       { description: "Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files)." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", rawArgs, ctx),
+    handler: announcingRestart(async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", rawArgs, ctx)),
   },
   {
     op: "batch_run",
@@ -108,8 +117,8 @@ const programOperations: GroupedOperationConfig[] = [
     handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx)),
   },
   lintOperation,
-  runAndCheckOperation,
-  runJsOperation,
+  { ...runAndCheckOperation, handler: announcingRestart(runAndCheckOperation.handler) },
+  { ...runJsOperation, handler: announcingRestart(runJsOperation.handler) },
 ];
 
 const programOperationHandlers = createOperationHandlers(programOperations);

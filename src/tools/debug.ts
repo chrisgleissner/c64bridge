@@ -536,9 +536,16 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         : { warning: "VICE reports each hit, so in code that runs often this checkpoint slows every later call. Delete it soon, or count with trace." };
       if (parsed.waitMs !== undefined) {
         // Waiting for the hit means running to it, also from a stop.
-        if (wasStopped) await ctx.client.viceExitMonitor();
-        await ctx.client.viceWaitForStop(parsed.waitMs, ctx.signal);
-        const report = await reportCpu(ctx);
+        let report: Awaited<ReturnType<typeof reportCpu>>;
+        try {
+          if (wasStopped) await ctx.client.viceExitMonitor();
+          await ctx.client.viceWaitForStop(parsed.waitMs, ctx.signal);
+          report = await reportCpu(ctx);
+        } catch (error) {
+          // A cancelled call gets no answer, so nobody knows the id of the checkpoint it set.
+          if (ctx.signal?.aborted) await ctx.client.viceCheckpointDelete(created.id).catch(() => {});
+          throw error;
+        }
         const hit = report.checkpointIds?.includes(created.id) ?? false;
         return jsonResult(
           {
