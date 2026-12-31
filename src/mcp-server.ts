@@ -17,6 +17,7 @@ import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
 import { SKILL_URI_PREFIX, listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
+import { RunningCalls } from "./mcp/runningCalls.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
 import { attachHttpSession, runHttpExchange, trackHttpCall } from "./mcp/httpCancellation.js";
 import { SKILLS_EXTENSION_ID, isSkillExtensionUri, readSkillExtensionResource, registerSkillsHandlers } from "./mcp/skillsAdapter.js";
@@ -112,6 +113,8 @@ export function checkHttpRequestAccess(
   return null;
 }
 
+const runningCalls = new RunningCalls();
+
 const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
 /** Longest wait for the end of captures on a device: a stop, the stream list and the start of the stream that a capture replaced. */
 const SHUTDOWN_CAPTURES_MS = 3_500;
@@ -173,8 +176,8 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
 }
 
 /**
- * Installs the single shutdown path. The first trigger stops background
- * tasks, ends captures with their streams and stops managed VICE processes, then
+ * Installs the single shutdown path. The first trigger cancels the running calls and
+ * background tasks, ends captures with their streams and stops managed VICE processes, then
  * exits. Later triggers return the same promise. Stdin end/close is a
  * trigger only in stdio mode (the client went away).
  */
@@ -191,8 +194,8 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_CAPTURES_MS).unref()),
       ]);
       try {
-        // Tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
-        const cleanup = Promise.allSettled([stopAllBackgroundTasks()]).then(() =>
+        // Calls and tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
+        const cleanup = Promise.allSettled([runningCalls.end(), stopAllBackgroundTasks()]).then(() =>
           Promise.allSettled([
             endViceSessions(SHUTDOWN_VICE_ANSWER_MS), // deletes stopping checkpoints and exits the monitor before the sockets close
           ]));
@@ -545,7 +548,7 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("tools/call", async (request, ctx) => {
+  server.setRequestHandler("tools/call", (request, ctx) => runningCalls.run(async () => {
     const { name } = request.params;
     const args = request.params.arguments ?? {};
     const callName = [name, args.op].filter((part) => typeof part === "string").join(".").slice(0, 80);
@@ -575,7 +578,7 @@ async function main() {
         logger: toolLogger,
         platform: getPlatformStatus(),
         setPlatform,
-        signal: combineSignals(ctx?.mcpReq?.signal, ...httpCall.signals),
+        signal: combineSignals(runningCalls.signal, ctx?.mcpReq?.signal, ...httpCall.signals),
         ...(progress ? { reportProgress: progress.report } : {}),
       };
       // Native Tasks: only for a request that declares the extension and an allowlisted (tool, op).
@@ -641,7 +644,7 @@ async function main() {
     } finally {
       httpCall.release();
     }
-  });
+  }));
 
   server.setRequestHandler("prompts/get", async (request, ctx) => {
     const { name } = request.params;

@@ -123,3 +123,13 @@ test("R-02 SIGTERM stops background tasks and exits with the signal exit code", 
   assert.equal(result.code, 143);
   assert.equal(pidAlive(pid), false);
 });
+
+test("SIGTERM cancels a running call before the server exits", async (t) => {
+  const { child, exited, request, getStderr } = await startServerWithTask(t);
+  const answer = request(3, "tools/call", { name: "c64_memory", arguments: { op: "wait_for_text", pattern: "NEVER SHOWN", timeoutMs: 60_000 } });
+  await request(4, "tools/call", { name: "c64_memory", arguments: { op: "read", address: "$0400", length: 1 } });
+  child.kill("SIGTERM");
+  assert.equal((await exited).code, 143);
+  assert.match(getStderr().split("shutting down (SIGTERM)")[1] ?? "", /call tool name=c64_memory status=error/);
+  assert.equal((await answer).result.isError, true);
+});
