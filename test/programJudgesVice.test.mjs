@@ -1,5 +1,9 @@
 // The judges of c64_program run_and_check on a real x64sc, with the KERNAL interrupt, bad lines and NTSC that the model of
 // programJudges.test.mjs lacks. Skipped without VICE (see test/helpers/knowledgeVice.mjs).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { compileSidSourceToPrg, parseSidSource } from "sidsource";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { ViceBackend } from "../src/device.js";
@@ -185,4 +189,30 @@ vicetest("a start-up that does not end is said to have no main loop", async (run
 
 vicetest("a program that starts itself through a vector that it loads over runs, and the range is a fact", async (run) => {
   assert.match(await run({ program: AUTOSTART, frames: 60 }), /^60 frames \(\w+\): the main program never waited, .*\n(?!Fault).*Loads from \$0326 to \$03\w\w, over the vectors at \$0300 to \$0333[;.]/s);
+});
+
+// The oracle is the score: its tempo, and the length after which it starts again.
+vicetest("run_and_check measures tempo, key and length of a compiled score", async (run) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "review-music-"));
+  try {
+    const file = path.join(directory, "tune.prg");
+    // Eighths, six bars of 4/4 at 125 BPM: 11.52 s.
+    const score = {
+      sidsource: 1.8, tempo: 125, title: "Oracle",
+      instruments: { bass: { waveform: "saw", adsr: [0, 4, 8, 2] }, lead: { waveform: "pulse", adsr: [0, 4, 8, 2] } },
+      voices: [
+        { id: 1, instrument: "bass", patterns: { a: { length: 0.5, groove: "A2 A2 C3 E3 A2 G2 F2 E2" } } },
+        { id: 2, instrument: "lead", patterns: { a: { length: 0.5, groove: "E4 C4 D4 B3 C4 A3 B3 G3" } } },
+      ],
+      sections: { low: { bars: 5, layers: { v1: "a", v2: "a" } }, high: { bars: 1, layers: { v1: "a+12", v2: "a+12" } } },
+      timeline: ["low", "high"], loop_to: 1,
+    };
+    fs.writeFileSync(file, compileSidSourceToPrg(parseSidSource(JSON.stringify(score))).prg);
+    const text = await run({ path: file, frames: 1500 });
+    assert.match(text, /Music: first note at 0\.0 s, .*100% of the notes start on a grid of (?:239|240)\.\d ms/);
+    assert.match(text, /100% of the pitches in C major \/ A minor; it starts again after 11\.5 s\./);
+    assert.match(text, /Notes: voice 1: \d+ pitched E2 to E4; voice 2: \d+ pitched G3 to E5\./);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });

@@ -17,6 +17,8 @@ export interface Measurement {
   readonly looked: readonly string[];
   /** Values for the last line. */
   readonly values: readonly string[];
+  /** Lines of their own behind it. */
+  readonly more?: string;
 }
 
 export function median(values: readonly number[]): number {

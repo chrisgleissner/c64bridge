@@ -296,7 +296,7 @@ export class Replay {
 
   /** Cycle of the first instruction, and of the top of its frame. */
   first = Number.NaN;
-  private top = 0;
+  top = 0;
   /** Start cycle of the last instruction, which is replayed when its successor is known. */
   last = Number.NaN;
   private nextFrame = 0;

@@ -407,7 +407,8 @@ export async function analyzePcm(
   };
 
   const voices: VoiceAnalysis[] = [
-    { id: 0, source: analyzedVoiceSource, detected_notes, average_deviation: avgDev },
+    // Without a verdict the list is a long row of chance pitches between gaps.
+    { id: 0, source: analyzedVoiceSource, detected_notes: pitch.verdict === "undecided" ? [] : detected_notes, average_deviation: avgDev },
   ];
 
   return {

@@ -138,7 +138,7 @@ export function reportRun(input: ReportInput): RunReport {
   const values = [...(replay.gap && replay.end?.kind !== "reset" ? ["some instructions were not seen"] : []), ...(loads === undefined ? [] : [loads]), ...parts.flatMap((part) => part.values), ...(met > 0 ? [`${times(met, "expectation")} met`] : [])];
   return {
     summary: lines(`${outcome.text}${left}`), faults: faults.map(lines), seen: seen.map(({ text }) => lines(text)),
-    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}`,
+    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}${parts.flatMap(({ more }) => (more === undefined ? [] : [`\n${more}`])).join("")}`,
     activity: placed(activityOf(replay, symbols), input.lineOf),
     ...(replay.returned === undefined ? {} : { screen: replay.screenText().split("\n").map((row) => row.trim()).filter((row) => row !== "").join("\n") }),
   };
