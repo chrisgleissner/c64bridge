@@ -1,6 +1,6 @@
 /**
- * The text monitor of VICE beside the Binary Monitor, for the two commands that only it has: a disk image is put into the
- * drive and taken out without a reset. VICE 3.10 answers both connections while the CPU is stopped (uimon_in in
+ * The text monitor of VICE beside the Binary Monitor, for what only it can do: a disk image is put into the drive and taken
+ * out without a reset, warp mode is switched and a resource is set to an empty value. VICE 3.10 answers both connections while the CPU is stopped (uimon_in in
  * monitor/mon_util.c), so a command is sent while the Binary Monitor holds the CPU.
  */
 import net from "node:net";
@@ -34,6 +34,21 @@ export class TextMonitor {
     if (file.includes("\"")) throw new Error("The path of a disk image must not contain a quotation mark.");
     const answer = await this.command(file === "" ? `detach ${unit}` : `attach "${file}" ${unit}`);
     if (/failed|error|cannot|unimplemented/i.test(answer)) throw new Error(`VICE could not change the disk: ${answer.trim()}`);
+  }
+
+  /** The Binary Monitor has no command for warp mode. */
+  async warpIsOn(): Promise<boolean> {
+    return /is on/i.test(await this.command("warp"));
+  }
+
+  async setWarp(on: boolean): Promise<void> {
+    await this.command(`warp ${on ? "on" : "off"}`);
+  }
+
+  /** The Binary Monitor refuses an empty value, and `""` is no string to the text monitor: an escaped NUL ends it at once. */
+  async clearResource(name: string): Promise<void> {
+    const answer = await this.command(`resset "${name}" "\\x00"`);
+    if (/error/i.test(answer)) throw new Error(`VICE could not clear ${name}: ${answer.trim()}`);
   }
 
   close(): void { this.socket.destroy(); }

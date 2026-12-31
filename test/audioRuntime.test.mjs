@@ -162,9 +162,9 @@ describe("audio runtime integration", () => {
     await assert.rejects(recordAndAnalyzeAudio({ durationSeconds: 0.5 }), /Missing dependency: pitchfinder/);
   });
 
-  test("grouped VICE and U2 analysis reaches the real client microphone recorder and analyzes PCM", async () => {
+  test("grouped U2 analysis reaches the real client microphone recorder and analyzes PCM", async () => {
     const { instances } = installAudioRuntimeMocks({ fixedFreq: 440, rms: 0.18 });
-    for (const platform of ["vice", "u2"]) {
+    for (const platform of ["u2"]) {
       const client = Object.create(C64Client.prototype);
       // Isolate backend I/O while exercising the real C64Client capture routing.
       client.facadePromise = Promise.resolve({ type: platform });
@@ -181,7 +181,7 @@ describe("audio runtime integration", () => {
         assert.ok(analysis.global_metrics.average_rms > 0.1);
       }
     }
-    assert.equal(instances.length, 4);
+    assert.equal(instances.length, 2);
     assert.equal(instances.every((input) => input.quitCalled), true);
   });
 

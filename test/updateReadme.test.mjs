@@ -38,7 +38,7 @@ describe("update-readme grouped operations", () => {
     expect(output).not.toContain("#####");
   });
 
-  it("advertises microphone recording and analysis on C64U, U2, and VICE", () => {
+  it("advertises recording and analysis on C64U, U2, and VICE", () => {
     const output = renderToolsAsString();
     for (const op of ["record_analyze", "analyze"]) {
       const row = output.split("\n").find((line) => line.startsWith(`| \`${op}\` |`));

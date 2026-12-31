@@ -40,8 +40,8 @@ test("start_task with an operation that cannot run as a task names exactly the a
   assert.deepEqual([...listed].sort(), [...keys].sort());
 });
 
-test("c64_sound durationSeconds states the 30 s analyze cap and a 31 s analyze is rejected", async () => {
-  assert.match(tool("c64_sound").inputSchema.properties.durationSeconds.description, /0\.5 - 30/);
+test("c64_sound durationSeconds states the 30 s analyze cap, 120 s on vice, and a 31 s analyze on c64u is rejected", async () => {
+  assert.match(tool("c64_sound").inputSchema.properties.durationSeconds.description, /0\.5 - 30; on vice up to 120/);
   const result = await toolRegistry.invoke("c64_sound", { op: "analyze", durationSeconds: 31 }, {
     client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "c64u" }, setPlatform() {},
   }).then((r) => r, (e) => e);

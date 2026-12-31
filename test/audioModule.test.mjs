@@ -744,12 +744,12 @@ test("music_compile_and_play shows compiler warnings and BASIC free memory", asy
   assert.equal(result.structuredContent?.data?.warnings?.filter((warning) => /^The PRG ends at /.test(warning)).length, 1);
 });
 
-test("record_analyze descriptions state host microphone use on non-C64U backends", async () => {
+test("record_analyze descriptions say where each backend records", async () => {
   const { soundModuleGroup } = await import("../src/tools/registry/sound.js");
   const text = JSON.stringify(soundModuleGroup.describeTools().find((t) => t.name === "c64_sound").inputSchema);
-  assert.ok(text.includes("host microphone on other backends"));
+  assert.ok(text.includes("VICE itself, host microphone on u2"));
   const tool = audioModule.describeTools().find((t) => t.name === "record_and_analyze_audio");
-  assert.ok(/host default input device \(microphone\)/.test(tool.description));
+  assert.ok(/vice: the sound VICE computes; u2: the host microphone/.test(tool.description));
 });
 
 test("music_generate returns a style resource and omits the score by default", async () => {
