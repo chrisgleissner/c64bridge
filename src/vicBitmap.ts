@@ -269,6 +269,7 @@ function convertRgbaToFli(
     screenRam: screens.slice(0, 1000),
     colorRam,
     fli: { screens, lineColors, sprite },
+    clashes: [], // every line of a cell has its own colours
   };
 }
 

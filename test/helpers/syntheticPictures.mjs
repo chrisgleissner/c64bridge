@@ -14,8 +14,18 @@ const noise = (x, y, size, seed) => {
 };
 const photo = (x, y) => [1, 2, 3].map((c) => Math.max(0, Math.min(255, noise(x, y, 48, c) * 200 + noise(x, y, 7, c + 8) * 70 - 10)));
 
+// Many hues that change from line to line: what a colour change on every raster line is for.
+const sunset = (x, y) => ((x - 200) ** 2 + (y - 90) ** 2 < 1600
+  ? [255, 230 - (y - 50), 90]
+  : y < 130 + noise(x, 0, 40, 3) * 30
+    ? [60 + y * 1.4, 40 + y * 0.6 + noise(x, y, 30, 5) * 40, 200 - y]
+    : [20 + noise(x, y, 6, 7) * 60, 40 + noise(x, y, 3, 9) * 90, 30 + (y - 130)]);
+const plasma = (x, y) => [0, 2, 4].map((phase) => 128 + 120 * Math.sin(x / 23 + phase) * Math.cos(y / 17 + phase / 2));
+
 /** name -> [width, height, pixel(x, y) -> [r, g, b] or [r, g, b, a]] */
 export const SYNTHETIC = {
+  sunset: [320, 200, sunset],
+  plasma: [320, 200, plasma],
   gradient: [320, 200, (x, y) => [(x * 255) / 319, (y * 255) / 199, 255 - (x * 255) / 319]],
   photo: [320, 200, photo],
   flat: [320, 200, (x, y) => (x < 107 ? [200, 120, 40] : x < 213 ? (y < 100 ? [40, 140, 160] : [120, 200, 230]) : y < 60 ? [90, 30, 90] : [60, 100, 40])],

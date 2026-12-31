@@ -39,11 +39,36 @@ for (const [name, { before, limit }] of Object.entries(ERRORS)) {
   });
 }
 
-test("without a mode the one with the smaller error is taken", async () => {
-  const imagePath = await synthetic("flat");
-  const [auto, hires, multicolor] = await Promise.all([undefined, "hires", "multicolor"].map((mode) => importImageAsVicBitmap({ imagePath, mode })));
+// Conversions of one picture in several modes, each made once.
+const converted = new Map();
+async function convert(name, mode) {
+  const key = `${name} ${mode}`;
+  if (!converted.has(key)) converted.set(key, synthetic(name).then((imagePath) => importImageAsVicBitmap({ imagePath, mode })));
+  return converted.get(key);
+}
+
+for (const name of ["sunset", "plasma", "photo"]) {
+  test(`[A:TOOL-999h] the FLI modes lower the error of the ${name} picture, and without a mode one of them is taken`, async () => {
+    const [auto, hires, multicolor, afli, fli] = await Promise.all([undefined, "hires", "multicolor", "afli", "fli"].map((mode) => convert(name, mode)));
+    const plain = Math.min(hires.meanError, multicolor.meanError);
+    const best = Math.min(afli.meanError, fli.meanError);
+    assert.ok(best < plain * 0.85, `FLI ${best}, plain ${plain}`);
+    assert.ok(auto.mode === "afli" || auto.mode === "fli", auto.mode);
+    assert.equal(auto.meanError, best);
+  });
+}
+
+test("without a mode a plain bitmap is taken unless FLI is measurably better", async () => {
+  const [auto, hires, multicolor] = await Promise.all([undefined, "hires", "multicolor"].map((mode) => convert("flat", mode)));
   assert.equal(auto.meanError, Math.min(hires.meanError, multicolor.meanError));
   assert.equal(auto.mode, auto.meanError === hires.meanError ? "hires" : "multicolor");
+});
+
+test("[A:TOOL-999h] in FLI the three left character columns show one colour per line", async () => {
+  for (const mode of ["afli", "fli"]) {
+    const pixels = displayedPixels(await convert("sunset", mode));
+    for (let y = 0; y < 200; y += 1) assert.equal(new Set(pixels.subarray(y * 320, y * 320 + 24)).size, 1, `${mode} line ${y}`);
+  }
 });
 
 test("a cell takes the colours with the smallest error, not the most frequent ones", () => {
@@ -155,4 +180,17 @@ test("after display on VICE the answer says whether the screen shows the convert
   assert.equal(await shown(client(new Uint8Array(64000).fill(3))), false);
   assert.equal(await shown(client(expected, 384)), undefined);
   assert.equal(await shown({ displayBitmap: async () => ({ success: true }), captureFrames: async () => { throw new Error("no frame"); } }), undefined);
+});
+
+test("[A:TOOL-999h] render_bitmap writes an FLI viewer for the best mode and says what it costs; own addresses keep a plain bitmap", async () => {
+  const imagePath = await synthetic("sunset");
+  const dir = tmp();
+  const best = await render({ imagePath, display: false, outputPath: path.join(dir, "best.prg") });
+  assert.ok(best.data.mode === "afli" || best.data.mode === "fli", best.text);
+  assert.match(best.data.cpu, /CPU/);
+  assert.equal(0x0801 + fs.statSync(best.data.file.path).size - 2, 0x7f80);
+  const own = await render({ imagePath, display: false, outputPath: path.join(dir, "own.koa"), bitmapAddress: "$6000" });
+  assert.equal(own.data.mode, "multicolor");
+  const refused = await render({ imagePath, display: false, outputPath: path.join(dir, "no.prg"), format: "fli", screenAddress: "$0c00" });
+  assert.equal(refused.result.isError, true);
 });

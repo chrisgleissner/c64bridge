@@ -4,7 +4,7 @@
 //
 // Timing. The write to $D011 lands on cycle 14, the VIC-II then holds the CPU until cycle 55, so each line has the same
 // free cycles and a late line cannot shift the next one. A double raster interrupt puts the first write on its cycle.
-// Verified against x64sc (test/fliViewerVice.test.mjs).
+// Verified against x64sc (test/viewerPrgVice.test.mjs).
 import { keepsSpriteColor, type FliData } from "../vicFli.js";
 
 const LOAD_ADDRESS = 0x0801;

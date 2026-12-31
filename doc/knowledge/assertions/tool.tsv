@@ -692,3 +692,5 @@ TOOL-999c	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`importImageAsVic
 TOOL-999d	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertCells` in src/vicConvert.ts; synthetic pictures, with the errors of the earlier converter as fixed numbers
 TOOL-999e	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildViewerPrg` in src/assets/viewerPrg.ts; the programs run in x64sc 3.10 (PAL and NTSC) and the screenshot equals the predicted picture
 TOOL-999f	test	bridge	test:test/captureFrameFile.test.mjs ; see:test/graphicsOnScreen.test.mjs	2026-12-31	capture_frame in src/tools/registry/graphics.ts; the VICE device run compares area screen with the source picture
+TOOL-999g	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildFliViewerPrg` in src/assets/fliViewer.ts; both FLI viewers run in x64sc 3.10 (PAL, NTSC, old NTSC) after two autostart delays and the screenshot equals the predicted picture
+TOOL-999h	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertFli` in src/vicFli.ts and the mode choice in `importImageAsVicBitmap`; synthetic pictures

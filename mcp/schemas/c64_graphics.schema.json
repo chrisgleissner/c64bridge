@@ -10,7 +10,9 @@
         "png",
         "auto",
         "hires",
-        "multicolor"
+        "multicolor",
+        "fli",
+        "afli"
       ]
     }
   },

@@ -20,11 +20,11 @@ async function synthetic(name) {
 }
 
 /** The screen that x64sc shows 6 seconds after it autostarted the program, as colour indices of its text window. */
-async function screenAfterRun(vice, prg, video) {
+async function screenAfterRun(vice, prg, video, extra = []) {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "view.prg"), prg);
   const shot = path.join(dir, "shot.png");
-  const launch = viceCommand(vice, ["-default", "-console", "-warp", "+sound", ...VICE_DRIVE_ARGS, `-${video}`, "-autostartprgmode", "1", "-limitcycles", "8000000",
+  const launch = viceCommand(vice, ["-default", "-console", "-warp", "+sound", ...VICE_DRIVE_ARGS, `-${video}`, "-autostartprgmode", "1", "-limitcycles", "8000000", ...extra,
     "-exitscreenshot", shot, "-autostart", path.join(dir, "view.prg")], { timeoutSec: 600 });
   const run = spawnSync(launch.command, launch.args, { env: launch.env, cwd: dir, stdio: "ignore", timeout: 700_000 });
   if (run.error) throw run.error;
@@ -54,6 +54,31 @@ for (const [video, mode] of [["pal", "hires"], ["pal", "multicolor"], ["ntsc", "
     }
     assert.equal(expected.reduce((wrong, color, p) => wrong + (seen[p] !== colorOf.get(color) ? 1 : 0), 0), 0);
   });
+}
+
+// The raster position at which RUN happens depends on the autostart delay, so two delays are two start moments.
+const START_MOMENTS = [3, 4].map((seconds) => ["+autostart-delay-random", "-autostart-delay", String(seconds)]);
+
+for (const mode of ["afli", "fli"]) {
+  for (const video of ["pal", "ntsc", "ntscold"]) {
+    test(`[A:TOOL-999g] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel, from two start moments`, async (t) => {
+      const vice = gateVice(t, { display: true });
+      if (!vice) return;
+      const picture = await importImageAsVicBitmap({ imagePath: await synthetic("sunset"), mode });
+      const expected = displayedPixels(picture);
+      const prg = buildViewerPrg(picture);
+      for (const moment of START_MOMENTS) {
+        const seen = await screenAfterRun(vice, prg, video, moment);
+        const colorOf = new Map(VICE_DEFAULT_PALETTE.map(([r, g, b], i) => [i, (r << 16) | (g << 8) | b]));
+        if (video !== "pal") {
+          colorOf.clear();
+          for (let p = 0; p < expected.length; p += 1) if (!colorOf.has(expected[p])) colorOf.set(expected[p], seen[p]);
+          assert.equal(new Set(colorOf.values()).size, colorOf.size);
+        }
+        assert.equal(expected.reduce((wrong, color, p) => wrong + (seen[p] !== colorOf.get(color) ? 1 : 0), 0), 0);
+      }
+    });
+  }
 }
 
 test("[A:VICE-028] x64sc shows the 16 colours of the palette that is documented and used", async (t) => {
