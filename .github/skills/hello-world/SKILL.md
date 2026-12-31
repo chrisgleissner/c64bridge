@@ -1,6 +1,6 @@
 ---
 name: hello-world
-description: Use when the user asks for a one-line text greeting or smoke test on VICE, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.
+description: Use when the user asks for a one-line text greeting or smoke test on one backend, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.
 ---
 
 ## Intent
