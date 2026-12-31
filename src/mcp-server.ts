@@ -17,6 +17,7 @@ import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
 import { SKILL_URI_PREFIX, listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
+import { refuseCursor } from "./mcp/listCursor.js";
 import { RunningCalls } from "./mcp/runningCalls.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
 import { attachHttpSession, runHttpExchange, trackHttpCall } from "./mcp/httpCancellation.js";
@@ -338,7 +339,8 @@ async function main() {
   registerTaskHandlers(server, factoryContext?.era);
 
   // RESOURCES: Expose C64 knowledge base
-  server.setRequestHandler("resources/list", async () => {
+  server.setRequestHandler("resources/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_resources_start");
     try {
@@ -374,7 +376,10 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("resources/templates/list", async () => ({ resourceTemplates: [...RESOURCE_TEMPLATES] }));
+  server.setRequestHandler("resources/templates/list", async (request) => {
+    refuseCursor(request.params);
+    return { resourceTemplates: [...RESOURCE_TEMPLATES] };
+  });
 
   server.setRequestHandler("resources/read", async (request, ctx) => {
     // A #fragment names a section, as in the links of c64_rag.
@@ -450,7 +455,8 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("tools/list", async () => {
+  server.setRequestHandler("tools/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_tools_start");
     try {
@@ -491,7 +497,8 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("prompts/list", async () => {
+  server.setRequestHandler("prompts/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_prompts_start");
     try {
