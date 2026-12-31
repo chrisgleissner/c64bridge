@@ -2611,7 +2611,7 @@ export class ViceBackend implements C64Facade {
   }
 
   /** Whether VICE runs on this computer, so that it opens the same files. */
-  private sharesFileSystem(): boolean {
+  sharesFileSystem(): boolean {
     return /^(127\.|localhost$|::1$)/.test(this.host);
   }
 

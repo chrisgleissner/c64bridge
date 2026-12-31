@@ -4346,6 +4346,11 @@ export class C64Client {
       await backend.withMonitor((client) => backend.saveSnapshot(client, path, options));
     }
 
+    /** Whether VICE reads and writes the files that this server sees. */
+    async viceSharesFileSystem(): Promise<boolean> {
+      return (await this.requireViceBackend()).sharesFileSystem();
+    }
+
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */
     async viceSnapshotRestore(path: string): Promise<number> {
       const backend = await this.requireViceBackend();
