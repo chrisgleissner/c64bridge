@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `c64_program run_and_check` shows the text of the screen when the program ended at the BASIC prompt, and a step that waits for `READY.` counts as done then
+- `c64_program run_js` has `disassemble(a, n)`, which lists code in memory with its labels, also after a program has unpacked itself
+- `c64_rag` answers how to set the border and background colour
+
+### Bug Fixes
+
+- `run_js` and `run_and_check` start every run at the same cycle. Before, `compare` could report differences between two equal programs that read a timer or the jiffy clock
+- a VICE that ended between two calls is reported, and its labels are dropped. Before, it was started again without a word, and the next call read an empty machine
+- an answer that does not come from an Ultimate, such as the page of a router, or that lists errors, is a failure. Before, memory writes, configuration changes and resets reported success
+- `c64_config snapshot` and `restore` are complete again on VICE 3.10
+- `c64_sound analyze`: an `expectedSidSource` that cannot be read is an error, no longer a verdict without a comparison
+- `c64_stream status` reports a device that refuses or does not answer
+- errors of a device name the next step: network password, address, or a call that was cut off
+- a checkpoint that stops the CPU while a program is loaded is named with what to do; a cancelled `create_checkpoint` removes its checkpoint
+- `c64_vice` snapshots: a missing or foreign file and a folder that cannot be written are named
+- `c64_program batch_run` gives the reason of a failure and the number of programs that did not run
+
 ## 1.11.0 - 2026-12-27
 
 ### Features
