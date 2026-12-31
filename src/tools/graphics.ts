@@ -2,7 +2,7 @@ import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
 import path from "node:path";
 import { createPetsciiArt, PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE, type Bitmap } from "../petsciiArt.js";
-import { displayedPixels, importImageAsVicBitmap, type PreparedVicBitmap, type VicBitmapMode, type VicScreenPalette } from "../vicBitmap.js";
+import { displayedPixels, importImageAsVicBitmap, type PreparedVicBitmap, type PictureMode, type VicScreenPalette } from "../vicBitmap.js";
 import { buildViewerPrg } from "../assets/viewerPrg.js";
 import type { DitherMode } from "../vicConvert.js";
 import { shownClashes } from "../assets/clash.js";
@@ -59,7 +59,7 @@ interface PetsciiImageArgs extends Record<string, unknown> {
 
 interface GenerateBitmapArgs extends Record<string, unknown> {
   imagePath: string;
-  format?: VicBitmapMode | "auto";
+  format?: PictureMode | "auto";
   bitmapAddress?: number;
   screenAddress?: number;
   borderColor?: number;
@@ -383,19 +383,19 @@ const renderPetsciiScreenArgsSchema = objectSchema<{
   additionalProperties: false,
 });
 
-const vicBitmapModeSchema: Schema<VicBitmapMode | "auto"> = {
+const vicBitmapModeSchema: Schema<PictureMode | "auto"> = {
   jsonSchema: {
-    description: "auto (default) takes the mode with the smaller error.",
+    description: "auto (default): smallest error. fli/afli: colours per line, CPU busy.",
     type: "string",
-    enum: ["auto", "hires", "multicolor"],
+    enum: ["auto", "hires", "multicolor", "fli", "afli"],
     default: "auto",
   },
-  parse(value: unknown, path?: string): VicBitmapMode | "auto" {
+  parse(value: unknown, path?: string): PictureMode | "auto" {
     if (value === undefined) return "auto";
-    if (value === "auto" || value === "hires" || value === "multicolor") {
+    if (value === "auto" || value === "hires" || value === "multicolor" || value === "fli" || value === "afli") {
       return value;
     }
-    throw new ToolValidationError("Bitmap format must be auto, hires or multicolor", { path: path ?? "$" });
+    throw new ToolValidationError("Bitmap format must be auto, hires, multicolor, fli or afli", { path: path ?? "$" });
   },
 };
 
@@ -632,11 +632,13 @@ async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext)
 const MAX_LISTED_CLASHES = 48;
 /** Time within which the screen has to show the picture; a frame takes 20 ms at normal speed. */
 const SCREEN_CHECK_MS = 600;
+const FLI_SCREEN_CHECK_MS = 8000;
 
 /** Whether the text window that VICE draws equals the converted picture; undefined when it cannot be read. */
 async function screenShows(ctx: ToolExecutionContext, picture: PreparedVicBitmap): Promise<boolean | undefined> {
   const expected = displayedPixels(picture);
-  const end = Date.now() + SCREEN_CHECK_MS;
+  // An FLI picture appears once its program has been loaded and started.
+  const end = Date.now() + (picture.fli ? FLI_SCREEN_CHECK_MS : SCREEN_CHECK_MS);
   try {
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -668,12 +670,19 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     const fitting = named ?? (extension === ".koa" || extension === ".kla" ? "koala" : extension === ".art" || extension === ".aas" ? "artstudio" : undefined);
     const format = parsed.format ?? "auto";
     const mode = format !== "auto" ? format : fitting === "koala" ? "multicolor" : fitting === "artstudio" ? "hires" : undefined;
+    const ownAddresses = parsed.bitmapAddress !== 0x2000 || parsed.screenAddress !== 0x0400;
+    if (ownAddresses && (format === "fli" || format === "afli")) {
+      throw new ToolValidationError(`format ${format} is shown by its own viewer program; leave out bitmapAddress and screenAddress.`, { path: "$.format" });
+    }
     const platform = ctx.platform?.id;
     const palette = (parsed.palette ?? (platform === "c64u" || platform === "u2" ? "ultimate64" : "vice")) as VicScreenPalette;
 
     const prepared = await importImageAsVicBitmap({
       imagePath: parsed.imagePath,
       mode,
+      // Only a .prg or a mode that the caller names brings the FLI viewer: it takes the machine over, while a plain bitmap only
+      // goes into memory, where a running program or the caller's own code may use it.
+      ...(ownAddresses || named !== "prg" ? { modes: ["hires", "multicolor"] as const } : {}),
       palette,
       preserveAspect: parsed.preserveAspect,
       backgroundColor: parsed.backgroundColor,
@@ -707,6 +716,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
         });
       }
       details = toRecord(result.details) ?? {};
+      if (prepared.fli) clearViceSymbols(); // the viewer program replaced the caller's
     }
     const screenMatches = parsed.display && platform === "vice" ? await screenShows(ctx, prepared) : undefined;
     const warnings = [...(prepared.warnings ?? []), ...(Array.isArray(details.warnings) ? details.warnings as string[] : [])];
@@ -721,6 +731,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       meanError: prepared.meanError,
       clashCells: clashes.length,
       palette,
+      ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
       ...(screenMatches !== undefined ? { screenMatches } : {}),
       imagePath: parsed.imagePath,
       sourceWidth: prepared.sourceWidth,
@@ -902,8 +913,8 @@ export const graphicsModule = defineToolModule({
     },
     {
       name: "render_bitmap",
-      description: "Convert any picture to a VIC-II bitmap with the best colours per cell, write it into RAM and display it.",
-      summary: "Decodes a source image, chooses the colours of every cell, writes bitmap/screen/color RAM, and displays it in hires or multicolor bitmap mode.",
+      description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line and display it.",
+      summary: "Decodes a source image, chooses the colours of every cell, and displays it as a hires or multicolor bitmap, or in FLI through a viewer program.",
       inputSchema: generateBitmapArgsSchema.jsonSchema,
       relatedResources: ["c64://graphics/vic/spec", "c64://guide/bootstrap"],
       relatedPrompts: ["graphics-demo"],

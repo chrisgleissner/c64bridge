@@ -10,12 +10,18 @@ import {
   type Rgb,
   type TargetPicture,
 } from "./vicConvert.js";
+import { convertFli, type FliData, type FliMode } from "./vicFli.js";
 import { KNOWN_PALETTES, translateSourceColors } from "./assets/palettes.js";
 import type { ClashEntry } from "./assets/clash.js";
 import type { ResizeStrategy } from "jimp";
 
 
 export type VicBitmapMode = "hires" | "multicolor";
+/** All modes of the converter: the two plain bitmaps, and the FLI modes that only the viewer program can show. */
+export type PictureMode = VicBitmapMode | FliMode;
+
+/** An FLI mode replaces a plain one only when it lowers the mean error by more than this: it keeps the CPU busy. */
+const FLI_MIN_GAIN = 0.1;
 
 /** The screen for which the colours are chosen: the default colours of x64sc, or those of the Ultimate 64. */
 export type VicScreenPalette = "vice" | "ultimate64";
@@ -33,8 +39,10 @@ export interface RgbaImageData {
 
 export interface BitmapImportOptions {
   readonly imagePath: string;
-  /** Without it, both modes are converted and the one with the smaller error is taken. */
-  readonly mode?: VicBitmapMode;
+  /** Without it, the modes of `modes` are converted and the one with the smallest error is taken. */
+  readonly mode?: PictureMode;
+  /** Candidates without `mode`; default all four. */
+  readonly modes?: readonly PictureMode[];
   readonly palette?: VicScreenPalette;
   readonly preserveAspect?: boolean;
   readonly backgroundColor?: number;
@@ -43,7 +51,9 @@ export interface BitmapImportOptions {
 }
 
 export interface PreparedVicBitmap {
-  readonly mode: VicBitmapMode;
+  readonly mode: PictureMode;
+  /** Set for the FLI modes; screenRam is then unused. */
+  readonly fli?: FliData;
   readonly sourceWidth: number;
   readonly sourceHeight: number;
   readonly logicalWidth: number;
@@ -199,13 +209,16 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const square = await canvas(320);
   const reference = targetPicture(320, 200, square.data, palette, VIC_PALETTE, fill);
 
-  const modes: readonly VicBitmapMode[] = options.mode ? [options.mode] : ["hires", "multicolor"];
+  const modes: readonly PictureMode[] = options.mode ? [options.mode] : options.modes ?? ["hires", "multicolor", "afli", "fli"];
   let best: { prepared: PreparedVicBitmap; rgba: RgbaImageData; meanError: number } | undefined;
   for (const mode of modes) {
-    const rgba = mode === "hires" ? square : await canvas(160);
-    const prepared = convertRgbaToVicBitmap(rgba, { mode, backgroundColor: given, fillColor: fill, borderColor, dither, palette });
+    const rgba = mode === "hires" || mode === "afli" ? square : await canvas(160);
+    const prepared = mode === "hires" || mode === "multicolor"
+      ? convertRgbaToVicBitmap(rgba, { mode, backgroundColor: given, fillColor: fill, borderColor, dither, palette })
+      : convertRgbaToFli(rgba, { mode, fillColor: fill, borderColor, dither, palette });
     const meanError = perceptualError(reference, displayedPixels(prepared), palette);
-    if (!best || meanError < best.meanError - 1e-9) best = { prepared, rgba, meanError };
+    const gain = prepared.fli && best && !best.prepared.fli ? FLI_MIN_GAIN : 1e-9;
+    if (!best || meanError < best.meanError - gain) best = { prepared, rgba, meanError };
   }
   const { prepared, rgba, meanError } = best!;
 
@@ -217,7 +230,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   if (prepared.mode === "multicolor" && options.preserveAspect !== false && sourceWidth === 160 && sourceHeight === 200) {
     warnings.push("The 160x200 picture was treated as square pixels and scaled to half the width of the screen. Pass preserveAspect: false if its pixels are multicolor pixels.");
   }
-  const clashCells = prepared.clashes!.length;
+  const clashCells = prepared.clashes?.length ?? 0;
   if (prepared.mode === "multicolor" && given !== undefined && dither === "none" && clashCells > 0) {
     const free = convertRgbaToVicBitmap(rgba, { mode: "multicolor", fillColor: fill, dither, palette });
     if (free.clashes!.length < clashCells) {
@@ -235,6 +248,31 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   };
 }
 
+/** The FLI form of a picture; multicolor FLI takes a 160x200 image, hires FLI 320x200. */
+function convertRgbaToFli(
+  image: RgbaImageData,
+  options: { readonly mode: FliMode; readonly fillColor: number; readonly borderColor: number; readonly dither: DitherMode; readonly palette: readonly Rgb[] },
+): PreparedVicBitmap {
+  const picture = targetPicture(image.width, image.height, image.data, options.palette, VIC_PALETTE, options.fillColor);
+  const { bitmapData, colorRam, screens, lineColors, sprite } = convertFli(picture, options.palette, options.dither).data;
+  return {
+    mode: options.mode,
+    sourceWidth: image.width,
+    sourceHeight: 200,
+    logicalWidth: image.width,
+    logicalHeight: 200,
+    displayWidth: 320,
+    displayHeight: 200,
+    backgroundColor: options.fillColor,
+    borderColor: options.borderColor,
+    bitmapData,
+    screenRam: screens.slice(0, 1000),
+    colorRam,
+    fli: { screens, lineColors, sprite },
+    clashes: [], // every line of a cell has its own colours
+  };
+}
+
 /** One colour index per pixel of the 320x200 screen that the converted data shows. */
 export function displayedPixels(picture: PreparedVicBitmap): Uint8Array {
   const out = new Uint8Array(320 * 200);
@@ -242,11 +280,16 @@ export function displayedPixels(picture: PreparedVicBitmap): Uint8Array {
     const x = p % 320, y = Math.floor(p / 320);
     const cell = Math.floor(y / 8) * 40 + (x >> 3);
     const byte = picture.bitmapData[cell * 8 + (y & 7)]!;
-    const screen = picture.screenRam[cell]!;
-    if (picture.mode === "hires") {
+    const fli = picture.fli;
+    // In FLI the screen colours of the lines from 196 on are those of line 196, and the left columns show one colour.
+    const screen = fli ? fli.screens[(Math.min(y, 196) & 7) * 1000 + cell]! : picture.screenRam[cell]!;
+    if (fli && x < 24) {
+      out[p] = fli.lineColors[y]!;
+    } else if (picture.mode === "hires" || picture.mode === "afli") {
       out[p] = (byte >> (7 - (x & 7))) & 1 ? screen >> 4 : screen & 0x0f;
     } else {
-      out[p] = [picture.backgroundColor, screen >> 4, screen & 0x0f, picture.colorRam[cell]! & 0x0f][(byte >> (6 - (x & 6))) & 3]!;
+      const background = fli ? fli.lineColors[y]! : picture.backgroundColor;
+      out[p] = [background, screen >> 4, screen & 0x0f, picture.colorRam[cell]! & 0x0f][(byte >> (6 - (x & 6))) & 3]!;
     }
   }
   return out;

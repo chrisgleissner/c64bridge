@@ -59,7 +59,7 @@ Study only: `cadaver/c64gameframework` (24-sprite multiplexer, scrolling; README
 Not needed for new projects: SparkleCPP, LZSA, ByteBoozer 2, `C64_Multiplexor_C_LIB` (non-commercial README text) (alt: bitfire, Exomizer, Oscar64 `sprites.h`). Not verified: Krill's loader, Spindle, Pucrunch. <!-- A:TCH-071 A:TCH-072 -->
 
 ## 6. Assets
-Default: the c64bridge converters (section 1) for sprites, fonts, tiles, Upic and editor files; `c64_graphics` `render_bitmap` with `display: false`, `outputPath` and `fileFormat` (`koala` or `artstudio`) for a hires or multicolour bitmap from a PNG; RECOIL to check any generated image; SIDSOURCE `compile` for game music and effects. Use `png2prg` only if PETSCII, ECM or MCI conversion from PNG is needed, GoatTracker 2 only for an existing `.sng` song. <!-- A:TCH-098 -->
+Default: the c64bridge converters (section 1) for sprites, fonts, tiles, Upic and editor files; `c64_graphics` `render_bitmap` with `display: false`, `outputPath` and `fileFormat` (`koala` or `artstudio`) for a hires or multicolour bitmap from a PNG (name the `format`, or `auto` may choose an FLI viewer); RECOIL to check any generated image; SIDSOURCE `compile` for game music and effects. Use `png2prg` only if PETSCII, ECM or MCI conversion from PNG is needed, GoatTracker 2 only for an existing `.sng` song. <!-- A:TCH-098 -->
 | Tool | Verdict | Interface | Licence | Basis |
 |---|---|---|---|---|
 | png2prg | `use if` PETSCII, ECM or MCI from PNG is needed | `png2prg -m petscii image.png`; modes also koala, hires, ecm, mcibitmap, sprites; `-v` lists colour clashes; input must already obey C64 colour limits | none stated | v1.12 (2025-05-10) | <!-- A:TCH-073 -->

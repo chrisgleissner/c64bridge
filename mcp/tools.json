@@ -472,7 +472,7 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
-      "description": "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data. op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF, up to 30 s.\n- capture_frame(count?, format?, outputPath?, ...) [c64u, vice]: Screenshot: png or outputPath.\n- render_petscii_art(...): From a prompt, text or bitmap.\n- render_bitmap(imagePath, ...): Any picture, best colours per cell; runnable .prg.\n- convert_sprites(inputPath, outputDir, name, mode, ...): Image to sprite data; mode hires or multicolor.\n- convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to charset, tiles and map, or Upic picture.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate, Koala ... to data.\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: Save as PNGs.\n- analyze_motion(sequenceDir, ...): Find flicker, judder, stalls, tearing.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
+      "description": "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data. op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF, up to 30 s.\n- capture_frame(count?, format?, outputPath?, ...) [c64u, vice]: Screenshot: png or outputPath.\n- render_petscii_art(...): From a prompt, text or bitmap.\n- render_bitmap(imagePath, ...): Any picture, best fit; runnable .prg.\n- convert_sprites(inputPath, outputDir, name, mode, ...): Image to sprite data; mode hires or multicolor.\n- convert_font, convert_tiles, convert_upic(inputPath, outputDir, name, ...): Image to charset, tiles and map, or Upic picture.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate, Koala ... to data.\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: Save as PNGs.\n- analyze_motion(sequenceDir, ...): Find flicker, judder, stalls, tearing.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -485,7 +485,9 @@
               "png",
               "auto",
               "hires",
-              "multicolor"
+              "multicolor",
+              "fli",
+              "afli"
             ]
           }
         },

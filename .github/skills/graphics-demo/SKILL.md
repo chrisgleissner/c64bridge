@@ -53,8 +53,9 @@ Cells with more colours than their mode allows are listed under `clashes`.
 ## Bitmap pictures
 
 `render_bitmap` scales the picture to the screen: one with at most 16 colours (pixel art) keeps its exact colours when it is enlarged, so 160x100 or 80x50 pixels are enough to draw on; any other picture is interpolated. <!-- A:TOOL-942 -->
-`render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and without `format` the closer of hires and multicolor is taken; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
-`render_bitmap` with `outputPath` writes a program that shows the picture (`.prg`, started with RUN), a Koala (`.koa`, 10003 bytes) or an Art Studio (`.art`, 9009 bytes) file, `display: false` skips the backend, and `dither` is `none`, `ordered` or `diffusion`; `clashCells` counts the cells over the colour limit and `clashes` lists up to 48 of them in 320x200 display coordinates. <!-- A:TOOL-999e -->
+`render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and without `format` the closest of the four modes is taken; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
+`format` `afli` (hires) and `fli` (multicolour) change the screen colours on every raster line and are taken by themselves only for a `.prg` in `outputPath` and when that lowers `meanError` by more than 0.1: a viewer program shows them (`display` runs it, `outputPath` writes the `.prg`), it keeps the CPU busy, and the three left character columns show one colour per line. Pass `hires` or `multicolor` when your own code needs the bitmap. <!-- A:TOOL-999h -->
+`render_bitmap` with `outputPath` writes a program that shows the picture (`.prg`, started with RUN on PAL or NTSC), a Koala (`.koa`, 10003 bytes) or an Art Studio (`.art`, 9009 bytes) file, `display: false` skips the backend, and `dither` is `none`, `ordered` or `diffusion`; `clashCells` counts the cells over the colour limit and `clashes` lists up to 48 of them in 320x200 display coordinates. <!-- A:TOOL-999e --> <!-- A:TOOL-999g -->
 
 ## Editor files
 
