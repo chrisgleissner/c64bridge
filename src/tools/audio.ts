@@ -5,7 +5,7 @@ import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { compileSidSourceToPrg, compileSidSourceToSid, planSidSourceSidExport, type CompileResult } from "sidsource/compiler";
 import { midiToHz, noteNameToMidi, parseSidSource, type ParsedSidSource } from "sidsource/sidsource";
 import {
-  analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
+  analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, readExpectedSidSource, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
 } from "../audio/record_and_analyze_audio.js";
 import { cancelledResult, defineToolModule, type JsonSchema, type ToolExecutionContext } from "./types.js";
 import {
@@ -1210,10 +1210,12 @@ export const audioModule = defineToolModule({
           if (ctx.signal?.aborted) return cancelledResult();
           ctx.logger.info("Recording audio for analysis", { durationSeconds: parsed.durationSeconds });
 
+          const expectedSidSource = normaliseSidSourceInput(parsed.expectedSidSource);
+          readExpectedSidSource(expectedSidSource); // before anything is recorded
           const analyzer = resolveAnalyzer(ctx);
           const result = await analyzer({
             durationSeconds: parsed.durationSeconds,
-            expectedSidSource: normaliseSidSourceInput(parsed.expectedSidSource),
+            expectedSidSource,
             ...streamArgument(parsed),
           });
 
@@ -1262,6 +1264,7 @@ export const audioModule = defineToolModule({
 
           let analysis: Awaited<ReturnType<AudioAnalyzer>>;
           const expected = normaliseSidSourceInput(parsed.expectedSidSource);
+          readExpectedSidSource(expected);
           const stream = streamArgument(parsed);
           if (parsed.wavPath) {
             const { data, rate } = readPcmFile(parsed.wavPath, undefined, hostSidSourceFileReader);

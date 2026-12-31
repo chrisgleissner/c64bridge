@@ -116,6 +116,14 @@ function installAudioRuntimeMocks({
   return { instances };
 }
 
+/** A minimal readable score that holds `notes`. */
+const referenceScore = (notes) => ({
+  sidsource: "1.7", title: "T", tempo: 100, mode: "PAL",
+  instruments: { i: { waveform: "pulse", adsr: [0, 0, 15, 0] } },
+  voices: [{ id: 1, instrument: "i", patterns: { a: { length: 4, groove: notes } } }],
+  timeline: [{ bars: 1, layers: { v1: "a" } }],
+});
+
 describe("audio runtime integration", () => {
   test("recordAndAnalyzeAudio validates duration input before capture", async () => {
     await assert.rejects(recordAndAnalyzeAudio({ durationSeconds: "invalid" }), /durationSeconds must be a number/);
@@ -182,17 +190,7 @@ describe("audio runtime integration", () => {
 
     const result = await recordAndAnalyzeAudio({
       durationSeconds: 0.5,
-      expectedSidSource: {
-        voices: [
-          {
-            patterns: {
-              main: {
-                notes: ["A4"],
-              },
-            },
-          },
-        ],
-      },
+      expectedSidSource: referenceScore("A4"),
     });
 
     assert.ok(result.analysis.durationSeconds > 0.05);
@@ -248,13 +246,10 @@ describe("audio runtime integration", () => {
       },
     }));
 
-    const result = await recordAndAnalyzeAudio({
+    await assert.rejects(recordAndAnalyzeAudio({
       durationSeconds: 0.5,
       expectedSidSource: "{not valid yaml",
-    });
-
-    assert.ok(result.analysis.global_metrics.average_rms > 0);
-    assert.equal(result.analysis.voices[0]?.detected_notes.some((entry) => entry.note === "A4"), true);
+    }), /expectedSidSource cannot be read/);
     assert.equal(instances[0]?.quitCalled, true);
   });
 
@@ -263,17 +258,7 @@ describe("audio runtime integration", () => {
 
     const result = await recordAndAnalyzeAudio({
       durationSeconds: 0.5,
-      expectedSidSource: {
-        voices: [
-          {
-            patterns: {
-              main: {
-                notes: ["BAD", "C4"],
-              },
-            },
-          },
-        ],
-      },
+      expectedSidSource: referenceScore("C4"),
     });
 
     assert.equal(result.analysis.voices[0]?.detected_notes.every((entry) => entry.note === null), true);
@@ -314,7 +299,7 @@ describe("audio runtime integration", () => {
 
     const recorded = await audioModule.invoke(
       "record_and_analyze_audio",
-      { durationSeconds: 0.5, expectedSidSource: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
+      { durationSeconds: 0.5, expectedSidSource: referenceScore("A4") },
       ctx,
     );
     assert.equal(recorded.isError, undefined);
@@ -323,7 +308,7 @@ describe("audio runtime integration", () => {
 
     const analyzed = await audioModule.invoke(
       "analyze_audio",
-      { request: "does the music sound right?", durationSeconds: 0.5, expectedSidSource: { voices: [{ patterns: { main: { notes: ["A4"] } } }] } },
+      { request: "does the music sound right?", durationSeconds: 0.5, expectedSidSource: referenceScore("A4") },
       ctx,
     );
 
@@ -354,17 +339,8 @@ describe("audio runtime integration", () => {
     // The samples have to hold the notes that the mocked detector names: any other pitch is rejected.
     const signal = Float32Array.from({ length: 2 * change }, (_, i) => 0.2 * Math.sin((2 * Math.PI * (i < change ? 440 : 493.88) * i) / sampleRate));
 
-    const result = await analyzePcmForTest(signal, sampleRate, {
-      voices: [
-        {
-          patterns: {
-            main: {
-              notes: ["A4", "B4"],
-            },
-          },
-        },
-      ],
-    });
+    const result = await analyzePcmForTest(signal, sampleRate, referenceScore("A4 B4"));
+;
 
     const detected = result.analysis.voices[0]?.detected_notes ?? [];
     assert.ok(detected.length > 1);

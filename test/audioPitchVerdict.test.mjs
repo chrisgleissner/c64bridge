@@ -154,3 +154,19 @@ test("a note repeated with a restarted oscillator never gives a false fault", as
     }
   }
 });
+
+test("analyze, record_analyze and pipeline refuse a reference score that cannot be read", async () => {
+  const touched = [];
+  const client = new Proxy({}, { get: (_, name) => (name === "then" ? undefined : async () => { touched.push(name); return {}; }) });
+  const ctx = { client, platform: { id: "c64u", features: [], limitedFeatures: [] }, rag: {}, logger: createLogger(), setPlatform() {} };
+  for (const args of [
+    { op: "analyze", request: "does it sound right?" },
+    { op: "record_analyze", durationSeconds: 1 },
+    { op: "pipeline", sidsource: JSON.stringify(score([[60]])) },
+  ]) {
+    const reply = await toolRegistry.invoke("c64_sound", { ...args, expectedSidSource: "}{" }, ctx);
+    assert.equal(reply.isError, true, `${args.op}: ${reply.content[0].text}`);
+    assert.match(reply.content[0].text, /expectedSidSource cannot be read/, args.op);
+  }
+  assert.deepEqual(touched, [], "nothing was recorded or played");
+});

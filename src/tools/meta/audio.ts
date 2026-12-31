@@ -5,7 +5,7 @@ import { clearViceSymbols } from "../translation/symbolRegistry.js";
 import { compileSidSourceToPrg } from "sidsource/compiler";
 import { parseSidSource } from "sidsource/sidsource";
 import { hostSidSourceReadOptions, hostSidSourceReadOptionsFor } from "../../sidsourceHost.js";
-import { noAudioMeasurement, recordAndAnalyzeAudio } from "../../audio/record_and_analyze_audio.js";
+import { noAudioMeasurement, readExpectedSidSource, recordAndAnalyzeAudio } from "../../audio/record_and_analyze_audio.js";
 import type { ToolDefinition, ToolExecutionContext } from "../types.js";
 import { jsonResult } from "../responses.js";
 import { ToolExecutionError, ToolUnsupportedPlatformError, toolErrorResult, unknownErrorResult } from "../errors.js";
@@ -511,6 +511,7 @@ export const tools: ToolDefinition[] = [
         const silenceWaitMs = parsed.silenceWaitMs ?? DEFAULT_SILENCE_WAIT_MS;
         const expectedSidSource = normalizeSidSourceInput(parsed.expectedSidSource ?? parsed.sidsource ?? parsed.cpg);
 
+        readExpectedSidSource(parsed.expectedSidSource); // before anything is played
         const score = parseSidSource(source, hostSidSourceReadOptionsFor());
         const { document, compiled, sid, warnings: compileWarnings } = compileSidSourceForPlayback(score, format);
 
