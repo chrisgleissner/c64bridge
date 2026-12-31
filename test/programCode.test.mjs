@@ -507,6 +507,19 @@ test("a long disassembly in the log is whole in the file", async () => {
   assert.ok(text.length < 4000, `${text.length}`);
 });
 
+test("an unknown label of a label file says that the source knows constants as well", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-labels-"));
+  try {
+    fs.writeFileSync(path.join(directory, "demo.prg"), assemblyToPrg(DEMO));
+    fs.writeFileSync(path.join(directory, "demo.lbl"), "al C:c000 .main\n");
+    const args = { path: path.join(directory, "demo.prg"), symbolsFile: path.join(directory, "demo.lbl"), program: undefined };
+    const { text } = await run('peek("lives");', args, { programs: [DEMO] });
+    assert.match(text, /"lives" is no label of the program\. A label file lacks constants: path with the source knows them\./, text);
+    const plain = await run('peek("lives");');
+    assert.doesNotMatch(plain.text, /constants/);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
 test("the help and the listing name disassemble", () => {
   const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
   assert.match(toolHelp(tool, "run_js"), /disassemble\(a, n\)/);

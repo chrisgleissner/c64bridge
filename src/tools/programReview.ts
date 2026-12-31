@@ -14,6 +14,7 @@ import type { ViceClient } from "../vice/viceClient.js";
 import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
 import { addLines, reportRun, reportText, sameText, screenLines, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { fromLabelFile } from "../testing/review/labels.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
@@ -157,6 +158,7 @@ export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Prom
       if (prg.length < 3) throw new ToolValidationError(`${args.path} is shorter than 3 bytes.`, { path: "$.path" });
       const project = args.symbolsFile === undefined ? await projectOfPrg(file) : undefined;
       const symbols = args.symbolsFile === undefined ? project?.labels : parseSymbolFile((await readHostFile(resolveHostPath(args.symbolsFile, { purpose: "read" }), { maxBytes: MAX_FILE_BYTES })).toString("utf8"));
+      if (args.symbolsFile !== undefined) fromLabelFile.add(symbols!);
       return { prg, symbols: symbols ?? new Map(), segments: project?.segments ?? [], lines: new Map() };
     }
   }

@@ -14,13 +14,17 @@ function distance(left: string, right: string, most: number): number {
   return row[right.length]!;
 }
 
+/** Symbols that came from a label file, which leaves out the constants of the source with some assemblers, such as 64tass. */
+export const fromLabelFile = new WeakSet<ReadonlyMap<string, number>>();
+
 /** `"Px" is no label of the program; did you mean "px"?` */
 export function noLabel(name: string, symbols: ReadonlyMap<string, number>): string {
   const wanted = name.toLowerCase();
   const most = wanted.length < 4 ? 1 : 2;
   const near = [...symbols.keys()].map((known) => ({ known, by: distance(wanted, known.toLowerCase(), most) })).filter(({ by }) => by <= most && by < wanted.length).sort((left, right) => left.by - right.by);
   const what = symbols.size === 0 ? "the program has no labels, use an address such as $C000" : near.length > 0 ? `did you mean "${near[0]!.known}"?` : "";
-  return `"${name}" is no label of the program${what === "" ? "." : `; ${what}`}`;
+  const text = `"${name}" is no label of the program${what === "" ? "." : `; ${what}`}`;
+  return fromLabelFile.has(symbols) ? `${text.replace(/\.$/, "")}. A label file lacks constants: path with the source knows them.` : text;
 }
 
 /** The address of a label or a number; a name that the program does not have is an error at `path`. */
