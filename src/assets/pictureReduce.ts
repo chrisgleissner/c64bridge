@@ -50,11 +50,11 @@ function distance(a: Lab, b: Lab): number {
 /** How far a C64 colour is from a colour of the picture. The colours of the C64 are paler, so the hue and the lightness decide, and grey stands for a real colour only at a price. */
 function mismatch(source: Lab, color: number): number {
   const shown = PALETTE_LAB[color]!;
-  // Near black no colour is seen.
+  // Near black no colour is seen, and cream is nearly white.
   const pale = 0.68 * Math.min(1, source[0] / 0.42);
   const from = pale * Math.hypot(source[1], source[2]), to = Math.hypot(shown[1], shown[2]);
   const turn = 2 * (from * to - pale * (source[1] * shown[1] + source[2] * shown[2]));
-  return (source[0] - shown[0]) ** 2 + 1.5 * (from - to) ** 2 + 5 * turn + (from > 0.035 && to < 0.02 ? 0.075 : 0) + (from < 0.03 && to > 0.04 ? 0.05 : 0);
+  return (source[0] - shown[0]) ** 2 + 1.5 * (from - to) ** 2 + 5 * turn + (from > 0.035 && to < 0.02 ? (source[0] > 0.87 ? 0.015 : 0.075) : 0) + (from < 0.03 && to > 0.04 ? 0.05 : 0);
 }
 
 interface Area { readonly lab: Lab; readonly rgb: number; weight: number; edge: number }

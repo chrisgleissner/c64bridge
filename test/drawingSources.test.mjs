@@ -261,7 +261,7 @@ test("[A:TOOL-999x] the tool list alone says that graphics are drawn with svg, g
   try {
     const { tools } = await connection.client.listTools();
     const { description } = tools.find((tool) => tool.name === "c64_graphics");
-    assert.match(description.split("\n")[0], /^Draw with svg shapes: .*PETSCII, pictures, animations.*Convert pictures/);
+    assert.match(description.split("\n")[0], /^Draw by name or svg shapes: .*PETSCII, pictures, animations.*Convert pictures/);
     const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
     assert.match(line("render_petscii_art"), /: chars; or as convert_sprites\./);
     assert.match(line("render_bitmap"), /svg, imagePath/);

@@ -165,14 +165,14 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     params: bare("backend"),
   },
   c64_graphics: {
-    description: "Draw by name or svg: sprites, tiles, fonts, PETSCII, pictures, animations; preview. Convert pictures. Screenshots",
+    description: "Draw by name or svg shapes: sprites, tiles, fonts, PETSCII, pictures, animations; preview. Convert pictures. Screenshots",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "GIF.",
       capture_frame: "Screenshot: format \"png\" or outputPath.",
       render_petscii_art: "chars; or as convert_sprites.",
       render_bitmap: "svg, imagePath to screen, .prg, FLI.",
-      convert_sprites: "Sprites, figures to 192x210; mode.",
+      convert_sprites: "Sprites to 192x210; mode.",
       convert_font: 'Charset: style, glyphs as pixels "A:\\n..11"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them. Upic.',
       import: "SpritePad, CharPad, Tiled, Petmate",
       capture_sequence: "To PNGs.",
@@ -181,7 +181,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     params: {
       ...bare("count"),
-      svg: "snail, angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>.",
+      svg: "owl, angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>.",
       anim: "go: walk @8fps; left: go flip",
       ...bare("inputPath", "name", "outputDir"),
     },

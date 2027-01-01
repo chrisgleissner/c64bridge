@@ -155,7 +155,7 @@ export function findPicture(text: string): Named {
     const found = subject && named(subject, words.slice(to));
     if (found && !found.unknown) return found;
   }
-  return fail(`There is no picture "${text.trim()}". Nearest names: ${nearest(name).join(", ")}. Or draw it with svg shapes.`);
+  return fail(`There is no picture "${text.trim()}". Nearest names: ${nearest(name).join(", ")}. Or draw it as SVG markup.`);
 }
 
 /** One entry of a list such as "angry dragon #6 flip 48x42". */
@@ -261,6 +261,10 @@ export function warped(picture: Picture, warp: Warp | undefined, flip = false): 
   });
 }
 
+/** The box of a picture as it is; curves go beyond their end points, which is all that boxOf sees. */
+export const wholeOf = ({ width, height }: Picture): Box => ({ left: 0, top: 0, right: width, bottom: height });
+
+/** The box of outlines that are divided into short lines. */
 export function boxOf(shapes: readonly Shape[]): Box {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const { commands } of shapes) for (const [, ...v] of commands) {
@@ -304,7 +308,7 @@ export function screenSvg(items: readonly PictureItem[], width = 320, height = 2
 
 function useSvg(item: Pick<PictureItem, "picture" | "flip">, color: number | undefined, place: { x: number | string; y: number | string; width: number | string; height: number | string }, warp?: { shapes: readonly Shape[]; box: Box }, inside = ""): string {
   const shapes = warp?.shapes ?? warped(item.picture, undefined, item.flip);
-  const box = warp?.box ?? { left: 0, top: 0, right: item.picture.width, bottom: item.picture.height };
+  const box = warp?.box ?? wholeOf(item.picture);
   const attributes = new Map(Object.entries(place).map(([key, value]) => [key, typeof value === "number" ? shown(value) : value]));
   attributes.set("viewBox", [box.left, box.top, Math.max(1, box.right - box.left), Math.max(1, box.bottom - box.top)].map(shown).join(" "));
   attributes.set("preserveAspectRatio", "xMidYMax meet");

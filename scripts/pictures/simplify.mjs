@@ -61,7 +61,10 @@ function fit(p, t1, t2, tol, out, depth = 0) {
       return den ? Math.min(1, Math.max(0, t - dot(e, d1) / den)) : t;
     });
   }
-  if (worst <= tol) {
+  // The packer keeps every point on the grid, so a run whose control points would leave it is divided.
+  const outside = n > 4 && [bez[1], bez[2]].some((c) => [0, 1].some((k) => c[k] < -tol || c[k] > extent[k] + tol));
+  if (outside) wi = n >> 1;
+  if (worst <= tol && !outside) {
     out.push(["C", ...bez[1], ...bez[2], ...z]);
     return;
   }
@@ -69,7 +72,11 @@ function fit(p, t1, t2, tol, out, depth = 0) {
   fit(p.slice(0, wi + 1), t1, m, tol, out, depth + 1);
   fit(p.slice(wi), [-m[0], -m[1]], t2, tol, out, depth + 1);
 }
+/** The size of the picture that is fitted. */
+let extent = [255, 255];
+
 export function simplify(g, size = 255, tol = 1, tiny = 6) {
+  extent = [g.w, g.h];
   const k = size / 255, shapes = [];
   for (const s of g.shapes) {
     const subs = [];

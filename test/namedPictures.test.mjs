@@ -8,7 +8,7 @@ import path from "node:path";
 import { Jimp } from "jimp";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
-import { creditOf, expandPictures, findPicture, parsePictureList, pictureLibrary } from "../src/assets/pictures.js";
+import { boxOf, creditOf, expandPictures, findPicture, parsePictureList, pictureLibrary, warped } from "../src/assets/pictures.js";
 import { MOTION_NAMES, movementOf, stepsAt } from "../src/assets/pictureMotion.js";
 import { reducePictures } from "../src/assets/pictureReduce.js";
 
@@ -105,6 +105,14 @@ test("[A:TOOL-998s] an unknown word draws the default and says which words there
   assert.equal(wrong.error, true);
   assert.match(wrong.text, /no picture "dragn".*dragon/);
   assert.match((await run("convert_sprites", { svg: "snail #x" })).text, /#0 to #f/);
+});
+
+test("the outline of every packed picture reaches the sides of its box: no curve was cut at the border of the grid", () => {
+  for (const picture of pictureLibrary().pictures) {
+    const box = boxOf(warped(picture, (x, y) => [x, y]));
+    const loss = Math.max(box.left, box.top, picture.width - box.right, picture.height - box.bottom);
+    assert.ok(loss <= 6, `${picture.id}: ${loss} of 127`);
+  }
 });
 
 test("[A:TOOL-998t] the licence of every packed set is recorded, with its text, and a picture with a credit duty has an author", () => {
@@ -217,6 +225,11 @@ test("[A:TOOL-998w] larger figures, tiles, glyphs, bitmaps and PETSCII art take 
   assert.equal(tiles.data.tileWidth, 16);
   assert.equal(tiles.data.tiles, 3);
   assert.equal(tiles.data.clashes.length, 0, tiles.text);
+  // A picture of one colour keeps its single pixels beside multicolor tiles.
+  const mixed = await saved("convert_tiles", { svg: "tree, double axe" });
+  assert.equal(mixed.data.clashes.length, 0, mixed.text);
+  const own = mixed.file(".col");
+  assert.ok([...own].some((value) => value >= 8) && [...own].some((value) => value === 1), [...own].join());
   assert.equal(ok(await run("convert_tiles", { svg: "heart", tileWidth: 8, tileHeight: 8 })).data.tileWidth, 8);
   const water = ok(await run("convert_tiles", { svg: "flag", anim: "wave: wave @8fps" }));
   assert.ok(water.data.animatedChars > 0, water.text);

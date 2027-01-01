@@ -326,7 +326,7 @@ async function converted(
   src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
   files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
 ): Promise<ToolRunResult> {
-  if (src.drawing.pictures?.length) data = { ...data, ...(await import("../assets/pictures.js")).pictureReport(src.drawing.pictures) };
+  if (src.drawing?.pictures?.length) data = { ...data, ...(await import("../assets/pictures.js")).pictureReport(src.drawing.pictures) };
   const result = jsonResult(data, metadata, {
     shown: { ...shown, ...(src.out ? {} : { saved: "no; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
   });
