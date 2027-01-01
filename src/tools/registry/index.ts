@@ -141,7 +141,7 @@ async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecut
     ? holdBackend(enrichedCtx.foregroundCall, { tool: name, op, ...(effect ? { effect } : {}) }, enrichedCtx.signal)
     : undefined;
   try {
-    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, readCounterparts(entry.descriptor, args)), enrichedCtx));
+    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, readCounterparts(entry.descriptor, args)), enrichedCtx), args);
   } finally {
     release?.();
   }

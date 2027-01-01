@@ -7,7 +7,6 @@ import path from "node:path";
 import { Jimp } from "jimp";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
-import { publishedToolMeta } from "../src/tools/types.js";
 
 const quiet = () => {};
 const call = (tool, args) => toolRegistry.invoke(tool, args, {
@@ -80,7 +79,20 @@ test("an empty argument beside a drawing counts as absent, and multicolour is mu
   assert.equal((await call("c64_graphics", { op: "convert_sprites", pixels: "" })).isError, true);
 });
 
-test("Claude Code is asked to show the graphics tool from the start, and only that one", () => {
-  const loaded = toolRegistry.list().filter((tool) => publishedToolMeta(tool.metadata, { tool: tool.name })["anthropic/alwaysLoad"]).map(({ name }) => name);
-  assert.deepEqual(loaded, ["c64_graphics"]);
+test("a call with only op, or with the value help, that is refused returns the arguments and the examples of the operation", async () => {
+  for (const args of [{ op: "render_bitmap" }, { op: "convert_sprites", mode: "help" }, { op: "convert_tiles", pixels: "" }]) {
+    const result = await call("c64_graphics", args);
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), new RegExp(`\\n## ${args.op}\\n`));
+    assert.match(textOf(result), /svg/);
+  }
+  assert.doesNotMatch(textOf(await call("c64_graphics", { op: "render_bitmap", svg: "x" })), /## render_bitmap/);
+  assert.match(textOf(await call("c64_program", { op: "run_js" })), /\n## run_js\n/);
+});
+
+test("one or two characters too many in rows of pixels are cut with a warning that names the rows", async () => {
+  const wide = ".11111111111\n1111111111111\n11111111111..";
+  const result = await ok("c64_graphics", { op: "convert_sprites", mode: "multicolor", pixels: wide });
+  assert.match(textOf(result), /at most 12 characters; cut at the right: line 2 has 13 characters\./);
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", mode: "multicolor", pixels: "1".repeat(15) })), /has 15 characters/);
 });

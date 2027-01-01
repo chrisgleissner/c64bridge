@@ -86,7 +86,7 @@ test("[A:TOOL-999l] two sources, no source and half an output are refused", { ti
   refused(await run("convert_sprites", {}), /exactly one/);
   refused(await run("convert_sprites", { pixels: "1", name: "x" }), /outputDir/);
   refused(await run("convert_sprites", { pixels: "1", preview: false }), /preview/);
-  refused(await run("convert_sprites", { pixels: "1".repeat(25) }), /25 characters/);
+  refused(await run("convert_sprites", { pixels: "1".repeat(27) }), /27 characters/);
 });
 
 test("[A:TOOL-999l] too many colours in a sprite are reported with row and column", { timeout: 600_000 }, async () => {

@@ -58,11 +58,15 @@ export interface Block {
 export type Animation = Sequence;
 
 export interface Sheet {
+  /** Names the rows that were cut. */
+  readonly cut?: string;
   readonly blocks: Block[];
   readonly animations: Animation[];
 }
 
 export interface PixelLayout {
+  /** Cut rows that are one or two characters too long, and report them in `cut`. Clients miscount, and a refusal costs the whole drawing again. */
+  readonly cutLongRows?: boolean;
   /** Characters of one row; without it the longest row of the block. */
   readonly width?: number;
   readonly height?: number;
@@ -151,6 +155,16 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
   if (!found.length || found.some((cell) => !cell.rows.length && cell.base === undefined)) fail("pixels has no rows of pixels, or a heading without rows.");
   if (found.length > MAX_CELLS) fail(`pixels has ${found.length} cells; the limit is ${MAX_CELLS}.`);
 
+  const cut: string[] = [];
+  if (layout.cutLongRows && layout.width !== undefined) {
+    const limit = layout.width / halves;
+    for (const row of found.flatMap((cell) => cell.rows)) {
+      const { length } = row.row.replace(/[. ]+$/, "");
+      if (length <= limit || length > limit + 2) continue;
+      cut.push(`line ${row.line} has ${length} characters`);
+      row.row = row.row.slice(0, limit);
+    }
+  }
   // Trailing paper beyond the cell does no harm, so it counts neither as width nor as height.
   const drawn = found.filter((cell) => cell.base === undefined).map((cell) => {
     const rows = [...cell.rows];
@@ -234,7 +248,8 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
     if (stepsOf({ frames, mode }).length > MAX_STEPS) fail(`pixels line ${line}: the animation has more than ${MAX_STEPS} steps.`);
     animations.push({ name, frames, timing, mode });
   }
-  return { blocks, animations };
+  const warning = cut.length ? { cut: `pixels: a row has at most ${layout.width! / halves} characters; cut at the right: ${cut.slice(0, 4).join(", ")}${cut.length > 4 ? ` and ${cut.length - 4} more` : ""}.` } : {};
+  return { blocks, animations, ...warning };
 }
 
 export const parsePixels = (text: string, layout: PixelLayout = {}): Block[] => parseSheet(text, layout).blocks;

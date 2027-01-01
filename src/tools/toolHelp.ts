@@ -118,14 +118,18 @@ export function readCounterparts(tool: ToolDescriptor, args: unknown): unknown {
 }
 
 /** Runs a call and adds the address of the help to an error about its arguments. */
-export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
+export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: () => Promise<ToolRunResult>, args?: unknown): Promise<ToolRunResult> {
+  // A call without arguments, or with "help" as one, asks what the operation needs.
+  const values = Object.entries((args ?? {}) as Record<string, unknown>).filter(([name]) => name !== OPERATION_DISCRIMINATOR).map(([, value]) => value);
+  const asked = operationsOf(tool).some((operation) => operation.op === op) && values.every((value) => value === "" || value === "help");
   let result: ToolRunResult;
   try { result = await call(); }
   catch (error) {
-    if (!(error instanceof ToolValidationError) || !ARGUMENT_ERROR.test(error.message)) throw error;
+    if (!(error instanceof ToolValidationError) || !(asked || ARGUMENT_ERROR.test(error.message))) throw error;
     result = toolErrorResult(error);
   }
   const [first, ...rest] = result.content;
+  if (asked && result.isError && first?.type === "text") return { ...result, content: [{ ...first, text: `${first.text}\n\n${toolHelp(tool, String(op))}` }, ...rest] };
   if (!result.isError || first?.type !== "text" || !ARGUMENT_ERROR.test(first.text)) return result;
   return { ...result, content: [{ ...first, text: `${first.text}${argumentHelp(tool, op)}` }, ...rest] };
 }

@@ -121,9 +121,9 @@ async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, movi
     throw new ToolValidationError("anim goes with an animated svg or with pixels.", { path: "$.anim" });
   }
   if (drawing.pixels !== undefined) {
-    const parsed = parseSheet(moving?.anim === undefined ? drawing.pixels : withAnimation(drawing.pixels, moving.anim), layout);
+    const parsed = parseSheet(moving?.anim === undefined ? drawing.pixels : withAnimation(drawing.pixels, moving.anim), { ...layout, cutLongRows: once });
     const { blocks, animations } = once ? storedOnce(parsed) : parsed;
-    return { ...sheetOf(blocks, scaleX), colors: none, blocks, animations };
+    return { ...sheetOf(blocks, scaleX), colors: parsed.cut ? { warnings: [parsed.cut] } : none, blocks, animations };
   }
   if (drawing.svg !== undefined) {
     const { warnings, ...image } = await svgSheet(drawing.svg);

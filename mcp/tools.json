@@ -540,8 +540,7 @@
           "compare_frames": "read",
           "analyze_motion": "read"
         },
-        "anthropic/searchHint": "C64 take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
-        "anthropic/alwaysLoad": true
+        "anthropic/searchHint": "C64 take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image"
       }
     },
     {
