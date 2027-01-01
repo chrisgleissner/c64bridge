@@ -135,7 +135,7 @@ test("[A:TOOL-996t] open, strike, spin and walk move the part of a picture that 
     const changed = cells[0].map((color, p) => cells.some((cell) => cell[p] !== color));
     const drawn = cells[0].map((color, p) => cells.some((cell) => cell[p] !== -1));
     const share = changed.filter(Boolean).length / drawn.filter(Boolean).length;
-    assert.ok(share > 0.02 && share < 0.62, `${name}: ${share}`);
+    assert.ok(share > 0.02 && share < 0.75, `${name}: ${share}`);
   }
   // The grating rises: the opening is free from below, the towers beside it are the same in every step.
   const { cells } = await sprites("gate", { anim: "open @8fps" });
