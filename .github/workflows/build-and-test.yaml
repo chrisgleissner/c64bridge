@@ -12,10 +12,16 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  test:
+    # The whole suite with coverage, in parts on machines of their own, so that tests do not slow each other down.
+    name: test ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # A normal run takes about 9 minutes; a hang fails the job and keeps its log.
+    # A normal run takes about 7 minutes; a hang fails the job and keeps its log.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/4", "2/4", "3/4", "4/4"]
     permissions:
       contents: read
       packages: read
@@ -42,7 +48,7 @@ jobs:
         run: bun install --frozen-lockfile --omit=optional
       - name: Build project
         run: bun run build
-      - name: Run matrix coverage
+      - name: Run a part of the matrix with coverage
         env:
           CI: "1"
           # The knowledge VICE experiments, and the tests that need 64tass 1.60, run in the knowledge-vice job: this job's
@@ -53,7 +59,7 @@ jobs:
           VICE_WARP: "true"
           VICE_DEVICE_TEST_DEBUG: "1"
           npm_config_loglevel: verbose
-        run: npm run coverage
+        run: npm run coverage -- --part ${{ matrix.part }}
       # Temporarily disable the explicit real-VICE smoke step until the
       # standalone CI smoke flow is stable again.
       # - name: Run real VICE smoke log
@@ -64,6 +70,37 @@ jobs:
       #     VICE_WARP: "true"
       #     VICE_TEST_TARGET: "vice"
       #   run: npm run vice:smoke
+      - name: Keep the coverage of this part
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-part-${{ strategy.job-index }}
+          path: coverage/matrix
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    # Fails when a part failed or left out a batch, and checks the line coverage of all parts together.
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Collect the coverage of all parts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-part-*
+          path: coverage/matrix
+          merge-multiple: true
+      - name: Merge the coverage and check the threshold
+        run: npm run coverage -- --merge
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v6
         with:
