@@ -1,6 +1,7 @@
 // Packs the sprites that are drawn in C64 pixels: node scripts/pictures/sprites.mjs (scripts/pictures/build.mjs does it too).
 //
 // The drawings in sprites/*.txt are this project's own work, made pixel by pixel for it; no other picture was copied or traced.
+// Some of them start from the same subject in scripts/pictures/own, which this project drew too.
 //   "= cow a"   a picture, named by a name of names.txt whose usual picture it replaces, and its own colour (0 to f);
 //               "| bull, ox" after it adds synonyms. A name that names.txt does not have becomes a new one, whose
 //               pictures in other sizes and modes are made from these pixels.
