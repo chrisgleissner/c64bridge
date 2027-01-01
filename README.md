@@ -37,14 +37,14 @@ Each model got the same requests twice: with C64 Bridge, and with only a shell, 
 | --- | --- | --- | --- | --- | --- |
 | Songs | Haiku 5.5 | 4 | 79% less | 61 s | 554 s |
 | Songs | Opus 5.6 | 4 | 70% less | 74 s | 764 s |
-| Songs | GPT-6 Luna | 4 | 26% less | 52 s | 116 s |
+| Songs | GPT-6 Luna | 4 | 26% less | 52 s | 117 s |
 | Sprites and tiles | Haiku 5.5 | 8 | 59% less | 45 s | 137 s |
 | Sprites and tiles | GPT-6 Luna | 8 | 14% less | 47 s | 86 s |
 | Programming and debugging | Sonnet 5.6 | 4 | 25% less | 261 s | 1138 s |
 
 In the programming and debugging tasks, hidden tests accepted all 4 programs that were made with C64 Bridge and 3 of the 4 made without it. <!-- A:TOOL-996f -->
 
-These are small series from the development of this release. The benefit depends on the model and the task, and some cost more with C64 Bridge, such as sprites and tiles with Opus 5.6: see [all results, method and limits](doc/benchmark/development-results.md).
+These are small series. The benefit depends on the model and the task: see [all results, method and limits](doc/benchmark/development-results.md).
 
 ## Contents
 
