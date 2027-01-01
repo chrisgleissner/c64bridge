@@ -725,3 +725,4 @@ TOOL-998i	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPixels` in src/
 TOOL-998j	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPicture` in src/assets/composite.ts
 TOOL-998p	test	bridge	test:test/svgPoses.test.mjs	2027-01-01	`cellsAsPixels`, `inPairs` in src/tools/graphicsConvert.ts
 TOOL-998q	test	bridge	test:test/ownOutputFiles.test.mjs	2027-01-01	`isOwnUnchanged` in src/assets/output.ts
+TOOL-996a	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	a compiled program is replaced without overwrite while nobody changed it

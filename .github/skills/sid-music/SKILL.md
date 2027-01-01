@@ -31,7 +31,7 @@ timeline: [intro, verse, chorus, "verse+2", chorus]
 
 - `tempo` in beats per minute; `length` in beats for each entry of `groove`; `|` ends a bar; `-` rest, `~` holds the note, `/G4` glides, `k s h` are drums of the `kit`. Chords on one voice: `Am@arp`. Three voices sound at once; drums can share a voice with the bass.
 - Write your own melody and at least two patterns a voice; `sections` name the patterns that sound together, `timeline` puts them in order. `"m*2 n"` plays m twice, then n; `"m+12"` an octave higher.
-- The answer has the length, the sections with their loudness, the CPU cycles and faults of the score. Correct those faults in one more call. Nothing else has to be recorded or measured.
+- The answer has the length, the sections with their loudness, the CPU cycles and faults of the score. Correct them in one more call, same `outputPath`. <!-- A:TOOL-996a --> Nothing else has to be measured.
 - Other formats: `output:"sid"`, or `output:"game"` with `origin:"$1000"` and `assembler:"64tass"` for a player with an include file for your own program.
 - More notation (slides, filter, wave tables, echo): `c64_rag {op:"docs", q:"c64://sound/sidsource/quick"}`. Start and hear it: `c64_sound {op:"play", inputPath:"song.prg"}`.
 

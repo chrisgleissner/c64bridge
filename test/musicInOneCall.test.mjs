@@ -5,15 +5,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
+import { publishedInputSchema } from "../src/tools/types.js";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const skill = fs.readFileSync(".github/skills/sid-music/SKILL.md", "utf8");
 const score = /```yaml\n([\s\S]*?)```/.exec(skill)[1];
 const quiet = () => {};
-async function compile(outputPath) {
+async function compile(outputPath, sidsource = score) {
   const call = new Function(`return (${/`c64_sidsource (\{op:"compile".*?\})`/.exec(skill)[1]})`)();
-  const result = await toolRegistry.invoke("c64_sidsource", { ...call, sidsource: score, outputPath }, {
+  const result = await toolRegistry.invoke("c64_sidsource", { ...call, sidsource, outputPath }, {
     client: {}, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {},
   });
   assert.ok(!result.isError, result.content[0].text);
@@ -25,6 +26,24 @@ test("the score in the skill compiles without a warning, and the answer has its 
   const answer = await compile(path.join(dir, "song.prg"));
   assert.deepEqual(answer.warnings ?? [], []);
   assert.ok(answer.durationSeconds > 30 && answer.arrangement.length === 5, JSON.stringify(answer));
+});
+
+test("the small score that every client sees in the listing compiles without a warning", async () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_sidsource");
+  const text = publishedInputSchema(tool.inputSchema, { tool: tool.name, verbose: false }).properties.sidsource.description;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
+  const answer = await compile(path.join(dir, "song.prg"), text);
+  // One section has one loudness, so FLAT is true of it.
+  assert.deepEqual((answer.warnings ?? []).filter((warning) => !warning.startsWith("FLAT")), []);
+});
+
+test("[A:TOOL-996a] a corrected score replaces the program of the first one; a file that somebody changed is kept", async () => {
+  const song = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tune-")), "song.prg");
+  const first = await compile(song);
+  const second = await compile(song, score.replace("tempo: 150", "tempo: 90"));
+  assert.ok(second.durationSeconds > first.durationSeconds);
+  fs.appendFileSync(song, "x");
+  await assert.rejects(compile(song), /exists; pass overwrite/);
 });
 
 test("[A:SWV-312] real VICE: the compiled tune plays all three voices while BASIC takes a command", async (t) => {

@@ -3,6 +3,7 @@
  * the `sidsource` package, writes its artifacts and returns a compact summary. Playback stays with the existing
  * `compile_play`, `pipeline` and program operations.
  */
+import { isOwnUnchanged, rememberOwn } from "../assets/output.js";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
@@ -208,7 +209,10 @@ const definitions: Definition[] = [
         const gameOnly = (["assembler", "relocation", "maxCycles"] as const).find((name) => args[name] !== undefined);
         if (gameOnly) throw new ToolValidationError(`${gameOnly} needs output: "game"`, { path: "$.output" });
         const compiled = compileSidSourceBytes(document, { format: kind, loop: args.loop, song: args.song });
-        const artifact = await planOutput(args, input.stem, `.${kind}`, [input.reads]).write(compiled.bytes, ctx);
+        // A corrected score replaces the program that this process made from the earlier one.
+        const own = args.outputPath !== undefined && isOwnUnchanged(resolveHostPath(args.outputPath, { purpose: "write" }));
+        const artifact = await planOutput(own ? { ...args, overwrite: true } : args, input.stem, `.${kind}`, [input.reads]).write(compiled.bytes, ctx);
+        rememberOwn(artifact.outputPath, compiled.bytes);
         const { warnings: compileWarnings, lintFindings: _count, ...summary } = compiled.summary;
         const { arrangement, lint = [] } = compiled.result;
         return {
@@ -243,9 +247,10 @@ const definitions: Definition[] = [
       const planned = outputs.map(([name, content]) => ({ path: resolveHostChildPath(directory, name), content }));
       // Check every file first, so a refusal does not leave half of a build behind.
       refuseInputs(planned.map(({ path }) => path), input.reads, "$.outputDir");
-      const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path));
+      const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path) && !isOwnUnchanged(path));
       if (existing) throw existsError(existing.path, "$.outputDir");
-      const files = await writeArtifacts(planned, args.overwrite === true, ctx);
+      const files = await writeArtifacts(planned, args.overwrite === true || planned.some(({ path }) => isOwnUnchanged(path)), ctx);
+      planned.forEach(({ path, content }) => rememberOwn(path, typeof content === "string" ? Buffer.from(content, "utf8") : content));
       const { entryPoints, flags, port01, patchedCode, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
       const contract = {
         system, entryPoints, registers, flags, port01, memory, ...(patchedCode.length ? { patchedCode } : {}), zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects,
