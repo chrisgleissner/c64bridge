@@ -284,7 +284,7 @@ function convertRgbaToFli(
   options: { readonly mode: FliMode; readonly fillColor: number; readonly borderColor: number; readonly dither: DitherMode; readonly palette: readonly Rgb[] },
 ): PreparedVicBitmap {
   const picture = targetPicture(image.width, image.height, image.data, options.palette, VIC_PALETTE, options.fillColor);
-  const { bitmapData, colorRam, screens, lineColors, sprite } = convertFli(picture, options.palette, options.dither).data;
+  const { bitmapData, colorRam, screens, lineColors, sprite, strip } = convertFli(picture, options.palette, options.dither).data;
   return {
     mode: options.mode,
     sourceWidth: image.width,
@@ -298,7 +298,7 @@ function convertRgbaToFli(
     bitmapData,
     screenRam: screens.slice(0, 1000),
     colorRam,
-    fli: { screens, lineColors, sprite },
+    fli: { screens, lineColors, sprite, ...(strip ? { strip } : {}) },
     clashes: [], // every line of a cell has its own colours
   };
 }
@@ -311,10 +311,11 @@ export function displayedPixels(picture: PreparedVicBitmap): Uint8Array {
     const cell = Math.floor(y / 8) * 40 + (x >> 3);
     const byte = picture.bitmapData[cell * 8 + (y & 7)]!;
     const fli = picture.fli;
-    // In FLI the screen colours of the lines from 196 on are those of line 196, and the left columns show one colour.
+    // In FLI the screen colours of the lines from 196 on are those of line 196, and the left columns show one colour
+    // or the pixels of two sprites.
     const screen = fli ? fli.screens[(Math.min(y, 196) & 7) * 1000 + cell]! : picture.screenRam[cell]!;
     if (fli && x < 24) {
-      out[p] = fli.lineColors[y]!;
+      out[p] = fli.strip ? fli.strip.pixels[y * 24 + x]! : fli.lineColors[y]!;
     } else if (picture.mode === "hires" || picture.mode === "afli") {
       out[p] = (byte >> (7 - (x & 7))) & 1 ? screen >> 4 : screen & 0x0f;
     } else {

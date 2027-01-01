@@ -1,9 +1,10 @@
 // Colour choice and packing for the FLI modes: the VIC-II reads screen RAM again on every raster line, so each cell has
 // its own screen colours on each line. "afli" is the hires form, "fli" the multicolour form, which also sets $D021 per
 // line. src/assets/fliViewer.ts shows the result; docs: data/graphics/vic-spec.md.
+import { convertStrip, STRIP_WIDTH, type FliStrip } from "./vicFliStrip.js";
 import { refine, type RefineUnit } from "./vicRefine.js";
 import {
-  bestPair, CellCosts, PAIR, PAIRS, renderPixels, segments, spaces,
+  bestPair, CellCosts, PAIR, PAIRS, perceptualError, renderPixels, segments, spaces,
   type DitherMode, type Rgb, type TargetPicture,
 } from "./vicConvert.js";
 
@@ -19,6 +20,8 @@ export interface FliData {
   readonly lineColors: Uint8Array;
   /** Whether a sprite covers the left columns (afli). */
   readonly sprite: boolean;
+  /** Two sprites with pixels of their own cover the left columns instead; lineColors is then unused (afli). */
+  readonly strip?: FliStrip;
 }
 
 export interface FliPicture extends FliData {
@@ -61,6 +64,19 @@ function meanColor(picture: TargetPicture, lab: Float64Array, y: number, width: 
 
 const linePixels = (width: number, y: number, column: number, cellWidth: number): number[] =>
   Array.from({ length: cellWidth }, (_, x) => y * width + column * cellWidth + x);
+
+function withStrip(pixels: Uint8Array, strip: FliStrip): Uint8Array {
+  const out = Uint8Array.from(pixels);
+  for (let y = 0; y < 200; y += 1) out.set(strip.pixels.subarray(y * STRIP_WIDTH, (y + 1) * STRIP_WIDTH), y * 320);
+  return out;
+}
+
+/** Two sprites for the left columns, unless one colour per line is already exact or the whole picture gets no closer. */
+function betterStrip(picture: TargetPicture, palette: readonly Rgb[], dither: DitherMode, pixels: Uint8Array): FliStrip | undefined {
+  if (pixels.every((color, p) => p % 320 >= STRIP_WIDTH || picture.exact[p] === color)) return undefined;
+  const strip = convertStrip(picture, palette, dither, pixels);
+  return perceptualError(picture, withStrip(pixels, strip), palette) < perceptualError(picture, pixels, palette) ? strip : undefined;
+}
 
 function convertAfli(picture: TargetPicture, palette: readonly Rgb[], dither: DitherMode): { pixels: Uint8Array; data: FliPicture } {
   const shown = spaces(palette);
@@ -117,7 +133,9 @@ function convertAfli(picture: TargetPicture, palette: readonly Rgb[], dither: Di
       bitmapData[cell * 8 + (y & 7)] = byte;
     }
   }
-  return { pixels, data: { screens, lineColors, sprite: true, bitmapData, colorRam: new Uint8Array(1000) } };
+  const data = { screens, lineColors, sprite: true, bitmapData, colorRam: new Uint8Array(1000) };
+  const strip = betterStrip(picture, palette, dither, pixels);
+  return strip ? { pixels: withStrip(pixels, strip), data: { ...data, strip } } : { pixels, data };
 }
 
 /** Rounds of choosing colour RAM per cell and then $D021 per line; the search after diffusion adjusts both again. */
