@@ -165,15 +165,15 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     params: bare("backend"),
   },
   c64_graphics: {
-    description: "Draw (pixels, svg), convert sprites, tiles, fonts, PETSCII, pictures, animations; preview. Screenshots",
+    description: "Draw with svg shapes: sprites, tiles, fonts, PETSCII, pictures, animations; preview. Convert pictures. Screenshots",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "GIF.",
       capture_frame: "Screenshot: format \"png\" or outputPath.",
       render_petscii_art: "chars; or as convert_sprites.",
-      render_bitmap: "imagePath, svg, pixels to screen, .prg, FLI.",
+      render_bitmap: "svg, imagePath to screen, .prg, FLI.",
       convert_sprites: "Sprites.",
-      convert_font: "Charset (style), tiles, map: as convert_sprites; Upic.",
+      convert_font: 'Charset: style, glyphs as pixels "A:\\n..11"; tiles, map: as convert_sprites; Upic.',
       import: "SpritePad, CharPad, Tiled, Petmate.",
       capture_sequence: "To PNGs.",
       analyze_motion: "Flicker, judder.",
@@ -181,15 +181,14 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     params: {
       ...bare("count"),
-      pixels: '1 character a pixel: 0-f, . clear; "a:" heads each; "anim go: a b @10fps" last.',
-      svg: 'Cheapest, no draft. Fill #0-#f; <animate>, anim "@10fps".',
+      svg: 'Draw in full 24x21 a sprite, fill #0-#f; poses side by side or <animate>, anim "@10fps".',
       ...bare("anim", "inputPath", "name", "outputDir"),
       mode: { enum: ["hires", "multicolor"] },
     },
     unlisted: [
       "encoding", "contactSheet", "area", "detail", "fps", "overwrite", "includePixels", "borderColor", "backgroundColor", "gif", "sprites", "scroll", "region",
       "interface",
-      "format", "mirror", "preview", "editor", "overlay", "sharedColors", "cellWidth", "cellHeight", "fit", "convert_sprites.frames", "convert_sprites.count", "movement", "inputPaths",
+      "format", "mirror", "preview", "editor", "overlay", "sharedColors", "cellWidth", "cellHeight", "fit", "convert_sprites.frames", "convert_sprites.count", "convert_sprites.pixels", "convert_tiles.pixels", "render_bitmap.pixels", "movement", "inputPaths",
     ],
     help: {
       cellWidth: "Pixels of one sprite in the sheet; default 24.",

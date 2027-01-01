@@ -41,10 +41,11 @@ test("the published schema has the listed parameters whose values the line does 
   assert.deepEqual(properties.op, { type: "string" });
   assert.deepEqual(Object.keys(schemaOf("c64_batch").properties), ["commands", "stopOnError"]);
   const graphics = schemaOf("c64_graphics").properties;
-  assert.match(graphics.pixels.description, /anim /);
+  // Offered for glyphs only, in the line of convert_font: rows of pixels made sprites dearer and worse.
+  assert.ok(!("pixels" in graphics));
   assert.match(graphics.svg.description, /<animate>/);
   assert.ok(!("goldenPath" in graphics) && !("cellWidth" in graphics) && !("maxWidth" in graphics));
-  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset \(style\), tiles, map: as convert_sprites; Upic\.$/m);
+  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset: style, glyphs as pixels "A:\\n\.\.11"; tiles, map: as convert_sprites; Upic\.$/m);
   // The complete schema is still there for a client that asks for it.
   assert.ok(publishedInputSchema(tool("c64_memory").inputSchema, { tool: "c64_memory", verbose: true }).properties.op.enum.includes("wait_until"));
 });

@@ -8,7 +8,7 @@ Draw with `svg`, straight into the call: nothing has to be counted, and the prev
 
 | You want | Call of `c64_graphics` |
 | --- | --- |
-| a sprite | `{op:"convert_sprites", mode:"multicolor", outputDir:"art", name:"hero", svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/><rect x='8' y='9' width='2' height='3' fill='#1'/></svg>"}` |
+| a sprite | `{op:"convert_sprites", outputDir:"art", name:"hero", svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/><rect x='8' y='9' width='2' height='3' fill='#1'/></svg>"}` |
 | a few poses | the same with the poses side by side, each 24 wide: `viewBox='0 0 72 21'`, `<g id='body'>` drawn once and repeated with `<use href='#body' x='24'/>`, and `anim:"1-3 @8fps"` |
 | a movement with any number of pictures | `{op:"convert_sprites", outputDir:"art", name:"ball", anim:"right: @10fps; left: right flip", svg:"<svg viewBox='0 0 24 21'><circle cx='5' cy='10' r='4' fill='#7'><animate attributeName='cx' values='5;19;5' dur='1s' repeatCount='indefinite'/></circle></svg>"}` |
 | tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", pixels:"wall:\n11111111\n1...1...\n\nwater:\n..66....\n.6..6...\n\nanim flow: water left 2 @8fps"}` |

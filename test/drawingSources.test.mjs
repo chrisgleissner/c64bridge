@@ -255,18 +255,19 @@ test("convert_sprites without mode makes a drawing of several colours multicolor
   assert.match((await draw('<rect width="20" height="10" fill="#fff"/>')).text, /mode: hires/);
 });
 
-test("[A:TOOL-999x] the tool list alone says that graphics can be drawn with pixels or svg and animated", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999x] the tool list alone says that graphics are drawn with svg, glyphs with pixels, and animated", { timeout: 600_000 }, async () => {
   const { createConnectedClient } = await import("./helpers/mcpTestClient.mjs");
   const connection = await createConnectedClient({ env: { C64_MODE: "vice" } });
   try {
     const { tools } = await connection.client.listTools();
     const { description } = tools.find((tool) => tool.name === "c64_graphics");
-    assert.match(description.split("\n")[0], /^Draw \(pixels, svg\), convert .*PETSCII, pictures, animations/);
+    assert.match(description.split("\n")[0], /^Draw with svg shapes: .*PETSCII, pictures, animations.*Convert pictures/);
     const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
     assert.match(line("render_petscii_art"), /: chars; or as convert_sprites\./);
-    assert.match(line("render_bitmap"), /imagePath, svg, pixels/);
-    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, pixels\?, outputDir\?, name\?, anim\?, mode\?, \.\.\.\)/);
-    assert.match(line("convert_font"), /tiles.*as convert_sprites/);
+    assert.match(line("render_bitmap"), /svg, imagePath/);
+    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, outputDir\?, name\?, anim\?, mode\?, \.\.\.\)/);
+    // Rows of pixels are only offered for glyphs: sprites drawn with them were dearer and worse than without the server.
+    assert.match(line("convert_font"), /glyphs as pixels .*; tiles.*as convert_sprites/);
   } finally {
     await connection.close();
   }
