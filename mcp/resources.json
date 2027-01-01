@@ -148,7 +148,7 @@
     {
       "name": "Music jobs",
       "uri": "c64://sound/jobs",
-      "description": "Play, convert, render, check; one section each. 21 KB."
+      "description": "Play, convert, render, check; one section each. 22 KB."
     },
     {
       "name": "SIDSource card",
@@ -173,7 +173,7 @@
     {
       "name": "Drawing",
       "uri": "c64://graphics/drawing",
-      "description": "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images. 32 KB."
+      "description": "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images. 34 KB."
     },
     {
       "name": "PETSCII",

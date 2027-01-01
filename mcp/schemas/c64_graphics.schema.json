@@ -6,7 +6,7 @@
     },
     "svg": {
       "type": "string",
-      "description": "Finished art: angry dragon, key #7. Or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>"
+      "description": "Names first: egg, angry bear, brick wall, key #7. Else <svg> 24x21, fill #0-#f, <animate>"
     },
     "anim": {
       "type": "string",
