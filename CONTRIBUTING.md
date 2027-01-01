@@ -14,6 +14,10 @@ description a reviewer can check. The short version:
 3. **Test first:** every change to behaviour comes with tests, written before
    the code, and the pull request shows them failing without the change.
    Documentation-only changes need no tests.
+4. **Keep to the decisions:** read the [decision records](doc/adr/README.md)
+   and answer [Check a change](doc/adr/README.md#check-a-change). If your
+   change conflicts with a record, name it in the issue and wait for the
+   maintainer.
 
 ## Before you start
 
@@ -44,6 +48,11 @@ In the issue, describe the problem, the backends it affects (`c64u`, `u2`,
 maintainer's reply agreeing the approach is the go-ahead, also for an issue
 you opened yourself. You can keep exploring in your fork meanwhile; a draft
 pull request linked from the issue is a good way to show a prototype.
+
+Start the issue with the [spec template](doc/adr/_SPEC_TEMPLATE.md): need,
+evidence, what was tried and test scenarios come before the design. A new
+element of the public interface also needs an accepted
+[decision record](doc/adr/README.md#write-a-record); a test fails without it.
 
 ### Keep work easy to merge
 
@@ -483,6 +492,9 @@ evidence. The rules are in
   files by name, not with `git add -A`.
 - **Don't force-push or rewrite commits during review.** Push new commits and merge `main`
   into your branch when needed. Pull requests are squash-merged, except one that adds `evidence/ledger.jsonl` rows, which is merged with a merge commit (see the knowledge contract above).
+- **Answer [Check a change](doc/adr/README.md#check-a-change)** in the
+  description. A change that touches a decision record also needs a neutral
+  review with the verdict PASS.
 - **The description states five things:**
   - the problem, with the issue link (`Fixes #123`)
   - what you changed, and why this approach

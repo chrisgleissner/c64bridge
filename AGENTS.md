@@ -5,6 +5,15 @@ This file is for agents that change this repository; agents that use the server 
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you write code, open an issue or open a pull request; it holds the full rules. Use the issue forms in `.github/ISSUE_TEMPLATE/`. `CLAUDE.md` imports this file for Claude Code.
 
+## Decision records
+
+The important decisions of the project are in [doc/adr/](doc/adr/README.md). They bind every language model, subagents included.
+
+- Read all records before you propose, write or review a change, and put this rule into the brief of every subagent.
+- If a change conflicts with a record, stop, name the record and ask the maintainer. Do not work around the record, and do not change a record to fit the change.
+- Proposed records are treated the same way until the maintainer decides on them. Only the maintainer accepts, rejects or supersedes a record.
+- Answer [Check a change](doc/adr/README.md#check-a-change) for every change. A change that touches a record needs a neutral review with PASS before it is merged or called a success.
+
 ## Commands
 
 | Command | Purpose |
@@ -28,6 +37,7 @@ To try the server by hand: `npm run build`, then `C64_MODE=vice npm start` for V
 - `src/`: server (`mcp-server.ts`, including the server instructions), REST and VICE clients, tasks, RAG, SIDSource integration.
 - `data/`: knowledge served as `c64://` resources and indexed for RAG.
 - `.github/skills/*/SKILL.md`: the workflows, served as skills and `c64://skills/<name>`; execution steps live only there. Prompts in `.github/prompts/` and `src/prompts/registry.ts` only route to skills.
+- `doc/adr/`: the decision records, their templates and the questions for every change.
 - `doc/knowledge/`: assertion registry (`assertions/*.tsv`), `conventions.md`, sources.
 - `scripts/hil/`: hardware-in-the-loop cases and gate.
 - `test/knowledge/`: tests that check documented facts against the code or an independent oracle.

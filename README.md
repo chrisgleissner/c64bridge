@@ -425,6 +425,7 @@ Your agent can consult these manuals through MCP while it works. The links below
 
 ### Integration and internals
 
+- **Decisions** · What the project has decided and what every change is checked against. [Decision records](doc/adr/README.md)
 - **Agent setup** · [Integration guide](AGENTS.md) · [Agent primer](data/context/bootstrap.md)
 - **MCP interface** · [Interface files](mcp/) · [MCP manifest](mcp.json) · [MCP Registry](https://registry.modelcontextprotocol.io/?q=c64bridge)
 - **Ultimate REST APIs** · [C64U/U64 specification](doc/c64u/c64-openapi.yaml) · [U2 specification](doc/u2/u2-openapi.yaml)
