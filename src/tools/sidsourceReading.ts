@@ -26,6 +26,8 @@ const eachToken = (groove: string, change: (token: string) => string): string =>
  */
 function chordsIn(groove: string, instrument: string | undefined, playsChords: (name: string) => boolean): string {
   const words = [...groove.matchAll(/[^\s,()|]+/g)].map(([token]) => TOKEN.exec(token));
+  // "Bm3:m" names the chord twice.
+  groove = groove.replace(/(?<![\w#])([A-G][#b]?)(?:m|M|maj|min)(\d:)/g, "$1$2");
   const bare = (word: RegExpExecArray | null): boolean => word !== null && word[4] !== "@arp" && chordOf(word[2]!) !== undefined && !/^[A-G][#b]?\d$/.test(word[2]!);
   if (!words.some(bare)) return groove;
   return eachToken(groove, (token) => {

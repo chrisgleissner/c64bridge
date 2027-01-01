@@ -62,3 +62,7 @@ test("a score in the format is not touched, and a wrong bar is explained in word
   try { parseSidSource(long); } catch (error) { message = error.message; }
   assert.match(barHint(long, message), /this bar has 10 words and needs 8/);
 });
+
+test("[A:TOOL-996d] a chord that is named twice, as in Bm3:m, is that chord", () => {
+  same({ pattern: '{ length: 1, groove: "Bm3:m - F#m3:m -" }' }, { pattern: '{ length: 1, groove: "B3:m - F#3:m -" }' });
+});
