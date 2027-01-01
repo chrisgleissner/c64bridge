@@ -1,9 +1,10 @@
-// Terrain and building materials by name, drawn by rule: svg:"sand, lava, mossy brick". Each tile continues at all four
+// Terrain and building materials by name, drawn by rule or by hand (tilePack.ts): svg:"sand, lava, mossy brick". Each tile continues at all four
 // sides, because every rule works on a surface that is closed in both directions. No foreign picture is used.
 import type { Picture, Shape } from "./pictures.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TRANSPARENT } from "./model.js";
 import { labOf } from "./pictureReduce.js";
+import { TILE_COLUMNS, keysOf, tilePack, type PackedSurface } from "./tilePack.js";
 
 /** A point of the tile in pixels, the size of the tile, and the time of a movement from 0 to 1. Gives the number of a colour. */
 type Rule = (x: number, y: number, tile: Tile) => number;
@@ -241,7 +242,7 @@ const or = (material: Material, index: number, colors: string, rule: Rule): Mate
 const G = (...material: Parameters<typeof M>): Material => ({ ...M(...material), ground: true });
 
 /** Names, then versions: their word, the best colours for the numbers that the rule gives, the rule. */
-export const MATERIALS: readonly Material[] = [
+const RULED: readonly Material[] = [
   G("sand, desert, beach", ["", "718", dots], ["rippled", "718", ripples], ["dark", "879", dots], ["wet", "989", dots]),
   M("water, sea, ocean, river, pond, lake, pool, stream, puddle", ["", "6e3", surf, true], ["deep", "6e0", swell, true], ["shallow", "e31", surf, true], ["foamy", "613", surge, true], ["still", "6ee", calm]),
   M("acid, poison, slime, toxic water", ["", "5d7", sour, true], ["bubbling", "5d7", bubbles, true]),
@@ -256,7 +257,7 @@ export const MATERIALS: readonly Material[] = [
   M("dungeon wall, castle wall", ["", "cfb", blocks(16, 8)], ["mossy", "cfb5", mossy(blocks(16, 8))], ["dark", "bc0", blocks(16, 8)]),
   M("brick, bricks, brick wall, wall", ["", "2af", bricks], ["large", "2af", blocks(16, 8)], ["grey", "cf0", bricks], ["mossy", "2af5", mossy(bricks)], ["broken", "2a0", broken(bricks)]),
   G("cobble, cobblestone, cobblestones, pavement, street, road", ["", "cfbc", cobbles], ["brown", "8798", cobbles], ["blue", "e36e", cobbles]),
-  M("wood, planks, boards, wooden floor", ["", "8a9", plank], ["upright", "8a9", uprightPlank], ["light", "718", plank], ["grey", "cfb", plank]),
+  M("wood, planks, boards", ["", "8a9", plank], ["upright", "8a9", uprightPlank], ["light", "718", plank], ["grey", "cfb", plank]),
   M("log wall, log cabin wall, timber wall, wall of logs", ["", "879", logs], ["dark", "980", logs]),
   M("bamboo wall, bamboo, bamboo fence", ["", "718", canes], ["green", "5d0", canes]),
   M("palisade, stockade, palisade wall, wooden palisade", ["", "879", stakes], ["dark", "980", stakes]),
@@ -267,7 +268,7 @@ export const MATERIALS: readonly Material[] = [
   G("snow", ["", "1fe", flakes], ["drifted", "1fe", drifts]),
   M("metal, steel, iron", ["", "cfb", plate], ["rusty", "cfb8", rusty(plate)], ["blue", "6e0", plate], ["studded", "cfb", studs]),
   M("grate, grid, grille, metal grid", ["", "cf0", grate], ["rusty", "870", grate]),
-  M("leaves, foliage, hedge, bush, jungle", ["", "5d0", clumps], ["autumn", "872", clumps], ["dark", "b50", clumps]),
+  M("leaves, foliage, hedge, jungle", ["", "5d0", clumps], ["autumn", "872", clumps], ["dark", "b50", clumps]),
   M("cave wall, cave, rock face, cliff", ["", "980", cavern], ["grey", "cfb", cavern], ["blue", "6e0", cavern]),
   M("roof, roof tiles, shingles", ["", "2a0", shingles], ["blue", "6e0", shingles], ["brown", "980", shingles], ["thatched", "789", straw]),
   M("scales", ["", "5d0", shingles], ["red", "2a0", shingles]),
@@ -283,12 +284,11 @@ export const MATERIALS: readonly Material[] = [
 ];
 
 export const MATERIAL_STEPS = 4;
-const byName = new Map(MATERIALS.flatMap((material) => material.names.map((name) => [name, material] as const)));
 /** More names for a material, or for one of its versions: a wooden wall is no brick, and a frozen lake is no water. */
 const ALSO: ReadonlyArray<readonly [material: string, version: string, names: string]> = [
   ["ice", "", "ice block, thin ice"], ["cave wall", "blue", "ice cave wall, ice cave"],
   ["snow", "", "deep snow, snowy path, snowy road, snowy ground"], ["snow", "drifted", "snowdrift, snow drift"],
-  ["water", "", "water surface"], ["water", "deep", "seabed"], ["acid", "", "swamp, swamp water"], ["earth", "muddy", "mud, swamp ground, river bank, mud floor"],
+  ["water", "", "water surface"], ["water", "deep", "seabed"], ["earth", "muddy", "mud, swamp ground, river bank, mud floor"],
   ["earth", "", "farmland, field, dirt ground"], ["earth", "muddy", "plowed field, ploughed field"], ["earth", "stony", "rocky ground, stony ground, rubble, debris"], ["earth", "cracked", "dry earth, dry ground"],
   ["grass", "dry", "dead grass"], ["grass", "flowery", "flower bed, flower meadow, flower field"], ["grass", "dark", "forest floor, moss, forest ground"], ["leaves", "autumn", "leaf litter, fallen leaves"],
   ["leaves", "", "vineyard, hedgerow"], ["leaves", "", "moss wall"], ["hay", "", "hay bale, wheat field, corn field, grain field, straw floor"], ["roof", "thatched", "straw roof, thatch roof"], ["roof", "", "tiled roof"], ["roof", "blue", "slate roof"],
@@ -298,15 +298,44 @@ const ALSO: ReadonlyArray<readonly [material: string, version: string, names: st
   ["cobble", "", "cobbled path, cobbled street, cobbled road"], ["floor", "large", "stone floor, flagstones, flagstone floor, castle floor, dungeon floor, sidewalk, concrete, concrete floor"],
   ["floor", "checkered", "checkerboard, chessboard, chess board, kitchen floor"], ["brick", "", "brick floor"], ["brick", "broken", "cracked brick, cracked brick wall"],
   ["stone", "block", "stone brick, stone bricks, stone brick wall, stone block, concrete wall"], ["stone", "brown", "mud wall, clay wall"], ["sandstone", "", "adobe wall, limestone"],
-  ["wood", "", "wooden wall, wooden path, wooden road, wooden ground, wooden plank, wooden board, plank wall, board wall, plank floor, boardwalk, floorboards, wood plank, parquet, pier, jetty"],
+  ["wood", "", "wooden wall, wooden path, wooden road, wooden ground, wooden plank, wooden board, plank wall, board wall, wood plank"], ["wood", "upright", "wooden floor, plank floor, boardwalk, floorboards, parquet"],
   ["metal", "", "metal plate, metal panel, hull plating, spaceship wall, spaceship floor, space station wall, space station floor"], ["fence", "iron", "iron bars, prison bars, railing, metal fence"], ["grate", "", "vent, air vent, chain link fence"],
   ["machine wall", "", "circuit board, computer wall"], ["glass wall", "", "glass"],
 ];
+/** The rule of a tile that is drawn by hand. */
+function drawnRule([, , , still, move]: PackedSurface): Rule {
+  const rows = (text: string): string => text.match(new RegExp(`.{${TILE_COLUMNS}}`, "g"))!.join(" ");
+  if (move === "drift") return drifting(rows(still));
+  if (move === "fall" || move === "rise") return falling(rows(still), move === "rise");
+  if (move === 0) return pattern(rows(still));
+  const keys = keysOf(still, move).map((key) => pattern(rows(key)));
+  return (x, y, tile) => keys[Math.floor(wrap(tile.t, 1) * keys.length + 1e-6)]!(x, y, tile);
+}
+
+/** The materials by rule, those that are drawn by hand with their drawing, and the materials that are only drawn. */
+function withDrawn(ruled: readonly Material[]): { materials: Material[]; also: Array<(typeof ALSO)[number]> } {
+  const materials = [...ruled], also = [...ALSO];
+  for (const surface of tilePack().surfaces) {
+    const [name, colors, ground, , move, more] = surface;
+    const drawn = { colors, rule: drawnRule(surface), ...(move ? { moves: true } : {}) };
+    const [known, knownWord] = ALSO.find(([, , names]) => names.split(", ").includes(name)) ?? [];
+    const at = materials.findIndex(({ names, versions }) => (known !== undefined ? names.includes(known) : versions.some(({ word }) => names.some((one) => `${word} ${one}`.trim() === name))));
+    if (at < 0) { materials.push({ names: [name, ...more], versions: [{ word: "", ...drawn }], ...(ground ? { ground: true } : {}) }); continue; }
+    const material = materials[at]!;
+    const index = material.versions.findIndex(({ word }) => (known !== undefined ? word === knownWord : material.names.some((one) => `${word} ${one}`.trim() === name)));
+    materials[at] = { ...material, versions: material.versions.map(({ moves: _, ...version }, i) => (i === index ? { ...version, ...drawn } : material.versions[i]!)) };
+    if (more.length) also.push([material.names[0]!, material.versions[index]!.word, more.join(", ")]);
+  }
+  return { materials, also };
+}
+const { materials: MATERIALS, also: NAMED } = withDrawn(RULED);
+export { MATERIALS };
+const byName = new Map(MATERIALS.flatMap((material) => material.names.map((name) => [name, material] as const)));
 /** Names of two words that mean a material by its first one: a metal wall is metal and no brick. */
 const compounds = new Map<string, Material>([
   ...MATERIALS.flatMap((material) => material.names.flatMap((name) => [`${name} wall`, ...(material.names.includes("stone") || material.names.includes("brick") ? [] : [`${name} floor`, `${name} ground`]), ...(material.ground || material.names.includes("wood") ? [`${name} path`, `${name} road`] : [])].map((compound) => [compound, material] as const))),
   ...byName.get("water")!.names.flatMap((name) => ["frozen", "icy", "iced"].map((word) => [`${word} ${name}`, byName.get("ice")!] as const)),
-  ...ALSO.flatMap(([name, word, names]) => {
+  ...NAMED.flatMap(([name, word, names]) => {
     const material = byName.get(name)!, version = material.versions.find((one) => one.word === word)!;
     const usual = { ...material, versions: [version, ...material.versions.filter((one) => one !== version)] };
     return names.split(", ").map((also) => [also, usual] as const);
@@ -322,7 +351,7 @@ const LIGHTNESS = VIC_PALETTE.map(([r, g, b]) => labOf(r, g, b)[0]);
 const isNeutral = (color: number): boolean => [0, 1, 11, 12, 15].includes(color);
 
 /** The best colours for the numbers of a rule; with `color` the surface has that colour, and its light and shadow follow. */
-export function colorsOf({ colors }: Version, color?: number): number[] {
+export function colorsOf({ colors }: Pick<Version, "colors">, color?: number): number[] {
   const own = Array.from(colors, (sign) => parseInt(sign, 16));
   if (color === undefined) return own;
   return own.map((one, i) => {

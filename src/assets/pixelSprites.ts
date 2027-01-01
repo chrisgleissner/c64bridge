@@ -62,7 +62,7 @@ export function movingPixels(sprite: PixelSprite, motion: string, count: number,
   const steps = keys
     // A door opens and closes again in one round, as every other movement ends where it begins.
     ? Array.from({ length: count }, (_, i) => keys[motion === "open" ? Math.round((keys.length - 1) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / count))) : Math.floor((i * keys.length) / count)]!)
-    : bent(sprite.still, motion, count);
+    : bentPixels(sprite.still, WIDTH, motion, count);
   return flip ? steps.map(mirrored) : steps;
 }
 
@@ -70,29 +70,30 @@ export function movingPixels(sprite: PixelSprite, motion: string, count: number,
 const SAMPLES = 8, DENSE = 2;
 
 /** The still picture bent as a drawing of the caller is; each pixel takes what fills most of it, and the line around it stays closed. */
-function bent(still: Pixels, motion: string, count: number): Pixels[] {
-  const cell = { width: WIDTH * 2 * SAMPLES, height: HEIGHT * SAMPLES, samples: SAMPLES };
+export function bentPixels(still: Pixels, columns: number, motion: string, count: number): Pixels[] {
+  const rows = still.length / columns, roles = Math.max(...still) + 1;
+  const cell = { width: columns * 2 * SAMPLES, height: rows * SAMPLES, samples: SAMPLES };
   const width = cell.width * DENSE, height = cell.height * DENSE, data = new Uint8Array(width * height * 4);
   for (let p = 0; p < width * height; p += 1) {
-    const role = still[Math.floor(p / width / (SAMPLES * DENSE)) * WIDTH + Math.floor((p % width) / (2 * SAMPLES * DENSE))]!;
+    const role = still[Math.floor(p / width / (SAMPLES * DENSE)) * columns + Math.floor((p % width) / (2 * SAMPLES * DENSE))]!;
     if (role !== CLEAR) { data[p * 4] = role; data[p * 4 + 3] = 255; }
   }
   return movedSamples({ width, height, data }, motion, count, cell).map(({ data: moved }) => {
-    const votes = new Uint16Array(WIDTH * HEIGHT * 4);
+    const votes = new Uint16Array(columns * rows * (roles + 1));
     for (let p = 0; p < moved.length / 4; p += 1) {
-      const at = Math.floor(p / cell.width / SAMPLES) * WIDTH + Math.floor((p % cell.width) / (2 * SAMPLES));
-      votes[at * 4 + (moved[p * 4 + 3] ? moved[p * 4]! : 3)]! += 1;
+      const at = Math.floor(p / cell.width / SAMPLES) * columns + Math.floor((p % cell.width) / (2 * SAMPLES));
+      votes[at * (roles + 1) + (moved[p * 4 + 3] ? moved[p * 4]! : roles)]! += 1;
     }
-    const out = Int8Array.from({ length: WIDTH * HEIGHT }, (_, at) => {
-      const [black, white, own, clear] = votes.subarray(at * 4, at * 4 + 4) as unknown as [number, number, number, number];
-      return clear > SAMPLES * SAMPLES ? CLEAR : black >= white && black >= own ? BLACK : white >= own ? WHITE : OWN;
+    const out = Int8Array.from({ length: columns * rows }, (_, at) => {
+      const seen = votes.subarray(at * (roles + 1), (at + 1) * (roles + 1)), drawn = seen.subarray(0, roles);
+      return seen[roles]! > SAMPLES * SAMPLES ? CLEAR : drawn.indexOf(Math.max(...drawn));
     });
-    return out.map((role, at) => (role === CLEAR && beside(at).some((other) => out[other]! > BLACK) ? BLACK : role));
+    return out.map((role, at) => (role === CLEAR && beside(at, columns, rows).some((other) => out[other]! > BLACK) ? BLACK : role));
   });
 }
 
 /** The pixels at the four sides, without those beyond the sprite. */
-const beside = (at: number): number[] => [at % WIDTH ? at - 1 : -1, at % WIDTH < WIDTH - 1 ? at + 1 : -1, at - WIDTH, at + WIDTH].filter((p) => p >= 0 && p < WIDTH * HEIGHT);
+const beside = (at: number, columns = WIDTH, rows = HEIGHT): number[] => [at % columns ? at - 1 : -1, at % columns < columns - 1 ? at + 1 : -1, at - columns, at + columns].filter((p) => p >= 0 && p < columns * rows);
 
 /** The pixels in C64 colours, 24 x 21: two shared colours and one that only this sprite has. */
 export function paintedPixels(sprite: PixelSprite, pixels: Pixels, shared: readonly [number, number], color?: number): Int8Array {
