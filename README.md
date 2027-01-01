@@ -536,7 +536,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **20 tools**, **74 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **20 tools**, **75 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -900,6 +900,7 @@ VICE resources, snapshots.
 | [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
 | [`c64://assembly/recipes`](data/assembly/recipes.md) | Tested routines for tools and text adventures: text input and output, memory and strings. |
 | [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
+| [`c64://sound/jobs`](data/sound/music-jobs.md) | One section for each job; read only that one. |
 | [`c64://sound/sidsource/quick`](data/sound/sidsource-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
 | [`c64://sound/sidsource/spec`](data/sound/sidsource.md) | Every field, range, default and error of the SIDSOURCE format, for details the quick card does not cover. |
 | [`c64://sound/examples`](data/sound/examples/) | Music presets with annotated SIDSOURCE scores. |

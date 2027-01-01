@@ -42,6 +42,7 @@ export const RESOURCE_ENTRIES: Readonly<Record<string, ResourceEntry>> = {
   "c64://assembly/6510-spec": entry("6510", "Syntax, addressing modes, opcodes, cycles."),
   "c64://assembly/recipes": entry("Assembly recipes", "Input, numbers, strings, copy, command parser."),
   "c64://sound/sid/spec": entry("SID", "Registers.", "sid/best-practices", "sid/file-format"),
+  "c64://sound/jobs": entry("Music jobs", "Play, convert, render, check; one section each."),
   "c64://sound/sidsource/quick": entry("SIDSource card", "Read before composing."),
   "c64://sound/sidsource/spec": entry("SIDSource format", "Every field; read single sections."),
   "c64://sound/examples": entry("Example scores", "By style; each is c64://sound/examples/<name>."),

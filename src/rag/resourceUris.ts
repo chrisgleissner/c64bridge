@@ -48,6 +48,7 @@ export const RESOURCE_URIS = {
     recipes: "c64://assembly/recipes",
   },
   sound: {
+    jobs: "c64://sound/jobs",
     examples: SIDSOURCE_EXAMPLES_URI,
     sid: {
       spec: "c64://sound/sid/spec",
@@ -138,6 +139,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.assembly.spec6510,
   RESOURCE_URIS.assembly.recipes,
   RESOURCE_URIS.sound.sid.spec,
+  RESOURCE_URIS.sound.jobs,
   RESOURCE_URIS.sound.sidsource.quick,
   RESOURCE_URIS.sound.sidsource.spec,
   RESOURCE_URIS.sound.examples,

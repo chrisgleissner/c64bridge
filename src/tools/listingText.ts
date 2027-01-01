@@ -346,12 +346,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ],
   },
   c64_sidsource: {
-    description: "Compose, edit, convert, check and compile music on the host: SIDSource scores, SID, MIDI, trackers. Playback: c64_sound. SCORE: sidsource or inputPath.",
+    description: "Music: a score becomes a program with player in one call (compile). Convert, edit, check SIDSource, SID, MIDI, trackers. Playback: c64_sound. Notation: c64://skills/sid-music. SCORE: sidsource or inputPath.",
     searchHint: "compose music score, convert midi mod tracker to sid, sidsource, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
     ops: {
       ...bare("formats", "inspect", "validate", "lint", "format", "reconstruct", "extract_instruments", "analyze_music", "compare", "sample_render", "retarget", "preserve", "sid_edit", "complete"),
       convert: "to such as sid, midi.",
-      compile: "PRG, SID or game player; assembler (ca65, 64tass ...) adds an include.",
+      compile: "prg plays from an interrupt beside BASIC; sid; game with origin, assembler (64tass ...) for your program.",
       transform: "transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.",
       render: "WAV; action mix, stems, solo or mute (voice).",
       sid_info: "Header, song lengths, STIL notes.",
