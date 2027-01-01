@@ -11,11 +11,11 @@ import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
-import { MAX_SPRITES, SPRITE_HEIGHT, SPRITE_STRIDE, SPRITE_WIDTH, convertSprites, figureOf, figureUse, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { MAX_SPRITES, SPRITE_HEIGHT, SPRITE_STRIDE, SPRITE_WIDTH, convertSprites, figureOf, figureUse, spriteUse, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
 import { planFigure, type FigurePlan } from "../assets/figure.js";
 import { loadTileSheet } from "../assets/generatedTiles.js";
 import { SPRITE_FITS, loadGenerated, readPictures, wantsGenerated } from "../assets/generatedImage.js";
-import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
+import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesUse, tilesPreview } from "../assets/tiles.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
 import { charsetInclude, charsetPreview, convertFont, type ConvertFontResult } from "../assets/font.js";
@@ -510,7 +510,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         ...(figure && plan ? {
           figure: figureText(plan, cellWidth, cellHeight), bytes: figure.blocks * SPRITE_STRIDE, cycles: figure.cycles, ...(plan.events.length ? { interruptCycles: figure.interruptCycles } : {}),
           ...(src.out ? { use: figureUse(src.out.name, result.frames, image.animations ?? []) } : {}),
-        } : {}),
+        } : src.out && src.written && result.spritesPerFrame === 1 ? { use: spriteUse(src.out.name, result.set.sprites.length, image.animations ?? []) } : {}),
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
@@ -699,6 +699,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         ...(animated ? { animatedChars: animated.runs.reduce((sum, run) => sum + run.chars, 0), ...(animated.kind === "chars" ? { cycles: rewriteCycles(animated.runs) } : { charsets: animated.sets!.length / 2048 }) } : {}),
+        ...(files && src.written ? { use: tilesUse(src.out!.name, String(built.files.find((file) => file.name.endsWith(".inc"))!.data)) } : {}),
         ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings), ...sheet?.report,
       };
       const shown = src.written ? {

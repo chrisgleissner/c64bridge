@@ -321,6 +321,12 @@ export function tileMapBin(set: TileSet): Uint8Array {
 export const tileDataBin = (set: TileSet): Uint8Array => Uint8Array.from(set.tiles.flatMap((tile) => tile.chars));
 export const tileColorBin = (set: TileSet): Uint8Array => Uint8Array.from(set.tiles.flatMap((tile) => tile.colors));
 
+/** What the include file of tiles gives a program, for the answer: without it a model opens the whole file to find the labels. */
+export function tilesUse(name: string, include: string): string {
+  return `64tass: .include "${name}.inc"; has ${name}_charset, ${name}_tile_chars, ${name}_tile_colors, ${name}_map`
+    + (include.includes(`\n${name}_animate:`) ? `. Once per video frame: jsr ${name}_animate` : "");
+}
+
 /** `charset` replaces the bytes of the include, for animations that hold several sets. */
 export function tilesInclude(name: string, result: ConvertTilesResult, charset: Uint8Array = result.set.charset.bytes): string {
   const { set } = result;
