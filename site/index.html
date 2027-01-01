@@ -128,6 +128,63 @@
 <!-- AUTO-GENERATED:BENCHMARK-START -->
 <!-- AUTO-GENERATED:BENCHMARK-END -->
 
+<!-- ============ Measured benefit: the figures of the README, checked by test/developmentResults.test.mjs ============ -->
+<section id="benefit" aria-labelledby="benefit-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Measured benefit</p>
+      <h2 id="benefit-title">Less waiting, lower token cost.</h2>
+      <p>Each pair of runs gave one request to the same model: once with C64 Bridge, and once with only a shell, VICE and an assembler.</p>
+    </div>
+    <ul class="bench">
+      <li class="bench-card">
+        <h3>Songs</h3>
+        <p class="bench-sub">4 pairs of runs for each model, average time</p>
+        <p class="bench-label">Haiku 5.5 <b>79% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:11.0%"></i></span><span class="bench-value">61 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">554 s</span></dd></div>
+        </dl>
+        <p class="bench-label">Opus 5.6 <b>70% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:9.7%"></i></span><span class="bench-value">74 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">764 s</span></dd></div>
+        </dl>
+        <p class="bench-label">GPT-6 Luna <b>26% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:44.4%"></i></span><span class="bench-value">52 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">117 s</span></dd></div>
+        </dl>
+      </li>
+      <li class="bench-card">
+        <h3>Sprites and tiles</h3>
+        <p class="bench-sub">8 pairs of runs for each model, average time</p>
+        <p class="bench-label">Haiku 5.5 <b>59% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:32.8%"></i></span><span class="bench-value">45 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">137 s</span></dd></div>
+        </dl>
+        <p class="bench-label">GPT-6 Luna <b>14% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:54.7%"></i></span><span class="bench-value">47 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">86 s</span></dd></div>
+        </dl>
+      </li>
+      <li class="bench-card">
+        <h3>Programming and debugging</h3>
+        <p class="bench-sub">5 pairs of runs, average time</p>
+        <p class="bench-label">Sonnet 5.6 <b>26% lower token cost</b></p>
+        <dl>
+          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:22.6%"></i></span><span class="bench-value">217 s</span></dd></div>
+          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">961 s</span></dd></div>
+        </dl>
+        <p class="bench-solved">Hidden tests accepted <b>5 of 5</b> programs made with C64 Bridge, and 4 of 5 made without it.</p>
+      </li>
+    </ul>
+    <p class="fine">These are series in which C64 Bridge saved tokens and time. They are small, and the benefit depends on the model and the task. <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/benchmark/development-results.md">All results, method and limits</a></p>
+  </div>
+</section>
+
 <!-- ============ The loop ============ -->
 <section id="loop" class="band" aria-labelledby="loop-title">
   <div class="wrap">
@@ -202,20 +259,20 @@
         </div>
         <p class="tag">Music</p>
         <h3>Compose and convert SID music</h3>
-        <p>Bring an original tune to the SID, or explore how your MIDI and tracker music sounds on the C64. <a href="https://chrisgleissner.github.io/sidsource/">SIDSource</a> is an independent music toolkit by the author of C64 Bridge, for composers and game developers. Use it on its own, or through C64 Bridge to let your agent compose, convert, play and render music, with a report of what each conversion lost. For games, it builds music and sound effects within your cycle limit.</p>
-        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-music">In VICE: play my MIDI file harbour_lights.mid on the C64&#8217;s SID and tell me what was lost in the conversion.</blockquote><button type="button" class="copy" data-copy="ask-music" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+        <p>Bring an original tune to the SID, or explore how your MIDI and tracker music sounds on the C64. <a href="https://chrisgleissner.github.io/sidsource/">SIDSource</a> is an independent music toolkit by the author of C64 Bridge, for composers and game developers. Use it on its own, or through C64 Bridge: your agent writes a score, and one call turns it into a C64 program. It can also convert, play and render music, with a report of what each conversion lost. For games, it builds music and sound effects within your cycle limit.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-music">Compose a cheerful one-minute sea shanty for the SID, save it as a PRG and play it in VICE.</blockquote><button type="button" class="copy" data-copy="ask-music" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
         <p class="more"><a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/sidsource-cookbook.md">SIDSource prompt cookbook</a> <a href="https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3">Full in-game music</a></p>
       </article>
 
       <article class="make">
         <figure class="make-media pic">
-          <img src="assets/bridge-card.webp" width="1152" height="816" loading="lazy" alt="A C64 title screen with large character graphics reading C64BRIDGE, a scrolling message and a bar of the C64 colours.">
+          <img src="assets/sprites-by-name.webp" width="1158" height="540" loading="lazy" alt="Eight C64 sprites: a snail, a skeleton, a parrot, a yellow key, a knight, a ghost, a treasure chest and a spider.">
         </figure>
         <p class="tag">Graphics</p>
-        <h3>PETSCII art, sprites and bitmaps</h3>
-        <p>The agent can draw with the C64&#8217;s own characters, define sprites, turn an image into a C64 bitmap and capture the video frame to look at the result.</p>
-        <p class="shot-cap">Picture: an assembly title screen, run in VICE through C64 Bridge and captured from it.</p>
-        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-art">On VICE, draw a PETSCII lighthouse at night, show it on screen and capture a frame so you can check it.</blockquote><button type="button" class="copy" data-copy="ask-art" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+        <h3>Sprites, tiles and animation by name</h3>
+        <p>Ask for a snail, a knight or a palm tree, and the agent gets a finished C64 picture from about 580 subjects, with the data and code to use it in a program. Many can walk, run, swim or wave. The agent can also turn its own drawings or any image into sprites, tiles, fonts, PETSCII screens and bitmaps, and look at the result.</p>
+        <p class="shot-cap">Picture: eight sprites that one call with their names returned, enlarged.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-art">On VICE, let a skeleton walk from left to right over grass, with a palm tree and a treasure chest. Capture a frame and check it.</blockquote><button type="button" class="copy" data-copy="ask-art" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
       </article>
 
       <article class="make">
@@ -470,7 +527,7 @@
       <h2 id="tools-title">20 tools your agent can call.</h2>
       <p>You rarely name them yourself. The agent picks the tool, and step-by-step skills guide common jobs. Support varies per operation and backend; the <a href="https://github.com/chrisgleissner/c64bridge#mcp-api-reference">API reference</a> lists every one.</p>
     </div>
-<div class="tool-group"><h3>Create and run</h3><ul class="tool-grid"><li class="tool"><code>c64_program</code><p>Upload and run BASIC and 6510 assembly. Start PRG and CRT files.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_project</code><p>Start and build game projects.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_memory</code><p>Read the screen and RAM, search, disassemble, and wait for a condition.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_input</code><p>Type text and press keys. Joystick and key matrix input where the backend supports it.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_graphics</code><p>Capture video frames. Draw PETSCII art, sprites and bitmaps.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_sound</code><p>Play, compose, convert and render SID music with SIDSource.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_sidsource</code><p>Write, check, convert and render music scores on your computer, without playing them.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
+<div class="tool-group"><h3>Create and run</h3><ul class="tool-grid"><li class="tool"><code>c64_program</code><p>Upload and run BASIC and 6510 assembly. Start PRG and CRT files.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_project</code><p>Start and build game projects.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_memory</code><p>Read the screen and RAM, search, disassemble, and wait for a condition.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_input</code><p>Type text and press keys. Joystick and key matrix input where the backend supports it.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_graphics</code><p>Draw and animate sprites and tiles by name. Make PETSCII art and bitmaps. Capture video frames.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_sound</code><p>Play, compose, convert and render SID music with SIDSource.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_sidsource</code><p>Write, check, convert and render music scores on your computer, without playing them.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
 <div class="tool-group"><h3>Debug</h3><ul class="tool-grid"><li class="tool"><code>c64_debug</code><p>Breakpoints, stepping, registers and a crash verdict. Border-colour raster profiling also works on C64U / U64.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li></ul></li><li class="tool"><code>c64_test</code><p>Run test scenarios and unit tests, record and replay, fuzz.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_vice</code><p>Read and set emulator resources. Save and restore snapshots.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li></ul></li><li class="tool"><code>c64_extract</code><p>Extract sprites and character sets, dump memory, check firmware health.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
 <div class="tool-group"><h3>Machine and drives</h3><ul class="tool-grid"><li class="tool"><code>c64_system</code><p>Pause, resume and reset, power control and background tasks.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_config</code><p>Read and change settings. Snapshot, compare and restore them.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_disk</code><p>Mount, list and create disk images, and find programs.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_drive</code><p>Drive power, mode, reset and ROMs.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_printer</code><p>Print text and bitmaps on Commodore and Epson printers.</p><ul class="plats" aria-label="Backends"><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_stream</code><p>Start and stop video and audio streams.</p><ul class="plats" aria-label="Backends"><li class="p-u64">C64U / U64</li></ul></li></ul></div>
 <div class="tool-group"><h3>Knowledge and workflow</h3><ul class="tool-grid"><li class="tool"><code>c64_rag</code><p>Search built-in BASIC, assembly and hardware documentation.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_select_backend</code><p>Switch between configured hardware and VICE without a restart.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_batch</code><p>Run several tool calls in one request.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
