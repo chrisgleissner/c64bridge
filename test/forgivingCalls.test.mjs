@@ -20,7 +20,7 @@ const SHIP = "a:\n..11..\n.1111.\nb:\n.1111.\n..11..";
 
 test("op help returns the help of the tool, or of the operation that any argument names", async () => {
   const one = textOf(await ok("c64_graphics", { op: "help", topic: "convert_sprites" }));
-  assert.match(one, /^# c64_graphics\n\n## convert_sprites/);
+  assert.match(one, /^# c64_graphics\n\nThe server has finished pictures[^\n]*\n\n## convert_sprites\n/);
   assert.doesNotMatch(one, /## render_bitmap/);
   assert.match(textOf(await ok("c64_memory", { op: "help" })), /## read_screen/);
   assert.match(textOf(await call("c64_graphics", { op: "draw" })), /does not support op "draw"/);
@@ -216,7 +216,7 @@ test("render_sprite with a drawing draws it, and with bytes it still shows them"
 });
 
 test("help with the operation in op is the help of the operation", async () => {
-  for (const op of ["help convert_sprites", "help:convert_sprites"]) assert.match(textOf(await call("c64_graphics", { op })), /^# c64_graphics\n\n## convert_sprites\n/);
+  for (const op of ["help convert_sprites", "help:convert_sprites"]) assert.match(textOf(await call("c64_graphics", { op })), /^# c64_graphics\n\nThe server has finished pictures[^\n]*\n\n## convert_sprites\n/);
 });
 
 test("a preview that was not saved says how to save it", async () => {

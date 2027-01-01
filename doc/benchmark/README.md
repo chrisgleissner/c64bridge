@@ -8,6 +8,8 @@ No comparison is published yet. <!-- A:TOOL-999 -->
 
 <!-- AUTO-GENERATED:BENCHMARK-SUMMARY-END -->
 
+Smaller series from the development are in [Results of the development series](development-results.md).
+
 ## Tasks
 
 | Task | What the agent has to do |

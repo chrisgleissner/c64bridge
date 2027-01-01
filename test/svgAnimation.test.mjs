@@ -141,8 +141,9 @@ test("[A:TOOL-999y] convert_sprites makes the pictures, stores equal ones once a
   assembleSource(`*=$3000\n${include}`);
   // Pictures 1 and 3 of the sheet: the bar at x 0 and at x 8.
   const sheet = await indexed(answer.result);
-  const lit = (picture) => sheet.data[(picture * 25 * 2 + 1) * 4] === 255;
-  assert.deepEqual([lit(0), lit(1), sheet.data[(25 * 2 * 2 + 17) * 4]], [true, false, 255]);
+  // The saved sheet: 8 pictures in a row, each with 2 pixels around it and a line, three times enlarged.
+  const red = (picture, x) => sheet.data[((2 + 5) * 3 * sheet.width + (picture * (24 + 5) + 2 + x) * 3) * 4];
+  assert.deepEqual([red(0, 1), red(1, 1) === 255, red(2, 9)], [255, false, 255]);
 });
 
 test("[A:TOOL-999y] an animated figure has one colour per sprite in all pictures, also over several sprites and in multicolor", { timeout: 600_000 }, async () => {
