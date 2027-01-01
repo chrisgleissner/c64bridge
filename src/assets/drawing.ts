@@ -236,6 +236,17 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
 
 export const parsePixels = (text: string, layout: PixelLayout = {}): Block[] => parseSheet(text, layout).blocks;
 
+/** With animations, cells that were drawn alike are one picture; the animations show that one. */
+export function storedOnce(sheet: Sheet): Sheet {
+  if (!sheet.animations.length) return sheet;
+  const blocks: Block[] = [];
+  const index = sheet.blocks.map((block) => {
+    const known = blocks.findIndex((other) => other.width === block.width && other.height === block.height && other.data.join() === block.data.join());
+    return known >= 0 ? known : blocks.push(block) - 1;
+  });
+  return { blocks, animations: sheet.animations.map((animation) => ({ ...animation, frames: animation.frames.map((frame) => index[frame]!) })) };
+}
+
 /** The cells side by side, in order; `scaleX` 2 makes each character a multicolor pixel. */
 export function sheetOf(blocks: readonly Block[], scaleX = 1): IndexedImage {
   const cellWidth = blocks[0]!.width * scaleX;
@@ -256,6 +267,12 @@ export async function svgSheet(svg: string): Promise<IndexedImage & { readonly w
   const raster = await rasteriseSvg(svg, { natural: MAX_SHEET_SIDE, preserveAspect: true });
   return { ...rgbaToIndexed(raster.width, raster.height, raster.data), warnings: raster.warnings };
 }
+
+/** At most this many pictures of a long animation are in a preview. */
+export const PREVIEW_PICTURES = 12;
+/** `most` entries spread evenly over the list, from its first. */
+export const evenly = <T>(list: readonly T[], most = PREVIEW_PICTURES): T[] =>
+  (list.length <= most ? [...list] : Array.from({ length: most }, (_, i) => list[Math.floor((i * list.length) / most)]!));
 
 /** Widest preview picture, and the most that a pixel is enlarged. */
 const PREVIEW_WIDTH = 400;

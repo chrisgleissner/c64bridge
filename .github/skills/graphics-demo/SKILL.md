@@ -65,6 +65,8 @@ Multicolor is the default for rows of at most 12 characters: draw 12 double-widt
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n...1111\n..11..11\n\nb = a:\n3: .11..11\n\nanim walk: a b @8"}` writes the frames, the tables `hero_len`, `hero_speed`, `hero_start`, `hero_seq` and the routine `hero_step` in `art/hero.inc`: `.include` it where the VIC bank allows sprite data, and once per video frame run `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. The routine takes at most 95 cycles and keeps the state of one object. The answer shows each animation as one row of the preview and names steps that do not change, an outline that jumps at the loop and colours that flicker. <!-- A:TOOL-999r -->
 
+Frames drawn alike are stored once. The routine sets no sprite colour, so the answer names an animation whose frames differ in it. A preview has at most 12 pictures of an animation, spread evenly; with `outputDir` the `.png` files have all of them (for characters `name.frames.png`). <!-- A:TOOL-999w -->
+
 A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@10fps` (1 to 50 pictures per second, the same time on PAL and NTSC) or `@6` (video frames per picture), and `once` or `pingpong`; without them it loops at 8 pictures per second. <!-- A:TOOL-999t -->
 
 ## Animated characters

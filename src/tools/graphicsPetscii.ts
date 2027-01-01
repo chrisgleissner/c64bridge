@@ -1,6 +1,6 @@
 // render_petscii_art with an "anim name: ..." line: frames of characters or of pixels become a PETSCII animation.
 import path from "node:path";
-import { parseSheet, previewCells, type Drawing } from "../assets/drawing.js";
+import { evenly, parseSheet, previewCells, type Drawing } from "../assets/drawing.js";
 import { checkOutputTargets, validateAssetName, writeOutputFiles } from "../assets/output.js";
 import { buildCharAnimation, parseCharSheet, type CharSheet } from "../assets/petsciiAnimation.js";
 import { convertPetsciiFrames, petsciiPixels } from "../assets/petsciiScreen.js";
@@ -51,11 +51,6 @@ function drawnSheet(text: string, args: PetsciiAnimationArgs): { sheet: CharShee
   const converted = convertPetsciiFrames(frames, VICE_DEFAULT_PALETTE, VIC_PALETTE, { fill, background: args.backgroundColor });
   return { sheet: { screens: converted.map((picture) => ({ codes: picture.screen, colors: picture.colors })), animations }, background: converted[0]!.backgroundColor };
 }
-
-/** At most this many pictures of a long animation are shown; all of them are in the .png file. */
-const PREVIEW_PICTURES = 12;
-export const evenly = <T>(list: readonly T[], most: number): T[] =>
-  (list.length <= most ? [...list] : Array.from({ length: most }, (_, i) => list[Math.floor((i * list.length) / most)]!));
 
 /** The pictures of the steps, cut to the part of the screen that any of them uses. */
 async function sheetPicture(sheet: CharSheet, steps: readonly number[], background: number) {
@@ -130,6 +125,6 @@ export async function runPetsciiAnimation(args: PetsciiAnimationArgs, drawing: D
     },
   });
   if (args.preview === false) return result;
-  return { ...result, content: [...result.content, await sheetPicture(sheet, evenly(steps, PREVIEW_PICTURES), background)] };
+  return { ...result, content: [...result.content, await sheetPicture(sheet, evenly(steps), background)] };
 }
 
