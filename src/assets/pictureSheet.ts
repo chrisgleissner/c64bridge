@@ -6,6 +6,7 @@ import { MAX_CELLS, parseSheet, sheetOf, storedOnce, type Block } from "./drawin
 import { MOTION_NAMES, motionOf, movementOf, stepsAt } from "./pictureMotion.js";
 import { reduceTogether, type ReduceOptions, type Samples } from "./pictureReduce.js";
 import { cellSvg, expandPictures, usesPictures, warped, wholeOf, type PictureItem } from "./pictures.js";
+import { toned } from "./pictureTone.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
 import type { Sequence } from "./playback.js";
 
@@ -26,7 +27,7 @@ const fail = (message: string): never => { throw new ToolValidationError(message
 const samplesFor = (width: number, height: number): number => (width * height <= 2304 ? 8 : width * height <= 9216 ? 6 : 4);
 
 /** The pictures of a `width` x `height` viewBox, sampled, and reduced together. */
-async function reduced(sources: readonly string[], options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric">): Promise<{ pictures: Int8Array[]; shared?: readonly [number, number]; warnings: string[] }> {
+async function reduced(sources: readonly string[], options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric"> & { readonly tone?: (index: number) => number | undefined }): Promise<{ pictures: Int8Array[]; shared?: readonly [number, number]; warnings: string[] }> {
   const { width, height } = options;
   const samples = samplesFor(width, height);
   const unique = [...new Set(sources)];
@@ -38,7 +39,7 @@ async function reduced(sources: readonly string[], options: PictureSheetOptions 
   const rasters = await rasteriseSvgFrames(sized, { natural: Math.max(width, height) * samples, preserveAspect: true });
   const { groupOf } = options;
   const firstOf = unique.map((source) => sources.indexOf(source));
-  const { pictures, shared } = reduceTogether(rasters as readonly Samples[], {
+  const { pictures, shared } = reduceTogether(rasters.map((raster, i): Samples => { const tone = options.kind === "hires" ? undefined : options.tone?.(firstOf[i]!); return tone === undefined ? raster : toned(raster, tone, samples); }), {
     width, height, samples, kind: options.kind, shared: options.shared, ownColors: options.ownColors, paper: options.paper, symmetric: options.symmetric,
     ...(groupOf ? { groupOf: (index: number) => groupOf(firstOf[index]!) } : {}),
   });
@@ -72,19 +73,21 @@ function rateOf(words: readonly string[]): number {
 
 const labelOf = (text: string): string => text.replace(/[^A-Za-z0-9]+(.)?/g, (_, next: string | undefined) => (next ?? "").toUpperCase()).replace(/^(\d)/, "p$1");
 
-interface Cell { readonly source: string; readonly group: string; /** One ink that a hires character can have. */ readonly single?: boolean }
+interface Cell { readonly source: string; readonly group: string; /** One ink that a hires character can have. */ readonly single?: boolean; /** The colour of a picture of one ink. */ readonly tone?: number }
 
 /** Cells and sequences before they are drawn: for each part a movement of every picture, or the words as they are. */
 class Plan {
   readonly cells: Cell[] = [];
   readonly lines: string[] = [];
-  add(sources: readonly string[], group: string, single = false): number[] { return sources.map((source) => this.cells.push({ source, group, single })); }
+  add(sources: readonly string[], group: string, item?: PictureItem): number[] {
+    const tone = item?.picture.mono ? item.color ?? item.picture.natural : undefined;
+    return sources.map((source) => this.cells.push({ source, group, ...(tone === undefined ? {} : { tone, single: tone < 8 }) }));
+  }
 }
 
 /** svg:"snail, owl": one cell for each name, or the steps of its movements. */
 function planNames(items: readonly PictureItem[], { width, height, anim }: PictureSheetOptions): Plan {
   const plan = new Plan();
-  const single = (item: PictureItem): boolean => item.picture.mono && (item.color ?? 1) < 8;
   const parts = anim === undefined ? [] : partsOf(anim);
   const labels = items.map((item, i) => { const label = labelOf(item.subject); return items.findIndex((other) => other.subject === item.subject) === i ? label : `${label}${i + 1}`; });
   const moving = parts.map(({ words }) => words.find((word) => motionOf(word.toLowerCase())));
@@ -99,7 +102,7 @@ function planNames(items: readonly PictureItem[], { width, height, anim }: Pictu
   const still = items.map((item, index) => {
     if (!pass && parts.some((_, i) => moving[i] && chosen[i]!.includes(index))) return undefined;
     const shapes = warped(item.picture, undefined, item.flip);
-    return plan.add([cellSvg(item, shapes, wholeOf(item.picture), width, height)], `${index}`, single(item))[0]!;
+    return plan.add([cellSvg(item, shapes, wholeOf(item.picture), width, height)], `${index}`, item)[0]!;
   });
   const known = new Set<string>();
   parts.forEach(({ name, words }, i) => {
@@ -117,7 +120,7 @@ function planNames(items: readonly PictureItem[], { width, height, anim }: Pictu
       for (const index of chosen[i]!) {
         const item = items[index]!;
         const { steps, box } = movementOf(item.picture, motion, stepsAt(rateOf(words)), item.flip !== words.includes("flip"));
-        const numbers = plan.add(steps.map((shapes) => cellSvg(item, shapes, box, width, height)), `${index}`, single(item));
+        const numbers = plan.add(steps.map((shapes) => cellSvg(item, shapes, box, width, height)), `${index}`, item);
         plan.lines.push(`anim ${full(index)}: ${numbers.join(" ")} ${timing.length && timing.some((word) => word.startsWith("@")) ? timing.join(" ") : [`@${RATE}fps`, ...timing].join(" ")}`);
       }
       known.add(given);
@@ -165,7 +168,7 @@ async function drawn(plan: Plan, options: PictureSheetOptions, symmetric: boolea
   const groups = [...new Set(plan.cells.map((cell) => cell.group))];
   const moving = anim !== undefined && plan.cells.length > groups.length;
   const draw = (cells: readonly Cell[], more: Partial<PictureSheetOptions> = {}) => reduced(cells.map((cell) => cell.source), {
-    ...options, ...more, symmetric, ...(moving ? { groupOf: (index: number) => groups.indexOf(cells[index]!.group) } : {}),
+    ...options, ...more, symmetric, tone: (index: number) => cells[index]!.tone, ...(moving ? { groupOf: (index: number) => groups.indexOf(cells[index]!.group) } : {}),
   });
   // Beside multicolor characters, a picture of one colour keeps its single pixels: its characters are hires.
   const fine = kind === "multicolor" && options.ownColors === 8 && plan.cells.some((cell) => cell.single);

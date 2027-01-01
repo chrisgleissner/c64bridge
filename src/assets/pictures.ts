@@ -23,6 +23,8 @@ export interface Picture {
   readonly height: number;
   /** Has no colours of its own: one ink. */
   readonly mono: boolean;
+  /** The C64 colour that a picture of one ink has beside coloured ones. */
+  readonly natural: number;
   readonly evenOdd: boolean;
   readonly author: string;
   readonly shapes: readonly Shape[];
@@ -51,7 +53,7 @@ export function pictureLibrary(): Library {
     const [id, width, height, mono, evenOdd, author] = text.split("|");
     let x = 0, y = 0;
     const shapes = Array.from({ length: byte("shapes") }, (): Shape => {
-      const color = mono === "1" ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
+      const color = mono ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
       const commands: Command[] = [];
       for (let op = byte("ops"); op !== 4; op = byte("ops")) {
         if (op === 0) { commands.push(["Z"]); continue; }
@@ -64,7 +66,7 @@ export function pictureLibrary(): Library {
       }
       return { color, commands };
     });
-    return { id: id!, width: Number(width), height: Number(height), mono: mono === "1", evenOdd: evenOdd === "1", author: author!, shapes };
+    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, shapes };
   });
   const byName = new Map<string, Subject>();
   const subjects = header.subjects.map((text): Subject => {

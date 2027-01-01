@@ -30,6 +30,8 @@ const icons = Object.fromEntries(Object.entries(sources).map(([key, source]) => 
 }));
 const authorName = (folder) => folder.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
 const authors = new Map(read("game-icons-authors.txt").trim().split("\n").map((line) => { const [author, name] = line.split("/"); return [name, authorName(author)]; }));
+// The main colour that a picture of one colour has beside coloured ones.
+const natural = new Map(read("game-icons-colors.txt").trim().split("\n").map((line) => line.split(" ")));
 const left = new Set(read("facing-left.txt").split(/\s+/).filter(Boolean));
 
 /** Strokes as areas: the line moved by half its width to each side. */
@@ -99,7 +101,7 @@ function pack(id) {
     streams.ops.push(4);
   }
   streams.shapes.push(shapes.length);
-  const entry = { index: pictures.size, text: [id, w, h, mono ? 1 : 0, shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? ""].join("|") };
+  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? ""].join("|") };
   pictures.set(id, entry);
   return entry.index;
 }

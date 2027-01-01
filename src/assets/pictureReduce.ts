@@ -206,7 +206,7 @@ function chooseColors(groups: readonly Shares[], options: ReduceOptions): number
 }
 
 /** A minimum or maximum over a box of `rx` and `ry` samples to each side. */
-function spread(mask: Uint8Array, width: number, height: number, rx: number, ry: number, grow: boolean): Uint8Array {
+export function spread(mask: Uint8Array, width: number, height: number, rx: number, ry: number, grow: boolean): Uint8Array {
   const pass = (from: Uint8Array, count: number, length: number, step: number, next: number, r: number): Uint8Array => {
     const out = new Uint8Array(from.length);
     for (let line = 0; line < count; line += 1) {
