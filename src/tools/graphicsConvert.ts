@@ -319,7 +319,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         : pictures;
       const colors = data.colors as number[];
       return converted(src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
-        { ...shown, ...(src.written && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
+        { ...shown, ...((src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         () => previewCells(sheet, frameWidth, frameHeight, animations.length ? { columns: Math.min(longest, Math.floor(400 / (frameWidth + 1))) } : {}));
     }),
   },
