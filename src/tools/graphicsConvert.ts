@@ -19,7 +19,7 @@ import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect }
 import { charsetInclude, charsetPreview, convertFont, type ConvertFontResult } from "../assets/font.js";
 import { animateTiles, rewriteCycles, tileAnimationInclude, tileFrameBytes, type AnimatedTiles } from "../assets/tileAnimation.js";
 import { animationFaults } from "../assets/animation.js";
-import { cellsOf, parsePixels, parseSheet, type Animation, pickDrawing, previewCells, sheetOf, svgSheet, type Block, type Drawing, type PixelLayout } from "../assets/drawing.js";
+import { cellsOf, evenly, parsePixels, parseSheet, storedOnce, PREVIEW_PICTURES, type Animation, pickDrawing, previewCells, sheetOf, svgSheet, type Block, type Drawing, type PixelLayout } from "../assets/drawing.js";
 import { CHAR_STYLES, buildCharset } from "../assets/charStyles.js";
 import type { ClashEntry } from "../assets/clash.js";
 import { TRANSPARENT, type IndexedImage } from "../assets/model.js";
@@ -87,10 +87,11 @@ const halfWidthRows = (pixels: string, half: number): boolean =>
   pixels.split("\n").every((line) => { const row = /^\s*(?:\d+\s*:)?\s*([0-9a-f. ]*)$/i.exec(line)?.[1]; return row === undefined || row.replace(/[. ]+$/, "").trim().length <= half; });
 
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
-async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1): Promise<LoadedImage & { blocks?: Block[]; animations?: Animation[] }> {
+async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: Animation[] }> {
   const none = { warnings: [] };
   if (drawing.pixels !== undefined) {
-    const { blocks, animations } = parseSheet(drawing.pixels, layout);
+    const parsed = parseSheet(drawing.pixels, layout);
+    const { blocks, animations } = once ? storedOnce(parsed) : parsed;
     return { ...sheetOf(blocks, scaleX), colors: none, blocks, animations };
   }
   if (drawing.svg !== undefined) {
@@ -274,7 +275,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const scaleX = mode === "multicolor" ? 2 : 1;
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
-      const image = generated?.image ?? await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX);
+      const image = generated?.image ?? await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, true);
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
@@ -310,12 +311,19 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       });
       const animations = image.animations ?? [];
       const faults = animationFaults(animations, (frame) => pictures[frame]!, frameWidth);
+      // The step routine sets the pointer; a colour of its own per frame is the program's to set.
+      for (const { name, frames } of animations) {
+        const colorOf = (frame: number): string => result.set.sprites.slice(frame * result.spritesPerFrame, (frame + 1) * result.spritesPerFrame).map((sprite) => sprite.color).join(" and ");
+        const step = frames.findIndex((frame) => colorOf(frame) !== colorOf(frames[0]!));
+        if (step > 0) faults.push(`anim ${name}: the sprite colour changes from ${colorOf(frames[0]!)} to ${colorOf(frames[step]!)} at step ${step + 1}; draw all frames in the same colours, or set $D027 from ${src.out?.name ?? "sprites"}_color yourself.`);
+      }
       if (faults.length) data.warnings = [...(data.warnings as string[] | undefined ?? []), ...faults];
       // A contact sheet: one row for each animation, its steps in order.
-      const longest = Math.max(0, ...animations.map((a) => a.frames.length));
+      const shownSteps = animations.map((a) => evenly(a.frames));
+      const longest = Math.max(0, ...shownSteps.map((steps) => steps.length));
       const empty = new Int8Array(frameWidth * frameHeight).fill(TRANSPARENT);
       const sheet = animations.length
-        ? animations.flatMap((a) => Array.from({ length: longest }, (_, step) => (step < a.frames.length ? pictures[a.frames[step]!]! : empty)))
+        ? shownSteps.flatMap((steps) => Array.from({ length: longest }, (_, step) => (step < steps.length ? pictures[steps[step]!]! : empty)))
         : pictures;
       const colors = data.colors as number[];
       return converted(src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
@@ -433,7 +441,21 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (args.animation !== undefined && !animated) throw new ToolValidationError('animation needs an "anim name: ..." line in pixels.', { path: "$.animation" });
       const result = animated?.result ?? converted1;
       const { set } = result;
+      // One tile for each cell of a drawing, so the sheet of frames is the conversion before the animated characters.
+      const frames = animated ? cellsOf(renderTileSet(converted1.set), set.tileWidth, set.tileHeight) : [];
+      // The tiles, then one row for each animation with its steps in order.
+      const frameSheet = (rows: ReadonlyArray<readonly number[]>): ReturnType<typeof previewCells> => {
+        const longest = Math.max(...rows.map((row) => row.length));
+        const blank = new Int8Array(set.tileWidth * set.tileHeight).fill(TRANSPARENT);
+        const cells = rows.flatMap((row) => Array.from({ length: longest }, (_, i) => (i < row.length ? frames[row[i]!]! : blank)));
+        return previewCells(cells, set.tileWidth, set.tileHeight, { columns: Math.min(longest, Math.floor(400 / (set.tileWidth + 1))) });
+      };
+      const rows = animated ? [animated.tileCells, ...animations.map((a) => a.frames)] : [];
       const built = tileFiles(src.out?.name ?? "tiles", result, args.editor, animated);
+      // The preview has only some frames of a long animation; the file has all.
+      if (src.out && animations.some((a) => a.frames.length > PREVIEW_PICTURES)) {
+        built.files.push({ name: `${src.out.name}.frames.png`, data: Buffer.from((await frameSheet(rows)).data, "base64") });
+      }
       const files = src.out && writeOutputFiles(src.out.dir, built.files, { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
@@ -446,18 +468,10 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         clashes: lostColors(image, result.clashes, { label: "tile", width: tileWidth, height: tileHeight, scaleX }),
         charsMax: undefined, tileWidth: undefined, tileHeight: undefined, mapEntryBytes: undefined,
       } : shownClashes(result.clashes);
-      // One tile for each cell of a drawing, so the sheet of frames is the conversion before the animated characters.
-      const frames = animated ? cellsOf(renderTileSet(converted1.set), set.tileWidth, set.tileHeight) : [];
       const faults = animationFaults(animations, (frame) => frames[frame]!, set.tileWidth, true);
       if (faults.length) (data as Record<string, unknown>).warnings = [...((data as { warnings?: string[] }).warnings ?? []), ...faults];
       const preview = () => {
-        if (animated) {
-          // The tiles, then one row for each animation with its steps in order.
-          const longest = Math.max(animated.tileCells.length, ...animations.map((a) => a.frames.length));
-          const blank = new Int8Array(set.tileWidth * set.tileHeight).fill(TRANSPARENT);
-          const row = (cells: readonly number[]) => Array.from({ length: longest }, (_, i) => (i < cells.length ? frames[cells[i]!]! : blank));
-          return previewCells([...row(animated.tileCells), ...animations.flatMap((a) => row(a.frames))], set.tileWidth, set.tileHeight, { columns: Math.min(longest, Math.floor(400 / (set.tileWidth + 1))) });
-        }
+        if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)));
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.
         return image.blocks

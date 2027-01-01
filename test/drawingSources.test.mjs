@@ -223,3 +223,26 @@ test("[A:TOOL-999s] animated tiles keep their own characters, with frame data an
   refused(await run("convert_tiles", { pixels: "1", animation: "sets" }), /anim name/);
   fs.rmSync(out, { recursive: true, force: true });
 });
+
+test("[A:TOOL-999w] frames that were drawn twice are stored once, and a colour change between frames is named", { timeout: 600_000 }, async () => {
+  const equal = ok(await run("convert_sprites", { pixels: "a:\n11\n\nb:\n.11\n\nc:\n11\n\nanim w: a b c b", mode: "hires" }));
+  assert.deepEqual([equal.data.frames, equal.data.sprites], [2, 2]);
+  assert.ok(!/colour/.test(equal.text), equal.text);
+  const recoloured = ok(await run("convert_sprites", { pixels: "a:\n1111\n\nb:\n.5555\n\nanim w: a b", mode: "hires" }));
+  assert.match(recoloured.text, /anim w: .*colour.*\$D027/);
+});
+
+test("[A:TOOL-999w] a long animation shows 12 of its frames, and a file has all of them", { timeout: 600_000 }, async () => {
+  const out = dir();
+  // 24 pictures: one dot that walks a row.
+  const sprite = ok(await run("convert_sprites", { pixels: `a:\n1${".".repeat(23)}\n\nanim w: a right 1`, mode: "hires", outputDir: out, name: "dot" }));
+  assert.equal(sprite.data.frames, 24);
+  // One row of 12 frames of 24 x 21 with a line between them.
+  assert.equal(sprite.png.width / sprite.png.height, (12 * 25 - 1) / 21);
+  assert.equal((await Jimp.read(sprite.data.files.find((f) => f.path.endsWith(".png")).path)).bitmap.width >= 24 * 8, true);
+  const tiles = ok(await run("convert_tiles", { pixels: `a:\n1...............\n1111111111111111\n\nanim w: a right 1`, tileWidth: 16, outputDir: out, name: "land", animation: "chars" }));
+  const strip = await Jimp.read(path.join(out, "land.frames.png"));
+  assert.ok(tiles.png.width < 400 && strip.bitmap.height >= 8);
+  assert.ok(tiles.data.files.some((f) => f.path.endsWith("land.frames.png")));
+  fs.rmSync(out, { recursive: true, force: true });
+});

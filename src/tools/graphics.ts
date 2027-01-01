@@ -7,7 +7,9 @@ import { buildViewerPrg } from "../assets/viewerPrg.js";
 import { perceptualError, targetPicture, VICE_DEFAULT_PALETTE, type DitherMode } from "../vicConvert.js";
 import { KNOWN_PALETTES } from "../assets/palettes.js";
 import { parsePixels, pickDrawing, sheetOf, type Drawing } from "../assets/drawing.js";
-import { buildPetsciiPrg, convertPetscii } from "../assets/petsciiScreen.js";
+import { buildPetsciiPrg, convertPetscii, petsciiPixels, type PetsciiScreen } from "../assets/petsciiScreen.js";
+import { parseCharSheet } from "../assets/petsciiAnimation.js";
+import { isPetsciiAnimation, runPetsciiAnimation } from "./graphicsPetscii.js";
 import { drawingProperties } from "./graphicsConvert.js";
 import { shownClashes } from "../assets/clash.js";
 import { encodeIndexedPng } from "../assets/framePng.js";
@@ -63,6 +65,7 @@ interface PetsciiImageArgs extends Record<string, unknown> {
   svg?: string;
   pixels?: string;
   mirror?: string;
+  chars?: string;
   imagePath?: string;
   outputPath?: string;
   overwrite?: boolean;
@@ -322,13 +325,14 @@ const bitmapSchema: Schema<Bitmap> = {
 };
 
 const petsciiImageArgsSchema = objectSchema<PetsciiImageArgs>({
-  description: "PETSCII art from a drawing (svg, pixels, imagePath), text, a prompt, or bitmap data.",
+  description: "PETSCII art from a drawing (svg, pixels, chars, imagePath), text, a prompt, or bitmap data.",
   properties: {
     svg: drawingProperties.svg,
     pixels: drawingProperties.pixels,
     mirror: drawingProperties.mirror,
+    chars: optionalSchema(stringSchema({ description: 'Rows of PETSCII characters (blocks, lines, suits), "|colours" ends a row. "name:" frames and "anim walk: a b @6" animate, as in pixels.', minLength: 1 })),
     imagePath: optionalSchema(stringSchema({ description: "Picture, .svg or pixel .txt file of the drawing.", minLength: 1 })),
-    outputPath: optionalSchema(stringSchema({ description: "For a drawing: .prg that shows the screen, or .bin of 1000 screen codes and 1000 colours." })),
+    outputPath: optionalSchema(stringSchema({ description: "For a drawing: .prg that shows the screen, or .bin of 1000 screen codes and 1000 colours. An animation also writes .inc, .bin and .png." })),
     overwrite: optionalSchema(booleanSchema()),
     preview: optionalSchema(booleanSchema({ description: "For a drawing: return a 320x200 PNG. Default: true." })),
     prompt: optionalSchema(stringSchema({
@@ -697,13 +701,23 @@ const screenPaletteOf = (ctx: ToolExecutionContext, given?: string): VicScreenPa
 
 /** render_petscii_art of a drawing: the 40x25 text screen that comes closest to it. */
 async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolExecutionContext): Promise<ToolRunResult> {
-  const fill = args.backgroundColor ?? 0;
-  const indexed = drawing.pixels === undefined ? undefined : pixelPicture(drawing.pixels, args.mirror, false);
-  const { image, warnings } = await screenPicture(indexed ? { indexed } : { imagePath: drawing.image ?? args.imagePath, svg: args.imagePath === undefined ? drawing.svg : undefined }, fill);
   const palette = screenPaletteOf(ctx) === "ultimate64" ? KNOWN_PALETTES.ultimate64! : VICE_DEFAULT_PALETTE;
-  const picture = convertPetscii(image.data, palette, VIC_PALETTE, { fill, background: args.backgroundColor });
+  let picture: PetsciiScreen;
+  let meanError: number | undefined;
+  let warnings: readonly string[] = [];
+  if (args.chars !== undefined) {
+    const screen = parseCharSheet(args.chars, { color: args.foregroundColor }).screens[0]!;
+    const backgroundColor = args.backgroundColor ?? 0;
+    picture = { screen: screen.codes, colors: screen.colors, backgroundColor, pixels: petsciiPixels(screen.codes, screen.colors, backgroundColor) };
+  } else {
+    const fill = args.backgroundColor ?? 0;
+    const indexed = drawing.pixels === undefined ? undefined : pixelPicture(drawing.pixels, args.mirror, false);
+    const prepared = await screenPicture(indexed ? { indexed } : { imagePath: drawing.image ?? args.imagePath, svg: args.imagePath === undefined ? drawing.svg : undefined }, fill);
+    warnings = prepared.warnings;
+    picture = convertPetscii(prepared.image.data, palette, VIC_PALETTE, { fill, background: args.backgroundColor });
+    meanError = Math.round(perceptualError(targetPicture(320, 200, prepared.image.data, palette, VIC_PALETTE, fill), picture.pixels, palette) * 100) / 100;
+  }
   const borderColor = args.borderColor ?? picture.backgroundColor;
-  const meanError = Math.round(perceptualError(targetPicture(320, 200, image.data, palette, VIC_PALETTE, fill), picture.pixels, palette) * 100) / 100;
   const prg = buildPetsciiPrg(picture, borderColor);
 
   let pending: { dir: string; name: string; data: Uint8Array } | undefined;
@@ -727,7 +741,7 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   }
   const file = pending ? writeOutputFiles(pending.dir, [{ name: pending.name, data: pending.data }], options)[0] : undefined;
   const result = jsonResult({
-    backgroundColor: picture.backgroundColor, borderColor, meanError,
+    backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
     ...(file ? { file } : {}), ...(screenMatches !== undefined ? { screenMatches } : {}), ...(warnings.length ? { warnings } : {}),
   }, { success: true, ranOnC64: !args.dryRun, dryRun: args.dryRun }, { shown: { borderColor: borderColor === picture.backgroundColor ? undefined : borderColor, ...(file ? { file: file.path } : {}) } });
   if (!preview) return result;
@@ -881,10 +895,13 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
 async function executeCreatePetscii(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = petsciiImageArgsSchema.parse(rawArgs ?? {});
-    const drawing = await pickDrawing({ path: parsed.imagePath, svg: parsed.svg, pixels: parsed.pixels }, "imagePath", true);
+    if (parsed.chars !== undefined && [parsed.imagePath, parsed.svg, parsed.pixels].some((given) => given !== undefined)) {
+      throw new ToolValidationError("Give exactly one of imagePath (a file), svg, pixels and chars.", { path: "$.chars" });
+    }
+    const drawing = parsed.chars !== undefined ? {} : await pickDrawing({ path: parsed.imagePath, svg: parsed.svg, pixels: parsed.pixels }, "imagePath", true);
     if (drawing) {
-      if (parsed.prompt ?? parsed.text ?? parsed.bitmap) throw new ToolValidationError("Give either a drawing (svg, pixels or imagePath) or prompt, text or bitmap, not both.", { path: "$.prompt" });
-      return await drawPetscii(parsed, drawing, ctx);
+      if (parsed.prompt ?? parsed.text ?? parsed.bitmap) throw new ToolValidationError("Give either a drawing (svg, pixels, chars or imagePath) or prompt, text or bitmap, not both.", { path: "$.prompt" });
+      return isPetsciiAnimation(parsed.chars ?? drawing.pixels) ? await runPetsciiAnimation(parsed, drawing, ctx) : await drawPetscii(parsed, drawing, ctx);
     }
     if (!parsed.prompt && !parsed.text && !parsed.bitmap) {
       throw new ToolValidationError("Provide a prompt, text, or explicit bitmap definition", { path: "$.prompt" });

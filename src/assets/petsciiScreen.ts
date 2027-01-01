@@ -1,7 +1,7 @@
 // A drawing as a 40x25 text screen: per cell the character of the ROM set (upper case and graphics) and the colour
 // with the smallest perceptual error, all cells on one background colour.
 import { getChargenGlyphs } from "../chargen.js";
-import { spaces, targetPicture, type Rgb } from "../vicConvert.js";
+import { spaces, targetPicture, type Rgb, type TargetPicture } from "../vicConvert.js";
 
 export interface PetsciiScreen {
   /** 1000 screen codes. */
@@ -13,6 +13,9 @@ export interface PetsciiScreen {
   readonly pixels: Uint8Array;
 }
 
+/** A new choice replaces the one of the picture before only where it lowers the error of the cell by this much. */
+const KEEP_MARGIN = 1.5;
+
 /**
  * `rgba` is a 320x200 picture. The error of a glyph in colour f on background b is the sum of what colour f costs on
  * its set pixels and colour b on the others, so the sums of the set pixels per glyph and colour decide every choice.
@@ -20,7 +23,17 @@ export interface PetsciiScreen {
 export function convertPetscii(
   rgba: Uint8Array, palette: readonly Rgb[], reference: readonly Rgb[], options: { fill: number; background?: number },
 ): PetsciiScreen {
-  const target = targetPicture(320, 200, rgba, palette, reference, options.fill);
+  return convertPetsciiFrames([rgba], palette, reference, options)[0]!;
+}
+
+/**
+ * The pictures of an animation: one background for all, and a cell keeps its character and colour from the picture
+ * before unless a change lowers its error clearly.
+ */
+export function convertPetsciiFrames(
+  frames: readonly Uint8Array[], palette: readonly Rgb[], reference: readonly Rgb[], options: { fill: number; background?: number },
+): PetsciiScreen[] {
+  const targets = frames.map((rgba) => targetPicture(320, 200, rgba, palette, reference, options.fill));
   const lab = spaces(palette).lab;
   const glyphs = new Uint8Array(256 * 64);
   for (const glyph of getChargenGlyphs()) {
@@ -31,11 +44,11 @@ export function convertPetscii(
   const set: number[][] = Array.from({ length: 256 }, (_, g) => Array.from({ length: 64 }, (__, i) => i).filter((i) => glyphs[g * 64 + i]));
   const backgrounds = options.background === undefined ? Array.from({ length: 16 }, (_, c) => c) : [options.background];
   const totals = backgrounds.map(() => 0);
-  const choices = backgrounds.map(() => new Uint16Array(1000));
+  const choices = targets.map(() => backgrounds.map(() => new Uint16Array(1000)));
   const errors = new Float64Array(64 * 16);
   const total = new Float64Array(16);
   const sums = new Float64Array(16);
-  for (let cell = 0; cell < 1000; cell += 1) {
+  const measure = (target: TargetPicture, cell: number): void => {
     total.fill(0);
     for (let i = 0; i < 64; i += 1) {
       const p = (Math.floor(cell / 40) * 8 + (i >> 3)) * 320 + (cell % 40) * 8 + (i & 7);
@@ -45,10 +58,24 @@ export function convertPetscii(
         total[c]! += error;
       }
     }
+  };
+  const sumOf = (g: number): void => {
+    sums.fill(0);
+    for (const i of set[g]!) for (let c = 0; c < 16; c += 1) sums[c]! += errors[i * 16 + c]!;
+  };
+  // Cells that look alike, such as the empty ones of every frame of an animation, are matched once.
+  const matched = new Map<string, { least: number[]; values: number[] }>();
+  const match = (rgba: Uint8Array, target: TargetPicture, cell: number): { least: number[]; values: number[] } => {
+    const corner = Math.floor(cell / 40) * 8 * 320 + (cell % 40) * 8;
+    let key = "";
+    for (let y = 0; y < 8; y += 1) key += String.fromCharCode(...rgba.subarray((corner + y * 320) * 4, (corner + y * 320 + 8) * 4));
+    const known = matched.get(key);
+    if (known) return known;
+    measure(target, cell);
     const least = backgrounds.map(() => Infinity);
+    const values = backgrounds.map(() => 0);
     for (let g = 0; g < 256; g += 1) {
-      sums.fill(0);
-      for (const i of set[g]!) for (let c = 0; c < 16; c += 1) sums[c]! += errors[i * 16 + c]!;
+      sumOf(g);
       backgrounds.forEach((background, b) => {
         let ink = 0;
         for (let c = 1; c < 16; c += 1) if (sums[c]! < sums[ink]!) ink = c;
@@ -56,26 +83,58 @@ export function convertPetscii(
         // Of equal glyphs the first stays: the space before the block in the background colour.
         if (cost < least[b]! - 1e-9 || (g === 32 && cost <= least[b]! + 1e-9)) {
           least[b] = cost;
-          choices[b]![cell] = (g << 4) | ink;
+          values[b] = (g << 4) | ink;
         }
       });
     }
-    least.forEach((cost, b) => { totals[b]! += cost; });
-  }
-  const best = totals.indexOf(Math.min(...totals));
-  const backgroundColor = backgrounds[best]!;
-  const screen = new Uint8Array(1000);
-  const colors = new Uint8Array(1000);
-  const pixels = new Uint8Array(320 * 200);
-  choices[best]!.forEach((choice, cell) => {
-    const g = choice >> 4;
-    screen[cell] = g;
-    colors[cell] = choice & 15;
-    for (let i = 0; i < 64; i += 1) {
-      pixels[(Math.floor(cell / 40) * 8 + (i >> 3)) * 320 + (cell % 40) * 8 + (i & 7)] = glyphs[g * 64 + i] ? choice & 15 : backgroundColor;
+    const result = { least, values };
+    matched.set(key, result);
+    return result;
+  };
+  targets.forEach((target, frame) => {
+    for (let cell = 0; cell < 1000; cell += 1) {
+      const { least, values } = match(frames[frame]!, target, cell);
+      if (frame) measure(target, cell);
+      least.forEach((cost, b) => {
+        choices[frame]![b]![cell] = values[b]!;
+        if (frame) {
+          const before = choices[frame - 1]![b]![cell]!;
+          sumOf(before >> 4);
+          const kept = total[backgrounds[b]!]! - sums[backgrounds[b]!]! + sums[before & 15]!;
+          if (kept - cost < KEEP_MARGIN) {
+            choices[frame]![b]![cell] = before;
+            cost = kept;
+          }
+        }
+        totals[b]! += cost;
+      });
     }
   });
-  return { screen, colors, backgroundColor, pixels };
+  const best = totals.indexOf(Math.min(...totals));
+  const backgroundColor = backgrounds[best]!;
+  return choices.map((choice) => {
+    const screen = new Uint8Array(1000);
+    const colors = new Uint8Array(1000);
+    choice[best]!.forEach((value, cell) => {
+      screen[cell] = value >> 4;
+      colors[cell] = value & 15;
+    });
+    return { screen, colors, backgroundColor, pixels: petsciiPixels(screen, colors, backgroundColor) };
+  });
+}
+
+/** The 320x200 colour indexes of a text screen in the upper-case set. */
+export function petsciiPixels(screen: Uint8Array, colors: Uint8Array, backgroundColor: number): Uint8Array {
+  const bitmaps: Uint8Array[] = [];
+  for (const glyph of getChargenGlyphs()) bitmaps[glyph.screenCode] = glyph.bitmap;
+  const pixels = new Uint8Array(320 * 200);
+  for (let cell = 0; cell < 1000; cell += 1) {
+    const bitmap = bitmaps[screen[cell]!]!;
+    for (let i = 0; i < 64; i += 1) {
+      pixels[(Math.floor(cell / 40) * 8 + (i >> 3)) * 320 + (cell % 40) * 8 + (i & 7)] = bitmap[i >> 3]! & (0x80 >> (i & 7)) ? colors[cell]! : backgroundColor;
+    }
+  }
+  return pixels;
 }
 
 /** 10 SYS2061, then code that copies screen and colour RAM, sets the colours and stays, so that READY does not write over the picture. */

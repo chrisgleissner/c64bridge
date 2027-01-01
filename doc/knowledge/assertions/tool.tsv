@@ -707,3 +707,5 @@ TOOL-999q	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parseSheet` 
 TOOL-999r	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`playerInclude`, `animationFaults` in src/assets/animation.ts
 TOOL-999s	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`animateTiles`, `tileAnimationInclude` in src/assets/tileAnimation.ts; real VICE: test/animationOnScreen.test.mjs
 TOOL-999t	test	bridge	test:test/playback.test.mjs	2027-01-01	`parseSequence`, `durations`, `sequenceInclude` in src/assets/playback.ts
+TOOL-999v	test	bridge	test:test/petsciiAnimation.test.mjs	2027-01-01	`buildCharAnimation`, `parseCharSheet` in src/assets/petsciiAnimation.ts; real VICE: test/petsciiOnScreen.test.mjs
+TOOL-999w	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`storedOnce`, `evenly` in src/assets/drawing.ts; src/tools/graphicsConvert.ts
