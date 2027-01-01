@@ -1,5 +1,6 @@
 // Calls whose meaning is clear are run, not refused: each refusal costs a client one more turn with its whole context.
 import test from "#test/runner";
+import { withArgumentHelp } from "../src/tools/toolHelp.js";
 import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
@@ -175,4 +176,12 @@ test("[A:TOOL-998b] one animated svg gives both directions", async () => {
   assert.match(include, /x_anim_left/);
   assert.equal(bytes.length, 6 * 64, "three different pictures a direction");
   assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", svg, anim: "right: @4fps; left: @4fps" })), /can only mirror/);
+});
+
+test("only an error about the arguments brings help: a device fault of a call with op alone stays short", async () => {
+  const operation = { inputSchema: { type: "object", "x-c64bridge-operations": [{ op: "go", required: ["path"], optional: [], inputSchema: { type: "object", properties: {} } }] }, name: "c64_x", description: "x", metadata: {} };
+  const device = { content: [{ type: "text", text: "code 500: boom" }], isError: true, metadata: { error: { kind: "execution" } } };
+  assert.equal((await withArgumentHelp(operation, "go", async () => device, { op: "go" })).content[0].text, "code 500: boom");
+  const wrong = { content: [{ type: "text", text: "Give a path." }], isError: true, metadata: { error: { kind: "validation", path: "$.path" } } };
+  assert.match((await withArgumentHelp(operation, "go", async () => wrong, { op: "go" })).content[0].text, /^Give a path\.\n\n# c64_x/);
 });

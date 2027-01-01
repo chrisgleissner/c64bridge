@@ -134,7 +134,9 @@ export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: 
     result = toolErrorResult(error);
   }
   const [first, ...rest] = result.content;
-  if (asked && result.isError && first?.type === "text") return { ...result, content: [{ ...first, text: `${first.text}\n\n${toolHelp(tool, String(op))}` }, ...rest] };
+  // Help answers a wrong call only; a fault of the device or a refusal by the backend stays as it is.
+  const fault = (result.metadata?.error ?? {}) as { kind?: string; path?: string };
+  if (asked && result.isError && fault.kind === "validation" && fault.path !== "$.op" && first?.type === "text") return { ...result, content: [{ ...first, text: `${first.text}\n\n${toolHelp(tool, String(op))}` }, ...rest] };
   if (!result.isError || first?.type !== "text" || !ARGUMENT_ERROR.test(first.text)) return result;
   return { ...result, content: [{ ...first, text: `${first.text}${argumentHelp(tool, op)}` }, ...rest] };
 }
