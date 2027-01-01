@@ -31,8 +31,9 @@ The important decisions of C64 Bridge. They bind everybody who changes the proje
 | 0026 | [Graphics operations take drawings and animations](0026-drawn-and-animated-graphics.md) | 2027-01-01 | Accepted |
 | 0027 | [Sound analysis on VICE records the sound of VICE](0027-sound-source-on-vice.md) | 2027-01-01 | Accepted |
 | 0028 | [render_bitmap matches colours by perceived distance](0028-colours-matched-by-perception.md) | 2027-01-01 | Accepted |
-| 0029 | [Tile sheets of an image generator, a reference for drawing, and common wrong names](0029-tile-sheets-of-an-image-generator.md) | 2027-01-01 | Proposed |
+| 0029 | [Tile sheets of an image generator, a reference for drawing, and common wrong names](0029-tile-sheets-of-an-image-generator.md) | 2027-01-01 | Accepted |
 | 0030 | [Animations have 1 to 60 pictures per second](0030-animations-up-to-60-pictures-per-second.md) | 2027-01-01 | Accepted |
+| 0032 | [Figures of several sprites, outline sprites, and characters with sprite parts](0032-figures-of-several-sprites.md) | 2027-01-01 | Accepted |
 
 ### Safety
 
@@ -44,6 +45,7 @@ The important decisions of C64 Bridge. They bind everybody who changes the proje
 | 0014 | [A device gets one REST request at a time, and a change is sent once](0014-one-request-at-a-time.md) | 2026-12-31 | Accepted |
 | 0023 | [Code of the caller runs in a separate process without rights](0023-caller-code-without-rights.md) | 2026-12-31 | Accepted |
 | 0025 | [A stream of another program is not taken over](0025-streams-of-other-programs.md) | 2026-12-31 | Accepted |
+| 0031 | [A converter replaces the files that it wrote itself](0031-own-unchanged-files-are-replaced.md) | 2027-01-01 | Accepted |
 
 ### Knowledge
 

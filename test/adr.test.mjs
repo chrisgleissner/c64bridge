@@ -38,7 +38,10 @@ const ACCEPTED = {
   "0026": "14afa707c9afaec7e4699750209b76a547c9c3d45763eefe8930e555679dc076",
   "0027": "5bbeedbe21b5b0c316229fa461abdc89bcf3fd9af185e10feb21dcf5db43ec03",
   "0028": "188b2c2274608c8bf6ece47e3e43de90f4f1c9fef56752bf45ec2402e4ea4fa5",
+  "0029": "5c7c7cc5e4e1184e15ad1adc749ed8e5eff15250ba7759ca0fd3137a61d12418",
   "0030": "fb12c14a43a42e673326f4afa16e0f737dc27333b4541e5b7fff221f9dec6541",
+  "0031": "5b394acc4ec75beec9e476261f092f56a2c4ef4d23ac9487d411f5606e848c2b",
+  "0032": "117785e4a6326521de9d42535fd0fd77d927033a345ff48dea18eb6a48633c9f",
 };
 const checksum = (text) => createHash("sha256").update(text.replace(/^Status: .+$/m, "Status:")).digest("hex");
 /** The rule for agents, word for word (doc/adr/0020). */
