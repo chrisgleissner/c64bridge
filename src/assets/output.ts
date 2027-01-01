@@ -46,8 +46,9 @@ export interface WrittenFile {
   readonly bytes: number;
 }
 
-/** Labels in the generated include start with this name, so it must be a valid label. */
-export function validateAssetName(name: string): string {
+/** Labels in the generated include start with this name, so it must be a valid label. "forest-bear" becomes "forest_bear"; the answer names the files. */
+export function validateAssetName(given: string): string {
+  const name = given.replace(/[- .]+(?=[A-Za-z0-9_])/g, "_");
   if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name)) {
     throw new ToolValidationError("name must start with a letter and contain only letters, digits and underscores (at most 32 characters).", { path: "$.name" });
   }

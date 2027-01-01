@@ -8,7 +8,7 @@ The server has finished pictures and tiles. In the first call, write the things 
 | You want | Call of `c64_graphics` |
 | --- | --- |
 | sprites | `{op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, key #7"}`: one each; a word before the name picks a version |
-| walks both ways | `svg:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn; your own `<svg>` too <!-- A:TOOL-997e --> |
+| walks both ways | `svg:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open; your own `<svg>` too <!-- A:TOOL-997e --> |
 | a picture in your scene | `<use href='owl' x='4' y='0' width='16' height='14'/>` among the shapes |
 | your own shapes | `svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"` |
 | a few poses | shapes side by side, each pose 24 wide: `viewBox='0 0 72 21'`, `anim:"1-3 @8fps"` |

@@ -39,3 +39,11 @@ test("[A:TOOL-997g] the words of a request are names, and a picture that may be 
   assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "carrot, water mill", ...files() }), /"water mill" is drawn as a plain mill/);
   assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "wheel", anim: "go: roll @8fps", ...files() }), /go_|anim_go/);
 });
+
+test("[A:TOOL-997g] a claw opens and closes by name, and a name with a hyphen names the files with an underscore", async () => {
+  const out = files();
+  const text = await call("c64_graphics", { op: "convert_sprites", svg: "claw", anim: "go: grab @8fps", ...out, name: "crane-claw 2" });
+  assert.match(text, /crane_claw_2\.inc/);
+  assert.match(text, /"go":4/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "claw", ...out, name: "../claw" }), /name must start with a letter/);
+});
