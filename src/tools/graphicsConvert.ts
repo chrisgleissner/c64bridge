@@ -6,7 +6,7 @@ import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } f
 import type { ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadIndexedImage, type LoadedImage } from "../assets/model.js";
-import { indexedToPng, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
+import { indexedToPng, REDRAW, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
 import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
@@ -74,16 +74,18 @@ interface Source {
   readonly drawing: Drawing;
   readonly out: { dir: string; name: string } | undefined;
   readonly written: boolean;
+  /** Whether a second call for the same files needs overwrite. */
+  readonly again?: boolean;
   readonly preview: boolean;
 }
 
-async function readSource(args: { inputPath?: string; svg?: string; pixels?: string; preview?: boolean; outputDir?: string; name?: string }, kind: string, optional = false): Promise<Source & { drawing: Drawing | undefined }> {
+async function readSource(args: { inputPath?: string; svg?: string; pixels?: string; preview?: boolean; outputDir?: string; name?: string; overwrite?: boolean }, kind: string, optional = false): Promise<Source & { drawing: Drawing | undefined }> {
   const drawing = await pickDrawing({ path: args.inputPath, svg: args.svg, pixels: args.pixels }, "inputPath", optional);
   const out = outputTarget(args, kind);
   const written = drawing?.image === undefined;
   const preview = args.preview ?? (written || out === undefined);
   if (!preview && !out) throw new ToolValidationError("preview false needs outputDir; there would be nothing to do.", { path: "$.preview" });
-  return { drawing: drawing!, out, written, preview };
+  return { drawing: drawing!, out, written, preview, again: !args.overwrite };
 }
 
 /** A picture that would give more sprites than there are is not a sheet of cells; it is read as the picture of an image generator. */
@@ -130,7 +132,12 @@ function withAnimation(pixels: string, anim: string): string {
   const named = /^[A-Za-z]\w*\s*:\s*[^@\s]/.test(text);
   if (/^\s*anim\s/m.test(pixels)) {
     // The line in the drawing says more than a rate alone.
-    if (!named || pixels.split("\n").some((line) => line.trim().replace(/^anim\s+/, "") === text)) return pixels;
+    const parts = (written: string): string[] => written.split(/[;\n]/).map((part) => part.trim().replace(/^anim\s+/, "").replace(/\s+/g, " ")).filter(Boolean);
+    const inPixels = parts(pixels.split("\n").filter((line) => /^\s*anim\s/.test(line)).join("\n"));
+    const given = parts(text);
+    if (!named || given.every((part) => inPixels.includes(part))) return pixels;
+    // The argument repeats the lines and has more of them.
+    if (inPixels.every((part) => given.includes(part))) return `${pixels.replace(/^\s*anim\s.*$/gm, "")}\nanim ${text}`;
     throw new ToolValidationError("Give the animation once: in the anim line of pixels or in anim.", { path: "$.anim" });
   }
   if (/^[A-Za-z]\w*\s*:\s*[^@\s]/.test(text)) return `${pixels}\nanim ${text}`;
@@ -229,7 +236,7 @@ async function converted(
   files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
 ): Promise<ToolRunResult> {
   const result = jsonResult(data, metadata, {
-    shown: { ...shown, ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
+    shown: { ...shown, ...(src.written && files && src.out ? { files: `${fileNames(src.out, files)}${src.again ? REDRAW : ""}` } : {}) },
   });
   return src.preview ? { ...result, content: [...result.content, await preview()] } : result;
 }

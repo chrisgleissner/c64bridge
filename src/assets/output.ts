@@ -8,6 +8,9 @@ import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
 
+/** After the path of a file that a drawing gave: a drawing is often corrected once, and a refusal would cost the whole drawing again. */
+export const REDRAW = " (to redraw: overwrite: true)";
+
 export interface OutputFile {
   /** File name without directory, for example "hero.bin". */
   readonly name: string;

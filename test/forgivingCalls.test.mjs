@@ -185,3 +185,30 @@ test("only an error about the arguments brings help: a device fault of a call wi
   const wrong = { content: [{ type: "text", text: "Give a path." }], isError: true, metadata: { error: { kind: "validation", path: "$.path" } } };
   assert.match((await withArgumentHelp(operation, "go", async () => wrong, { op: "go" })).content[0].text, /^Give a path\.\n\n# c64_x/);
 });
+
+test("a sequence may stand in pixels without the word anim, several in one line, or be repeated in anim", async () => {
+  const sprites = async (args) => {
+    const dir = folder();
+    await ok("c64_graphics", { op: "convert_sprites", outputDir: dir, name: "x", ...args });
+    return fs.readFileSync(path.join(dir, "x.inc"), "utf8");
+  };
+  const wanted = await sprites({ pixels: `${SHIP}\n\nanim fly: a b @8fps\nanim left: fly flip` });
+  assert.match(wanted, /x_anim_left = /);
+  assert.equal(await sprites({ pixels: `${SHIP}\n\nfly: a b @8fps\nanim left: fly flip` }), wanted);
+  assert.equal(await sprites({ pixels: `${SHIP}\n\nanim fly: a b @8fps; left: fly flip` }), wanted);
+  assert.equal(await sprites({ pixels: SHIP, anim: "fly: a b @8fps; left: fly flip" }), wanted);
+  assert.equal(await sprites({ pixels: `${SHIP}\n\nanim fly: a b @8fps\nanim left: fly flip`, anim: "fly: a b @8fps; left: fly flip" }), wanted);
+  assert.equal(await sprites({ pixels: `${SHIP}\n\nanim fly: a b @8fps`, anim: "fly: a b @8fps; left: fly flip" }), wanted);
+  // Two different sequences of one name have no single meaning.
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\n\nanim fly: a b @8fps`, anim: "fly: b a @4fps" })), /Give the animation once/);
+});
+
+test("empty rows below the last row of a copied cell do no harm, and the answer says how to draw again", async () => {
+  const dir = folder();
+  const args = { op: "convert_sprites", outputDir: dir, name: "x", pixels: "a:\n..11\n\nb = a:\n2: .11.\n22: ......" };
+  const shown = (result) => JSON.stringify(result.wire.shown);
+  assert.match(shown(await ok("c64_graphics", args)), /\(to redraw: overwrite: true\)/);
+  assert.match(textOf(await call("c64_graphics", args)), /already exist/);
+  assert.doesNotMatch(shown(await ok("c64_graphics", { ...args, overwrite: true })), /to redraw/);
+  assert.match(textOf(await call("c64_graphics", { ...args, pixels: "a:\n..11\n\nb = a:\n22: ..1" })), /no row 22/);
+});

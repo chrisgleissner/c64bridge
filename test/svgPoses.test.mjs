@@ -17,7 +17,7 @@ const call = async (args) => {
 const box = (x, width = 4) => `<rect x='${x}' y='5' width='${width}' height='6' fill='#5'/>`;
 const sheet = (...shapes) => `<svg viewBox='0 0 72 21'>${shapes.join("")}</svg>`;
 
-test("an svg with three poses side by side is an animation of three sprites", async () => {
+test("[A:TOOL-998p] an svg with three poses side by side is an animation of three sprites", async () => {
   const { text, bin, inc } = await call({ op: "convert_sprites", svg: sheet(box(2), box(28), box(58)), anim: "@8fps" });
   assert.equal(bin.length, 3 * 64);
   assert.match(text, /"?anim1"?:\s*3|animations/);
@@ -26,7 +26,7 @@ test("an svg with three poses side by side is an animation of three sprites", as
   assert.deepEqual([0, 1, 2].map((i) => [...bin.subarray(i * 64 + 15, i * 64 + 18)]), [[0x3c, 0, 0], [0x0f, 0, 0], [0, 0x3c, 0]]);
 });
 
-test("named sequences choose the poses, play them both ways and mirrored; equal poses are stored once", async () => {
+test("[A:TOOL-998p] named sequences choose the poses, play them both ways and mirrored; equal poses are stored once", async () => {
   const { bin, inc } = await call({ op: "convert_sprites", svg: sheet(box(2), box(28), box(50)), anim: "walk: 1 2 3 2 @8fps; left: walk flip" });
   assert.match(inc, /x_anim_walk = /);
   assert.match(inc, /x_anim_left = /);
@@ -34,7 +34,7 @@ test("named sequences choose the poses, play them both ways and mirrored; equal 
   assert.equal(bin.length, 4 * 64);
 });
 
-test("the pairs of a multicolor svg are settled without a warning", async () => {
+test("[A:TOOL-998p] the pairs of a multicolor svg are settled without a warning", async () => {
   const { text, bin } = await call({ op: "convert_sprites", mode: "multicolor", svg: `<svg viewBox='0 0 24 21'>${box(3, 5)}<rect x='14' y='5' width='4' height='6' fill='#2'/></svg>` });
   assert.doesNotMatch(text, /pair/);
   assert.notEqual(bin[15] | bin[16], 0);

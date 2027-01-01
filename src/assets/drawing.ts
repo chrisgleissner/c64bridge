@@ -129,13 +129,18 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
   lines.forEach((raw, index) => {
     const line = index + 1;
     const row = raw.slice(indent);
-    const anim = /^\s*anim\s+([A-Za-z]\w*)\s*:(.+)$/.exec(row);
+    // A rate shows that a line is a sequence, also without the word anim; no row of pixels has one.
+    const anim = /^\s*anim\s+([A-Za-z]\w*)\s*:(.+)$/.exec(row) ?? /^\s*([A-Za-z]\w*)\s*:(.*@\d.*)$/.exec(row);
     const replaced = /^\s*(\d+)\s*:\s*([0-9a-f. ]+)$/i.exec(row);
     const heading = /^\s*(.+?):$/.exec(row);
     if (row === "") {
       if (current && (current.rows.length || current.base !== undefined)) current = undefined;
     } else if (anim) {
-      animLines.push({ name: anim[1]!, words: anim[2]!.trim().split(/[\s,]+/), line });
+      // Several sequences may stand in one line: "walk: a b @8fps; left: walk flip".
+      for (const part of row.replace(/^\s*anim\s+/, "").split(";").map((text) => text.trim()).filter(Boolean)) {
+        const [, name, words] = /^(?:anim\s+)?([A-Za-z]\w*)\s*:(.+)$/.exec(part) ?? fail(`pixels line ${line}: "${part}" is not "name: pictures @rate".`);
+        animLines.push({ name: name!, words: words!.trim().split(/[\s,]+/), line });
+      }
       current = undefined;
     } else if (replaced && current?.base !== undefined) {
       current.rows.push({ row: replaced[2]!, line, at: Number(replaced[1]) - 1 });
@@ -203,6 +208,8 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
       const data = derive(base, cell.words, cell.line);
       for (const { row, line, at } of cell.rows) {
         const y = at! + top;
+        // Paper below the last row does no harm, as in a cell that is drawn.
+        if (y >= base.height && /^[. ]*$/.test(row)) continue;
         if (at! < 0 || y >= base.height) fail(`pixels line ${line}: there is no row ${at! + 1}.`);
         paint(data, base.width, y, row, line, number + 1, halves === 2 ? inner : left);
       }

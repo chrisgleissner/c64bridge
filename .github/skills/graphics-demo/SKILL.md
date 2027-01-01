@@ -4,7 +4,7 @@ description: Use when a C64 sprite, tile, font, PETSCII or picture, still or ani
 ---
 
 One call turns a drawing into C64 data and returns a preview. Write only the drawing, no converter of your own.
-Draw with `svg`, straight into the call: shapes need no counting of columns. The preview is your draft, so do not lay the picture out before the call; look, change what is wrong, and call again with `overwrite:true`. `pixels` is for letters, for patterns of a few pixels, and for exact single pixels.
+Draw with `svg`, straight into the call: nothing has to be counted, and the preview is your draft. Change what is wrong and call again with `overwrite:true`. `pixels` is for letters, small patterns and exact single pixels.
 
 | You want | Call of `c64_graphics` |
 | --- | --- |
@@ -22,7 +22,7 @@ Details only when you need them, one section at a time: `c64_rag {op:"docs", q:"
 
 What makes a drawing good:
 
-- Look at the preview as a stranger would: can the subject be named, and does nothing float loose or melt together? If not, correct that part and call once more.
+- Look at the preview as a stranger would: can the subject be named, and does nothing float loose or melt together? If not, correct that part.
 - The outline carries a small figure. Give it the two or three features that tell it from others, larger than in nature, and let gaps of at least one pixel separate limbs, tools and body.
 - Use the colours that the mode allows: a body colour, a lighter or darker one for shading, and one for eyes or light. The colour next to the background must differ clearly from it.
 - In an animation every picture changes the shape, not only the size: an explosion flashes, opens into a ring and breaks into pieces; cloth, hair and legs move against the body.
@@ -32,4 +32,4 @@ What makes a drawing good:
 
 - Screenshot: `c64_graphics {op:"capture_frame"}`; movement or flicker: `capture_sequence`, then `analyze_motion`.
 - A moving demo or intro with raster effects: `.github/skills/assembly-program/SKILL.md`. Registers and palette: `c64://graphics/vic/spec`. Upic: `c64://ultimate/upic`.
-- Ask before a reset that would end what the user has on the screen.
+- Ask before a reset that ends what the user has on the screen.

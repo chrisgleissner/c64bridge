@@ -293,7 +293,7 @@ When working with sprites and charsets:
 
 ### Animated Sprite Sequence
 
-1. Describe the animation in one call of `c64_graphics` with `op: "convert_sprites"`: poses as `pixels` with an `anim` line, a movement as an `svg` with `<animate>` elements, or a picture of an image generator. `c64://graphics/drawing#drawings` says which to take and how to write it
+1. Describe the animation in one call of `c64_graphics` with `op: "convert_sprites"`: poses side by side in an `svg`, a movement as an `svg` with `<animate>` elements, or a picture of an image generator. `c64://graphics/drawing#drawings` says which to take and how to write it
 2. Look at the preview in the answer and repeat the call until it is right
 3. With `outputDir` and `name` the call writes the sprite data and an include file with a step routine; `.include` it and call the routine once per video frame
 4. Check the running animation with `c64_graphics` and `op: "capture_sequence"`, then `op: "analyze_motion"`
