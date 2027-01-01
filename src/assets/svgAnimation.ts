@@ -571,7 +571,7 @@ export interface SvgAnimationImage extends IndexedImage {
 }
 
 /** The pictures of an animated SVG, each `width` x `height`; `scaleX` 2 draws multicolor pixels. */
-export async function svgAnimation(svg: string, options: SvgPictureOptions & { readonly anim?: string }): Promise<SvgAnimationImage> {
+export async function svgAnimation(svg: string, options: SvgPictureOptions & { readonly anim?: string; readonly draw?: typeof svgPictures }): Promise<SvgAnimationImage> {
   const { width, height } = options;
   // "right: @6fps; left: right flip": the second animation is the first one mirrored.
   const [own, ...others] = (options.anim ?? "").split(/[;\n]/).filter((part) => part.trim());
@@ -584,7 +584,7 @@ export async function svgAnimation(svg: string, options: SvgPictureOptions & { r
     return name[1]!;
   });
   const unique = [...new Set(movement.sources)];
-  const { pictures: drawn, warnings: told } = await svgPictures(unique, options);
+  const { pictures: drawn, warnings: told } = await (options.draw ?? svgPictures)(unique, options);
   const pictures = movement.sources.map((source) => drawn[unique.indexOf(source)]!);
   const count = pictures.length;
   const mirrored = flipped.length ? pictures.map((picture) => picture.map((_, p) => picture[p - (p % width) + width - 1 - (p % width)]!)) : [];

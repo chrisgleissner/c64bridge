@@ -61,6 +61,10 @@ interface Area { readonly lab: Lab; readonly rgb: number; weight: number; edge: 
 /** The flat colours of a picture, their shares, and how much they touch each other and the outside. */
 interface Shares { readonly areas: Area[]; readonly touch: Float64Array }
 
+/** A colour of the C64 stays what it is. */
+const PALETTE_RGB: readonly number[] = VIC_PALETTE.map(([r, g, b]) => (r << 16) | (g << 8) | b);
+const mismatchOf = (area: Area, color: number): number => (area.rgb === PALETTE_RGB[color] ? 0 : mismatch(area.lab, color));
+
 const MAX_AREAS = 24;
 
 function sharesOf(pictures: readonly Samples[]): Shares {
@@ -108,7 +112,7 @@ function costsOf({ areas, touch }: Shares, paper: number | undefined): Costs {
   areas.forEach((area, i) => {
     const weight = area.weight ** 0.7 + area.edge * 0.2;
     for (let color = 0; color < 16; color += 1) {
-      let d = mismatch(area.lab, color);
+      let d = mismatchOf(area, color);
       // Most programs have a black or dark screen: a black edge needs a known other background.
       if (area.edge > 0.02 && color === (paper ?? 0)) d += 0.05 + area.edge * 0.4;
       wrong[i * 16 + color] = d * weight;
@@ -172,7 +176,7 @@ function chooseColors(groups: readonly Shares[], options: ReduceOptions): number
       let best = 1, least = Infinity;
       for (const color of all) {
         if (color === (options.paper ?? 0)) continue;
-        const cost = shares.areas.reduce((sum, area) => sum + area.weight * mismatch(area.lab, color), 0) + (options.paper === undefined && luminance(color) < 70 ? 0.03 : 0);
+        const cost = shares.areas.reduce((sum, area) => sum + area.weight * mismatchOf(area, color), 0) + (options.paper === undefined && luminance(color) < 70 ? 0.03 : 0);
         if (cost < least) { least = cost; best = color; }
       }
       return [best];
@@ -250,15 +254,19 @@ function smallRegions(labels: Int8Array, width: number, height: number, most: nu
   return found;
 }
 
-const isMirrored = (labels: Int8Array, width: number): boolean => {
+/** Whether a picture is its own mirror image: few samples differ, and nowhere as many as make a detail of a pixel. */
+const isMirrored = (labels: Int8Array, width: number, samples: number): boolean => {
+  const columns = width / samples;
+  const different = new Uint16Array(Math.ceil(labels.length / width / samples) * columns);
   let same = 0, drawn = 0;
   for (let p = 0; p < labels.length; p += 1) {
     const x = p % width, other = labels[p - x + width - 1 - x]!;
     if (labels[p] === TRANSPARENT && other === TRANSPARENT) continue;
     drawn += 1;
     if (labels[p] === other) same += 1;
+    else different[Math.floor((p - x) / width / samples) * columns + Math.floor(x / samples)]! += 1;
   }
-  return drawn > 0 && same / drawn > 0.93;
+  return drawn > 0 && same / drawn > 0.93 && different.every((count) => count < samples * samples * 0.45);
 };
 
 /** One picture of colour labels as pixels of `scaleX` columns each. */
@@ -271,7 +279,7 @@ function pixelsOf(labels: Int8Array, options: ReduceOptions, scaleX: number): In
   // What a box of most of a pixel does not fit into is a thin part.
   const rx = Math.max(1, Math.floor(blockWidth * 0.36)), ry = Math.max(1, Math.floor(samples * 0.36));
   const kept = spread(spread(solid, wide, high, rx, ry, false), wide, high, rx, ry, true);
-  const mirrored = options.symmetric !== false && isMirrored(labels, wide);
+  const mirrored = options.symmetric !== false && isMirrored(labels, wide, samples);
   const regions = smallRegions(labels, wide, high, area * 5);
 
   const draw = (dx: number, dy: number): { out: Int8Array; error: number } => {
@@ -370,13 +378,16 @@ function despeckle(out: Int8Array, columns: number, height: number, votes: Float
 }
 
 /** The pictures as colour indexes, `width` x `height` each; double-width pixels are written twice. */
-export function reducePictures(pictures: readonly Samples[], options: ReduceOptions): Int8Array[] {
+export const reducePictures = (pictures: readonly Samples[], options: ReduceOptions): Int8Array[] => reduceTogether(pictures, options).pictures;
+
+/** The same with the two colours that all pictures share. */
+export function reduceTogether(pictures: readonly Samples[], options: ReduceOptions): { pictures: Int8Array[]; shared?: readonly [number, number] } {
   const groupOf = options.groupOf ?? ((index: number): number => index);
   const numbers = [...new Set(pictures.map((_, i) => groupOf(i)))];
   const shares = numbers.map((group) => sharesOf(pictures.filter((_, i) => groupOf(i) === group)));
   const colors = chooseColors(shares, options);
   const scaleX = options.kind === "multicolor" ? 2 : 1;
-  return pictures.map((picture, i) => {
+  const reduced = pictures.map((picture, i) => {
     const group = numbers.indexOf(groupOf(i));
     const labels = labelled(picture, shares[group]!, colors[group]!, options);
     const cells = pixelsOf(labels, options, scaleX);
@@ -388,6 +399,7 @@ export function reducePictures(pictures: readonly Samples[], options: ReduceOpti
     }
     return options.kind === "outlined" ? outlined(out, options.width, options.height) : out;
   });
+  return { pictures: reduced, ...(options.kind === "hires" ? {} : { shared: options.shared ?? ([colors[0]![0]!, colors[0]![1]!] as const) }) };
 }
 
 function labelled({ data }: Samples, shares: Shares, colors: readonly number[], options: ReduceOptions): Int8Array {

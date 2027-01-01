@@ -400,3 +400,13 @@ export function pictureReport(items: readonly Named[]): { versions?: string; cre
   const credit = creditOf(items);
   return { ...(notes.length ? { versions: notes.join(". ") } : {}), ...(credit ? { credit } : {}) };
 }
+
+/** The comment line for the .inc file: the pictures, their set and licence, and the credit. */
+export function pictureComment(items: readonly Named[]): string {
+  const { sources } = pictureLibrary();
+  const bySet = new Map<string, Set<string>>();
+  for (const { picture, subject } of items) bySet.set(picture.id[0]!, (bySet.get(picture.id[0]!) ?? new Set()).add(subject));
+  const sets = [...bySet].map(([key, subjects]) => `${[...subjects].join(", ")} (${sources[key]!.name} by ${sources[key]!.by}, ${sources[key]!.licence}, changed)`);
+  const credit = creditOf(items);
+  return `; Pictures: ${sets.join("; ")}.${credit ? ` ${credit}.` : ""}\n`;
+}

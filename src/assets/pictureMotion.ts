@@ -14,6 +14,8 @@ export interface Body {
   /** Height where the legs begin, and their middles from left to right; none when the lower part is in one piece. */
   readonly hip: number;
   readonly legs: readonly number[];
+  /** The part of a full turn after which the picture is itself again: 1/4 for a cross, 1 for most. */
+  readonly round: number;
 }
 
 const around = (x: number, y: number, sx: number, sy: number, angle: number, aspect: number): readonly [number, number] => {
@@ -46,7 +48,7 @@ const MOTIONS: Readonly<Record<string, Motion>> = {
   swim: wave(0.075),
   /** A flag or cloth: the left edge holds. */
   wave: (x, y, t) => [x - 0.03 * x * cos(x - t), y + 0.13 * Math.min(1, x * 1.4) * sin(x - t)],
-  flicker: (x, y, t) => { const up = Math.max(0, 1 - y); return [x + 0.17 * up ** 1.4 * sin(t + up * 0.7), 1 - up * (1 + 0.1 * sin(2 * t + 0.2))]; },
+  flicker: (x, y, t) => { const up = Math.max(0, 1 - y); return [x + 0.17 * up ** 1.4 * sin(t + up * 0.7), 1 - up * (1 + 0.1 * up * sin(2 * t + 0.2))]; },
   hop: (x, y, t) => {
     const up = Math.max(0, -cos(t)), flat = Math.max(0, cos(t));
     const high = 1 + 0.1 * up - 0.24 * flat, wide = 1 - 0.07 * up + 0.14 * flat;
@@ -58,8 +60,8 @@ const MOTIONS: Readonly<Record<string, Motion>> = {
   pulse: (x, y, t) => [0.5 + (x - 0.5) * (1 + 0.11 * sin(t)), 0.5 + (y - 0.5) * (1 + 0.11 * sin(t))],
 };
 /** Movements that need the sides of the picture as they are, not as shares. */
-const TURNS: Readonly<Record<string, (x: number, y: number, t: number, aspect: number) => readonly [number, number]>> = {
-  spin: (x, y, t, aspect) => around(x, y, 1, 1, TURN * t, aspect),
+const TURNS: Readonly<Record<string, (x: number, y: number, t: number, aspect: number, round: number) => readonly [number, number]>> = {
+  spin: (x, y, t, aspect, round) => around(x, y, 1, 1, TURN * t * round, aspect),
   // A coin: narrow, then its back, which is the front mirrored.
   turn: (x, y, t, aspect) => { const c = cos(t); return around(x, y, Math.abs(c) < 0.16 ? 0.16 : c, 1, 0, aspect); },
 };
@@ -99,6 +101,22 @@ function maskOf(picture: Picture): boolean[][] {
   return mask;
 }
 
+function roundOf(mask: readonly boolean[][], aspect: number): number {
+  const same = (parts: number): boolean => {
+    let both = 0, either = 0;
+    for (let row = 0; row < ROWS; row += 1) for (let column = 0; column < ROWS; column += 1) {
+      const [x, y] = around((column + 0.5) / ROWS, (row + 0.5) / ROWS, 1, 1, TURN / parts, aspect);
+      const a = mask[row]![column]!, b = mask[Math.floor(y * ROWS)]?.[Math.floor(x * ROWS)] ?? false;
+      if (a && b) both += 1;
+      if (a || b) either += 1;
+    }
+    return both > 0.86 * either;
+  };
+  // A disc is itself after any turn: what is drawn on it shows the full one.
+  if (same(7) && same(11)) return 1;
+  return 1 / ([8, 6, 5, 4, 3, 2].find(same) ?? 1);
+}
+
 /** The legs are what stands apart in the lowest part of the picture; the hip is where they meet. */
 export function bodyOf(picture: Picture): Body {
   const mask = maskOf(picture);
@@ -119,7 +137,7 @@ export function bodyOf(picture: Picture): Body {
   }
   let hip = low;
   while (legs.length > 1 && hip > ROWS * 0.45 && pieces(hip).length > 1) hip -= 1;
-  return { tall: picture.height > picture.width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68 };
+  return { tall: picture.height > picture.width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68, round: roundOf(mask, picture.width / picture.height) };
 }
 
 export interface Movement { readonly steps: ReadonlyArray<readonly Shape[]>; readonly box: Box }
@@ -130,7 +148,7 @@ export function movementOf(picture: Picture, name: string, count: number, flip =
   const aspect = picture.width / picture.height;
   const steps = Array.from({ length: count }, (_, i) => {
     const t = i / count;
-    const warp: Warp = (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect) : MOTIONS[name]!(x, y, t, body));
+    const warp: Warp = (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect, body.round) : MOTIONS[name]!(x, y, t, body));
     return warped(picture, warp, flip);
   });
   return { steps, box: boxOf(steps.flat()) };
