@@ -38,7 +38,10 @@ export interface RgbaImageData {
 }
 
 export interface BitmapImportOptions {
-  readonly imagePath: string;
+  /** A picture file, SVG included. */
+  readonly imagePath?: string;
+  /** SVG source, instead of imagePath. */
+  readonly svg?: string;
   /** Without it, the modes of `modes` are converted and the one with the smallest error is taken. */
   readonly mode?: PictureMode;
   /** Candidates without `mode`; default all four. */
@@ -70,6 +73,10 @@ export interface PreparedVicBitmap {
   /** Known palette whose colours were translated by index; absent when the source uses VIC_PALETTE or no known palette. */
   readonly sourcePalette?: string;
   readonly warnings?: readonly string[];
+  /** The source has at most 16 colours: pixel art, line art or a flat drawing. */
+  readonly fewColors?: boolean;
+  /** The source was SVG. */
+  readonly vector?: boolean;
   /** Mean perceptual error against the source (see perceptualError); set by importImageAsVicBitmap. */
   readonly meanError?: number;
 }
@@ -175,29 +182,50 @@ export function peekImageDimensions(buffer: Buffer): { width: number; height: nu
   return undefined;
 }
 
-export async function importImageAsVicBitmap(options: BitmapImportOptions): Promise<PreparedVicBitmap> {
-  // The path is confined and read as a regular file; Jimp.read would fetch http(s) values and read any path.
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(options.imagePath)) {
-    throw new ToolValidationError("imagePath must be a local file path; URLs are not fetched.");
+/** The decoded picture; SVG, given as source or as a file, is drawn at the size that it has on the screen. */
+async function readPicture(options: BitmapImportOptions, fill: number): Promise<{ image: JimpBitmapLike; svgWarnings?: string[] }> {
+  let svg = options.svg;
+  let buffer: Buffer | undefined;
+  if (svg === undefined) {
+    const imagePath = options.imagePath!;
+    // The path is confined and read as a regular file; Jimp.read would fetch http(s) values and read any path.
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(imagePath)) {
+      throw new ToolValidationError("imagePath must be a local file path; URLs are not fetched.");
+    }
+    buffer = await readHostFile(imagePath);
+    // No pixel format begins with "<".
+    if (/\.svg$/i.test(imagePath) || /^(?:\uFEFF)?\s*</.test(buffer.toString("utf8", 0, 256))) svg = buffer.toString("utf8");
   }
-  const buffer = await readHostFile(options.imagePath);
-  const header = peekImageDimensions(buffer);
+  const header = svg === undefined ? peekImageDimensions(buffer!) : undefined;
   if (header) {
     assertImageDimensions(header.width, header.height);
   }
   const { Jimp } = await import("jimp");
-  const image = await Jimp.fromBuffer(buffer);
-  assertImageDimensions(image.bitmap.width, image.bitmap.height);
-  const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
-  const sourceWidth = image.bitmap.width;
-  const sourceHeight = image.bitmap.height;
+  if (svg === undefined) {
+    const image = await Jimp.fromBuffer(buffer!);
+    assertImageDimensions(image.bitmap.width, image.bitmap.height);
+    return { image };
+  }
+  const { rasteriseSvg } = await import("./svgPicture.js");
+  const raster = await rasteriseSvg(svg, { background: VIC_PALETTE[fill]!, preserveAspect: options.preserveAspect !== false });
+  const image = new Jimp({ width: raster.width, height: raster.height });
+  image.bitmap.data.set(raster.data);
+  return { image: image as unknown as JimpBitmapLike, svgWarnings: raster.warnings };
+}
+
+export async function importImageAsVicBitmap(options: BitmapImportOptions): Promise<PreparedVicBitmap> {
   const given = options.backgroundColor === undefined ? undefined : normaliseColorIndex(options.backgroundColor);
   // The colour of transparent pixels and of the bars which preserveAspect leaves.
   const fill = given ?? 0;
+  const { image, svgWarnings } = await readPicture(options, fill);
+  const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
+  const sourceWidth = image.bitmap.width;
+  const sourceHeight = image.bitmap.height;
   const borderColor = normaliseColorIndex(options.borderColor ?? fill);
   const palette = SCREEN_PALETTES[options.palette ?? "vice"];
   // Pixel art is not dithered; a picture with many colours is.
-  const dither = options.dither ?? (hasFewColors(image.bitmap.data) ? "none" : "diffusion");
+  const fewColors = hasFewColors(image.bitmap.data);
+  const dither = options.dither ?? (fewColors ? "none" : "diffusion");
   const canvas = async (width: number): Promise<RgbaImageData> => renderImageToLogicalCanvas(image, {
     width,
     height: 200,
@@ -222,7 +250,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   }
   const { prepared, rgba, meanError } = best!;
 
-  const warnings = [...colors.warnings.map((warning) => warning.replace(/ became the nearest colour index: .*$/, " were matched cell by cell. Draw with the exact RGB values to choose the index."))];
+  const warnings = [...svgWarnings ?? [], ...colors.warnings.map((warning) => warning.replace(/ became the nearest colour index: .*$/, " were matched cell by cell. Draw with the exact RGB values to choose the index."))];
   const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, fill);
   if (hiddenPixels > 0) {
     warnings.push(`Transparent pixels became backgroundColor ${fill}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
@@ -243,6 +271,8 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     sourceWidth,
     sourceHeight,
     meanError: Math.round(meanError * 100) / 100,
+    fewColors,
+    ...(svgWarnings ? { vector: true } : {}),
     ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
     warnings,
   };

@@ -6,6 +6,7 @@ import { displayedPixels, importImageAsVicBitmap, type PreparedVicBitmap, type P
 import { buildViewerPrg } from "../assets/viewerPrg.js";
 import type { DitherMode } from "../vicConvert.js";
 import { shownClashes } from "../assets/clash.js";
+import { encodeIndexedPng } from "../assets/framePng.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
 import { checkOutputTargets, writeOutputFiles } from "../assets/output.js";
 import { resolveHostPath } from "../hostPaths.js";
@@ -58,7 +59,9 @@ interface PetsciiImageArgs extends Record<string, unknown> {
 }
 
 interface GenerateBitmapArgs extends Record<string, unknown> {
-  imagePath: string;
+  imagePath?: string;
+  svg?: string;
+  preview?: boolean;
   format?: PictureMode | "auto";
   bitmapAddress?: number;
   screenAddress?: number;
@@ -402,10 +405,15 @@ const vicBitmapModeSchema: Schema<PictureMode | "auto"> = {
 const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
   description: "Convert any picture to a VIC-II bitmap with the best colours per 8x8 cell (smallest perceptual error) and show it.",
   properties: {
-    imagePath: stringSchema({
-      description: "Filesystem path of the source image (PNG, JPEG, BMP, GIF, TIFF, and other Jimp-supported formats).",
+    imagePath: optionalSchema(stringSchema({
+      description: "Filesystem path of the source picture: PNG, JPEG, BMP, GIF, TIFF, other Jimp formats, or SVG. Give this or svg.",
       minLength: 1,
-    }),
+    })),
+    svg: optionalSchema(stringSchema({
+      description: "SVG source of the picture (at most 1 MiB), instead of imagePath. <text> is drawn in the C64 font; external references are not loaded.",
+      minLength: 1,
+    })),
+    preview: optionalSchema(booleanSchema({ description: "Return a 320x200 PNG of the converted picture. Default: true for SVG, else false." })),
     format: optionalSchema(vicBitmapModeSchema, "auto"),
     bitmapAddress: optionalSchema(addressSchema, 0x2000),
     screenAddress: optionalSchema(addressSchema, 0x0400),
@@ -432,7 +440,7 @@ const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
     palette: optionalSchema(stringSchema({ enum: ["vice", "ultimate64"], description: "Screen colours to match: x64sc default, or the Ultimate firmware default. Default: of the active backend." })),
     overwrite: optionalSchema(booleanSchema()),
   },
-  required: ["imagePath"],
+  required: [],
   additionalProperties: false,
 });
 
@@ -664,6 +672,10 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       preserveAspect: parsed.preserveAspect,
     });
 
+    if ((parsed.imagePath === undefined) === (parsed.svg === undefined)) {
+      throw new ToolValidationError("Give exactly one of imagePath (a picture or .svg file) and svg (SVG source).", { path: parsed.svg === undefined ? "$.imagePath" : "$.svg" });
+    }
+
     const extension = path.extname(parsed.outputPath ?? "").toLowerCase();
     const named = parsed.fileFormat ?? (extension === ".prg" ? "prg" : undefined);
     // With format auto, a Koala or Art Studio file decides the mode.
@@ -679,6 +691,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
 
     const prepared = await importImageAsVicBitmap({
       imagePath: parsed.imagePath,
+      svg: parsed.svg,
       mode,
       // Only a .prg or a mode that the caller names brings the FLI viewer: it takes the machine over, while a plain bitmap only
       // goes into memory, where a running program or the caller's own code may use it.
@@ -692,17 +705,21 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
 
     // Validate the format and encode before any display, but write the file only after the display succeeded.
     let pendingFile: { fileFormat: BitmapFileFormat | "prg"; data: Uint8Array; dir: string; name: string } | undefined;
-    const outputOptions = { overwrite: parsed.overwrite, inputs: [parsed.imagePath], argument: "$.outputPath" };
+    const outputOptions = { overwrite: parsed.overwrite, inputs: parsed.imagePath === undefined ? [] : [parsed.imagePath], argument: "$.outputPath" };
     if (parsed.outputPath !== undefined) {
       const fileFormat = (named ?? (prepared.mode === "multicolor" ? "koala" : "artstudio")) as BitmapFileFormat | "prg";
       const target = resolveHostPath(parsed.outputPath, { purpose: "write" });
       const data = fileFormat === "prg" ? buildViewerPrg(prepared) : encodeBitmapFile(prepared, fileFormat);
       pendingFile = { fileFormat, data, dir: path.dirname(target), name: path.basename(target) };
       checkOutputTargets(pendingFile.dir, [pendingFile.name], outputOptions);
-    } else if (!parsed.display) {
-      throw new ToolValidationError("display false needs outputPath; there would be nothing to do.", { path: "$.outputPath" });
+    }
+    const preview = parsed.preview ?? prepared.vector === true;
+    if (!parsed.display && !pendingFile && !preview) {
+      throw new ToolValidationError("display false needs outputPath or preview; there would be nothing to do.", { path: "$.outputPath" });
     }
     const clashes = prepared.clashes ?? [];
+    // The automatic choice took the plain modes only because no .prg was asked for; how close FLI gets costs seconds to find out.
+    const better = format === "auto" && mode === undefined && named !== "prg" && !ownAddresses && (prepared.meanError ?? 0) > 0;
 
     let details: Record<string, unknown> = {};
     if (parsed.display) {
@@ -730,10 +747,11 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       backgroundColor: prepared.backgroundColor,
       meanError: prepared.meanError,
       clashCells: clashes.length,
+      ...(better ? { better: 'outputPath "*.prg" also tries FLI (new colours in every line)' } : {}),
       palette,
       ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
       ...(screenMatches !== undefined ? { screenMatches } : {}),
-      imagePath: parsed.imagePath,
+      ...(parsed.imagePath !== undefined ? { imagePath: parsed.imagePath } : {}),
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
       logicalWidth: prepared.logicalWidth,
@@ -758,7 +776,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       ...(warnings.length > 0 ? { warnings } : {}),
     };
 
-    return jsonResult(data, {
+    const result = jsonResult(data, {
       success: true,
       mode: prepared.mode,
       bank: details.bank ?? null,
@@ -768,8 +786,12 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       sourceHeight: prepared.sourceHeight,
       clashes: clashes.length,
     }, {
-      shown: { ...shownClashes(clashes), ...(isRecord(details.registers) ? { registers: hexRegisters(details.registers) } : {}) },
+      // Which cells lost which colours helps with pixel art; of a picture with many colours the count says enough.
+      shown: { ...(prepared.fewColors ? shownClashes(clashes) : { clashes: undefined }), ...(isRecord(details.registers) ? { registers: hexRegisters(details.registers) } : {}) },
     });
+    if (!preview) return result;
+    const png = await encodeIndexedPng(320, 200, displayedPixels(prepared), 9);
+    return { ...result, content: [...result.content, { type: "image", data: png.toString("base64"), mimeType: "image/png" }] };
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);
@@ -913,7 +935,7 @@ export const graphicsModule = defineToolModule({
     },
     {
       name: "render_bitmap",
-      description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line and display it.",
+      description: "Convert a picture file or SVG source to a VIC-II bitmap with the best colours per cell or line and display it.",
       summary: "Decodes a source image, chooses the colours of every cell, and displays it as a hires or multicolor bitmap, or in FLI through a viewer program.",
       inputSchema: generateBitmapArgsSchema.jsonSchema,
       relatedResources: ["c64://graphics/vic/spec", "c64://guide/bootstrap"],

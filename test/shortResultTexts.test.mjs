@@ -70,6 +70,36 @@ test("render_bitmap counts the clashes of a picture and lists the worst cells", 
   assert.equal(again.structuredContent.data.bitmapAddress, bitmapAddress, textOf(again));
 });
 
+test("[A:TOOL-999k] render_bitmap names outputPath *.prg when only the plain modes were tried and the picture is not exact", async () => {
+  const image = new Jimp({ width: 320, height: 200, color: 0x000000ff });
+  for (let y = 0; y < 200; y += 1) for (let x = 0; x < 320; x += 1) image.setPixelColor((((x * 255 / 320) | 0) * 0x1000000 + ((y % 256) << 16) + 0x80ff) >>> 0, x, y);
+  await image.write(file("gradient.png"));
+  const plain = new Jimp({ width: 320, height: 200, color: 0x000000ff });
+  await plain.write(file("black.png"));
+  const run = async (args) => {
+    const result = await invoke("c64_graphics", { op: "render_bitmap", imagePath: file("gradient.png"), display: false, ...args });
+    assert.equal(result.isError, undefined, textOf(result));
+    return { data: result.structuredContent.data, text: textOf(result) };
+  };
+  for (const args of [{ preview: true }, { outputPath: file("g.bin.prg"), format: "hires" }]) {
+    const shown = await run(args);
+    assert.equal(shown.data.better === undefined, "outputPath" in args, shown.text);
+  }
+  assert.match((await run({ preview: true })).text, /better: outputPath "\*\.prg" also tries FLI \(new colours in every line\)/);
+  assert.equal((await run({ outputPath: file("g.prg") })).data.better, undefined);
+  assert.equal((await run({ preview: true, format: "multicolor" })).data.better, undefined);
+  assert.equal((await run({ preview: true, imagePath: file("black.png") })).data.better, undefined);
+});
+
+test("[A:TOOL-999k] render_bitmap gives only the number of clashing cells in the text for a picture with more than 16 colours", async () => {
+  const result = await invoke("c64_graphics", { op: "render_bitmap", imagePath: file("gradient.png"), format: "hires", display: false, preview: true });
+  const { data } = result.structuredContent;
+  assert.ok(data.clashCells > 5 && data.clashes.length > 0);
+  const text = textOf(result);
+  assert.match(text, new RegExp(`clashCells: ${data.clashCells}\\b`));
+  assert.ok(!/worst|replacedPixels|kept/.test(text), text);
+});
+
 test("the address in the result of render_sprite is accepted as dataAddress", async () => {
   const { client } = memoryClient();
   const args = { op: "render_sprite", sprite: Array.from({ length: 63 }, () => 255) };
