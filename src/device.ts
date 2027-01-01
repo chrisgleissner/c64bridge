@@ -873,7 +873,7 @@ class C64uBackend implements C64Facade {
     }
   }
 
-  /** The firmware version that answered with the list of the streams. */
+  /** The firmware version that answered with the list of the streams; empty while the device has not told it. */
   private streamsListedBy: string | null = null;
 
   async streamsList(again = false): Promise<unknown> {
@@ -884,14 +884,15 @@ class C64uBackend implements C64Facade {
     };
     try {
       const { data } = await this.optionalCall("streams", () => this.api.v1.streamsList(), again);
-      this.streamsListedBy ??= this.requestQueue.firmwareVersion ?? await version();
+      this.streamsListedBy ||= this.requestQueue.firmwareVersion ?? await version();
       return data;
     } catch (error) {
       if (this.streamsListedBy === null || !isMissingCall(error)) throw error;
-      // Other firmware may run by now. The one that had the list has it still.
+      // Other firmware may run by now. The one that had the list has it still. A version that is not known does not show a change.
       const listedBy = this.streamsListedBy;
       this.requestQueue.missingCalls.delete("streams");
-      if (await version() === listedBy) {
+      const now = await version();
+      if (!now || !listedBy || now === listedBy) {
         throw new ToolExecutionError("The device answered that it has no list of its streams, but it gave the list before. Nothing was started. Try again, and restart C64 Bridge if the firmware was replaced.", { cause: error });
       }
       this.streamsListedBy = null;
