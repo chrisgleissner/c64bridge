@@ -3,7 +3,7 @@
 import { TOKEN, decode, namedColours, parseTag, rasteriseSvgFrames, writeTag, type Tag } from "../svgPicture.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { MAX_STEPS, distinctPictures, parseSequence, realRate, type PlayMode, type Sequence, type Timing } from "./playback.js";
-import { TRANSPARENT, rgbaToIndexed, type IndexedImage } from "./model.js";
+import { TRANSPARENT, luminance, rgbaToIndexed, type IndexedImage } from "./model.js";
 
 const ELEMENTS = new Set(["animate", "animateColor", "animateTransform", "animateMotion", "set"]);
 const SMIL = /<(?:[\w-]+:)?(?:animate|animateColor|animateTransform|animateMotion|set|discard)[\s/>]/;
@@ -479,20 +479,31 @@ export function svgMovement(svg: string, anim?: string): SvgMovement {
 // Pictures -------------------------------------------------------------------------------------------------------------
 
 /** Samples of a pixel in each direction. */
-const SAMPLES = 4;
+export const SAMPLES = 4;
 
-/** Each pixel takes the colour of most of its samples; it is transparent when more than half are. */
-function byMajority(big: IndexedImage, width: number, height: number, scaleX: number): Int8Array {
+/** Samples of 16 that make a pixel part of an outline: fewer than half, so that a thin slanted line has no gaps. */
+const OUTLINE_SAMPLES = 6;
+
+/** An area of a drawing, `left` and `top` in samples and the size in pixels; `scaleX` 2 makes multicolor pixels. */
+export interface SampledArea { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly scaleX?: number }
+
+/** Each pixel takes the colour of most of its samples; it is transparent when more than half are. `outline` is a colour that needs fewer. */
+export function byMajority(big: IndexedImage, { left, top, width, height, scaleX = 1 }: SampledArea, outline?: number): Int8Array {
   const out = new Int8Array(width * height);
   const counts = new Array<number>(17);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += scaleX) {
       counts.fill(0);
       const wide = Math.min(scaleX, width - x) * SAMPLES;
-      for (let j = 0; j < SAMPLES; j += 1) for (let i = 0; i < wide; i += 1) counts[big.pixels[(y * SAMPLES + j) * big.width + x * SAMPLES + i]! + 1]! += 1;
+      for (let j = 0; j < SAMPLES; j += 1) {
+        for (let i = 0; i < wide; i += 1) {
+          const sx = left + x * SAMPLES + i, sy = top + y * SAMPLES + j;
+          counts[(sx < big.width && sy < big.height ? big.pixels[sy * big.width + sx]! : TRANSPARENT) + 1]! += 1;
+        }
+      }
       let best = 1;
       for (let c = 2; c < 17; c += 1) if (counts[c]! > counts[best]!) best = c;
-      const color = counts[0]! > (wide * SAMPLES) / 2 ? TRANSPARENT : best - 1;
+      const color = outline !== undefined && counts[outline + 1]! >= OUTLINE_SAMPLES * scaleX ? outline : counts[0]! > (wide * SAMPLES) / 2 ? TRANSPARENT : best - 1;
       out.fill(color, y * width + x, y * width + x + Math.min(scaleX, width - x));
     }
   }
@@ -516,6 +527,43 @@ function sized(source: string, width: number, height: number): string {
   return source;
 }
 
+/** The size of one picture that the drawing states, in its own units. */
+export function svgSize(svg: string): { width: number; height: number } | undefined {
+  for (const match of svg.matchAll(TOKEN)) {
+    const tag = parseTag(match[0]);
+    if (!tag) continue;
+    const box = tag.attributes.get("viewBox")?.trim().split(/[\s,]+/).map(Number).slice(2) ?? ["width", "height"].map((key) => Number.parseFloat(tag.attributes.get(key) ?? ""));
+    return box[0]! > 0 && box[1]! > 0 ? { width: box[0]!, height: box[1]! } : undefined;
+  }
+  return undefined;
+}
+
+export interface SvgPictureOptions {
+  readonly width: number;
+  readonly height: number;
+  /** 2 draws multicolor pixels. */
+  readonly scaleX?: number;
+  /** The darkest colour is an outline that must not get gaps. */
+  readonly outlined?: boolean;
+}
+
+/** The darkest colour of the drawings. */
+export const darkest = (images: readonly IndexedImage[]): number | undefined =>
+  [...new Set(images.flatMap((image) => [...new Set(image.pixels)]))].filter((color) => color !== TRANSPARENT).sort((a, b) => luminance(a) - luminance(b) || a - b)[0];
+
+/** Drawings with SAMPLES x SAMPLES samples for each of the `width` x `height` pixels. */
+export async function svgSamples(sources: readonly string[], width: number, height: number): Promise<{ images: IndexedImage[]; warnings: string[] }> {
+  const rasters = await rasteriseSvgFrames(sources.map((source) => sized(source, width * SAMPLES, height * SAMPLES)), { natural: Math.max(width, height) * SAMPLES, preserveAspect: true });
+  return { images: rasters.map((raster) => rgbaToIndexed(raster.width, raster.height, raster.data)), warnings: [...new Set(rasters.flatMap((raster) => raster.warnings))] };
+}
+
+/** Drawings as pictures of `width` x `height` pixels. */
+export async function svgPictures(sources: readonly string[], { width, height, scaleX, outlined }: SvgPictureOptions): Promise<{ pictures: Int8Array[]; warnings: string[] }> {
+  const { images, warnings } = await svgSamples(sources, width, height);
+  const outline = outlined ? darkest(images) : undefined;
+  return { pictures: images.map((image) => byMajority(image, { left: 0, top: 0, width, height, scaleX }, outline)), warnings };
+}
+
 export interface SvgAnimationImage extends IndexedImage {
   /** One animation over the different pictures, which stand side by side in the image. */
   readonly animations: Sequence[];
@@ -523,8 +571,8 @@ export interface SvgAnimationImage extends IndexedImage {
 }
 
 /** The pictures of an animated SVG, each `width` x `height`; `scaleX` 2 draws multicolor pixels. */
-export async function svgAnimation(svg: string, options: { anim?: string; width: number; height: number; scaleX?: number }): Promise<SvgAnimationImage> {
-  const { width, height, scaleX = 1 } = options;
+export async function svgAnimation(svg: string, options: SvgPictureOptions & { readonly anim?: string }): Promise<SvgAnimationImage> {
+  const { width, height } = options;
   // "right: @6fps; left: right flip": the second animation is the first one mirrored.
   const [own, ...others] = (options.anim ?? "").split(/[;\n]/).filter((part) => part.trim());
   const movement = svgMovement(svg, own);
@@ -536,13 +584,12 @@ export async function svgAnimation(svg: string, options: { anim?: string; width:
     return name[1]!;
   });
   const unique = [...new Set(movement.sources)];
-  const rasters = await rasteriseSvgFrames(unique.map((source) => sized(source, width * SAMPLES, height * SAMPLES)), { natural: Math.max(width, height) * SAMPLES, preserveAspect: true });
-  const drawn = rasters.map((raster) => byMajority(rgbaToIndexed(raster.width, raster.height, raster.data), width, height, scaleX));
+  const { pictures: drawn, warnings: told } = await svgPictures(unique, options);
   const pictures = movement.sources.map((source) => drawn[unique.indexOf(source)]!);
   const count = pictures.length;
   const mirrored = flipped.length ? pictures.map((picture) => picture.map((_, p) => picture[p - (p % width) + width - 1 - (p % width)]!)) : [];
   const { distinct, index } = distinctPictures([...pictures, ...mirrored]);
-  const warnings = [...movement.warnings, ...new Set(rasters.flatMap((raster) => raster.warnings))];
+  const warnings = [...movement.warnings, ...told];
   const empty = pictures.flatMap((picture, i) => (picture.every((color) => color === TRANSPARENT) ? [i + 1] : []));
   if (empty.length) warnings.push(`Picture ${empty.slice(0, 5).join(", ")}${empty.length > 5 ? ", ..." : ""} of ${pictures.length} is empty.`);
   if (new Set(index.slice(0, count)).size === 1 && count > 1) warnings.push(`All ${pictures.length} pictures are equal: nothing visible moves.`);

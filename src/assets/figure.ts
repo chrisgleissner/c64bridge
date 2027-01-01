@@ -38,7 +38,7 @@ export interface FigurePart {
 }
 
 /** What the plan needs of a piece: the first and last line that it can cover, counted from the top of the figure. */
-export interface Span { readonly x: number; readonly top: number; readonly bottom: number }
+export interface Span { readonly part?: string; readonly x: number; readonly top: number; readonly bottom: number }
 
 interface FigureEvent {
   /** Raster line minus the Y register of the top of the figure. */
@@ -84,7 +84,10 @@ const LAST_LINE = 250;
 export function planFigure(spans: readonly Span[], grid?: { readonly rows: number; readonly height: number }): FigurePlan {
   const { sprites: busiest, line } = busiestLine(spans);
   if (busiest > SPRITES_ON_A_LINE) {
-    fail(`Line ${line} of the figure needs ${busiest} sprites; the C64 shows ${SPRITES_ON_A_LINE} on a line, which is 192 pixels, or 96 with overlay. Make it narrower${grid ? "" : ", use fewer sprites there or draw a part as characters"}.`, grid ? "$.cellWidth" : "$.svg");
+    const there = spans.filter(({ top, bottom }) => top <= line && bottom >= line);
+    const counts = [...new Set(there.map(({ part }) => part))].map((part) => `${part} ${there.filter((span) => span.part === part).length}`);
+    fail(`Line ${line + 1} of the figure needs ${busiest} sprites${grid ? "" : ` (${counts.join(", ")})`}; the C64 shows ${SPRITES_ON_A_LINE} on a line. A sprite is 24 x 21 pixels, and an overlay takes two for each. `
+      + (grid ? "The widest figure is 192 pixels, or 96 with overlay." : "Make a part narrower or let it turn less, take the overlay away, or draw what stands still as characters."), grid ? "$.cellWidth" : "$.svg");
   }
   if (spans.length <= SPRITES_ON_A_LINE) return { kind: "direct", slots: spans.map((_, i) => i), used: spans.length, events: [], busiest };
   return shared(spans, busiest) ?? (grid && sliding(spans, grid, busiest))

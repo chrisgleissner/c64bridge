@@ -29,6 +29,8 @@ export interface ConvertSpritesOptions {
   readonly sharedColors?: readonly [number, number];
   /** Split each sprite into a hires outline sprite and a multicolor fill sprite (multicolor mode only). */
   readonly overlay?: boolean;
+  /** The drawing has single pixels on purpose, so a pair of two colours is not worth a warning. */
+  readonly singlePixels?: boolean;
   /** One colour of its own for each sprite of the frame, the same in all frames, as an animation needs it. */
   readonly sameColors?: boolean;
 }
@@ -59,7 +61,7 @@ export interface Grid {
   readonly y: number;
 }
 
-function gridWidth(multicolor: boolean): number {
+export function gridWidth(multicolor: boolean): number {
   return multicolor ? SPRITE_WIDTH / 2 : SPRITE_WIDTH;
 }
 
@@ -98,6 +100,19 @@ export function decodeSprite(sprite: SpriteData, shared: readonly [number, numbe
     }
   }
   return out;
+}
+
+/** An outline in single pixels, and what is left in double-width pixels, which go on under the outline so that no gap shows. */
+export function overlayPair(source: (x: number, y: number) => number, outlineColor: number): { outline: Int8Array; fill: Int8Array } {
+  const half = gridWidth(true);
+  const inside = (x: number, y: number): number => { const color = source(x, y); return color === outlineColor ? TRANSPARENT : color; };
+  return {
+    outline: Int8Array.from({ length: SPRITE_WIDTH * SPRITE_HEIGHT }, (_, p) => (source(p % SPRITE_WIDTH, Math.floor(p / SPRITE_WIDTH)) === outlineColor ? outlineColor : TRANSPARENT)),
+    fill: Int8Array.from({ length: half * SPRITE_HEIGHT }, (_, p) => {
+      const x = 2 * (p % half), y = Math.floor(p / half);
+      return inside(x, y) !== TRANSPARENT ? inside(x, y) : inside(x + 1, y);
+    }),
+  };
 }
 
 /** The sprites of a frame that are drawn in any frame, and how they are shown; a figure that slides needs its whole grid. */
@@ -201,7 +216,8 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
   }
   const frames = columns * rows;
   const spritesPerFrame = subColumns * subRows * (options.overlay ? 2 : 1);
-  if (frames * spritesPerFrame > MAX_SPRITES) {
+  // A figure stores equal sprites once, so `figureOf` counts them.
+  if (spritesPerFrame === (options.overlay ? 2 : 1) && frames * spritesPerFrame > MAX_SPRITES) {
     throw new ToolValidationError(`The sheet gives ${frames * spritesPerFrame} sprites; the limit is ${MAX_SPRITES}. Use a smaller sheet or cell; for a picture from an image generator pass fit "auto".`, { path: "$.inputPath" });
   }
 
@@ -228,22 +244,13 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
             return sx >= (column + 1) * cellWidth || sy >= (row + 1) * cellHeight ? TRANSPARENT : getPixel(image, sx, sy);
           };
           if (options.overlay) {
-            const outline = new Int8Array(SPRITE_WIDTH * SPRITE_HEIGHT).fill(TRANSPARENT);
-            const fill = new Int8Array(gridWidth(true) * SPRITE_HEIGHT).fill(TRANSPARENT);
+            const { outline, fill } = overlayPair(source, outlineColor!);
             for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
-              for (let x = 0; x < SPRITE_WIDTH; x += 1) {
-                if (source(x, y) === outlineColor) outline[y * SPRITE_WIDTH + x] = outlineColor;
-              }
-              for (let x = 0; x < gridWidth(true); x += 1) {
-                const a = source(2 * x, y);
-                const b = source(2 * x + 1, y);
-                const fa = a === outlineColor ? TRANSPARENT : a;
-                const fb = b === outlineColor ? TRANSPARENT : b;
-                if (a !== b && a !== outlineColor && b !== outlineColor) {
-                  pairMismatches += 1;
-                  firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
-                }
-                fill[y * gridWidth(true) + x] = fa !== TRANSPARENT ? fa : fb;
+              for (let x = 0; x < SPRITE_WIDTH; x += 2) {
+                const a = source(x, y), b = source(x + 1, y);
+                if (a === b || a === outlineColor || b === outlineColor) continue;
+                pairMismatches += 1;
+                firstMismatch ??= `(${ox + x}, ${oy + y})`;
               }
             }
             grids.push({ pixels: outline, multicolor: false, frame, layer: "outline", x: ox, y: oy });
@@ -272,7 +279,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
       }
     }
   }
-  if (pairMismatches > 0) {
+  if (pairMismatches > 0 && !options.singlePixels) {
     warnings.push(`${pairMismatches} multicolor pixel pair(s) differ (two colours, or one transparent pixel); the opaque pixel is used, the left one if both are opaque (first at ${firstMismatch}).`);
   }
 
@@ -310,7 +317,11 @@ export function figureOf(name: string, result: ConvertSpritesResult, animations:
       return { x: all[0]!.sourceX - set.sprites[0]!.sourceX, y: all[0]!.sourceY - set.sprites[0]!.sourceY, multicolor: all[0]!.multicolor, bytes: all.map((sprite) => sprite.bytes), colors: all.map((sprite) => sprite.color) };
     }),
   };
-  return figureInclude(`${name}_`, [part], plan, set.shared);
+  const code = figureInclude(`${name}_`, [part], plan, set.shared);
+  if (code.blocks > MAX_SPRITES) {
+    throw new ToolValidationError(`The ${frames} pictures of the figure need ${code.blocks} different sprites; the ${MAX_SPRITES} of a 16 KB VIC bank are the limit. Use fewer pictures, a smaller figure, or convert_tiles with the parts that move as sprites.`, { path: "$.anim" });
+  }
+  return code;
 }
 
 /** How a program uses the routines of a figure, for the answer and the head of the include file. */

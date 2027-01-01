@@ -2,7 +2,8 @@
 // pictures that it may show.
 import fs from "node:fs";
 import path from "node:path";
-import { convertSprites, spriteCells, spriteSetInclude } from "../../src/assets/sprites.js";
+import { convertSprites, decodeSprite, spriteCells, spriteSetInclude } from "../../src/assets/sprites.js";
+import { renderTileSet } from "../../src/assets/tiles.js";
 
 /** The pictures of a converted sheet as text, one character a pixel: 0-f, "." where the paper shows. */
 export function picturesOf(result, cellWidth) {
@@ -103,8 +104,38 @@ const compare = (pictures, left, top, paper = "6") => {
 
 /** Runs the code and returns what it logs as JSON lines. */
 export async function runCode(request, file, code) {
-  const text = (await request("c64_program", { op: "run_js", path: file, code: `${COMPARE}${code}` })).content[0].text;
+  const text = (await request("c64_program", { op: "run_js", path: file, code: `${COMPARE}${COMPOSE}${code}` })).content[0].text;
   const lines = [...text.matchAll(/^.*?(\{"out".*\})\s*$/gm)].map(([, line]) => JSON.parse(line).out);
   if (!lines.length) throw new Error(text);
   return lines;
 }
+
+const digits = (colors) => Array.from(colors, (color) => (color < 0 ? "." : color.toString(16))).join("");
+const rowsOf = (pixels, width) => Array.from({ length: pixels.length / width }, (_, y) => digits(pixels.subarray(y * width, (y + 1) * width)));
+
+/** A composite as text: the body, and the sprites from the back to the front with their look in each state of their part. */
+export function layersOf(figure) {
+  const body = renderTileSet(figure.body.set);
+  const pieces = figure.parts.flatMap((part) => part.pieces.map((piece) => ({ part, piece }))).map((entry, i) => ({ ...entry, slot: figure.plan.slots[i] }));
+  return {
+    body: rowsOf(body.pixels, body.width),
+    parts: figure.parts.map((part) => ({ name: part.name, moves: part.pictures > 1 })),
+    sprites: pieces.sort((a, b) => b.slot - a.slot).map(({ part, piece }) => ({
+      part: part.name,
+      looks: part.places.map(({ x, y }, state) => [x + piece.x, y + piece.y, rowsOf(decodeSprite({ bytes: piece.bytes[state], color: piece.colors[state], multicolor: piece.multicolor }, figure.shared), 24)]),
+    })),
+  };
+}
+
+/** For run_js: `put(layers, states)` gives the whole picture as rows of text. */
+export const COMPOSE = `
+const put = ({ body, sprites }, states, moved = {}) => {
+  const rows = body.map((row) => [...row]);
+  for (const { part, looks } of sprites) {
+    const [x, y, look] = looks[states[part]];
+    const [mx, my] = moved[part] ?? [0, 0];
+    look.forEach((line, dy) => { for (let dx = 0; dx < 24; dx += 1) if (line[dx] !== "." && rows[y + my + dy]?.[x + mx + dx] !== undefined) rows[y + my + dy][x + mx + dx] = line[dx]; });
+  }
+  return rows.map((row) => row.join(""));
+};
+`;
