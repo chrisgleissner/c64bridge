@@ -46,6 +46,7 @@ export const RESOURCE_ENTRIES: Readonly<Record<string, ResourceEntry>> = {
   "c64://sound/sidsource/spec": entry("SIDSource format", "Every field; read single sections."),
   "c64://sound/examples": entry("Example scores", "By style; each is c64://sound/examples/<name>."),
   "c64://graphics/vic/spec": entry("VIC-II", "Sprites, raster, bitmap modes, timing."),
+  "c64://graphics/drawing": entry("Drawing", "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images."),
   "c64://graphics/character-set": entry("PETSCII", "Character and screen codes.", "petscii/style-guide"),
   "c64://graphics/sprite-charset/best-practices": entry("Sprites, charsets", "Make and use them."),
   "c64://memory/map": entry("Memory map", "RAM, ROM, I/O.", "zero-page-and-workspace"),

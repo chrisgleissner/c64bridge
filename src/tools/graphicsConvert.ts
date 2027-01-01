@@ -57,7 +57,7 @@ export const drawingProperties = {
 };
 const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
 /** The rate of an svg that moves: convert_sprites and convert_tiles. */
-const ANIM_SVG = 'For an svg with <animate> elements, one picture per viewBox: "@10fps", or as a pixels anim line "walk: @50fps pingpong".';
+const ANIM_SVG = 'For an svg with <animate> elements, one picture per viewBox: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
 const anim = optionalSchema(stringSchema({ description: ANIM_SVG }));
 
 /** outputDir and name belong together; without both nothing is written. */

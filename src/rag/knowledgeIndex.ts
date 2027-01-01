@@ -685,6 +685,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["vic", "graphics"],
       },
       {
+        uri: RESOURCE_URIS.graphics.drawing,
+        name: "Drawing and Converting Graphics",
+        description: "Sprites, fonts, tiles, PETSCII and pictures from SVG, text, image files and image generators; animations; captured frames",
+  relativePath: "data/graphics/drawing.md",
+        priority: "reference",
+        summary: "Input formats, limits and results of the c64_graphics operations that turn drawings and pictures into C64 data.",
+        prompts: ["graphics-demo"],
+        tools: ["c64_graphics"],
+        relatedResources: [RESOURCE_URIS.graphics.vic.spec, RESOURCE_URIS.graphics.spriteCharset.bestPractices],
+        tags: ["sprites", "charset", "animation", "graphics"],
+      },
+      {
         uri: RESOURCE_URIS.graphics.characterSet,
         name: "PETSCII Character Set Reference",
         description: "Complete PETSCII character codes, screen codes, and glyph mappings",

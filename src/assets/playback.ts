@@ -29,8 +29,13 @@ export const NTSC_HZ = 60;
 export const DEFAULT_TIMING: Timing = { fps: 8 };
 /** The routine keeps the step in one byte and uses its top bit to begin again. */
 export const MAX_STEPS = 127;
+/** NTSC shows 60 video frames a second. PAL shows 50, so a faster sequence skips pictures there and lasts as long. */
+export const MAX_FPS = NTSC_HZ;
+export const skipsOnPal = (timing: Timing): boolean => "fps" in timing && timing.fps > PAL_HZ;
 /** Most cycles of one call of `<p>step`, with the jsr. */
 export const STEP_CYCLES = 95;
+const SKIPPING_STEP_CYCLES = 195;
+export const stepCycles = (sequences: readonly Sequence[]): number => (sequences.some(({ timing }) => skipsOnPal(timing)) ? SKIPPING_STEP_CYCLES : STEP_CYCLES);
 
 /** Throws a plain Error that names the word; the caller adds where it stands. */
 export function parseSequence(words: readonly string[]): { refs: string[]; timing: Timing; mode: PlayMode } {
@@ -42,7 +47,7 @@ export function parseSequence(words: readonly string[]): { refs: string[]; timin
     const range = /^(\d+)-(\d+)$/.exec(word);
     if (rate) {
       const value = Number(rate[1]);
-      if (rate[2] && (value < 1 || value > PAL_HZ)) throw new Error(`${word}: 1 to ${PAL_HZ} pictures per second; PAL shows ${PAL_HZ} video frames a second`);
+      if (rate[2] && (value < 1 || value > MAX_FPS)) throw new Error(`${word}: 1 to ${MAX_FPS} pictures per second; NTSC shows ${NTSC_HZ} video frames a second, PAL ${PAL_HZ}`);
       if (!rate[2] && (value < 1 || value > 255)) throw new Error(`${word}: 1 to 255 video frames per picture`);
       timing = rate[2] ? { fps: value } : { videoFrames: value };
     } else if (word === "once" || word === "pingpong") {
@@ -102,6 +107,8 @@ export function sequenceInclude(p: string, sequences: readonly Sequence[], entry
   }
   const starts = steps.map((_, i) => steps.slice(0, i).reduce((sum, list) => sum + list.length, 0));
   const timings = sequences.map((sequence) => sequence.timing);
+  // Above 50 pictures per second a video frame of PAL can advance by two.
+  const again = timings.some(skipsOnPal) ? `${p}due` : `${p}show`;
   return [
     ...sequences.map((sequence, i) => `${p}anim_${sequence.name} = ${i}`),
     `${p}len:`, ...bytes(steps.map((list) => list.length)),
@@ -112,7 +119,7 @@ export function sequenceInclude(p: string, sequences: readonly Sequence[], entry
     `${p}end:`, ...bytes(sequences.map((sequence, i) => (sequence.mode === "once" ? steps[i]!.length - 1 : 0))),
     `${p}seq:`, ...steps.map((list) => `    .byte ${list.map(entry).join(", ")}`),
     `; jsr ${p}step once per video frame, X = ${p}anim_...; A = the entry of the step that shows (X is kept, Y is used).`,
-    `; Set ${p}pos to $ff to begin a sequence. At most ${STEP_CYCLES} cycles with the jsr; state of one object.`,
+    `; Set ${p}pos to $ff to begin a sequence. At most ${stepCycles(sequences)} cycles with the jsr; state of one object.`,
     `${p}pos:`, "    .byte $ff", `${p}acc:`, "    .byte 0",
     `${p}step:`,
     `    ldy ${p}pos`,
@@ -122,12 +129,12 @@ export function sequenceInclude(p: string, sequences: readonly Sequence[], entry
     `    jmp ${p}show`,
     `${p}run:`,
     `    lda ${p}acc`, "    clc", `    adc ${p}rate,x`, `    sta ${p}acc`,
-    "    lda $02a6", `    bne ${p}is_pal`,
+    `${p}due:`, "    lda $02a6", `    bne ${p}is_pal`,
     `    lda ${p}acc`, `    cmp ${p}ntsc,x`, `    bcc ${p}show`, `    sbc ${p}ntsc,x`, `    jmp ${p}next`,
     `${p}is_pal:`,
     `    lda ${p}acc`, `    cmp ${p}pal,x`, `    bcc ${p}show`, `    sbc ${p}pal,x`,
     `${p}next:`,
-    `    sta ${p}acc`, "    iny", "    tya", `    cmp ${p}len,x`, `    bcc ${p}show`, `    ldy ${p}end,x`,
+    `    sta ${p}acc`, "    iny", "    tya", `    cmp ${p}len,x`, `    bcc ${again}`, `    ldy ${p}end,x`, ...(again.endsWith("due") ? [`    jmp ${again}`] : []),
     `${p}show:`,
     `    sty ${p}pos`, "    tya", "    clc", `    adc ${p}start,x`, "    tay", `    lda ${p}seq,y`, "    rts",
   ];

@@ -1,7 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { instructionsFor } from "../src/clientInstructions.js";
-import { operationsOf } from "../src/tools/toolHelp.js";
+import { publishedToolDescription } from "../src/tools/types.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { connect, startServer } from "./helpers/modernClient.mjs";
 
@@ -15,19 +15,20 @@ for (const transport of ["stdio", "http"]) {
         return (era === "legacy" ? client.initializeResult : await client.ok("server/discover")).instructions;
       };
       const short = await instructions("codex-mcp-client");
-      assert.ok(short.length < 260, `${short.length} characters`);
+      assert.ok(short.length < 130, `${short.length} characters`);
       assert.match(await instructions("claude-code"), /^c64bridge controls a Commodore 64\./);
     });
   }
 }
 
-test("the short instructions name the first calls in one line, and only tools and operations that exist", () => {
+test("the short instructions are one line, and a search of Codex for a subject finds only the tools for it", () => {
   const text = instructionsFor("codex-mcp-client", "", "vice");
   assert.ok(!text.includes("\n"), "the list of servers shows one line");
   assert.match(text, /c64:\/\/help\/<tool>#<op>/);
-  const tools = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool).map(({ op }) => op)]));
-  const named = [...text.matchAll(/(c64_[a-z]+)(?: ([a-z]+_[a-z_]+|diagnose))?/g)];
-  assert.equal(named.length, 3);
-  for (const [, tool, op] of named) assert.ok(op ? tools.get(tool).includes(op) : tools.has(tool), `${tool} ${op}`);
-  assert.ok(tools.get("c64_program").includes("run_js"));
+  const listed = new Map(toolRegistry.list().map((tool) => [tool.name, publishedToolDescription(tool)]));
+  for (const [subject, tool] of [[/sprite/i, "c64_graphics"], [/petscii/i, "c64_graphics"], [/crash/i, "c64_debug"], [/song|music|sid\b/i, "c64_sound"], [/run_js/, "c64_program"]]) {
+    assert.doesNotMatch(text, subject);
+    const found = toolRegistry.list().filter(({ name }) => subject.test(listed.get(name))).map(({ name }) => name);
+    assert.ok(found.includes(tool) && found.length <= 8, `${subject}: ${found}`);
+  }
 });

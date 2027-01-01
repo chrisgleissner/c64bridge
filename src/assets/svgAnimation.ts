@@ -459,7 +459,7 @@ export function svgMovement(svg: string, anim?: string): SvgMovement {
     }
   }
 
-  const rate = realRate(timing).pal;
+  const rate = "fps" in timing ? timing.fps : realRate(timing).pal;
   const spans = Math.max(1, Math.round(length * rate));
   // pingpong goes to the end of the movement and back; once ends there.
   const count = mode === "pingpong" ? spans + 1 : spans;

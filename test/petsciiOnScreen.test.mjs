@@ -121,3 +121,48 @@ test("real VICE: the .prg of a whole-screen PETSCII animation runs by itself and
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("real VICE: at 60 pictures per second NTSC shows every step, and PAL skips steps without leaving parts of them", { timeout: 300_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "petscii-"));
+  try {
+    await realViceSession({ port: 6589, display: ":189" }, async (_call, request) => {
+      const answer = await request("c64_graphics", { op: "render_petscii_art", chars: "at 10,5\na:\n●█\nanim go: a right 1 x11 @60fps", outputPath: path.join(out, "fast.prg"), dryRun: true });
+      const stated = answer.structuredContent.data.largestStep.cycles;
+      fs.writeFileSync(path.join(out, "main.asm"), `*=$0801
+    .word $080b, 10
+    .byte $9e
+    .text "2061"
+    .byte 0, 0, 0
+    sei
+here:
+    jmp here
+.include "fast.inc"
+`);
+      const code = `
+        run(5);
+        for (const [system, hz] of [[1, 50], [0, 60]]) {
+          poke(0x2a6, system);
+          call("fast_init", { x: 0 });
+          const seen = []; let most = 0, step = 0;
+          for (let i = 0; i < 61; i += 1) {
+            most = Math.max(most, call("fast_animate", { x: 0 }).cycles);
+            const used = bytes(0x400, 1000).flatMap((code, at) => (code === 32 ? [] : [at]));
+            seen.push(used.length === 2 && used[1] === used[0] + 1 ? used[0] - 210 : "torn " + used);
+          }
+          for (let i = 0; i < 60; i += 1) step = Math.max(step, call("fast_step", { x: 0 }).cycles);
+          log(JSON.stringify({ hz, most, step, seen }));
+        }`;
+      const text = (await request("c64_program", { op: "run_js", path: path.join(out, "main.asm"), code })).content[0].text;
+      const runs = [...text.matchAll(/\{"hz".*?\]\}/g)].map(([line]) => JSON.parse(line));
+      assert.equal(runs.length, 2, text);
+      const statedStep = Number(/step once[^]*?At most (\d+) cycles/.exec(fs.readFileSync(path.join(out, "fast.inc"), "utf8"))[1]);
+      for (const { hz, most, step, seen } of runs) {
+        assert.ok(step <= statedStep && step > 50, `step: ${step} cycles, stated ${statedStep}`);
+        assert.deepEqual(seen, Array.from({ length: 61 }, (_, i) => Math.floor((i * 60) / hz) % 11), `${hz} Hz`);
+        assert.ok(most <= stated, `${most} cycles, stated ${stated}`);
+      }
+    });
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

@@ -166,6 +166,11 @@
       "description": "Sprites, raster, bitmap modes, timing. 24 KB."
     },
     {
+      "name": "Drawing",
+      "uri": "c64://graphics/drawing",
+      "description": "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images."
+    },
+    {
       "name": "PETSCII",
       "uri": "c64://graphics/character-set",
       "description": "Character and screen codes. Also c64://graphics/{petscii/style-guide}."

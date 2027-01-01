@@ -13,7 +13,7 @@ import { toolRegistry } from "../../src/tools/registry/index.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const doc = read("doc/hardening-behavior.md");
-const skill = read(".github/skills/graphics-demo/SKILL.md");
+const skill = read("data/graphics/drawing.md");
 const recorded = JSON.parse(read("test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.11.json")).display;
 
 function viceClient(snapshot) {

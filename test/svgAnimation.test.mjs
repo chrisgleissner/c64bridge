@@ -106,8 +106,8 @@ test("[A:TOOL-999u] what is not evaluated is refused by name", () => {
   refused('<rect><animateTransform attributeName="transform" type="matrix" values="1;2" dur="1s"/></rect>', /type="matrix"/);
   refused('<g><animateMotion dur="1s"><mpath href="#p"/></animateMotion></g>', /<mpath>/);
   refused("<discard/>", /<discard>/);
-  refused(a(""), /anim: @0fps: 1 to 50/, "@0fps");
-  refused(a(""), /@51fps: 1 to 50/, "@51fps");
+  refused(a(""), /anim: @0fps: 1 to 60/, "@0fps");
+  refused(a(""), /@61fps: 1 to 60/, "@61fps");
   refused(a(""), /pictures of an animated svg are computed/, "walk: 1-8 @10fps");
   refused('<rect><animate attributeName="x" values="0;1" dur="3s"/></rect>', /150 steps; the limit is 127/, "@50fps");
   refused('<rect><animate attributeName="x" values="0;1" dur="1s" begin="-5s"/></rect>', /Nothing moves/);
@@ -188,8 +188,8 @@ test("[A:TOOL-999y] anim needs an animated svg or named pictures, and a still pi
   assert.match(JSON.stringify(still.result), /<animate> \(a still picture; convert_sprites and convert_tiles play it\)/);
 });
 
-test("[A:TOOL-999y] the call of the graphics-demo skill makes ten pictures of a bouncing ball", { timeout: 600_000 }, async () => {
-  const skill = fs.readFileSync(".github/skills/graphics-demo/SKILL.md", "utf8");
+test("[A:TOOL-999y] the call of the drawing reference makes ten pictures of a bouncing ball", { timeout: 600_000 }, async () => {
+  const skill = fs.readFileSync("data/graphics/drawing.md", "utf8");
   const call = /anim:"bounce: @10fps", svg:"(<svg[^"]*<\/svg>)"/.exec(skill)[1];
   const answer = ok(await run("convert_sprites", { svg: call, anim: "bounce: @10fps" }));
   assert.deepEqual([answer.data.animations, answer.data.warnings], [{ bounce: 10 }, undefined]);

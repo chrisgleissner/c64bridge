@@ -8,7 +8,7 @@
 import { findGlyphByBasicChar, getChargenGlyphs } from "../chargen.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { byteLines } from "./output.js";
-import { NTSC_HZ, PAL_HZ, STEP_CYCLES, distinctPictures, parseSequence, sequenceInclude, stepsOf, type Sequence } from "./playback.js";
+import { NTSC_HZ, PAL_HZ, STEP_CYCLES, distinctPictures, parseSequence, sequenceInclude, skipsOnPal, stepsOf, type Sequence } from "./playback.js";
 
 export interface CharScreen {
   /** 1000 screen codes. */
@@ -239,6 +239,8 @@ function writesOf(from: CharScreen, to: CharScreen): { writes: Write[]; cells: n
 
 /** Cycles of `<p>animate` with its jsr around the stores of a step. */
 export const CALL_CYCLES = STEP_CYCLES + 65;
+/** More for a routine that can take two steps in one call. */
+const CATCH_UP_CYCLES = 80;
 /** Raster lines from 251 to the first line of the picture, and cycles of a line. */
 const VIDEO = { pal: { blank: 112, line: 63 }, ntsc: { blank: 63, line: 65 } } as const;
 const BADLINE_CYCLES = 43;
@@ -325,11 +327,15 @@ export function buildCharAnimation(name: string, sheet: CharSheet, colors: { bor
   }
   if (deltaOfStep.length > 255) fail(`The animations have ${deltaOfStep.length} steps together; the limit is 255.`);
   const played = deltas;
-  const largest = played.reduce((worst, delta) => (delta.cycles > worst.cycles ? delta : worst), { cells: 0, cycles: CALL_CYCLES } as Delta);
-  const fits = (system: "pal" | "ntsc"): boolean => largest.cycles <= (VIDEO[system].blank - 1) * VIDEO[system].line;
+  const slowest = played.reduce((worst, delta) => (delta.cycles > worst.cycles ? delta : worst), { cells: 0, cycles: CALL_CYCLES } as Delta);
+  // Above 50 pictures per second a video frame of PAL can take two steps; each writes only its changes, so both are written.
+  const double = animations.some(({ timing }) => skipsOnPal(timing));
+  const one = double ? { ...slowest, cycles: slowest.cycles + CATCH_UP_CYCLES } : slowest;
+  const largest = double ? { ...one, cells: 2 * one.cells, cycles: 2 * one.cycles - CATCH_UP_CYCLES } : one;
+  const fits = (system: "pal" | "ntsc"): boolean => (system === "pal" ? largest : one).cycles <= (VIDEO[system].blank - 1) * VIDEO[system].line;
   const fitsBlank = { pal: fits("pal"), ntsc: fits("ntsc") };
-  const tearFree = { pal: played.every((delta) => delta.tearFree.pal), ntsc: played.every((delta) => delta.tearFree.ntsc) };
-  const slow = ([["PAL", PAL_HZ, VIDEO.pal, 312], ["NTSC", NTSC_HZ, VIDEO.ntsc, 263]] as const).filter(([, , video, total]) => largest.cycles > total * video.line - 25 * BADLINE_CYCLES).map(([system]) => system);
+  const tearFree = { pal: fitsBlank.pal || (!double && played.every((delta) => delta.tearFree.pal)), ntsc: played.every((delta) => delta.tearFree.ntsc) };
+  const slow = ([["PAL", PAL_HZ, VIDEO.pal, 312], ["NTSC", NTSC_HZ, VIDEO.ntsc, 263]] as const).filter(([system, , video, total]) => (system === "PAL" ? largest : one).cycles > total * video.line - 25 * BADLINE_CYCLES).map(([system]) => system);
   const late = (["pal", "ntsc"] as const).filter((system) => !fitsBlank[system]).map((system) => system.toUpperCase());
   const note = late.length === 0 ? undefined : [
     `The largest step does not fit into one vertical blank on ${late.join(" and ")}.`,
@@ -362,9 +368,14 @@ export function buildCharAnimation(name: string, sheet: CharSheet, colors: { bor
     "    txa", "    pha", `${p}go:`, "    jsr $ffff",
     "    lda #$ff", `    sta ${p}pos`, `    sta ${p}last`, "    pla", "    tax", "    rts",
     `${p}animate:`,
-    `    jsr ${p}step`, `    ldy ${p}pos`, `    cpy ${p}last`, `    beq ${p}done`, `    sty ${p}last`, "    tay",
+    `    jsr ${p}step`,
+    ...(double ? [
+      // One step after the other up to the one that shows.
+      `${p}more:`, `    ldy ${p}last`, `    cpy ${p}pos`, `    beq ${p}done`, "    iny", "    tya", `    cmp ${p}len,x`, `    bcc ${p}write`, `    ldy ${p}end,x`,
+      `${p}write:`, `    sty ${p}last`, "    txa", "    pha", "    tya", "    clc", `    adc ${p}start,x`, "    tay", `    lda ${p}seq,y`, "    tay",
+    ] : [`    ldy ${p}pos`, `    cpy ${p}last`, `    beq ${p}done`, `    sty ${p}last`, "    tay"]),
     `    lda ${p}delta_lo,y`, `    sta ${p}call + 1`, `    lda ${p}delta_hi,y`, `    sta ${p}call + 2`,
-    `${p}call:`, "    jsr $ffff",
+    `${p}call:`, "    jsr $ffff", ...(double ? ["    pla", "    tax", `    jmp ${p}more`] : []),
     `${p}done:`, "    rts",
     `${p}last:`, "    .byte $ff",
     `${p}first_lo:`, `    .byte ${first.map((picture) => `<${p}draw${picture}`).join(", ")}`,

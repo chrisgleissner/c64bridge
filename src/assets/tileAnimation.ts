@@ -3,7 +3,7 @@
 import { Buffer } from "node:buffer";
 import { ToolValidationError } from "../tools/errors.js";
 import type { Animation } from "./drawing.js";
-import { STEP_CYCLES, sequenceInclude, type Sequence } from "./playback.js";
+import { sequenceInclude, stepCycles, type Sequence } from "./playback.js";
 import type { TileSet } from "./model.js";
 import { byteLines } from "./output.js";
 import { MAX_CHARS, type ConvertTilesResult } from "./tiles.js";
@@ -124,7 +124,7 @@ export function animateTiles(result: ConvertTilesResult, animations: readonly An
 }
 
 /** Cycles of one call that copies the characters of every animation. */
-export const rewriteCycles = (runs: readonly AnimatedRun[]): number => runs.reduce((sum, run) => sum + STEP_CYCLES + 30 + run.chars * 8 * 15, 12);
+export const rewriteCycles = (runs: readonly AnimatedRun[]): number => runs.reduce((sum, run) => sum + stepCycles([run.sequence]) + 30 + run.chars * 8 * 15, 12);
 
 /** What follows the tile include: the frames and `<name>_animate`. */
 export function tileAnimationInclude(name: string, animated: AnimatedTiles): string {

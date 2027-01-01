@@ -3,10 +3,10 @@ import type { Server } from "@modelcontextprotocol/server";
 
 /**
  * For a client that repeats the instructions in the description of every tool, as Codex does (seen with 0.180.0): 20 copies of
- * the full text hide the tools behind them. Its list of servers shows the first line only.
+ * the full text hide the tools behind them. Its list of servers shows the first line only. A word such as "sprite" here would make
+ * a search for it find all tools, so each tool names its own subjects.
  */
-const REPEATED_INSTRUCTIONS = "C64: VICE, Ultimate. Check a program, its music: c64_program run_and_check; own test: run_js; "
-  + "fault: c64_debug diagnose; sprites, tiles, font, PETSCII, pictures, animation: c64_graphics, not own bytes. Arguments: c64://help/<tool>#<op>.";
+const REPEATED_INSTRUCTIONS = "Commodore 64: draw, build, run, debug, compose. Arguments: c64://help/<tool>#<op>.";
 
 /** The instructions for the client that has introduced itself. */
 export function instructionsFor(clientName: string | undefined, full: string, backend: string): string {

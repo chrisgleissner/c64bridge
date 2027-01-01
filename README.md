@@ -536,7 +536,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **20 tools**, **73 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **20 tools**, **74 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -921,6 +921,7 @@ VICE resources, snapshots.
 | [`c64://sound/sid/file-format`](data/sound/sid-file-structure.md) | Explains PSID/RSID headers, metadata blocks, and compatibility notes for imported music. |
 | [`c64://sound/sid/best-practices`](data/sound/sid-programming-best-practices.md) | Captures proven waveforms, ADSR presets, phrasing, and verification workflow for pleasant SID music. |
 | [`c64://graphics/vic/spec`](data/graphics/vic-spec.md) | Covers raster timing, sprite control, colour RAM, and bitmap modes on the VIC-II. |
+| [`c64://graphics/drawing`](data/graphics/drawing.md) | Input formats, limits and results of the c64_graphics operations that turn drawings and pictures into C64 data. |
 | [`c64://graphics/character-set`](data/graphics/character-set.csv) | Character code table mapping PETSCII codes to screen codes, glyphs, and keyboard input. |
 | [`c64://graphics/petscii/style-guide`](data/graphics/petscii-style-guide.md) | Documents colour palette, readability presets, dithering patterns, and best practices for creating artistic and readable PETSCII displays. |
 | [`c64://graphics/sprite-charset/best-practices`](data/graphics/sprite-charset-best-practices.md) | Documents sprite and charset workflows, memory layout, VIC-II configuration, common pitfalls, and proven techniques for hardware-accelerated graphics. |

@@ -63,6 +63,7 @@ export const RESOURCE_URIS = {
     vic: {
       spec: "c64://graphics/vic/spec",
     },
+    drawing: "c64://graphics/drawing",
     characterSet: "c64://graphics/character-set",
     petscii: {
       styleGuide: "c64://graphics/petscii/style-guide",
@@ -144,6 +145,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.sound.sid.fileFormat,
   RESOURCE_URIS.sound.sid.bestPractices,
   RESOURCE_URIS.graphics.vic.spec,
+  RESOURCE_URIS.graphics.drawing,
   RESOURCE_URIS.graphics.characterSet,
   RESOURCE_URIS.graphics.petscii.styleGuide,
   RESOURCE_URIS.graphics.spriteCharset.bestPractices,
