@@ -6,7 +6,7 @@
     },
     "svg": {
       "type": "string",
-      "description": "Colours #0-#f; <animate>, anim \"@10fps\"."
+      "description": "Cheapest, no draft. Fill #0-#f; <animate>, anim \"@10fps\"."
     },
     "pixels": {
       "type": "string",

@@ -57,7 +57,7 @@ export const drawingProperties = {
 };
 const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
 /** The rate of an svg that moves: convert_sprites and convert_tiles. */
-const ANIM_SVG = 'For an svg with <animate> elements, one picture per viewBox: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
+const ANIM_SVG = 'For an svg with <animate> elements, one picture per viewBox, or one with poses side by side: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
 const anim = optionalSchema(stringSchema({ description: ANIM_SVG }));
 
 /** outputDir and name belong together; without both nothing is written. */
@@ -140,12 +140,50 @@ function withAnimation(pixels: string, anim: string): string {
   return `${pixels}\nanim ${name}: ${headings.join(" ")} ${timing}`;
 }
 
+/** The pixels in pairs of one colour: the left one, or the right one where the left is transparent. */
+function inPairs({ pixels, width }: IndexedImage): Int8Array {
+  const out = Int8Array.from(pixels);
+  for (let i = 0; i < out.length; i += 1) {
+    if ((i % width) % 2 !== 0 || (i % width) + 1 >= width) continue;
+    if (out[i] === TRANSPARENT) out[i] = out[i + 1]!;
+    else out[i + 1] = out[i]!;
+  }
+  return out;
+}
+
+/** The cells of a sheet as pixel text, row by row; a part of a cell at the right or lower edge is left out. */
+function cellsAsPixels(image: IndexedImage, width: number, height: number): string[] {
+  const cells: string[] = [];
+  for (let top = 0; top + height <= image.height; top += height) {
+    for (let left = 0; left + width <= image.width; left += width) {
+      cells.push(Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => {
+        const color = image.pixels[(top + y) * image.width + left + x]!;
+        return color === TRANSPARENT ? "." : color.toString(16);
+      }).join("")).join("\n"));
+    }
+  }
+  return cells;
+}
+
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
 async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean }> {
   const none = { warnings: [] };
   if (moving && drawing.svg !== undefined) {
     const { isAnimatedSvg, svgAnimation } = await import("../assets/svgAnimation.js");
-    if (moving.anim !== undefined || isAnimatedSvg(drawing.svg)) {
+    const moves = isAnimatedSvg(drawing.svg);
+    if (!moves && moving.anim !== undefined) {
+      // Poses side by side: the cells are numbered from 1 and played like the pictures of pixels.
+      const { warnings, ...image } = await svgSheet(drawing.svg);
+      const cells = cellsAsPixels(image, moving.width, moving.height);
+      if (cells.length > 1) {
+        const text = moving.anim.split(";").map((part) => part.trim()).filter(Boolean)
+          .map((part, i) => `anim ${/^(?:anim\s+)?([A-Za-z]\w*)\s*:/.exec(part) ? part.replace(/^anim\s+/, "") : `anim${i + 1}: ${/^@|^$/.test(part) ? `1-${cells.length} ${part}` : part}`}`);
+        const parsed = parseSheet([...cells, text.join("\n")].join("\n\n"), { width: moving.width, height: moving.height });
+        const { blocks, animations } = once ? storedOnce(parsed) : parsed;
+        return { ...sheetOf(blocks, 1), colors: { warnings }, blocks, animations };
+      }
+    }
+    if (moving.anim !== undefined || moves) {
       const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX });
       return { ...image, colors: { warnings }, moves: true };
     }
@@ -349,6 +387,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         scaleX = 2;
         image = await load();
       }
+      // An svg is drawn in single pixels: each pair becomes one multicolor pixel, which its author cannot see or change.
+      if (mode === "multicolor" && !args.overlay && src.drawing.svg !== undefined) image = { ...image, pixels: inPairs(image) };
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,

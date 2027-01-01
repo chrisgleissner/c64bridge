@@ -472,7 +472,7 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
-      "description": "Draw (pixels, svg), convert sprites, tiles, fonts, PETSCII, pictures, animations; preview. Screenshots op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF, to 30 s.\n- capture_frame(count?, outputPath?, ...) [c64u, vice]: Screenshot: format \"png\" or outputPath.\n- render_petscii_art(...): chars; or as convert_sprites.\n- render_bitmap(...): imagePath, svg, pixels to a screen or .prg, up to FLI.\n- convert_sprites(inputPath?, svg?, pixels?, outputDir?, name?, anim?, mode?, ...): Sprites.\n- convert_font, convert_tiles, convert_upic(...): Charset (style), tiles, map: as convert_sprites; Upic.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate ...\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: To PNGs.\n- analyze_motion(sequenceDir, ...): Find flicker, judder, tearing.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
+      "description": "Draw (pixels, svg), convert sprites, tiles, fonts, PETSCII, pictures, animations; preview. Screenshots op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF, to 30 s.\n- capture_frame(count?, outputPath?, ...) [c64u, vice]: Screenshot: format \"png\" or outputPath.\n- render_petscii_art(...): chars; or as convert_sprites.\n- render_bitmap(...): imagePath, svg, pixels to screen, .prg, FLI.\n- convert_sprites(inputPath?, svg?, pixels?, outputDir?, name?, anim?, mode?, ...): Sprites.\n- convert_font, convert_tiles, convert_upic(...): Charset (style), tiles, map: as convert_sprites; Upic.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate.\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: To PNGs.\n- analyze_motion(sequenceDir, ...): Flicker, judder, tears.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -481,7 +481,7 @@
           },
           "svg": {
             "type": "string",
-            "description": "Colours #0-#f; <animate>, anim \"@10fps\"."
+            "description": "Cheapest, no draft. Fill #0-#f; <animate>, anim \"@10fps\"."
           },
           "pixels": {
             "type": "string",
