@@ -73,6 +73,12 @@ A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@1
 
 `c64_graphics {op:"convert_tiles", outputDir:"art", name:"land", pixels:"wall:\n11111111\n1...1...\n\nwater:\n..66....\n.6..6...\n\nanim flow: water left 2 @8"}` then `.include "land.inc"` at a 2 KB boundary of the VIC bank, write `land_tile_chars` to screen memory, set `$D018` to that charset and run `jsr land_animate` once per frame.
 
+## PETSCII animation
+
+`render_petscii_art` takes `chars`, rows of the C64's own characters (blocks, lines, card suits; `" |7"` ends a row in colour 7, `" |2277"` colours column by column, `color 7` and `color ♥=2` set defaults, `at 10,5` places it), as a still screen or, with `anim` lines, as frames: `name:` starts one, `b = a:` copies one and `2: text` or `2,5: text` changes a row or cells, and `anim go: a right 1 x10` moves a frame over the screen. Frames of `pixels` work too. `outputPath` `hero.prg` writes a program that runs, `hero.inc` with `hero_init`, `hero_animate` (X = `hero_anim_name`, once per video frame at raster line 251) and `hero_reset`, and `hero.bin` with screen and colours of every picture. A step writes only the cells that change; the answer states its cycles, whether it fits into one vertical blank on PAL and NTSC and whether it tears. <!-- A:TOOL-999v -->
+
+`c64_graphics {op:"render_petscii_art", outputPath:"art/man.prg", chars:"color 7\na:\n ●\n╱█╲\n╱ ╲\nb = a:\n2: ─█─\nanim walk: a b @8"}`
+
 ## Bitmap pictures
 
 To create a picture without a source file, write SVG (`viewBox="0 0 320 200"`) and pass it to `render_bitmap` as `svg`, or as a `.svg` file in `imagePath`: the answer has a 320x200 preview of the converted picture, so change the drawing and call again; `display: false` leaves the machine alone, and `preview: true` gives the preview for a pixel image too. <!-- A:TOOL-999i -->
