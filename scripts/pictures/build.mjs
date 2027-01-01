@@ -2,7 +2,8 @@
 //
 // names.txt says which pictures are packed and what they are called, sources.json where each set comes from and under which
 // licence, game-icons-authors.txt who drew each Game Icon (the folders of the original repository), facing-left.txt which
-// pictures are mirrored so that everything looks to the right. The packages are read as data; none of their code runs.
+// pictures are mirrored so that everything looks to the right, heads.txt which ones show only a head or a bust. figures.mjs
+// and own/ hold the drawings of this project. The packages are read as data; none of their code runs.
 //
 // data/graphics/pictures.bin is one Brotli stream: a 32-bit length, a JSON header, and the outlines as byte columns (see
 // src/assets/pictures.ts, which reads it).
@@ -12,6 +13,7 @@ import { brotliCompressSync, constants } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { flatten, grid } from "./svg-outline.mjs";
 import { simplify } from "./simplify.mjs";
+import { figures } from "./figures.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (name) => fs.readFileSync(path.join(here, name), "utf8");
@@ -24,7 +26,7 @@ const sources = JSON.parse(read("sources.json"));
 const icons = Object.fromEntries(Object.entries(sources).map(([key, source]) => {
   if (source.own) {
     const folder = path.join(here, "own");
-    return [key, Object.fromEntries(fs.readdirSync(folder).map((file) => [file.replace(/\.svg$/, ""), { body: fs.readFileSync(path.join(folder, file), "utf8").replace(/<\/?svg[^>]*>/g, "") }]))];
+    return [key, { ...figures, ...Object.fromEntries(fs.readdirSync(folder).map((file) => [file.replace(/\.svg$/, ""), { body: fs.readFileSync(path.join(folder, file), "utf8").replace(/<\/?svg[^>]*>/g, "") }])) }];
   }
   const [, name, version] = /^(.+)@([^@]+)$/.exec(source.package);
   const folder = path.join(packages, name);
@@ -36,7 +38,13 @@ const authorName = (folder) => folder.split("-").map((word) => word[0].toUpperCa
 const authors = new Map(read("game-icons-authors.txt").trim().split("\n").map((line) => { const [author, name] = line.split("/"); return [name, authorName(author)]; }));
 // The main colour that a picture of one colour has beside coloured ones.
 const natural = new Map(read("game-icons-colors.txt").trim().split("\n").map((line) => line.split(" ")));
+// Pictures that show only a head or a bust: a movement with legs takes another version of the subject.
+const heads = new Set(read("heads.txt").split(/\s+/).filter(Boolean));
 const left = new Set(read("facing-left.txt").split(/\s+/).filter(Boolean));
+
+/** The light skin of the emoji is nearly white; on the C64 skin is light red, so it gets the tone of the figures. */
+const SKINS = [[[255, 222, 191], [238, 170, 153]], [[237, 204, 170], [221, 153, 136]], [[226, 188, 155], [221, 153, 136]], [[250, 220, 188], [238, 170, 153]]];
+const skinOf = (fill) => (Array.isArray(fill) ? SKINS.find(([from]) => from.every((value, i) => Math.abs(value - fill[i]) < 14))?.[1] ?? fill : fill);
 
 /** Strokes as areas: the line moved by half its width to each side. */
 function filled(shapes) {
@@ -83,7 +91,8 @@ function pack(id) {
   if (!icon) throw new Error(`${id} is not in its set.`);
   const author = set === "g" ? authors.get(name) : undefined;
   if (set === "g" && !author) throw new Error(`${id} has no known author.`);
-  const { w, h, shapes } = simplify(grid(filled(flatten(icon.body))), SIZE, 2.5, 10);
+  const areas = flatten(icon.body).map((shape) => (/-light(?:-skin-tone)?$/.test(id) ? { ...shape, fill: skinOf(shape.fill) } : shape));
+  const { w, h, shapes } = simplify(grid(filled(areas)), SIZE, 2.5, 10);
   const flip = left.has(id);
   const x = (value) => Math.max(0, Math.min(w, flip ? w - value : value)), y = (value) => Math.max(0, Math.min(h, value));
   const mono = shapes.every((shape) => shape.fill === "ink");
@@ -105,7 +114,7 @@ function pack(id) {
     streams.ops.push(4);
   }
   streams.shapes.push(shapes.length);
-  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? ""].join("|") };
+  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? "", heads.has(id) ? 1 : ""].join("|").replace(/\|$/, "") };
   pictures.set(id, entry);
   return entry.index;
 }

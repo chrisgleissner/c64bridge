@@ -28,6 +28,8 @@ export interface Picture {
   readonly natural: number;
   /** Has wings that the server added; they keep their own colours. */
   readonly winged?: boolean;
+  /** Shows only a head or a bust, which has no legs to walk on. */
+  readonly head?: boolean;
   readonly evenOdd: boolean;
   readonly author: string;
   readonly shapes: readonly Shape[];
@@ -53,7 +55,7 @@ export function pictureLibrary(): Library {
   const byte = (name: string): number => { const one = column[name]!; return one.bytes[one.at++]!; };
   const step = (name: string): number => (byte(name) << 24) >> 24;
   const pictures = header.pictures.map((text): Picture => {
-    const [id, width, height, mono, evenOdd, author] = text.split("|");
+    const [id, width, height, mono, evenOdd, author, head] = text.split("|");
     let x = 0, y = 0;
     const shapes = Array.from({ length: byte("shapes") }, (): Shape => {
       const color = mono ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
@@ -69,7 +71,7 @@ export function pictureLibrary(): Library {
       }
       return { color, commands };
     });
-    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, shapes };
+    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, ...(head ? { head: true } : {}), shapes };
   });
   const byName = new Map<string, Subject>();
   const subjects = header.subjects.map((text): Subject => {
@@ -143,6 +145,16 @@ export interface Named {
   readonly flip?: boolean;
   /** Markup that stands in a list of names. */
   readonly markup?: string;
+}
+
+/** The same subject as a version with a whole body, for a movement that needs legs; undefined when it has none. */
+export function withBody(item: PictureItem): PictureItem | undefined {
+  if (!item.picture.head) return item;
+  const subject = pictureLibrary().byName.get(plain(item.subject));
+  const version = subject?.versions.find(({ picture }) => !pictureLibrary().pictures[picture]!.head);
+  if (!version) return undefined;
+  const picture = pictureLibrary().pictures[version.picture]!;
+  return { ...item, picture: item.picture.winged ? withWings(picture) : picture, words: wordsOf(subject!).filter((word) => word !== version.word) };
 }
 
 /** Words that change any picture, where it has no version of that name. */
@@ -408,12 +420,13 @@ export function pathsOf(picture: Picture, shapes: readonly Shape[], color?: numb
 /** How far one direction may be stretched more than the other to fill a cell. */
 const STRETCH = 1.15;
 
-/** A picture that fills a cell, standing on its lower edge. All steps of a movement get the box of the movement. */
-export function cellSvg(item: Pick<PictureItem, "picture" | "color">, shapes: readonly Shape[], box: Box, width: number, height: number): string {
+/** A picture that fills a cell up to its free `rim`, standing on the lower edge. All steps of a movement get the box of the movement. */
+export function cellSvg(item: Pick<PictureItem, "picture" | "color">, shapes: readonly Shape[], box: Box, cellWidth: number, cellHeight: number, rim: { readonly x: number; readonly y: number } = { x: 0, y: 0 }): string {
+  const width = cellWidth - 2 * rim.x, height = cellHeight - 2 * rim.y;
   const w = Math.max(1, box.right - box.left), h = Math.max(1, box.bottom - box.top);
   const scale = Math.min(width / w, height / h);
   const wide = Math.min(width, w * scale * STRETCH), high = Math.min(height, h * scale * STRETCH);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><svg x="${shown((width - wide) / 2)}" y="${shown(height - high)}" width="${shown(wide)}" height="${shown(high)}" viewBox="${[box.left, box.top, w, h].map(shown).join(" ")}" preserveAspectRatio="none">${pathsOf(item.picture, shapes, item.color === undefined ? undefined : c64(item.color))}</svg></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-rim.x} ${-rim.y} ${cellWidth} ${cellHeight}"><svg x="${shown((width - wide) / 2)}" y="${shown(height - high)}" width="${shown(wide)}" height="${shown(high)}" viewBox="${[box.left, box.top, w, h].map(shown).join(" ")}" preserveAspectRatio="none">${pathsOf(item.picture, shapes, item.color === undefined ? undefined : c64(item.color))}</svg></svg>`;
 }
 
 /** Markup of a list as a cell, or as a part of a screen at `place`. */
@@ -459,12 +472,13 @@ const hrefOf = (attributes: ReadonlyMap<string, string>): string | undefined => 
 export type PoseOf = (item: PictureItem) => { shapes: readonly Shape[]; box: Box } | undefined;
 
 /** The markup with every <use href="name"> drawn out, and the pictures that it names. */
-export function expandPictures(svg: string, poseOf?: PoseOf): { svg: string; items: PictureItem[] } {
+export function expandPictures(svg: string, poseOf?: PoseOf, legs = false): { svg: string; items: PictureItem[] } {
   const items: PictureItem[] = [];
   let out = "", copied = 0;
   let open: { start: number; attributes: Map<string, string>; inner: number } | undefined;
   const write = (attributes: Map<string, string>, inside: string): string => {
-    const [item] = parsePictureList(hrefOf(attributes)!.replace(/[,;]/g, " ")) as [PictureItem];
+    const [named] = parsePictureList(hrefOf(attributes)!.replace(/[,;]/g, " ")) as [PictureItem];
+    const item = legs ? withBody(named) ?? named : named;
     items.push(item);
     const fill = /(?:^|;)\s*fill\s*:\s*([^;]+)/.exec(attributes.get("style") ?? "")?.[1]?.trim() ?? attributes.get("fill");
     const color = fill === undefined ? undefined
@@ -529,7 +543,7 @@ export function pictureReport(items: readonly Named[]): { versions?: string; cre
   for (const { subject, words, unknown } of items) {
     if (unknown === undefined) continue;
     seen.add(subject);
-    // A pepper mill is no mill with pepper: two things in one name are often a third one.
+    // A water mill is no mill with water: two things in one name are often a third one.
     const compound = isCompound(unknown);
     notes.push(compound ? `"${unknown} ${subject}" is drawn as a plain ${subject}; if it is another thing, draw it as <svg>` : `${subject}: no version "${unknown}"${words.length ? `; has ${known(words)}` : ""}`);
   }
