@@ -10,7 +10,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { toCallToolResult } from "../src/mcp/callToolResult.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
-import { parsePixels } from "../src/assets/drawing.js";
+import { parsePixels, parseSheet } from "../src/assets/drawing.js";
 import { findGlyphByBasicChar } from "../src/chargen.js";
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "drawing-"));
@@ -157,4 +157,28 @@ test("[A:TOOL-999p] render_bitmap takes pixel text, and doubles its pixels for m
   assert.deepEqual([mirrored.png.at(0, 0), mirrored.png.at(319, 0), mirrored.png.at(1, 0)], [1, 1, 0]);
   refused(await run("render_bitmap", { pixels: "1".repeat(321), display: false }), /321|at most/);
   refused(await run("render_bitmap", { pixels: "1", svg: "<svg/>" }), /exactly one/);
+});
+
+test("pixel text tolerates code fences and spaces, ignores paper beyond the cell and can centre all cells alike", () => {
+  const [a] = parsePixels("```\n   1 1\n    1\n```\n", { width: 4, height: 2 });
+  assert.deepEqual([...a.data], [1, -1, 1, -1, -1, 1, -1, -1]);
+  assert.deepEqual([...parsePixels("11......\n..\n..", { width: 2, height: 1 })[0].data], [1, 1]);
+  const [b, c] = parsePixels("11\n\n1", { width: 4, height: 3, center: true });
+  assert.deepEqual([...b.data], [-1, -1, -1, -1, -1, 1, 1, -1, -1, -1, -1, -1]);
+  assert.equal(c.data[5], 1);
+});
+
+test("[A:TOOL-999q] frames derive from frames, and animations order, roll and mirror them", () => {
+  const sheet = parseSheet("a:\n12.\n...\n\nb = a flip:\n\nc=a swap 1 2:\n2: 3\n\nanim go: a b c 2 @4\nanim back: go flip\nanim roll: a left 1", { width: 3, height: 2 });
+  const row = (i) => [...sheet.blocks[i].data].join();
+  assert.equal(row(1), "-1,2,1,-1,-1,-1");
+  assert.equal(row(2), "2,1,-1,3,-1,-1");
+  const [go, back, roll] = sheet.animations;
+  assert.deepEqual([go.name, go.frames, go.speed], ["go", [0, 1, 2, 1], 4]);
+  assert.deepEqual(back.frames.slice(0, 2), [1, 0]);
+  assert.deepEqual([roll.frames.length, roll.speed], [3, 6]);
+  assert.equal(row(roll.frames[1]), "2,-1,1,-1,-1,-1");
+  assert.throws(() => parseSheet("a:\n1\n\nanim x: a q"), /no cell "q"/);
+  assert.throws(() => parseSheet("a:\n1\n\nb = a spin:\n"), /"spin" is not a change/);
+  assert.throws(() => parseSheet("a:\n111\n\nanim x: a left 2"), /divides 3/);
 });

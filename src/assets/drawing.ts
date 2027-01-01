@@ -1,5 +1,6 @@
 // The drawing that a caller writes itself: SVG, or text with one character per pixel. Every drawing operation of
 // c64_graphics takes its source from here, and its small preview picture is made here.
+import { Buffer } from "node:buffer";
 import path from "node:path";
 import { readHostFile } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
@@ -50,6 +51,19 @@ export interface Block {
   readonly data: Int8Array;
 }
 
+export interface Animation {
+  readonly name: string;
+  /** Indexes of the blocks, in the order in which they show. */
+  readonly frames: readonly number[];
+  /** Video frames that each one stays. */
+  readonly speed: number;
+}
+
+export interface Sheet {
+  readonly blocks: Block[];
+  readonly animations: Animation[];
+}
+
 export interface PixelLayout {
   /** Characters of one row; without it the longest row of the block. */
   readonly width?: number;
@@ -57,62 +71,175 @@ export interface PixelLayout {
   readonly mirror?: string;
   readonly maxWidth?: number;
   readonly maxHeight?: number;
+  /** Put a drawing that is smaller than the cell in its middle, by the same offset in every cell. */
+  readonly center?: boolean;
+}
+
+const DEFAULT_SPEED = 6;
+const ROLLS: Readonly<Record<string, readonly [number, number]>> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+
+const fail = (message: string): never => { throw new ToolValidationError(message, { path: "$.pixels" }); };
+
+/** A cell changed by the words of "name = base words:": flip, flipy, left, right, up, down (with wrap-around), swap. */
+function derive(base: Block, words: readonly string[], line: number): Int8Array {
+  const { width, height } = base;
+  let data: Int8Array = Int8Array.from(base.data);
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!;
+    const from = data;
+    const moved = (map: (x: number, y: number) => readonly [number, number]): Int8Array => Int8Array.from({ length: width * height }, (_, p) => {
+      const [x, y] = map(p % width, Math.floor(p / width));
+      return from[(((y % height) + height) % height) * width + (((x % width) + width) % width)]!;
+    });
+    const roll = ROLLS[word];
+    if (word === "flip") data = moved((x, y) => [width - 1 - x, y]);
+    else if (word === "flipy") data = moved((x, y) => [x, height - 1 - y]);
+    else if (roll && /^\d+$/.test(words[i + 1] ?? "")) {
+      const by = Number(words[i += 1]);
+      data = moved((x, y) => [x - roll[0] * by, y - roll[1] * by]);
+    } else if (word === "swap" && /^[0-9a-f]$/i.test(words[i + 1] ?? "") && /^[0-9a-f]$/i.test(words[i + 2] ?? "")) {
+      const a = parseInt(words[i += 1]!, 16);
+      const b = parseInt(words[i += 1]!, 16);
+      data = from.map((color) => (color === a ? b : color === b ? a : color));
+    } else fail(`pixels line ${line}: "${word}" is not a change; write flip, flipy, left N, right N, up N, down N or swap A B.`);
+  }
+  return data;
 }
 
 /**
- * Rows of 0-9, a-f (the colours) and "." (transparent or paper). An empty line or a heading "name:" starts the next
- * cell. Missing characters at the end of a row and missing rows are transparent. With mirror "x" a row is the left half.
+ * Rows of 0-9, a-f (the colours); "." and spaces are transparent or paper. An empty line or a heading "name:" starts the
+ * next cell; "name = base flip:" copies a cell and changes it, and lines "7: pixels" below replace its rows. With mirror
+ * "x" a row is the left half. "anim name: a b c @6" shows cells in that order, 6 video frames each; "anim name: a left 2"
+ * rolls a cell until it is itself again; "anim name: other flip" mirrors another animation.
  */
-export function parsePixels(text: string, layout: PixelLayout = {}): Block[] {
-  if (text.length > MAX_TEXT_BYTES) throw new ToolValidationError(`pixels has ${text.length} characters; the limit is ${MAX_TEXT_BYTES}.`, { path: "$.pixels" });
+export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
+  if (text.length > MAX_TEXT_BYTES) fail(`pixels has ${text.length} characters; the limit is ${MAX_TEXT_BYTES}.`);
   if (layout.mirror !== undefined && layout.mirror !== "x") throw new ToolValidationError('mirror can only be "x".', { path: "$.mirror" });
   const halves = layout.mirror === "x" ? 2 : 1;
-  const found: Array<{ name?: string; rows: Array<{ row: string; line: number }> }> = [];
-  let current: (typeof found)[number] | undefined;
-  text.split("\n").forEach((raw, index) => {
-    const row = raw.trim();
+  interface Row { row: string; line: number; at?: number }
+  interface Found { name?: string; base?: string; words: string[]; line: number; rows: Row[] }
+  const found: Found[] = [];
+  const animLines: Array<{ name: string; words: string[]; line: number }> = [];
+  let current: Found | undefined;
+  const lines = text.split("\n").map((raw) => (/^\s*```/.test(raw) ? "" : raw.replace(/\s+$/, "")));
+  // Spaces are paper, so only the indentation that all rows share is dropped.
+  const indent = Math.min(...lines.filter(Boolean).map((line) => line.length - line.trimStart().length), Infinity);
+  lines.forEach((raw, index) => {
     const line = index + 1;
-    const heading = /^(.+):$/.exec(row);
+    const row = raw.slice(indent);
+    const anim = /^\s*anim\s+([A-Za-z]\w*)\s*:(.+)$/.exec(row);
+    const replaced = /^\s*(\d+)\s*:\s*([0-9a-f. ]+)$/i.exec(row);
+    const heading = /^\s*(.+?):$/.exec(row);
     if (row === "") {
-      if (current?.rows.length) current = undefined;
+      if (current && (current.rows.length || current.base !== undefined)) current = undefined;
+    } else if (anim) {
+      animLines.push({ name: anim[1]!, words: anim[2]!.trim().split(/[\s,]+/), line });
+      current = undefined;
+    } else if (replaced && current?.base !== undefined) {
+      current.rows.push({ row: replaced[2]!, line, at: Number(replaced[1]) - 1 });
     } else if (heading) {
-      if (current && !current.rows.length) throw new ToolValidationError(`pixels line ${line}: the cell "${current.name}:" above has no rows.`, { path: "$.pixels" });
-      current = { name: heading[1]!, rows: [] };
+      if (current && !current.rows.length && current.base === undefined) fail(`pixels line ${line}: the cell "${current.name}:" above has no rows.`);
+      const derived = /^(\S+)\s*=\s*(\S+)\s*(.*)$/.exec(heading[1]!);
+      current = derived
+        ? { name: derived[1]!, base: derived[2]!, words: derived[3]!.split(/\s+/).filter(Boolean), line, rows: [] }
+        : { name: heading[1]!, words: [], line, rows: [] };
       found.push(current);
     } else {
-      const bad = row.search(/[^0-9a-f.]/i);
-      if (!current) found.push(current = { rows: [] });
-      if (bad >= 0) {
-        throw new ToolValidationError(`pixels line ${line}, column ${bad + 1} (row ${current.rows.length + 1} of cell ${found.length}): "${row[bad]}" is not 0-9, a-f or ".".`, { path: "$.pixels" });
-      }
+      const bad = row.search(/[^0-9a-f. ]/i);
+      if (!current) found.push(current = { words: [], line, rows: [] });
+      if (bad >= 0) fail(`pixels line ${line}, column ${bad + 1} (row ${current.rows.length + 1} of cell ${found.length}): "${row[bad]}" is not 0-9, a-f or ".".`);
       current.rows.push({ row, line });
     }
   });
-  if (!found.length || found.some((cell) => !cell.rows.length)) throw new ToolValidationError("pixels has no rows of pixels, or a heading without rows.", { path: "$.pixels" });
-  if (found.length > MAX_CELLS) throw new ToolValidationError(`pixels has ${found.length} cells; the limit is ${MAX_CELLS}.`, { path: "$.pixels" });
+  if (!found.length || found.some((cell) => !cell.rows.length && cell.base === undefined)) fail("pixels has no rows of pixels, or a heading without rows.");
+  if (found.length > MAX_CELLS) fail(`pixels has ${found.length} cells; the limit is ${MAX_CELLS}.`);
 
-  return found.map(({ name, rows }, cell) => {
-    const width = layout.width ?? Math.max(...rows.map(({ row }) => row.length)) * halves;
-    const height = layout.height ?? rows.length;
-    if (width > (layout.maxWidth ?? width) || height > (layout.maxHeight ?? height)) {
-      throw new ToolValidationError(`pixels is ${width} x ${height}; the largest picture is ${layout.maxWidth} x ${layout.maxHeight}.`, { path: "$.pixels" });
-    }
-    const limit = width / halves;
-    if (rows.length > height) throw new ToolValidationError(`pixels line ${rows[height]!.line}: cell ${cell + 1} has ${rows.length} rows; a cell has ${height}.`, { path: "$.pixels" });
-    const data = new Int8Array(width * height).fill(TRANSPARENT);
-    rows.forEach(({ row, line }, y) => {
-      if (row.length > limit) {
-        throw new ToolValidationError(`pixels line ${line}: row ${y + 1} of cell ${cell + 1} has ${row.length} characters; ${halves === 2 ? `with mirror a row has at most ${limit}` : `a row has at most ${limit}`}.`, { path: "$.pixels" });
-      }
-      [...row].forEach((character, x) => {
-        const color = character === "." ? TRANSPARENT : parseInt(character, 16);
-        data[y * width + x] = color;
-        if (halves === 2) data[y * width + width - 1 - x] = color;
-      });
-    });
-    return { ...(name !== undefined ? { name } : {}), width, height, data };
+  // Trailing paper beyond the cell does no harm, so it counts neither as width nor as height.
+  const drawn = found.filter((cell) => cell.base === undefined).map((cell) => {
+    const rows = [...cell.rows];
+    while (layout.height !== undefined && rows.length > layout.height && /^[. ]*$/.test(rows[rows.length - 1]!.row)) rows.pop();
+    const longest = Math.max(...rows.map(({ row }) => row.length));
+    return { cell, rows, longest: layout.width === undefined ? longest : Math.min(longest, Math.max(layout.width / halves, ...rows.map(({ row }) => row.replace(/[. ]+$/, "").length))) };
   });
+  // One offset for all cells, so that frames of an animation stay in place against each other.
+  const spare = (size: number | undefined, used: number): number => (layout.center && size !== undefined ? Math.max(0, Math.floor((size - used) / 2)) : 0);
+  const left = halves === 2 || !drawn.length ? 0 : spare(layout.width, Math.max(...drawn.map((entry) => entry.longest)));
+  const top = drawn.length ? spare(layout.height, Math.max(...drawn.map((entry) => entry.rows.length))) : 0;
+  // With mirror a short row is the left part of the left half; centred, it keeps its place against the other rows.
+  const inner = halves === 2 && layout.center && layout.width !== undefined && drawn.length ? Math.max(0, layout.width / 2 - Math.max(...drawn.map((entry) => entry.longest))) : 0;
+
+  const blocks: Block[] = [];
+  const byName = (name: string, line: number): number => {
+    const index = /^\d+$/.test(name) && !blocks.some((block) => block.name === name) ? Number(name) - 1 : blocks.findIndex((block) => block.name === name);
+    return blocks[index] ? index : fail(`pixels line ${line}: there is no cell "${name}" above.`);
+  };
+  const paint = (data: Int8Array, width: number, y: number, row: string, line: number, cell: number, x0: number): void => {
+    const limit = width / halves;
+    const content = row.replace(/[. ]+$/, "");
+    if (content.length + x0 > limit) fail(`pixels line ${line}: row ${y + 1} of cell ${cell} has ${content.length} characters; ${halves === 2 ? "with mirror " : ""}a row has at most ${limit}.`);
+    for (let x = 0; x < limit; x += 1) {
+      const character = x >= x0 ? row[x - x0] : undefined;
+      const color = character === undefined || character === "." || character === " " ? TRANSPARENT : parseInt(character, 16);
+      data[y * width + x] = color;
+      if (halves === 2) data[y * width + width - 1 - x] = color;
+    }
+  };
+  let next = 0;
+  found.forEach((cell, number) => {
+    if (cell.base !== undefined) {
+      const base = blocks[byName(cell.base, cell.line)]!;
+      const data = derive(base, cell.words, cell.line);
+      for (const { row, line, at } of cell.rows) {
+        const y = at! + top;
+        if (at! < 0 || y >= base.height) fail(`pixels line ${line}: there is no row ${at! + 1}.`);
+        paint(data, base.width, y, row, line, number + 1, halves === 2 ? inner : left);
+      }
+      blocks.push({ ...(cell.name !== undefined ? { name: cell.name } : {}), width: base.width, height: base.height, data });
+      return;
+    }
+    const { rows, longest } = drawn[next++]!;
+    const width = layout.width ?? longest * halves;
+    const height = layout.height ?? rows.length;
+    if (width > (layout.maxWidth ?? width) || height > (layout.maxHeight ?? height)) fail(`pixels is ${width} x ${height}; the largest picture is ${layout.maxWidth} x ${layout.maxHeight}.`);
+    if (rows.length > height) fail(`pixels line ${rows[height]!.line}: cell ${number + 1} has ${rows.length} rows; a cell has ${height}.`);
+    const data = new Int8Array(width * height).fill(TRANSPARENT);
+    rows.forEach(({ row, line }, y) => paint(data, width, y + top, row, line, number + 1, halves === 2 ? inner : left));
+    blocks.push({ ...(cell.name !== undefined ? { name: cell.name } : {}), width, height, data });
+  });
+
+  const animations: Animation[] = [];
+  const same = (data: Int8Array): number => blocks.findIndex((block) => Buffer.compare(Buffer.from(block.data.buffer), Buffer.from(data.buffer)) === 0);
+  const frameOf = (base: Block, data: Int8Array): number => {
+    const known = same(data);
+    if (known >= 0) return known;
+    if (blocks.length >= MAX_CELLS) fail(`pixels gives more than ${MAX_CELLS} cells.`);
+    return blocks.push({ width: base.width, height: base.height, data }) - 1;
+  };
+  for (const { name, words, line } of animLines) {
+    let speed = DEFAULT_SPEED;
+    const last = words[words.length - 1]!;
+    if (/^@\d+$/.test(last)) { speed = Number(last.slice(1)); words.pop(); }
+    if (speed < 1 || speed > 255) fail(`pixels line ${line}: the speed is 1 to 255 video frames.`);
+    const other = animations.find((animation) => animation.name === words[0]);
+    let frames: number[];
+    if (words.length === 2 && words[1] === "flip" && other) {
+      frames = other.frames.map((index) => frameOf(blocks[index]!, derive(blocks[index]!, ["flip"], line)));
+    } else if (words.length === 3 && ROLLS[words[1]!]) {
+      const base = blocks[byName(words[0]!, line)]!;
+      const by = Number(words[2]);
+      const size = ROLLS[words[1]!]![0] ? base.width : base.height;
+      if (!Number.isInteger(by) || by < 1 || size % by !== 0) fail(`pixels line ${line}: ${words[1]} needs a step that divides ${size}.`);
+      frames = Array.from({ length: size / by }, (_, step) => frameOf(base, derive(base, [words[1]!, String(step * by)], line)));
+    } else {
+      frames = words.map((word) => byName(word, line));
+    }
+    if (!frames.length) fail(`pixels line ${line}: the animation has no frames.`);
+    animations.push({ name, frames, speed });
+  }
+  return { blocks, animations };
 }
+
+export const parsePixels = (text: string, layout: PixelLayout = {}): Block[] => parseSheet(text, layout).blocks;
 
 /** The cells side by side, in order; `scaleX` 2 makes each character a multicolor pixel. */
 export function sheetOf(blocks: readonly Block[], scaleX = 1): IndexedImage {
