@@ -71,6 +71,16 @@ test("music: a step that is no whole number of frames is found when the shortest
   assert.ok(music.grid && Math.abs(music.grid.step - step) < 0.001, JSON.stringify(music.grid));
 });
 
+test("music: the step is found when most notes last two steps and few last one", () => {
+  // 132 BPM: a sixteenth lasts 5.70 frames; seen as "no even grid" in a tune of eighths with a few sixteenths.
+  const step = 15 / 132, notes = [];
+  for (let at = 0; at < 340; at += 1) {
+    if (at % 2 === 0 || at % 16 === 5) notes.push([0, at * step, step, [A_MINOR[(at * 5) % 8]]]);
+  }
+  const music = musicOf(replay(notes, 40), CLOCK);
+  assert.ok(music.grid && Math.abs(music.grid.step - step) < 0.001, JSON.stringify(music.grid));
+});
+
 test("music: a tune that starts again is seen, with its length", () => {
   const music = musicOf(replay(tune(0.12, 240, 96), 29), CLOCK);
   assert.ok(Math.abs(music.repeat - 96 * 0.12) < 0.03, String(music.repeat));
