@@ -18,6 +18,20 @@ for (const transport of ["stdio", "http"]) {
       assert.ok(short.length < 130, `${short.length} characters`);
       assert.match(await instructions("claude-code"), /^c64bridge controls a Commodore 64\./);
     });
+
+    // Over HTTP a client of 2025 names itself only in initialize, which another request cannot see: it gets the short schema.
+    if (transport === "http" && era === "legacy") continue;
+    test(`[${transport}, ${era}] the schema for Codex has every argument that the description names, as its models see only the schema`, async (t) => {
+      const properties = async (clientName) => {
+        const client = await connect(await startServer(t, { transport }), { era, clientName });
+        const { tools } = await client.ok("tools/list");
+        for (const tool of tools) assert.ok(JSON.stringify(tool.inputSchema).length < 5000, `${tool.name}: Codex drops descriptions above 5,000 bytes`);
+        return Object.keys(tools.find(({ name }) => name === "c64_graphics").inputSchema.properties);
+      };
+      const codex = await properties("codex-mcp-client");
+      for (const name of ["op", "svg", "outputDir", "name", "anim", "inputPath"]) assert.ok(codex.includes(name), name);
+      assert.ok(!(await properties("claude-code")).includes("outputDir"), "other clients read the description");
+    });
   }
 }
 

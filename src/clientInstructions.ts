@@ -10,12 +10,23 @@ import type { Server } from "@modelcontextprotocol/server";
  */
 const REPEATED_INSTRUCTIONS = "Load 1 tool: ALL_TOOLS.filter(t=>/c64_graphics/.test(t.name)); _program, _debug, _sound. c64://help/<tool>#<op>.";
 
+/**
+ * Codex turns the schema of a tool into a TypeScript type and shows that. An argument that the schema leaves to the description
+ * does not seem to exist then: GPT-6 Luna did not save drawings, because the type had no outputDir.
+ */
+export const isCodex = (clientName: string | undefined): boolean => /^codex/i.test(clientName ?? "");
+
 /** The instructions for the client that has introduced itself. */
 export function instructionsFor(clientName: string | undefined, full: string, backend: string): string {
-  return /^codex/i.test(clientName ?? "") ? `${REPEATED_INSTRUCTIONS} Backend ${backend}.` : full;
+  return isCodex(clientName) ? `${REPEATED_INSTRUCTIONS} Backend ${backend}.` : full;
 }
 
 const CLIENT_INFO = "io.modelcontextprotocol/clientInfo";
+
+type RequestContext = { mcpReq?: { envelope?: Record<string, { name?: string } | undefined> } };
+/** The name of the client of a request: in the request itself since 2026-07-28, from initialize before. */
+export const clientNameOf = (server: Server, context: unknown): string | undefined =>
+  (context as RequestContext | undefined)?.mcpReq?.envelope?.[CLIENT_INFO]?.name ?? server.getClientVersion()?.name;
 
 /**
  * Gives each client its instructions. The SDK has no option for that, but it reads the field `_instructions` for each answer;
@@ -26,7 +37,7 @@ const CLIENT_INFO = "io.modelcontextprotocol/clientInfo";
 export function answerPerClient(server: Server, full: string, backend: string): void {
   let discovering: string | undefined;
   Object.defineProperty(server, "_instructions", { get: () => instructionsFor(discovering ?? server.getClientVersion()?.name, full, backend) });
-  type Handler = (request: unknown, context?: { mcpReq?: { envelope?: Record<string, { name?: string } | undefined> } }) => unknown;
+  type Handler = (request: unknown, context?: RequestContext) => unknown;
   const register = server.setRequestHandler.bind(server) as (method: string, ...rest: unknown[]) => void;
   // The SDK sets its handler for server/discover after the server has been made.
   (server as unknown as { setRequestHandler: typeof register }).setRequestHandler = (method, ...rest) => {

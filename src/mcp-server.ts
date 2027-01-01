@@ -28,7 +28,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { answerPerClient } from "./clientInstructions.js";
+import { answerPerClient, clientNameOf, isCodex } from "./clientInstructions.js";
 import { operationsOf } from "./tools/toolHelp.js";
 import { readServedDocument } from "./servedDocuments.js";
 import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, listedResource } from "./rag/resourceListing.js";
@@ -451,17 +451,18 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("tools/list", async (request) => {
+  server.setRequestHandler("tools/list", async (request, context) => {
     refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_tools_start");
     try {
+      const allArguments = isCodex(clientNameOf(server, context));
       const response = {
         tools: toolRegistry.list().map((tool) => ({
           name: tool.name,
           title: tool.metadata.summary,
           description: publishedToolDescription(tool),
-          inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name }) as Tool["inputSchema"],
+          inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name, allArguments }) as Tool["inputSchema"],
           ...(tool.annotations ? { annotations: tool.annotations } : {}),
           _meta: publishedToolMeta(tool.metadata, { tool: tool.name }),
         })),

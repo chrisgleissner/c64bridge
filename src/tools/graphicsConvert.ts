@@ -282,7 +282,7 @@ async function converted(
   files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
 ): Promise<ToolRunResult> {
   const result = jsonResult(data, metadata, {
-    shown: { ...shown, ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
+    shown: { ...shown, ...(src.out ? {} : { saved: "no; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
   });
   return src.preview ? { ...result, content: [...result.content, await preview()] } : result;
 }

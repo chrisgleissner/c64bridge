@@ -7,12 +7,6 @@
     "svg": {
       "type": "string",
       "description": "Draw in full 24x21 a sprite, fill #0-#f; poses side by side or <animate>, anim \"@10fps\"."
-    },
-    "mode": {
-      "enum": [
-        "hires",
-        "multicolor"
-      ]
     }
   },
   "required": [

@@ -172,7 +172,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       capture_frame: "Screenshot: format \"png\" or outputPath.",
       render_petscii_art: "chars; or as convert_sprites.",
       render_bitmap: "svg, imagePath to screen, .prg, FLI.",
-      convert_sprites: "Sprites, figures to 192x210.",
+      convert_sprites: "Sprites, figures to 192x210; mode follows the colours.",
       convert_font: 'Charset: style, glyphs as pixels "A:\\n..11"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them. Upic.',
       import: "SpritePad, CharPad, Tiled, Petmate",
       capture_sequence: "To PNGs.",
@@ -183,11 +183,10 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       ...bare("count"),
       svg: 'Draw in full 24x21 a sprite, fill #0-#f; poses side by side or <animate>, anim "@10fps".',
       ...bare("anim", "inputPath", "name", "outputDir"),
-      mode: { enum: ["hires", "multicolor"] },
     },
     unlisted: [
       "encoding", "contactSheet", "area", "detail", "fps", "overwrite", "includePixels", "borderColor", "backgroundColor", "gif", "sprites", "scroll", "region",
-      "interface",
+      "interface", "mode",
       "format", "mirror", "preview", "editor", "overlay", "sharedColors", "cellWidth", "cellHeight", "fit", "convert_sprites.frames", "convert_sprites.count", "convert_sprites.pixels", "convert_tiles.pixels", "render_bitmap.pixels", "movement", "inputPaths",
     ],
     help: {

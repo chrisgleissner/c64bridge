@@ -314,7 +314,7 @@ function isPlainValue({ type, ...rest }: JsonSchema): boolean {
 }
 
 /** The properties that tools/list shows for a tool: those of its usual operations that a call needs or that need a text, values or a structure. */
-function listedProperties(schema: JsonSchema, tool: string): Record<string, JsonSchema> {
+function listedProperties(schema: JsonSchema, tool: string, allArguments = false): Record<string, JsonSchema> {
   const published = Object.entries(publishedPropertySchema(schema).properties ?? {});
   const text = ownValue(LISTING_TEXT, tool);
   const operations = schema[OPERATIONS_KEY] ?? [];
@@ -337,7 +337,7 @@ function listedProperties(schema: JsonSchema, tool: string): Record<string, Json
     const { description, ...rest } = property;
     const purpose = listed ?? description;
     const entry = purpose ? { ...rest, description: purpose } : rest;
-    if (operations.length === 0 || needed.has(name) || !isPlainValue(entry)) properties[name] = entry;
+    if (allArguments || operations.length === 0 || needed.has(name) || !isPlainValue(entry)) properties[name] = entry;
   }
   return properties;
 }
@@ -347,19 +347,20 @@ function listedProperties(schema: JsonSchema, tool: string): Record<string, Json
  * of each loaded tool again, so it holds what a model needs to write a call: names, types, enums and
  * short descriptions. The operation list is in the tool description (publishedToolDescription). The
  * validator keeps the complete schema, and its errors name the limit that a value broke. With
- * C64BRIDGE_VERBOSE_SCHEMA=1 the complete schema is published. The registry keeps it for
+ * C64BRIDGE_VERBOSE_SCHEMA=1 the complete schema is published. With `allArguments` it also has the plain
+ * values that only the description names otherwise. The registry keeps the complete schema for
  * documentation generators.
  */
 export function publishedInputSchema(
   schema: JsonSchema | undefined,
-  options: { verbose?: boolean; tool?: string } = {},
+  options: { verbose?: boolean; tool?: string; allArguments?: boolean } = {},
 ): JsonSchema | undefined {
   const verbose = options.verbose ?? process.env.C64BRIDGE_VERBOSE_SCHEMA === "1";
   if (!schema || verbose) {
     return schema;
   }
   const { description: _description, ...published } = publishedPropertySchema(schema) as Record<string, unknown>;
-  return { ...published, properties: listedProperties(schema, options.tool ?? "") } as JsonSchema;
+  return { ...published, properties: listedProperties(schema, options.tool ?? "", options.allArguments) } as JsonSchema;
 }
 
 /** Parameters that the published schema leaves out: c64://help/<tool>#<op> and the validation errors have them. */

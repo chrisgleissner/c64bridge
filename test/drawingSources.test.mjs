@@ -265,7 +265,7 @@ test("[A:TOOL-999x] the tool list alone says that graphics are drawn with svg, g
     const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
     assert.match(line("render_petscii_art"), /: chars; or as convert_sprites\./);
     assert.match(line("render_bitmap"), /svg, imagePath/);
-    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, outputDir\?, name\?, anim\?, mode\?, \.\.\.\)/);
+    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, outputDir\?, name\?, anim\?, \.\.\.\)/);
     // Rows of pixels are only offered for glyphs: sprites drawn with them were dearer and worse than without the server.
     assert.match(line("convert_font"), /glyphs as pixels .*; tiles.*as convert_sprites/);
   } finally {

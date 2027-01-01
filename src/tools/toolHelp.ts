@@ -92,7 +92,10 @@ function argumentHelp(tool: ToolDescriptor, op: unknown): string {
 /** The help of one operation or of the whole tool, for a client that calls `{op: "help"}` instead of reading the resource. */
 export function helpCall(tool: ToolDescriptor, args: unknown): ToolRunResult | undefined {
   const operations = operationsOf(tool);
-  const { [OPERATION_DISCRIMINATOR]: op, ...rest } = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+  const { [OPERATION_DISCRIMINATOR]: given, ...others } = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+  // Also "help convert_sprites" and "help:convert_sprites".
+  const [, op, named] = /^(help)(?:\W+(\w+))?$/.exec(String(given)) ?? [];
+  const rest = { named, ...others };
   if (op !== "help" || operations.length === 0 || operations.some((operation) => operation.op === "help")) return undefined;
   const topic = Object.values(rest).find((value) => typeof value === "string" && operations.some((operation) => operation.op === value));
   return textResult(toolHelp(tool, topic as string | undefined));
