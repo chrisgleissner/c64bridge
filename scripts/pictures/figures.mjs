@@ -139,6 +139,10 @@ const things = {
   pepperMill: [box("#aa6633", 4, 1, 2, 2), poly("#aa6633", 3, 3, 7, 3, 8, 4, 8, 6, 7, 7, 3, 7, 2, 6, 2, 4), box(STEEL, 3, 7, 4, 1.2), poly("#aa6633", 3, 9, 7, 9, 7, 12, 8, 15, 8, 19, 2, 19, 2, 15, 3, 12), box(STEEL, 4, 0, 2, 1), box(BLACK, 2, 15, 6, 1)].join(""),
   claw: [box(BROWN, 3, 0, 4, 5), poly(BROWN, 3, 3, 7, 3, 10, 7, 10, 11, 8, 11, 7, 8, 3, 8, 2, 11, 0, 11, 0, 7), box(BROWN, 4, 7, 2, 5), poly(WHITE, 0, 11, 2, 11, 2, 15, 1, 17, 0, 17), poly(WHITE, 4, 12, 6, 12, 6, 16, 5, 19, 4, 19), poly(WHITE, 8, 11, 10, 11, 10, 17, 9, 17, 8, 15)].join(""),
   house: [poly(WHITE, 1, 8, 9, 8, 9, 19, 1, 19), poly(RED, 4, 0, 6, 0, 10, 7, 10, 9, 0, 9, 0, 7), box(RED, 7, 0, 2, 5), box(BLACK, 1, 9, 8, 1), box(BLACK, 2, 12, 2, 7), box(BLACK, 6, 12, 2, 3)].join(""),
+  // The posts and bars of these three are wide, or they fall between the pixels of a 16 x 16 tile.
+  "street-lamp": [box(GREY, 4, 7, 2, 12), box(GREY, 2.4, 18, 5.2, 2), poly(GREY, 4, 0, 6, 0, 8.4, 2.6, 1.6, 2.6), poly(GOLD, 2, 2.6, 8, 2.6, 7, 8.4, 3, 8.4)].join(""),
+  crow: [box(GOLD, 3.4, 15, 1.1, 5), box(GOLD, 5.6, 15, 1.1, 5), poly(GREY, 5, 2, 7, 1, 8.5, 2.4, 8.5, 6, 8, 11, 6.5, 15, 3, 16, 0, 17, 0, 13, 2.5, 9, 5, 6), poly(GOLD, 8.4, 2.8, 10, 4.6, 8.4, 5.8), box(WHITE, 6.6, 2.6, 1.1, 1.6)].join(""),
+  portcullis: [poly("#b2b2b2", 0, 20, 0, 3, 2, 0, 8, 0, 10, 3, 10, 20), poly(BLACK, 1.7, 20, 1.7, 5, 3, 2.6, 7, 2.6, 8.3, 5, 8.3, 20), box(BROWN, 3.3, 3, 1.3, 16), box(BROWN, 5.5, 3, 1.3, 16), box(BROWN, 1.7, 6.5, 6.6, 1.6), box(BROWN, 1.7, 12.5, 6.6, 1.6)].join(""),
   egg: [poly(WHITE, 4, 0, 6, 0, 8, 4, 9, 9, 9, 14, 7, 19, 3, 19, 1, 14, 1, 9, 2, 4), poly("#d4d4d4", 8, 7, 9, 9, 9, 14, 7, 19, 4, 19, 6, 17, 8, 13)].join(""),
   axe: [box(BROWN, 4, 0, 2, 19), poly(STEEL, 6, 1, 8, 1, 10, 0, 10, 10, 8, 8, 6, 8), poly(STEEL, 2, 2, 4, 2, 4, 7, 2, 7)].join(""),
   bow: [poly(BROWN, 3, 0, 5, 0, 8, 4, 9, 9.5, 8, 15, 5, 19, 3, 19, 3, 17, 5, 17, 6.6, 13, 7, 9.5, 6.6, 6, 5, 2, 3, 2), box(WHITE, 2, 1, 1, 17), box(WHITE, 0, 9, 10, 1), poly(WHITE, 8, 7, 10, 9, 10, 10, 8, 12)].join(""),

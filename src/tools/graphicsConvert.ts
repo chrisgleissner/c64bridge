@@ -220,7 +220,7 @@ function cellsAsPixels(image: IndexedImage, width: number, height: number): stri
   return cells;
 }
 
-interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number; sprites?: boolean }
+interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number; sprites?: boolean; whole?: boolean }
 type Sheet = LoadedImage & { paper?: number; blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours. */ sameColors?: boolean; shared?: readonly [number, number] };
 
 const namesMovement = async (anim: string | undefined): Promise<boolean> => anim !== undefined && (await import("../assets/pictureSheet.js")).namesMotion(anim);
@@ -778,7 +778,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
-      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
+      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, whole: args.colorMode === "tile", paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
       let background = args.background === undefined ? image.paper : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;

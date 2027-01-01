@@ -158,3 +158,9 @@ test("[A:TOOL-996s] background is the colour of the preview only, and the answer
   assert.ok(hits > width * height * 0.3, String(hits));
   assert.match(plain.data.versions, /^All of these are drawn\. /);
 });
+
+test("a lamp post, a crow and a barred gate have pictures of their own", () => {
+  for (const [id, names] of Object.entries({ "o:street-lamp": "street lantern, street lamp, lamp post", "o:crow": "raven, crow", "o:portcullis": "portcullis, castle gate" })) {
+    for (const name of names.split(", ")) { const { picture, unknown } = findPicture(name, { tiles: true }); assert.equal(picture.id, id); assert.equal(unknown, undefined); }
+  }
+});
