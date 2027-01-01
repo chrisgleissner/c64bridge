@@ -2,7 +2,8 @@
 
 Thanks for wanting to help! C64 Bridge is an MCP server that lets AI agents
 write programs, compose music and control a Commodore 64: C64 Ultimate and
-Ultimate 64 hardware, U2-family cartridges and the VICE emulator.
+Ultimate 64 hardware, U2-family cartridges and the VICE emulator. Bug reports,
+feature ideas, fixes, tests and documentation are all welcome.
 
 This guide sets out what a pull request needs to be merged: a sound,
 consistent design, tests written first, evidence from the real target, and a

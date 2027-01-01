@@ -29,6 +29,20 @@ The MCP schemas are the authority for each operation's accepted arguments and pl
 - Default batch, shuffle, compile-cycle, scenario and profile artifacts use unique directories under `runs/`. Startup keeps at most 200 of them and removes those older than 30 days. Explicit output directories and runs owned by another live server process are not pruned. <!-- A:TOOL-518 -->
 - Task registry, task folders and their limits: [agent state specification](https://github.com/chrisgleissner/c64bridge/blob/main/doc/agent-state-spec.md) (in the repository, not in the npm package).
 
+## Client code on the host
+
+`c64_program` `run_js` is for tests that the client writes itself. The test is JavaScript and runs on the host, not on the C64: it lets a C64 program in VICE go on frame by frame, reads its memory and screen, moves the joystick, calls single routines and counts their cycles, and returns what it found. The code runs in a Node.js process of its own, started with `--permission` and without rights for files, other processes, worker threads and native add-ons, and in a context that has no modules, no network and no timers. The run ends after 5 minutes, or earlier when the code lets no frame pass for 10 seconds or needs more than 256 MB for objects or, on Linux, 1 GB in all. <!-- A:TOOL-120 -->
+The permissions of Node.js 24 do not cover the network, so only the context keeps the code away from it. Node.js describes neither of the two as a protection against malicious code. `C64BRIDGE_ACCESS=read-only` blocks the operation. <!-- A:TOOL-121 -->
+
+## Power-on after poweroff
+
+Use the power button of the C64U or U64. Other ways depend on the model:
+
+- **C64U and Ultimate 64 Elite II, at the outlet** (Elite II: source only, not measured): restoring power starts the machine only when `Power On After Power Loss` is `On`; the default is `Off`. Do not rely on `Last State`: it restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Elite II control module, not measured on the C64U). <!-- A:TOOL-069 A:TOOL-903 -->
+  Before `poweroff`, read the item back with `c64_config` `get` (category "U64 Specific Settings", item "Power On After Power Loss"), because the control module can refuse a set and restore the previous value. If the item is missing or not `On`, do not rely on the outlet. <!-- A:TOOL-069 A:TOOL-903 -->
+- **Ultimate 64 Elite II, over Wi-Fi:** a magic packet, when `Wake On Wi-Fi` is `Enabled` (source-based, not verified on the C64U). <!-- A:TOOL-069 A:TOOL-903 -->
+- **Ultimate 64 Elite (MK1):** it has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
+
 ## Tasks
 
 One task engine serves two kinds of task. Interval tasks are `c64_system` `start_task` operations that repeat `read`, `write`, `read_screen` or `menu_button`. Call tasks are single detached runs of an allowlisted operation.
