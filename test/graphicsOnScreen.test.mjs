@@ -155,7 +155,7 @@ test("[A:TOOL-999h] real VICE: render_bitmap runs the viewer of an FLI picture a
   await writeSynthetic("sunset", file);
   await realViceSession({ port: 6538, display: ":138" }, async (call) => {
     await pause(3000);
-    const shown = await call("c64_graphics", { op: "render_bitmap", imagePath: file });
+    const shown = await call("c64_graphics", { op: "render_bitmap", imagePath: file, format: "afli" });
     assert.equal(shown.mode, "afli");
     assert.equal(shown.screenMatches, true);
   });

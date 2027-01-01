@@ -149,14 +149,12 @@ const FIRST_CALLS = [
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
-  "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>.",
-  "Switch: c64_select_backend {op:\"select\", backend}.",
-  "For a fact that you lack: c64_rag {op:\"docs\", q} finds one passage; c64://...#name reads one section.",
+  "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>. Switch, also in read-only mode: c64_select_backend {op:\"select\", backend}.",
+  "A fact that you lack: c64_rag {op:\"docs\", q}; one section: c64://...#name.",
   "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, sid-music, ...).",
-  "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start.",
+  "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start. Wait: c64_memory wait_until; background: c64_system start_task.",
   "Host files: only the working directory, ~/.c64bridge or the temp directory (or C64BRIDGE_ALLOWED_DIRS).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads one from here.",
-  "Background: c64_system start_task. Wait: c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
