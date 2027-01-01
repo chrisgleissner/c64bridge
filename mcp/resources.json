@@ -168,7 +168,7 @@
     {
       "name": "Drawing",
       "uri": "c64://graphics/drawing",
-      "description": "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images. 21 KB."
+      "description": "Sprites, fonts, tiles, PETSCII and animations from text, SVG and images. 27 KB."
     },
     {
       "name": "PETSCII",

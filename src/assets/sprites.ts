@@ -12,6 +12,7 @@ import {
 import { byteLines, hexByte, indexedToPng } from "./output.js";
 import { sequenceInclude } from "./playback.js";
 import type { Animation } from "./drawing.js";
+import { canShare, figureInclude, planFigure, type FigureCode, type FigurePart, type FigurePlan, type Span } from "./figure.js";
 
 export const SPRITE_WIDTH = 24;
 export const SPRITE_HEIGHT = 21;
@@ -28,6 +29,8 @@ export interface ConvertSpritesOptions {
   readonly sharedColors?: readonly [number, number];
   /** Split each sprite into a hires outline sprite and a multicolor fill sprite (multicolor mode only). */
   readonly overlay?: boolean;
+  /** The drawing has single pixels on purpose, so a pair of two colours is not worth a warning. */
+  readonly singlePixels?: boolean;
   /** One colour of its own for each sprite of the frame, the same in all frames, as an animation needs it. */
   readonly sameColors?: boolean;
 }
@@ -44,9 +47,11 @@ export interface ConvertSpritesResult {
   readonly outlineColor?: number;
   readonly clashes: readonly ClashEntry[];
   readonly warnings: readonly string[];
+  /** For more than one sprite in a frame: how those at `places` of the frame are shown. */
+  readonly figure?: { readonly plan: FigurePlan; readonly places: readonly number[] };
 }
 
-interface Grid {
+export interface Grid {
   /** Colours, `width` per row; width is 24 (hires) or 12 (multicolor pixels). */
   pixels: Int8Array;
   readonly multicolor: boolean;
@@ -56,7 +61,7 @@ interface Grid {
   readonly y: number;
 }
 
-function gridWidth(multicolor: boolean): number {
+export function gridWidth(multicolor: boolean): number {
   return multicolor ? SPRITE_WIDTH / 2 : SPRITE_WIDTH;
 }
 
@@ -97,110 +102,40 @@ export function decodeSprite(sprite: SpriteData, shared: readonly [number, numbe
   return out;
 }
 
-export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesResult {
-  const { image, mode } = options;
-  const cellWidth = options.cellWidth ?? SPRITE_WIDTH;
-  const cellHeight = options.cellHeight ?? SPRITE_HEIGHT;
-  const multicolor = mode === "multicolor";
-  if (options.overlay && !multicolor) {
-    throw new ToolValidationError("overlay needs mode multicolor: it splits each sprite into a hires outline and a multicolor fill.", { path: "$.overlay" });
-  }
-  if (multicolor && cellWidth % 2 !== 0) {
-    throw new ToolValidationError("cellWidth must be even in multicolor mode (24 is the usual value): a multicolor sprite is drawn 24 pixels wide, two source pixels per multicolor pixel.", { path: "$.cellWidth" });
-  }
-  const columns = Math.floor(image.width / cellWidth);
-  const rows = Math.floor(image.height / cellHeight);
-  if (columns < 1 || rows < 1) {
-    throw new ToolValidationError(`The image is ${image.width} x ${image.height} pixels, smaller than one ${cellWidth} x ${cellHeight} cell.`, { path: "$.inputPath" });
-  }
-  const subColumns = Math.ceil(cellWidth / SPRITE_WIDTH);
-  const subRows = Math.ceil(cellHeight / SPRITE_HEIGHT);
-  const warnings: string[] = [];
-  if (image.width % cellWidth !== 0 || image.height % cellHeight !== 0) {
-    warnings.push(`The image is ${image.width} x ${image.height} pixels; the part right of column ${columns * cellWidth} or below row ${rows * cellHeight} is ignored.`);
-  }
-  const frames = columns * rows;
-  const spritesPerFrame = subColumns * subRows * (options.overlay ? 2 : 1);
-  if (frames * spritesPerFrame > MAX_SPRITES) {
-    throw new ToolValidationError(`The sheet gives ${frames * spritesPerFrame} sprites; the limit is ${MAX_SPRITES}. Use a smaller sheet or cell; for a picture from an image generator pass fit "auto".`, { path: "$.inputPath" });
-  }
+/** An outline in single pixels, and what is left in double-width pixels, which go on under the outline so that no gap shows. */
+export function overlayPair(source: (x: number, y: number) => number, outlineColor: number): { outline: Int8Array; fill: Int8Array } {
+  const half = gridWidth(true);
+  const inside = (x: number, y: number): number => { const color = source(x, y); return color === outlineColor ? TRANSPARENT : color; };
+  return {
+    outline: Int8Array.from({ length: SPRITE_WIDTH * SPRITE_HEIGHT }, (_, p) => (source(p % SPRITE_WIDTH, Math.floor(p / SPRITE_WIDTH)) === outlineColor ? outlineColor : TRANSPARENT)),
+    fill: Int8Array.from({ length: half * SPRITE_HEIGHT }, (_, p) => {
+      const x = 2 * (p % half), y = Math.floor(p / half);
+      return inside(x, y) !== TRANSPARENT ? inside(x, y) : inside(x + 1, y);
+    }),
+  };
+}
 
-  let outlineColor: number | undefined;
-  if (options.overlay) {
-    const used = rankColors(image.pixels);
-    if (used.length === 0) throw new ToolValidationError("The sheet has no opaque pixels.", { path: "$.inputPath" });
-    outlineColor = used.map((entry) => entry.color).sort((a, b) => luminance(a) - luminance(b) || a - b)[0]!;
-  }
+/** The sprites of a frame that are drawn in any frame, and how they are shown; a figure that slides needs its whole grid. */
+function figurePlan(grids: readonly Grid[], perFrame: number, rows: number, height: number): NonNullable<ConvertSpritesResult["figure"]> {
+  const spans = (places: readonly number[]): Span[] => places.map((place) => {
+    const top = grids[place]!.y - grids[0]!.y;
+    return { x: grids[place]!.x - grids[0]!.x, top, bottom: top + SPRITE_HEIGHT - 1 };
+  });
+  const all = Array.from({ length: perFrame }, (_, place) => place);
+  const drawn = all.filter((place) => grids.some((grid, i) => i % perFrame === place && grid.pixels.some((color) => color !== TRANSPARENT)));
+  const places = canShare(spans(drawn)) ? drawn : all;
+  return { places, plan: planFigure(spans(places), { rows, height }) };
+}
 
-  const grids: Grid[] = [];
-  let pairMismatches = 0;
-  let firstMismatch: string | undefined;
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      const frame = row * columns + column;
-      for (let sj = 0; sj < subRows; sj += 1) {
-        for (let si = 0; si < subColumns; si += 1) {
-          const ox = column * cellWidth + si * SPRITE_WIDTH;
-          const oy = row * cellHeight + sj * SPRITE_HEIGHT;
-          const source = (x: number, y: number): number => {
-            const sx = ox + x;
-            const sy = oy + y;
-            return sx >= (column + 1) * cellWidth || sy >= (row + 1) * cellHeight ? TRANSPARENT : getPixel(image, sx, sy);
-          };
-          if (options.overlay) {
-            const outline = new Int8Array(SPRITE_WIDTH * SPRITE_HEIGHT).fill(TRANSPARENT);
-            const fill = new Int8Array(gridWidth(true) * SPRITE_HEIGHT).fill(TRANSPARENT);
-            for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
-              for (let x = 0; x < SPRITE_WIDTH; x += 1) {
-                if (source(x, y) === outlineColor) outline[y * SPRITE_WIDTH + x] = outlineColor;
-              }
-              for (let x = 0; x < gridWidth(true); x += 1) {
-                const a = source(2 * x, y);
-                const b = source(2 * x + 1, y);
-                const fa = a === outlineColor ? TRANSPARENT : a;
-                const fb = b === outlineColor ? TRANSPARENT : b;
-                if (a !== b && a !== outlineColor && b !== outlineColor) {
-                  pairMismatches += 1;
-                  firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
-                }
-                fill[y * gridWidth(true) + x] = fa !== TRANSPARENT ? fa : fb;
-              }
-            }
-            grids.push({ pixels: outline, multicolor: false, frame, layer: "outline", x: ox, y: oy });
-            grids.push({ pixels: fill, multicolor: true, frame, layer: "fill", x: ox, y: oy });
-          } else {
-            const width = gridWidth(multicolor);
-            const pixels = new Int8Array(width * SPRITE_HEIGHT);
-            for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
-              for (let x = 0; x < width; x += 1) {
-                if (!multicolor) {
-                  pixels[y * width + x] = source(x, y);
-                } else {
-                  const a = source(2 * x, y);
-                  const b = source(2 * x + 1, y);
-                  if (a !== b) {
-                    pairMismatches += 1;
-                    firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
-                  }
-                  pixels[y * width + x] = a !== TRANSPARENT ? a : b;
-                }
-              }
-            }
-            grids.push({ pixels, multicolor, frame, layer: "single", x: ox, y: oy });
-          }
-        }
-      }
-    }
-  }
-  if (pairMismatches > 0) {
-    warnings.push(`${pairMismatches} multicolor pixel pair(s) differ (two colours, or one transparent pixel); the opaque pixel is used, the left one if both are opaque (first at ${firstMismatch}).`);
-  }
-
+/**
+ * The colours of the sprites: the two shared ones and one of its own for each, or for each group of grids (`groupOf`).
+ */
+export function colorGrids(grids: readonly Grid[], sharedColors: readonly [number, number] | undefined, groupOf?: (index: number) => number): { set: SpriteSet; clashes: ClashEntry[] } {
   // Shared multicolor colours: given, or the pair for which the fewest pixels change colour. Among equal pairs the
   // colours used by the most sprites win (then more pixels, then the lower index).
-  let shared: readonly [number, number] = options.sharedColors ?? [0, 0];
+  let shared: readonly [number, number] = sharedColors ?? [0, 0];
   const mcGrids = grids.filter((grid) => grid.multicolor);
-  if (!options.sharedColors && mcGrids.length > 0) {
+  if (!sharedColors && mcGrids.length > 0) {
     const sprites = new Array<number>(16).fill(0);
     const pixels = new Array<number>(16).fill(0);
     const found = mcGrids.map((grid) => rankColors(grid.pixels));
@@ -232,11 +167,12 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
 
   const clashes: ClashEntry[] = [];
   const sprites: SpriteData[] = [];
+  const together = new Map<number, number[]>();
+  if (groupOf) grids.forEach((grid, i) => { const list = together.get(groupOf(i)) ?? []; together.set(groupOf(i), list); for (const color of grid.pixels) list.push(color); });
   grids.forEach((grid, index) => {
     const found = rankColors(grid.pixels);
     const sharedHere = grid.multicolor ? shared : ([-1, -1] as const);
-    // The grids of one place in the frame come every spritesPerFrame-th.
-    const ranked = options.sameColors ? rankColors(grids.filter((_, i) => i % spritesPerFrame === index % spritesPerFrame).flatMap((other) => Array.from(other.pixels))) : found;
+    const ranked = groupOf ? rankColors(together.get(groupOf(index))!) : found;
     const own = ranked.find((entry) => !sharedHere.includes(entry.color))?.color ?? 1;
     const allowed = grid.multicolor ? [...new Set([sharedHere[0], sharedHere[1], own])] : [own];
     const checked = found.length === 0
@@ -253,9 +189,110 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
       sourceY: grid.y,
     });
   });
+  return { set: { sprites, shared }, clashes };
+}
+
+export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesResult {
+  const { image, mode } = options;
+  const cellWidth = options.cellWidth ?? SPRITE_WIDTH;
+  const cellHeight = options.cellHeight ?? SPRITE_HEIGHT;
+  const multicolor = mode === "multicolor";
+  if (options.overlay && !multicolor) {
+    throw new ToolValidationError("overlay needs mode multicolor: it splits each sprite into a hires outline and a multicolor fill.", { path: "$.overlay" });
+  }
+  if (multicolor && cellWidth % 2 !== 0) {
+    throw new ToolValidationError("cellWidth must be even in multicolor mode (24 is the usual value): a multicolor sprite is drawn 24 pixels wide, two source pixels per multicolor pixel.", { path: "$.cellWidth" });
+  }
+  const columns = Math.floor(image.width / cellWidth);
+  const rows = Math.floor(image.height / cellHeight);
+  if (columns < 1 || rows < 1) {
+    throw new ToolValidationError(`The image is ${image.width} x ${image.height} pixels, smaller than one ${cellWidth} x ${cellHeight} cell.`, { path: "$.inputPath" });
+  }
+  const subColumns = Math.ceil(cellWidth / SPRITE_WIDTH);
+  const subRows = Math.ceil(cellHeight / SPRITE_HEIGHT);
+  const warnings: string[] = [];
+  if (image.width % cellWidth !== 0 || image.height % cellHeight !== 0) {
+    warnings.push(`The image is ${image.width} x ${image.height} pixels; the part right of column ${columns * cellWidth} or below row ${rows * cellHeight} is ignored.`);
+  }
+  const frames = columns * rows;
+  const spritesPerFrame = subColumns * subRows * (options.overlay ? 2 : 1);
+  // A figure stores equal sprites once, so `figureOf` counts them.
+  if (spritesPerFrame === (options.overlay ? 2 : 1) && frames * spritesPerFrame > MAX_SPRITES) {
+    throw new ToolValidationError(`The sheet gives ${frames * spritesPerFrame} sprites; the limit is ${MAX_SPRITES}. Use a smaller sheet or cell; for a picture from an image generator pass fit "auto".`, { path: "$.inputPath" });
+  }
+
+  let outlineColor: number | undefined;
+  if (options.overlay) {
+    const used = rankColors(image.pixels);
+    if (used.length === 0) throw new ToolValidationError("The sheet has no opaque pixels.", { path: "$.inputPath" });
+    outlineColor = used.map((entry) => entry.color).sort((a, b) => luminance(a) - luminance(b) || a - b)[0]!;
+  }
+
+  const grids: Grid[] = [];
+  let pairMismatches = 0;
+  let firstMismatch: string | undefined;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const frame = row * columns + column;
+      for (let sj = 0; sj < subRows; sj += 1) {
+        for (let si = 0; si < subColumns; si += 1) {
+          const ox = column * cellWidth + si * SPRITE_WIDTH;
+          const oy = row * cellHeight + sj * SPRITE_HEIGHT;
+          const source = (x: number, y: number): number => {
+            const sx = ox + x;
+            const sy = oy + y;
+            return sx >= (column + 1) * cellWidth || sy >= (row + 1) * cellHeight ? TRANSPARENT : getPixel(image, sx, sy);
+          };
+          if (options.overlay) {
+            const { outline, fill } = overlayPair(source, outlineColor!);
+            for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
+              for (let x = 0; x < SPRITE_WIDTH; x += 2) {
+                const a = source(x, y), b = source(x + 1, y);
+                if (a === b || a === outlineColor || b === outlineColor) continue;
+                pairMismatches += 1;
+                firstMismatch ??= `(${ox + x}, ${oy + y})`;
+              }
+            }
+            grids.push({ pixels: outline, multicolor: false, frame, layer: "outline", x: ox, y: oy });
+            grids.push({ pixels: fill, multicolor: true, frame, layer: "fill", x: ox, y: oy });
+          } else {
+            const width = gridWidth(multicolor);
+            const pixels = new Int8Array(width * SPRITE_HEIGHT);
+            for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
+              for (let x = 0; x < width; x += 1) {
+                if (!multicolor) {
+                  pixels[y * width + x] = source(x, y);
+                } else {
+                  const a = source(2 * x, y);
+                  const b = source(2 * x + 1, y);
+                  if (a !== b) {
+                    pairMismatches += 1;
+                    firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
+                  }
+                  pixels[y * width + x] = a !== TRANSPARENT ? a : b;
+                }
+              }
+            }
+            grids.push({ pixels, multicolor, frame, layer: "single", x: ox, y: oy });
+          }
+        }
+      }
+    }
+  }
+  if (pairMismatches > 0 && !options.singlePixels) {
+    warnings.push(`${pairMismatches} multicolor pixel pair(s) differ (two colours, or one transparent pixel); the opaque pixel is used, the left one if both are opaque (first at ${firstMismatch}).`);
+  }
+
+  // A figure whose hardware sprites start again below themselves keeps one colour in each of them.
+  const perRow = subColumns * (options.overlay ? 2 : 1);
+  const figure = spritesPerFrame > 1 ? figurePlan(grids, spritesPerFrame, subRows, cellHeight) : undefined;
+  const slides = figure?.plan.kind === "sliding";
+  const groupOf = !options.sameColors && !slides ? undefined
+    : (index: number): number => (slides ? index % perRow : index % spritesPerFrame) + (options.sameColors ? 0 : Math.floor(index / spritesPerFrame) * spritesPerFrame);
+  const { set, clashes } = colorGrids(grids, options.sharedColors, groupOf);
 
   return {
-    set: { sprites, shared },
+    set, ...(figure ? { figure } : {}),
     columns, rows, frames, spritesPerFrame,
     ...(outlineColor !== undefined ? { outlineColor } : {}),
     clashes, warnings,
@@ -269,21 +306,62 @@ export function spriteSetBin(set: SpriteSet): Uint8Array {
   return out;
 }
 
+/** The code of a figure of several sprites. */
+export function figureOf(name: string, result: ConvertSpritesResult, animations: readonly Animation[] = []): FigureCode {
+  const { set, spritesPerFrame: perFrame, frames } = result;
+  const { plan, places } = result.figure!;
+  const part: FigurePart = {
+    name: "", pictures: frames, animations: frames > 1 ? animations : [],
+    pieces: places.map((place) => {
+      const all = Array.from({ length: frames }, (_, frame) => set.sprites[frame * perFrame + place]!);
+      return { x: all[0]!.sourceX - set.sprites[0]!.sourceX, y: all[0]!.sourceY - set.sprites[0]!.sourceY, multicolor: all[0]!.multicolor, bytes: all.map((sprite) => sprite.bytes), colors: all.map((sprite) => sprite.color) };
+    }),
+  };
+  const code = figureInclude(`${name}_`, [part], plan, set.shared);
+  if (code.blocks > MAX_SPRITES) {
+    throw new ToolValidationError(`The ${frames} pictures of the figure need ${code.blocks} different sprites; the ${MAX_SPRITES} of a 16 KB VIC bank are the limit. Use fewer pictures, a smaller figure, or convert_tiles with the parts that move as sprites.`, { path: "$.anim" });
+  }
+  return code;
+}
+
+/** How a program uses the routines of a figure, for the answer and the head of the include file. */
+export function figureUse(name: string, frames: number, animations: readonly Animation[]): string {
+  const x = frames < 2 ? "" : animations.length ? `ldx #${name}_anim_${animations[0]!.name}, ` : "ldx #picture, ";
+  return `jsr ${name}_init once; once per video frame at raster line 251: ${x}jsr ${name}_animate. Place: ${name}_x (2 bytes), ${name}_y`;
+}
+
 /**
  * Assembler include in the portable subset. The includer sets `*=` to an address that is a multiple of 64 before the
- * include. `<name>_frame_table` holds the sprite pointer value of each sprite relative to its VIC bank.
+ * include. `<name>_frame_table` holds the sprite pointer value of each sprite relative to its VIC bank. A figure of
+ * several sprites has the routines that show it instead of tables of its sprites.
  */
 export function spriteSetInclude(name: string, result: ConvertSpritesResult, animations: readonly Animation[] = []): string {
   const { set } = result;
+  const constants = [
+    `${name}_frames = ${result.frames}`,
+    `${name}_mc1 = ${set.shared[0]}`,
+    `${name}_mc2 = ${set.shared[1]}`,
+  ];
+  if (result.figure) {
+    const figure = figureOf(name, result, animations);
+    const { plan } = result.figure;
+    return [
+      `; ${name}: a figure of ${result.spritesPerFrame} sprites, ${result.frames} picture(s), from convert_sprites`,
+      `; Set *= to a multiple of 64 in the VIC bank before including this file; it begins with ${figure.blocks} x 64 bytes of sprites.`,
+      `; ${figureUse(name, result.frames, animations)}.`,
+      `; The place is that of the upper left corner: X 24, Y 50 is the corner of the picture; X can be below 0, which hides what is left of it.`,
+      `; ${name}_animate takes at most ${figure.cycles} cycles, and what the VIC takes. It changes A, X and Y.`,
+      ...(plan.events.length ? [`; ${name}_init turns on a raster interrupt and turns the timer interrupt of the KERNAL (keyboard, TI) off; ${plan.events.length} interrupt(s) a frame, each at most ${figure.interruptCycles} cycles.`] : []),
+      ...constants, ...figure.data, ...figure.code, "",
+    ].join("\n");
+  }
   const lines: string[] = [
     `; ${name}: ${set.sprites.length} sprite(s) from convert_sprites`,
     "; Set *= to a multiple of 64 before including this file; each sprite is 64 bytes.",
     "; The same data is in the .bin file next to it.",
     `${name}_sprites = ${set.sprites.length}`,
-    `${name}_frames = ${result.frames}`,
     `${name}_per_frame = ${result.spritesPerFrame}`,
-    `${name}_mc1 = ${set.shared[0]}`,
-    `${name}_mc2 = ${set.shared[1]}`,
+    ...constants,
     `${name}_data:`,
   ];
   set.sprites.forEach((sprite, index) => {
@@ -299,8 +377,7 @@ export function spriteSetInclude(name: string, result: ConvertSpritesResult, ani
   lines.push(...byteLines(set.sprites.map((sprite) => sprite.color), 16));
   lines.push(`${name}_multicolor:`);
   lines.push(...byteLines(set.sprites.map((sprite) => (sprite.multicolor ? 1 : 0)), 16));
-  // A frame of several sprites is named by its first one; the others follow it.
-  if (animations.length) lines.push(...sequenceInclude(`${name}_`, animations, (frame) => `(${name}_sprite${frame * result.spritesPerFrame} & $3fff) / 64`));
+  if (animations.length) lines.push(...sequenceInclude(`${name}_`, animations, (frame) => `(${name}_sprite${frame} & $3fff) / 64`));
   return `${lines.join("\n")}\n`;
 }
 

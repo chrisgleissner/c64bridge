@@ -44,3 +44,9 @@ test("tiles take poses side by side as well", async () => {
   const { inc } = await call({ op: "convert_tiles", svg: "<svg viewBox='0 0 16 8'><rect x='0' y='2' width='8' height='2' fill='#6'/><rect x='8' y='4' width='8' height='2' fill='#6'/></svg>", anim: "flow: 1-2 @8fps" });
   assert.match(inc, /x_flow_anim_flow = 0/);
 });
+
+test("poses that touch at the edges of their cells stay poses and do not become one figure", async () => {
+  const touching = sheet("<rect x='0' y='5' width='72' height='6' fill='#5'/>", box(4), box(30));
+  assert.doesNotMatch((await call({ op: "convert_sprites", svg: touching, anim: "1-3 @8fps" })).text, /"figure"/);
+  assert.match((await call({ op: "convert_sprites", svg: touching })).text, /"figure":"72 x 21 pixels/); // without anim: one figure of three sprites
+});

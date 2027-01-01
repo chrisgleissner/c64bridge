@@ -130,9 +130,9 @@ const limits = [
   [["TOOL-727"], "REST: 16 MiB body, 120 s total deadline, 1 MiB probe body", [[REST_MAX_RESPONSE_BYTES, 16 * MiB], [REST_TOTAL_DEADLINE_MS, 120000], [srcHas("device.ts", /maxContentLength: 1024 \* 1024/), true]]],  // A:TOOL-727
   [["TOOL-728"], "video packets: width and lines up to 512, 4096 retained packets", [[VIDEO_MAX_WIDTH, 512], [VIDEO_MAX_HEIGHT, 512], [srcNumber("videoListener.ts", "MAX_RETAINED_PACKETS"), 4096]]],  // A:TOOL-728
   [["TOOL-729"], "VICE monitor frame body up to 4 MiB", [[VICE_MAX_FRAME_BODY_BYTES, 4 * MiB]]],  // A:TOOL-729
-  [["TOOL-691", "TOOL-690"], "converters: 256 sprites, 256 glyphs, cell 96x84, name 32 characters", [  // A:TOOL-691 A:TOOL-690
-    [MAX_SPRITES, 256], [MAX_GLYPHS, 256], [srcHas("tools/graphicsConvert.ts", /cellLimit\(args\.cellWidth, "cellWidth", 96\)/), true],
-    [srcHas("tools/graphicsConvert.ts", /cellLimit\(args\.cellHeight, "cellHeight", 84\)/), true], [srcHas("assets/output.ts", /\^\[A-Za-z\]\[A-Za-z0-9_\]\{0,31\}\$/), true],
+  [["TOOL-691", "TOOL-690"], "converters: 256 sprites, 256 glyphs, cell 192x210, name 32 characters", [  // A:TOOL-691 A:TOOL-690
+    [MAX_SPRITES, 256], [MAX_GLYPHS, 256], [srcHas("tools/graphicsConvert.ts", /MAX_FIGURE = \{ width: 8 \* SPRITE_WIDTH, height: 10 \* SPRITE_HEIGHT \}/), true], [srcHas("tools/graphicsConvert.ts", /cellLimit\(args\.cellWidth, "cellWidth", MAX_FIGURE\.width\)/), true],
+    [srcHas("tools/graphicsConvert.ts", /cellLimit\(args\.cellHeight, "cellHeight", MAX_FIGURE\.height\)/), true], [srcHas("assets/output.ts", /\^\[A-Za-z\]\[A-Za-z0-9_\]\{0,31\}\$/), true],
   ]],
   [["TOOL-682"], "convert_tiles: 256 characters, tile size up to 64", [[MAX_CHARS, 256], [srcHas("tools/graphicsConvert.ts", /cellLimit\(args\.tileWidth, "tileWidth", 64\)/), true]]],  // A:TOOL-682
   [["TOOL-693"], "capture_sequence: 1 to 2000 frames", [[SEQUENCE_MAX_FRAMES, 2000]]],  // A:TOOL-693

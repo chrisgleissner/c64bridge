@@ -11,7 +11,8 @@ import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
-import { MAX_SPRITES, SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { MAX_SPRITES, SPRITE_HEIGHT, SPRITE_STRIDE, SPRITE_WIDTH, convertSprites, figureOf, figureUse, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { planFigure, type FigurePlan } from "../assets/figure.js";
 import { loadTileSheet } from "../assets/generatedTiles.js";
 import { SPRITE_FITS, loadGenerated, readPictures, wantsGenerated } from "../assets/generatedImage.js";
 import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
@@ -84,6 +85,47 @@ async function readSource(args: { inputPath?: string; svg?: string; pixels?: str
   const preview = args.preview ?? (written || out === undefined);
   if (!preview && !out) throw new ToolValidationError("preview false needs outputDir; there would be nothing to do.", { path: "$.preview" });
   return { drawing: drawing!, out, written, preview };
+}
+
+/** The largest figure: 8 sprites side by side, and as many rows as the screen has lines for. */
+const MAX_FIGURE = { width: 8 * SPRITE_WIDTH, height: 10 * SPRITE_HEIGHT };
+type CellSize = { cellWidth?: number; cellHeight?: number };
+const wholeSprites = (size: number, sprite: number): number => Math.ceil(size / sprite) * sprite;
+
+/** Pixel rows that are clearly longer or more than those of one sprite: the size of the figure. A few more are a miscount, which the parser names. */
+function drawnFigure(pixels: string, mirror: string | undefined, scaleX: number): CellSize {
+  let wide = 0, high = 0;
+  for (const { width, data } of parsePixels(pixels, { height: MAX_FIGURE.height })) {
+    data.forEach((color, p) => {
+      if (color === TRANSPARENT) return;
+      wide = Math.max(wide, (p % width) + 1);
+      high = Math.max(high, Math.floor(p / width) + 1);
+    });
+  }
+  if (mirror) wide *= 2;
+  if (wide <= 1.25 * SPRITE_WIDTH && high <= 1.25 * SPRITE_HEIGHT) return {};
+  const over = (size: number, sprite: number): number => (size % sprite <= 2 && size > sprite ? size - (size % sprite) : size);
+  return { cellWidth: wholeSprites(over(wide, SPRITE_WIDTH / scaleX) * scaleX, SPRITE_WIDTH), cellHeight: wholeSprites(high, SPRITE_HEIGHT) };
+}
+
+/** An svg of several sprites is one figure when it moves, or when its shapes go on over the edges of the sprites; else it is a sheet. */
+async function svgFigure(svg: string, poses: boolean): Promise<CellSize> {
+  const { isAnimatedSvg, svgSize } = await import("../assets/svgAnimation.js");
+  const { width = 0, height = 0 } = svgSize(svg) ?? {};
+  if (width % SPRITE_WIDTH || height % SPRITE_HEIGHT || width * height <= SPRITE_WIDTH * SPRITE_HEIGHT || width > MAX_FIGURE.width || height > MAX_FIGURE.height) return {};
+  const figure = { cellWidth: width, cellHeight: height };
+  if (isAnimatedSvg(svg)) return figure;
+  // With an `anim` a still svg holds poses side by side, which may touch.
+  if (poses) return {};
+  const { pixels } = await svgSheet(svg);
+  let joined = 0;
+  pixels.forEach((color, p) => {
+    if (color === TRANSPARENT) return;
+    const x = p % width, y = Math.floor(p / width);
+    if (x && x % SPRITE_WIDTH === 0 && pixels[p - 1] !== TRANSPARENT) joined += 1;
+    if (y && y % SPRITE_HEIGHT === 0 && pixels[p - width] !== TRANSPARENT) joined += 1;
+  });
+  return joined >= 4 ? figure : {};
 }
 
 /** A picture that would give more sprites than there are is not a sheet of cells; it is read as the picture of an image generator. */
@@ -171,10 +213,10 @@ function cellsAsPixels(image: IndexedImage, width: number, height: number): stri
 }
 
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
-async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean }> {
+async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number; outlined?: boolean }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean }> {
   const none = { warnings: [] };
   if (moving && drawing.svg !== undefined) {
-    const { isAnimatedSvg, svgAnimation } = await import("../assets/svgAnimation.js");
+    const { isAnimatedSvg, svgAnimation, svgPictures, svgSize } = await import("../assets/svgAnimation.js");
     const moves = isAnimatedSvg(drawing.svg);
     if (!moves && moving.anim !== undefined) {
       // Poses side by side: the cells are numbered from 1 and played like the pictures of pixels.
@@ -191,6 +233,12 @@ async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, movi
     if (moving.anim !== undefined || moves) {
       const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX });
       return { ...image, colors: { warnings }, moves: true };
+    }
+    // One figure, and not a sheet: thin lines and double-width pixels are weighed as in an animation.
+    const size = svgSize(drawing.svg);
+    if (size?.width === moving.width && size.height === moving.height && (moving.outlined || moving.width > SPRITE_WIDTH || moving.height > SPRITE_HEIGHT)) {
+      const { pictures, warnings } = await svgPictures([drawing.svg], { ...moving, scaleX });
+      return { width: moving.width, height: moving.height, pixels: pictures[0]!, colors: { warnings } };
     }
   } else if (moving?.anim !== undefined && drawing.pixels === undefined) {
     throw new ToolValidationError("anim goes with an animated svg or with pixels.", { path: "$.anim" });
@@ -309,6 +357,7 @@ const convertTilesArgs = objectSchema({
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
     background: optionalSchema(paperSchema(false)),
     sharedColors: optionalSchema(arraySchema(color, {})),
+    parts: optionalSchema(stringSchema({ description: 'Areas of a picture file that become sprites on a body of characters: "body 0,0 96x120; arm 96,0 24x42 x4 at 60,30 @8fps" (place and size in the picture, pictures side by side, place on the body, rate).' })),
     editor,
     fit: optionalSchema(stringSchema({ enum: ["auto"], description: "For a picture from an image generator: finds the tiles of a sheet." })),
     frames: optionalSchema(numberSchema({ integer: true, description: "Tiles expected." })),
@@ -325,6 +374,46 @@ const importArgs = objectSchema({
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
 });
+
+interface CompositeArgs { anim?: string; mode?: string; mirror?: string; background?: string; sharedColors?: readonly number[]; parts?: string; overwrite?: boolean }
+
+/** A figure of characters with sprites on it, when the drawing says so. */
+async function compositeAnswer(args: CompositeArgs, src: Source): Promise<ToolRunResult | undefined> {
+  const { svg, pixels, image } = src.drawing;
+  if (args.parts !== undefined && image === undefined) throw new ToolValidationError('parts goes with a picture file. In svg put each moving part into <g class="sprite" id="name">, in pixels head it "name at x,y:".', { path: "$.parts" });
+  if (!(args.parts !== undefined || (svg !== undefined && /\bsprite\b/.test(svg)) || pixels !== undefined)) return undefined;
+  const { composite, compositeInclude, compositeMoments, compositePicture, compositeUse, hasPlacedCells, hasSpriteGroups } = await import("../assets/composite.js");
+  if (args.parts === undefined && !(svg !== undefined ? hasSpriteGroups(svg) : hasPlacedCells(pixels!))) return undefined;
+  const loaded = image === undefined ? undefined : await loadIndexedImage(image);
+  const figure = await composite({
+    svg, pixels, image: loaded, parts: args.parts, anim: args.anim, mode: args.mode as "hires" | "multicolor" | undefined, mirror: args.mirror,
+    background: args.background === undefined ? undefined : Number(args.background), sharedColors: args.sharedColors as readonly [number, number] | undefined,
+  });
+  const name = src.out?.name ?? "tiles";
+  const built = compositeInclude(name, figure);
+  const { set } = figure.body;
+  const moments = compositeMoments(figure, 4).map((pictureOf) => compositePicture(figure, pictureOf));
+  const files = src.out && writeOutputFiles(src.out.dir, [
+    { name: `${name}.inc`, data: built.text }, { name: `${name}.png`, data: indexedToPng(moments[0]!) },
+  ], { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
+  const sprites = figure.plan.slots.length;
+  const warnings = [...(loaded?.colors.warnings ?? []), ...figure.warnings];
+  const data = {
+    body: `${set.mapColumns} x ${set.mapRows} characters, ${figure.body.charsUsed} different`, background: set.background, ...(set.shared ? { charColors: set.shared } : {}),
+    sprites: `${sprites}, ${figure.plan.busiest} on the busiest line; uses ${figure.plan.used} of the 8 hardware sprites${figure.plan.events.length ? ` and ${figure.plan.events.length} raster interrupt(s) a frame` : ""}`,
+    parts: Object.fromEntries([...figure.parts].reverse().map((part) => [part.name, `${part.pieces.length} sprite(s)${part.pictures > 1 ? `, ${part.pictures} pictures` : ""}`])),
+    ...(figure.parts.some((part) => part.pieces.some((piece) => piece.multicolor)) ? { sharedColors: figure.shared } : {}),
+    bytes: built.bytes, cycles: built.sprites.cycles, drawCycles: built.draw, ...(src.out ? { use: compositeUse(name) } : {}),
+    ...(files ? { files } : {}), ...(warnings.length ? { warnings } : {}), clashes: figure.clashes,
+  };
+  // Cells of the body that lost a colour are counted; their places say little in a drawing of shapes.
+  const lost = figure.clashes.reduce((sum, clash) => sum + clash.replacedPixels, 0);
+  return converted({ ...src, written: true }, data, { success: true, sprites }, { clashes: lost ? `${lost} pixels changed colour in ${figure.clashes.length} characters or sprites` : undefined }, files,
+    () => previewCells(moments.map((moment) => moment.pixels), moments[0]!.width, moments[0]!.height, { paper: set.background, columns: Math.max(1, Math.floor(400 / (moments[0]!.width + 1))) }));
+}
+
+const figureText = (plan: FigurePlan, width: number, height: number): string =>
+  `${width} x ${height} pixels, ${plan.slots.length} sprites, ${plan.busiest} on the busiest line; uses ${plan.used} of the 8 hardware sprites${plan.events.length ? ` and ${plan.events.length} raster interrupt(s) a frame` : ""}`;
 
 function spriteFiles(name: string, result: ConvertSpritesResult, editor?: string, animations: readonly Animation[] = [], tables = ""): OutputFile[] {
   return [
@@ -374,20 +463,33 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       let args = convertSpritesArgs.parse(rawArgs);
       colorIndex(args.sharedColors);
-      cellLimit(args.cellWidth, "cellWidth", 96);
-      cellLimit(args.cellHeight, "cellHeight", 84);
+      cellLimit(args.cellWidth, "cellWidth", MAX_FIGURE.width);
+      cellLimit(args.cellHeight, "cellHeight", MAX_FIGURE.height);
       if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
       const generated = wantsGenerated(args) || await isLargePicture(args) ? await loadGenerated(args) : undefined;
       if (generated) args = { ...args, ...generated.args };
       const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true } : await readSource(args, "sprites");
-      let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
-      let scaleX = mode === "multicolor" ? 2 : 1;
+      let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.overlay === true && args.mode === undefined) || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
+      // The outline needs single pixels, so the whole drawing has them.
+      let scaleX = mode === "multicolor" && !args.overlay ? 2 : 1;
+      if (args.cellWidth === undefined && args.cellHeight === undefined) {
+        if (src.drawing.svg !== undefined) args = { ...args, ...await svgFigure(src.drawing.svg, args.anim !== undefined) };
+        else if (src.drawing.pixels !== undefined) {
+          let size = drawnFigure(src.drawing.pixels, args.mirror, scaleX);
+          if (size.cellWidth !== undefined && args.mode === undefined && scaleX === 1 && !args.overlay && new Set(src.drawing.pixels.match(/^(?:\s*\d+\s*:)?[0-9a-f. ]+$/gim)?.join("").replace(/\d+\s*:|[.\s]/g, "")).size > 1) {
+            mode = "multicolor";
+            scaleX = 2;
+            size = drawnFigure(src.drawing.pixels, args.mirror, scaleX);
+          }
+          args = { ...args, ...size };
+        }
+      }
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
-      const load = () => loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight }, true);
+      const load = () => loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight, outlined: args.overlay }, true);
       let image: Awaited<ReturnType<typeof loadSheet>> = generated?.image ?? await load();
       // A drawing or picture with several colours would lose all but one of them in a hires sprite.
-      if (args.mode === undefined && !generated && src.drawing.pixels === undefined && new Set(image.pixels).size - (image.pixels.includes(TRANSPARENT) ? 1 : 0) > 1) {
+      if (args.mode === undefined && !args.overlay && !generated && src.drawing.pixels === undefined && new Set(image.pixels).size - (image.pixels.includes(TRANSPARENT) ? 1 : 0) > 1) {
         mode = "multicolor";
         scaleX = 2;
         image = await load();
@@ -397,19 +499,25 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
-        overlay: args.overlay, sameColors: image.moves || (generated !== undefined && args.anim !== undefined),
+        overlay: args.overlay, singlePixels: args.overlay === true && src.drawing.svg !== undefined, sameColors: image.moves || (generated !== undefined && args.anim !== undefined),
       });
+      const figure = result.figure && figureOf(src.out?.name ?? "sprites", result, image.animations);
+      const plan = result.figure?.plan;
       const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor, image.animations, generated?.include(src.out.name)), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
+        ...(figure && plan ? {
+          figure: figureText(plan, cellWidth, cellHeight), bytes: figure.blocks * SPRITE_STRIDE, cycles: figure.cycles, ...(plan.events.length ? { interruptCycles: figure.interruptCycles } : {}),
+          ...(src.out ? { use: figureUse(src.out.name, result.frames, image.animations ?? []) } : {}),
+        } : {}),
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
         ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings), ...generated?.report,
       };
       const shown = src.written
-        ? { clashes: lostColors(image, result.clashes, { label: "frame", width: SPRITE_WIDTH * (cellWidth > SPRITE_WIDTH ? Math.ceil(cellWidth / SPRITE_WIDTH) : 1), height: cellHeight, scaleX }), spritesPerFrame: result.spritesPerFrame > 1 ? result.spritesPerFrame : undefined, frames: undefined }
+        ? { clashes: lostColors(image, result.clashes, { label: "frame", width: SPRITE_WIDTH * (cellWidth > SPRITE_WIDTH ? Math.ceil(cellWidth / SPRITE_WIDTH) : 1), height: cellHeight, scaleX }), spritesPerFrame: undefined, frames: figure && result.frames > 1 ? result.frames : undefined, sprites: figure ? undefined : result.set.sprites.length }
         : { ...shownClashes(result.clashes), ...generated?.report };
       // One picture per frame, its sprites side by side.
       const parts = spriteCells(result);
@@ -431,7 +539,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       // A computed movement repeats pictures and changes colours by design; only a seam is worth a note.
       const faults = animationFaults(animations, (frame) => pictures[frame]!, frameWidth).filter((fault) => !image.moves || fault.includes("jumps"));
       // The step routine sets the pointer; a colour of its own per frame is the program's to set.
-      for (const { name, frames } of animations) {
+      for (const { name, frames } of figure ? [] : animations) {
         const colorOf = (frame: number): string => result.set.sprites.slice(frame * result.spritesPerFrame, (frame + 1) * result.spritesPerFrame).map((sprite) => sprite.color).join(" and ");
         const step = frames.findIndex((frame) => colorOf(frame) !== colorOf(frames[0]!));
         if (step > 0) faults.push(`anim ${name}: the sprite colour changes from ${colorOf(frames[0]!)} to ${colorOf(frames[step]!)} at step ${step + 1}; draw all frames in the same colours, or set $D027 from ${src.out?.name ?? "sprites"}_color yourself.`);
@@ -446,7 +554,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         : pictures;
       const colors = data.colors as number[];
       return converted(src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
-        { ...shown, ...((src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
+        { ...shown, ...(figure ? { colors: undefined } : (src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         // Many computed pictures wrap earlier, so that their pixels stay doubled.
         () => previewCells(sheet, frameWidth, frameHeight, animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}));
     }),
@@ -547,10 +655,13 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         ? await loadTileSheet({ ...args, mode: args.mode as "hires" | "multicolor" | undefined, colorMode: args.colorMode as "char" | "tile" | undefined, background: args.background === undefined ? undefined : Number(args.background), sharedColors: args.sharedColors as [number, number] | undefined })
         : undefined;
       if (sheet) args = { ...args, tileWidth: sheet.tileWidth, tileHeight: sheet.tileHeight, mode: sheet.mode, background: String(sheet.background), sharedColors: sheet.sharedColors ? [...sheet.sharedColors] : undefined };
+      if (sheet && args.parts !== undefined) throw new ToolValidationError("parts does not go with fit or frames.", { path: "$.parts" });
       const multicolor = args.mode === "multicolor";
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
       const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
+      const withSprites = sheet ? undefined : await compositeAnswer(args, src);
+      if (withSprites) return withSprites;
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
@@ -622,6 +733,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         const result: ConvertSpritesResult = {
           set: asset.set, columns, rows: Math.ceil(frames / columns), frames, spritesPerFrame: paired ? 2 : 1,
           clashes: [], warnings: asset.warnings,
+          ...(paired ? { figure: { places: [0, 1], plan: planFigure([0, 1].map(() => ({ x: 0, top: 0, bottom: SPRITE_HEIGHT - 1 }))) } } : {}),
         };
         const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({ format: asset.format, kind: "sprites", sprites: count, frames, sharedColors: asset.set.shared, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}) }, { success: true, kind: "sprites", sprites: count });

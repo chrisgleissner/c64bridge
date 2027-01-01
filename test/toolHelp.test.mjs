@@ -45,7 +45,7 @@ test("the published schema has the listed parameters whose values the line does 
   assert.ok(!("pixels" in graphics));
   assert.match(graphics.svg.description, /<animate>/);
   assert.ok(!("goldenPath" in graphics) && !("cellWidth" in graphics) && !("maxWidth" in graphics));
-  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset: style, glyphs as pixels "A:\\n\.\.11"; tiles, map: as convert_sprites; Upic\.$/m);
+  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset: style, glyphs as pixels "A:\\n\.\.11"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them\. Upic\.$/m);
   // The complete schema is still there for a client that asks for it.
   assert.ok(publishedInputSchema(tool("c64_memory").inputSchema, { tool: "c64_memory", verbose: true }).properties.op.enum.includes("wait_until"));
 });
@@ -57,7 +57,7 @@ test("the help of an operation has types, limits, defaults, texts, backends and 
   assert.match(help, /^- durationMs: integer 1-600000, default 2000\. /m);
   assert.match(help, /\n\n## load_prg\n/);
   assert.match(toolHelp(tool("c64_debug"), "create_checkpoint"), /^- label: string, at most 64 characters\. /m);
-  assert.match(toolHelp(tool("c64_graphics"), "convert_sprites"), /^- cellWidth: integer\. Pixels of one sprite in the sheet; default 24\.$/m);
+  assert.match(toolHelp(tool("c64_graphics"), "convert_sprites"), /^- cellWidth: integer\. Pixels of one picture in the sheet, up to 192; default: the size of the drawing, or 24\.$/m);
   assert.match(toolHelp(tool("c64_memory"), "wait_until"), /^Example: \{"op":"wait_until"/m);
   // an unknown name returns the help of the tool
   assert.match(toolHelp(tool("c64_memory"), "nope"), /^## read\n[^]*^## find_variable\n/m);
