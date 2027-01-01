@@ -59,6 +59,28 @@ test("[A:SWV-311] music: tempo, key, the notes of each voice and no repeat", () 
   assert.match(text, /voice 1: 80 pitched A2 to A3; voice 2: 40 with noise; voice 3: 20 arpeggios\./);
 });
 
+test("music: a step that is no whole number of frames is found when the shortest distances are rounded down", () => {
+  // 116 BPM: a sixteenth lasts 6.48 frames, so that its notes lie 6 or 7 frames apart.
+  const step = 15 / 116;
+  const notes = [];
+  for (let at = 0; at < 180; at += 1) {
+    if ([0, 2, 3, 4, 6, 7].includes(at % 8)) notes.push([0, at * step, step, [A_MINOR[(at * 5) % 8]]]);
+    if (at % 4 === 2 || at % 16 === 13) notes.push([1, at * step, step, "noise"]);
+  }
+  const music = musicOf(replay(notes, 24), CLOCK);
+  assert.ok(music.grid && Math.abs(music.grid.step - step) < 0.001, JSON.stringify(music.grid));
+});
+
+test("music: the step is found when most notes last two steps and few last one", () => {
+  // 132 BPM: a sixteenth lasts 5.70 frames; seen as "no even grid" in a tune of eighths with a few sixteenths.
+  const step = 15 / 132, notes = [];
+  for (let at = 0; at < 340; at += 1) {
+    if (at % 2 === 0 || at % 16 === 5) notes.push([0, at * step, step, [A_MINOR[(at * 5) % 8]]]);
+  }
+  const music = musicOf(replay(notes, 40), CLOCK);
+  assert.ok(music.grid && Math.abs(music.grid.step - step) < 0.001, JSON.stringify(music.grid));
+});
+
 test("music: a tune that starts again is seen, with its length", () => {
   const music = musicOf(replay(tune(0.12, 240, 96), 29), CLOCK);
   assert.ok(Math.abs(music.repeat - 96 * 0.12) < 0.03, String(music.repeat));

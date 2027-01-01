@@ -28,6 +28,33 @@ ${body}
  jmp $ea81
 `;
 
+/** Clears the volume, starts a note on each voice in the first call, and sets the volume at the end of call `call`. */
+const MUTED_START = (call) => ` lda calls
+ bne on
+ lda #0
+ sta $d418
+ ldx #0
+n1: lda #$20
+ sta $d401,x
+ lda #$f0
+ sta $d406,x
+ lda #$21
+ sta $d404,x
+ txa
+ clc
+ adc #7
+ tax
+ cpx #21
+ bne n1
+on: inc calls
+ lda calls
+ cmp #${call}
+ bne off
+ lda #15
+ sta $d418
+off: jmp $ea81
+calls: !byte 0`;
+
 /** A main loop that waits for line 251, does `body` and starts again. */
 const LOOP = (body, { setup = "", line = 251 } = {}) => `*=$c000
 start: sei
@@ -158,7 +185,7 @@ export const CHECKED = {
     bad: IRQ(" inc $0400", { main: `main: inc $fb\n bne main\n inc $fc\n lda $fc\n and #127\n bne main\n sei\n${DELAY(17)}\n cli\n jmp main` }),
   },
   jitter: {
-    seen: /\$D021 in line 10\d \(\S+ \(\$[0-9A-F]{4}\), \d+ frames\).*: written while the line is drawn, at a cycle that differs by up to \d+ \(\d+ pixels\) from frame to frame/,
+    seen: /\$D021 in line 10\d \(\S+ \(\$[0-9A-F]{4}\), \d+ frames\).*: written while the line is drawn, at a cycle that differs by up to \d+ \(\d+ pixels\) from frame to frame \(a tested routine without this: c64:\/\/gamedev\/techniques#stable-raster\)/,
     good: IRQ(` ldx #6\nd1: dex\n bne d1\n lda #2\n sta $d021\n lda #6\n ldx #100\nd2: dex\n bne d2\n sta $d020`, { line: 250 }),
     // The main program executes instructions of 2 to 7 cycles in loops of another length each time, so the interrupt comes at another cycle in each frame.
     bad: IRQ(` lda #2\n sta $d021\n ldx #100\nd2: dex\n bne d2\n lda #6\n sta $d021`, { line: 100, main: "main: inc $fb\n ldx $fb\nm1: inc $c100,x\n dex\n bne m1\n jmp main" }),
@@ -218,6 +245,12 @@ export const CHECKED = {
     seen: /Voice 1 is started, but the volume in \$D418 stays 0/,
     good: IRQ(PLAYER()) + PLAYER_DATA(),
     bad: IRQ(PLAYER({ volume: 0 })) + PLAYER_DATA(),
+  },
+  // The clean program starts three notes and sets the volume at the end of the same call, as many players do: nothing is lost.
+  muted_start: {
+    seen: /3 notes are started while the volume is 0, since /,
+    good: IRQ(MUTED_START(1)),
+    bad: IRQ(MUTED_START(20)),
   },
   gate_open: {
     seen: /Voice 1 plays \d+ notes, but its gate .* is opened once and never closed.*with sustain 0 the others are silent/,

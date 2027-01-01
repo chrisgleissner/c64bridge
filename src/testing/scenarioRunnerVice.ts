@@ -27,7 +27,7 @@ import type {
   ViceRegisterValue,
   ViceResourceValue,
 } from "../vice/viceClient.js";
-import { diagnoseBrk, diagnoseCrash, jamAt, KERNAL_BRK_HANDLER, type CrashReport } from "./crashDiagnosis.js";
+import { diagnoseBrk, diagnoseCrash, jamAt, KERNAL_BRK_HANDLER, waitsForKey, type CrashReport } from "./crashDiagnosis.js";
 import type { FuzzDriver } from "./fuzz.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import { unsupportedAudioFields } from "../audio/audioAssertion.js";
@@ -144,12 +144,9 @@ export function pictureHash(picture: BorderFrame): string {
   return createHash("sha256").update(size).update(picture.pixels).digest("hex");
 }
 
-/** The KERNAL loop that waits for a key: the BASIC prompt, INPUT, or a program that returned. */
-const isKeyWait = (address: string) => address >= "$E5CD" && address <= "$E5D6";
-
-function whereText({ pc }: CrashReport): string {
+function whereText({ pc }: CrashReport, keyWait: boolean): string {
   const place = pc.symbol ? `${pc.symbol} (${pc.address})` : pc.address;
-  return `the CPU was at ${place}${isKeyWait(pc.address) ? ", where the KERNAL waits for a key, as at the BASIC prompt after a program has returned" : ""}`;
+  return `the CPU was at ${place}${keyWait ? ", where the KERNAL waits for a key, as at the BASIC prompt after a program has returned" : ""}`;
 }
 
 export class ViceScenarioDriver implements FuzzDriver {
@@ -521,9 +518,10 @@ export class ViceScenarioDriver implements FuzzDriver {
   /** The error of a clock that did not come: a JAM, or the timeout with the place where the CPU was. */
   private async clockFailure(error: FrameClockTimeoutError, frame: number): Promise<Error> {
     if (this.options.source.kind === "running") return error;
-    const report = await this.diagnoseCrash().catch(() => undefined);
+    const found = await this.diagnoseStopped().catch(() => undefined);
+    const report = found?.report;
     if (report?.verdict === "jam") return new ProgramCrashError(frame, report);
-    return report ? new FrameClockTimeoutError(frame, error.waitedMs, [error.hint, whereText(report)].filter(Boolean).join("; ")) : error;
+    return report ? new FrameClockTimeoutError(frame, error.waitedMs, [error.hint, whereText(report, found!.keyWait)].filter(Boolean).join("; ")) : error;
   }
 
   /**
@@ -573,6 +571,10 @@ export class ViceScenarioDriver implements FuzzDriver {
 
   /** Verdict for the machine after the frame clock stopped: PC, stack and memory as the CPU sees them. */
   async diagnoseCrash(): Promise<CrashReport | undefined> {
+    return (await this.diagnoseStopped())?.report;
+  }
+
+  private async diagnoseStopped(): Promise<{ report: CrashReport; keyWait: boolean } | undefined> {
     const state = await this.cpuState();
     if (!state) return undefined;
     const report = diagnoseCrash({ samples: [{ pc: state.pc, sp: state.sp }], memory: state.memory, halted: true, ...this.crashContext() });
@@ -584,7 +586,7 @@ export class ViceScenarioDriver implements FuzzDriver {
       const label = report.pc.symbol ? `${report.pc.symbol} (${report.pc.address})` : report.pc.address;
       notes.unshift(`frame clock not reached at PC=${label}; cause unknown.`);
     }
-    return { ...report, notes };
+    return { report: { ...report, notes }, keyWait: waitsForKey(state.memory, state.pc, state.sp) };
   }
 
   private registerMetadataCache: ViceRegisterMetadata[] | undefined;

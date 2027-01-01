@@ -106,15 +106,15 @@ knowledgeTest(["TOOL-671b"], "the server instructions name the active backend, t
 knowledgeTest(["TOOL-130"], "the first lines of the instructions name the first call of the three usual jobs, and only operations that exist", () => {
   const lines = serverInstructions({ getAvailableBackends: () => ["vice"] }).split("\n");
   assert.match(lines[0], /^c64bridge controls a Commodore 64\. One call builds the source, .* no driver for VICE of your own\. First call by job:$/);
-  const jobs = lines.slice(1, 5);
+  assert.match(lines[2], /^- Draw a sprite, tile, font, PETSCII, picture, animation without own bytes or Python: c64_graphics convert_sprites, .*make data and a preview of `pixels` text, `svg` or an image\.$/);
+  const jobs = [lines[1], ...lines.slice(3, 6)];
   assert.match(jobs[0], /^- Check a program that you wrote: c64_program run_and_check \(vice\) with `path` and `script`/);
   assert.match(jobs[1], /^- A program misbehaves: c64_debug diagnose .* trace /);
   assert.match(jobs[2], /^- Own test, or a routine/);
   assert.match(jobs[3], /^- On hardware, .* c64_program upload_run_asm, upload_run_basic\.$/);
-  assert.match(lines[5], /^- Music: .*c64_sidsource .*run_and_check with `frames`/);
-  assert.match(lines[6], /^- A picture: c64_graphics render_bitmap .*hires FLI/);
+  assert.match(lines[6], /^- Music: .*c64_sidsource .*run_and_check with `frames`/);
   const operations = new Map(toolRegistry.list().map((tool) => [tool.name, operationsOf(tool)]));
-  const named = [["c64_graphics", ["render_bitmap"]], ["c64_program", ["run_and_check", "upload_run_asm", "upload_run_basic"]], ["c64_debug", ["diagnose", "trace"]], ["c64_test", ["unit", "run_scenario"]], ["c64_system", ["start_task"]], ["c64_memory", ["wait_until"]]];
+  const named = [["c64_graphics", ["convert_sprites", "convert_tiles", "convert_font", "render_petscii_art", "render_bitmap"]], ["c64_program", ["run_and_check", "upload_run_asm", "upload_run_basic"]], ["c64_debug", ["diagnose", "trace"]], ["c64_test", ["unit", "run_scenario"]], ["c64_system", ["start_task"]], ["c64_memory", ["wait_until"]]];
   for (const [tool, ops] of named) for (const op of ops) assert.ok(operations.get(tool).some((operation) => operation.op === op), `${tool} ${op}`);
   const check = operations.get("c64_program").find(({ op }) => op === "run_and_check");
   for (const name of ["path", "script", "pilot", "cases"]) assert.ok(check.optional.includes(name), name);

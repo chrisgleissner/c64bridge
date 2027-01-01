@@ -32,6 +32,10 @@ const read = (target: Uint8Array): void => {
 };
 
 const NO_IMPORT = "import does not exist here: the code has JavaScript itself and the functions of the help";
+
+/** frame is a number; models also write frame(20) for run(20). */
+const runFrameCalls = (code: string): string => (/\b(?:let|const|var|function)\s+frame\b/.test(code) ? code : code.replace(/(?<![\w$.'"`])frame\((?=\s*[\w(])/g, "run("));
+
 /** The caller's code as the body of an async function. */
 const compile = (code: string) => new vm.Script(`(async () => {\n${code}\n})`, { filename: "code", lineOffset: -1 });
 const problem = (code: string): string | undefined => { try { compile(code); return undefined; } catch (error) { return String(error); } };
@@ -334,7 +338,7 @@ function main(): void {
   const start = (vm.runInContext(PRELUDE, context, { filename: "c64" }) as (ask: unknown, slot: unknown) => (main: unknown) => void)(ask, slot);
   const refuse = (message: string, stack: string) => { send(JSON.stringify({ op: "failed", message, stack, frame: 0 })); exit(0); };
   let script: vm.Script;
-  try { script = compile(code); } catch (error) {
+  try { script = compile(runFrameCalls(code)); } catch (error) {
     refuse(/import (?:statement|call)|import\.meta/.test(String(error)) ? NO_IMPORT : String(error), String((error as Error).stack));
     return;
   }

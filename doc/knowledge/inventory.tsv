@@ -70,6 +70,7 @@ data/gamedev/test-hook.md	knowledge	resource	audited
 data/gamedev/toolchain.md	knowledge	resource	audited	
 data/gamedev/tools.md	knowledge	resource	audited	
 data/gamedev/workflow.md	knowledge	resource	audited	
+data/graphics/drawing.md	knowledge	resource	audited	
 data/graphics/petscii-style-guide.md	knowledge	resource	audited	
 data/graphics/sprite-charset-best-practices.md	knowledge	resource	audited	
 data/graphics/vic-spec.md	knowledge	resource	audited	
@@ -87,6 +88,7 @@ data/printer/printer-spec.md	knowledge	resource	audited
 data/sound/sid-file-structure.md	knowledge	resource	audited	
 data/sound/sid-programming-best-practices.md	knowledge	resource	audited	
 data/sound/sid-spec.md	knowledge	resource	audited	
+data/sound/music-jobs.md	knowledge	resource	audited	moved from .github/skills/sid-music/SKILL.md
 data/sound/sidsource-quick.md	knowledge	resource	audited	package text is canonical in sidsource 0.14.0; one changed link; no c64bridge additions
 data/sound/sidsource.md	knowledge	resource	audited	package text is canonical in sidsource 0.14.0 (defects reported upstream); c64bridge additions audited with SWV IDs
 data/ultimate/bench/README.md	measurement	resource	audited	
@@ -137,12 +139,14 @@ doc/adr/0032-figures-of-several-sprites.md	contributor-doc	no	rules	decision rec
 doc/adr/0033-score-to-program-in-one-call.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0034-pictures-by-name.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0035-lists-of-names-draw-what-they-know.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0036-names-have-their-own-argument.md	contributor-doc	no	rules	decision record; process text
 doc/adr/README.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_SPEC_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
 doc/agent-state-spec.md	other	no	audited	
 doc/audit/secret-handling.md	review-history	no	historical	
 doc/benchmark/README.md	contributor-doc	no	audited	AUTO-GENERATED regions come from doc/benchmark/results.json
+doc/benchmark/development-results.md	contributor-doc	no	audited	figures come from doc/benchmark/development-runs.json
 doc/c64u/c64-rest-api.md	user-doc	packaged	audited	
 doc/c64u/served/README.md	user-doc	packaged	audited	Snapshot provenance and comparison.
 doc/developer.md	contributor-doc	packaged	audited	

@@ -414,7 +414,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_petscii_art",
       ensureDescriptor(graphicsDescriptorIndex, "render_petscii_art").inputSchema,
-      { description: "Create PETSCII art from a prompt, text or bitmap, optionally displaying it." },
+      { description: "PETSCII art: draw or animate with chars or pixels, or from svg or imagePath as the closest 40x25 screen with preview and .prg; or from a prompt, text or bitmap." },
     ),
     handler: groupedGraphicsHandlers.render_petscii_art,
   },
@@ -441,7 +441,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_bitmap",
       ensureDescriptor(graphicsDescriptorIndex, "render_bitmap").inputSchema,
-      { description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer." },
+      { description: "Convert a picture file (imagePath) or your own drawing (svg, pixels) to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. A drawing returns a preview." },
     ),
     handler: groupedGraphicsHandlers.render_bitmap,
   },
@@ -533,6 +533,11 @@ export const graphicsModuleGroup = defineToolModule({
           name: "Import bitmap image",
           description: "Convert a PNG into VIC bitmap memory and display it",
           arguments: { op: "render_bitmap", imagePath: "./artifacts/sample.png", format: "hires" },
+        },
+        {
+          name: "Animate a sprite from SVG",
+          description: "One drawing of the movement; anim sets the number of pictures",
+          arguments: { op: "convert_sprites", anim: "@10fps", svg: '<svg viewBox="0 0 24 21"><circle cx="12" cy="5" r="5" fill="#fff"><animate attributeName="cy" values="5;16;5" dur="1s" repeatCount="indefinite"/></circle></svg>' },
         },
         {
           name: "Read VIC-II state",

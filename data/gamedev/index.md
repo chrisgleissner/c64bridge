@@ -88,7 +88,7 @@ Before you start, read only the first document of the row, the section of the ge
 | `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 39.4 |
 | `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 16.8 |
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.4 |
-| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 22.7 |
+| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 24.1 |
 | `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.8 |
 | `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map; low memory: free zero page, KERNAL vectors and flags | 14.9, 18.4 |
 | `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |

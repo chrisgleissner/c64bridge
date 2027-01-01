@@ -4,16 +4,17 @@
     "op": {
       "type": "string"
     },
-    "format": {
+    "svg": {
       "type": "string",
-      "enum": [
-        "png",
-        "auto",
-        "hires",
-        "multicolor",
-        "fli",
-        "afli"
-      ]
+      "description": "<svg> 24x21, fill #0-#f, <animate>"
+    },
+    "draw": {
+      "type": "string",
+      "description": "Finished: egg, angry bear, brick wall, key #7"
+    },
+    "anim": {
+      "type": "string",
+      "description": "go: walk @8fps; left: go flip"
     }
   },
   "required": [

@@ -102,7 +102,7 @@ test("[A:SWV-064] includeScore returns the preset as a score whose effect goes i
   const build = compileSidSource(parseSidSource(`${song.trimEnd()}\n${effects}`), { target: "game", origin: 0x3000, measure: false });
   assert.deepEqual(build.contract.effects.map((effect) => effect.name), ["shot"]);
   assert.equal((await audition({ sfxPreset: "shot" })).data.sidsource, undefined);
-  for (const file of [".github/skills/sid-music/SKILL.md", "data/gamedev/workflow.md"]) {
+  for (const file of ["data/sound/music-jobs.md", "data/gamedev/workflow.md"]) {
     const text = fs.readFileSync(path.join(root, file), "utf8");
     assert.ok(!text.includes("data/sound/sfx"), `${file} names files that no tool can read`);
     assert.match(text, /audition_sfx[\s\S]*includeScore: true/);

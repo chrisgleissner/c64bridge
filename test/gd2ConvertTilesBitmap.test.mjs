@@ -173,6 +173,7 @@ test("convert_tiles refuses more than 256 distinct characters and existing outpu
   assert.match(failed.result.content[0].text, /more than 256 distinct characters/);
   await writeImage(path.join(dir, "s.png"), 8, 8, () => 0);
   assert.ok(!(await call({ op: "convert_tiles", inputPath: path.join(dir, "s.png"), outputDir: path.join(dir, "o2"), name: "s", colorMode: "tile" })).result.isError);
+  fs.appendFileSync(path.join(dir, "o2", "s.inc"), "; mine\n"); // A file that somebody changed is kept.
   const again = await call({ op: "convert_tiles", inputPath: path.join(dir, "s.png"), outputDir: path.join(dir, "o2"), name: "s", colorMode: "tile" });
   assert.equal(again.result.isError, true);
   assert.match(again.result.content[0].text, /already exist/);
@@ -252,7 +253,7 @@ test("render_bitmap reports the cell that exceeds the colour limit, for hires an
   assert.equal(mc.data.clashes[0].kept.length, 4, "background plus three");
 });
 
-test("render_bitmap output is byte-identical on a repeat run and refuses to overwrite without overwrite: true", async () => {
+test("render_bitmap output is byte-identical on a repeat run and refuses to overwrite a file of somebody else without overwrite: true", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "p.png"), 320, 200, bitmapPixel);
   for (const dither of ["none", "ordered", "diffusion"]) {
@@ -262,6 +263,7 @@ test("render_bitmap output is byte-identical on a repeat run and refuses to over
     assert.ok(!a.result.isError && !b.result.isError);
     assert.deepEqual(fs.readFileSync(path.join(dir, `a-${dither}.koa`)), fs.readFileSync(path.join(dir, `b-${dither}.koa`)), dither);
   }
+  fs.writeFileSync(path.join(dir, "a-none.koa"), "mine");
   const again = await call({ op: "render_bitmap", imagePath: path.join(dir, "p.png"), format: "multicolor", display: false, outputPath: path.join(dir, "a-none.koa") });
   assert.equal(again.result.isError, true);
   assert.match(again.result.content[0].text, /already exist/);

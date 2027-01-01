@@ -1,11 +1,14 @@
 // The viewer program of the FLI modes: LOAD and RUN on a PAL or NTSC C64. On every raster line of the picture it writes
 // $D018 (screen RAM) and $D011 (forces the VIC-II to read it), and one colour: $D027 of the sprite that covers the three
-// left columns (afli) or $D021 (fli). The CPU does nothing else.
+// left columns (afli) or $D021 (fli). The CPU does nothing else. A hires picture whose left columns need more than one
+// colour per line has two sprites there, see fliStripViewer.ts.
 //
 // Timing. The write to $D011 lands on cycle 14, the VIC-II then holds the CPU until cycle 55, so each line has the same
 // free cycles and a late line cannot shift the next one. A double raster interrupt puts the first write on its cycle.
 // Verified against x64sc (test/viewerPrgVice.test.mjs).
 import { keepsSpriteColor, type FliData } from "../vicFli.js";
+import { Code, FIRST_LINE, FLI_STANDARDS, IRQ_LINE, word, type FliStandard } from "./fliCode.js";
+import { bankOperandPatch, placeStripPicture, stripCopies, stripInterrupts, stripRegisters } from "./fliStripViewer.js";
 
 const LOAD_ADDRESS = 0x0801;
 const COLOR_SOURCE = 0x3c00;
@@ -18,18 +21,6 @@ const PRG_END = SPRITE_ADDRESS + 64;
 /** 10 SYS2061 */
 const BASIC_STUB = [0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00];
 
-/**
- * Per video standard: the cycles of a raster line, the cycles that the double interrupt needs before it compares $D012
- * (`settle`), and those from there to the code of the second picture line, with the sprite (`lead`) and without it
- * (`leadWithoutSprite`). The last three were measured with the x64sc monitor.
- */
-export const FLI_STANDARDS = {
-  pal: { cycles: 63, settle: 44, lead: 253, leadWithoutSprite: 258 },
-  ntsc: { cycles: 65, settle: 46, lead: 261, leadWithoutSprite: 266 },
-  ntscold: { cycles: 64, settle: 45, lead: 257, leadWithoutSprite: 262 },
-} as const;
-export type FliStandard = keyof typeof FLI_STANDARDS;
-
 export interface FliViewerPicture {
   readonly borderColor: number;
   readonly bitmapData: Uint8Array;
@@ -37,29 +28,6 @@ export interface FliViewerPicture {
   readonly fli: FliData;
 }
 
-const word = (value: number): [number, number] => [value & 0xff, value >> 8];
-
-/** Machine code at a fixed address. */
-class Code {
-  readonly bytes: number[] = [];
-  constructor(private readonly origin: number) {}
-  get here(): number { return this.origin + this.bytes.length; }
-  add(...bytes: number[]): void { this.bytes.push(...bytes); }
-  lda(value: number): void { this.add(0xa9, value); }
-  sta(address: number): void { this.add(0x8d, ...word(address)); }
-  poke(value: number, address: number): void { this.lda(value); this.sta(address); }
-  /** Instructions of exactly `cycles` cycles that change only flags. */
-  wait(cycles: number): void {
-    if (cycles === 1 || cycles < 0) throw new Error(`cannot wait ${cycles} cycles`);
-    let left = cycles;
-    if (left & 1) { this.add(0x24, 0xea); left -= 3; } // BIT $EA
-    for (; left > 0; left -= 2) this.add(0xea); // NOP
-  }
-  branch(opcode: number, target: number): void { this.add(opcode, (target - this.here - 2) & 0xff); }
-}
-
-const FIRST_LINE = 51;
-const IRQ_LINE = 45;
 /** Cycles that the VIC-II takes from the CPU on a line that reads the screen RAM (15 to 54). */
 const FETCH_CYCLES = 40;
 /** Cycles that one sprite takes from the CPU on each line that shows it, when the CPU is reading. */
@@ -119,19 +87,25 @@ function interrupts(
 }
 
 export function buildFliViewerPrg(picture: FliViewerPicture): Uint8Array {
-  const sprite = picture.fli.sprite;
+  const { sprite, strip } = picture.fli;
   const code = new Code(LOAD_ADDRESS + BASIC_STUB.length);
   code.add(0x78); // SEI
   code.poke(0x7f, 0xdc0d);
   code.sta(0xdd0d);
   code.add(0xad, 0x0d, 0xdc, 0xad, 0x0d, 0xdd);
-  code.poke(0x35, 0x0001); // RAM at $E000, for the interrupt vectors
-  code.poke(0x00, 0xd011);
-  code.add(0xa2, 0x00); // LDX #0
-  const copy = code.here;
-  for (const at of [0, 250, 500, 750]) code.add(0xbd, ...word(COLOR_SOURCE + at), 0x9d, ...word(0xd800 + at));
-  code.add(0xe8, 0xe0, 0xfa); // INX, CPX #250
-  code.branch(0xd0, copy);
+  if (strip) {
+    code.poke(0x00, 0xd011);
+    stripCopies(code);
+    code.poke(0x35, 0x0001);
+  } else {
+    code.poke(0x35, 0x0001); // RAM at $E000, for the interrupt vectors
+    code.poke(0x00, 0xd011);
+    code.add(0xa2, 0x00); // LDX #0
+    const copy = code.here;
+    for (const at of [0, 250, 500, 750]) code.add(0xbd, ...word(COLOR_SOURCE + at), 0x9d, ...word(0xd800 + at));
+    code.add(0xe8, 0xe0, 0xfa); // INX, CPX #250
+    code.branch(0xd0, copy);
+  }
   code.add(0xad, 0x02, 0xdd, 0x09, 0x03, 0x8d, 0x02, 0xdd); // DDR of the bank bits
   code.add(0xad, 0x00, 0xdd, 0x29, 0xfc, 0x09, 0x02, 0x8d, 0x00, 0xdd); // VIC bank 1
   code.poke(picture.borderColor, 0xd020);
@@ -140,6 +114,8 @@ export function buildFliViewerPrg(picture: FliViewerPicture): Uint8Array {
   code.poke(sprite ? 1 : 0, 0xd015);
   for (const register of [0xd010, 0xd017, 0xd01b, 0xd01c, 0xd01d]) code.poke(0, register);
   code.poke(24, 0xd000);
+  const patch = strip ? bankOperandPatch(code) : undefined;
+  if (strip) stripRegisters(code, strip);
   code.poke(0x01, 0xd01a);
   // The highest low byte of the raster line past 255 tells the standard: $37 PAL, $06 NTSC, $05 6567R56A.
   const above = code.here;
@@ -173,9 +149,12 @@ export function buildFliViewerPrg(picture: FliViewerPicture): Uint8Array {
   code.bytes.splice(table, 2, ...word(vectors));
   code.bytes.splice(table + 6, 2, ...word(vectors + 1));
   (["pal", "ntsc", "ntscold"] as const).forEach((name, i) => {
-    const entry = interrupts(code, picture, FLI_STANDARDS[name]);
+    const handlers = strip ? stripInterrupts(code, strip, FLI_STANDARDS[name]) : undefined;
+    if (handlers) patch!(i, handlers.bankOperand);
+    const entry = handlers?.first ?? interrupts(code, picture, FLI_STANDARDS[name]);
     code.bytes.splice(vectors - LOAD_ADDRESS - BASIC_STUB.length + i * 2, 2, ...word(entry));
   });
+  if (strip) return placeStripPicture(picture, strip, [...word(LOAD_ADDRESS), ...BASIC_STUB, ...code.bytes]);
   if (code.here > COLOR_SOURCE) throw new Error("the FLI viewer code does not fit below its data");
 
   const prg = new Uint8Array(2 + PRG_END - LOAD_ADDRESS);

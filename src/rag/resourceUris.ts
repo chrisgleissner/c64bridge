@@ -48,6 +48,7 @@ export const RESOURCE_URIS = {
     recipes: "c64://assembly/recipes",
   },
   sound: {
+    jobs: "c64://sound/jobs",
     examples: SIDSOURCE_EXAMPLES_URI,
     sid: {
       spec: "c64://sound/sid/spec",
@@ -63,6 +64,7 @@ export const RESOURCE_URIS = {
     vic: {
       spec: "c64://graphics/vic/spec",
     },
+    drawing: "c64://graphics/drawing",
     characterSet: "c64://graphics/character-set",
     petscii: {
       styleGuide: "c64://graphics/petscii/style-guide",
@@ -137,6 +139,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.assembly.spec6510,
   RESOURCE_URIS.assembly.recipes,
   RESOURCE_URIS.sound.sid.spec,
+  RESOURCE_URIS.sound.jobs,
   RESOURCE_URIS.sound.sidsource.quick,
   RESOURCE_URIS.sound.sidsource.spec,
   RESOURCE_URIS.sound.examples,
@@ -144,6 +147,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.sound.sid.fileFormat,
   RESOURCE_URIS.sound.sid.bestPractices,
   RESOURCE_URIS.graphics.vic.spec,
+  RESOURCE_URIS.graphics.drawing,
   RESOURCE_URIS.graphics.characterSet,
   RESOURCE_URIS.graphics.petscii.styleGuide,
   RESOURCE_URIS.graphics.spriteCharset.bestPractices,

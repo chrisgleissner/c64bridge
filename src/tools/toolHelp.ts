@@ -4,6 +4,7 @@
  * as the type that the operation expects.
  */
 import { completeSchema } from "./schema.js";
+import { textResult } from "./responses.js";
 import type { JsonSchema, OperationInputMetadata, ToolDescriptor, ToolRunResult } from "./types.js";
 import { LISTING_TEXT } from "./listingText.js";
 import { ToolValidationError, toolErrorResult } from "./errors.js";
@@ -69,7 +70,8 @@ export function toolHelp(tool: ToolDescriptor, names?: string): string {
   const operations = operationsOf(tool);
   const chosen = names?.split(",").map((name) => operations.find(({ op }) => op === name.trim()));
   if (chosen && chosen.every((operation) => operation !== undefined)) {
-    return [`# ${tool.name}`, ...chosen.map((operation) => operationHelp(tool, operation!))].join("\n\n");
+    const start = LISTING_TEXT[tool.name]?.start;
+    return [`# ${tool.name}`, ...(start && chosen.some((operation) => start.ops.includes(operation!.op)) ? [start.text] : []), ...chosen.map((operation) => operationHelp(tool, operation!))].join("\n\n");
   }
   return [
     `# ${tool.name}`,
@@ -88,15 +90,64 @@ function argumentHelp(tool: ToolDescriptor, op: unknown): string {
   return ` All arguments: ${HELP_URI_PREFIX}${tool.name}${known ? `#${String(op)}` : ""}`;
 }
 
+/** One line for each operation; the complete help of a large tool is cut off on its way to the model. */
+const overview = (tool: ToolDescriptor, start: string): string => [
+  `# ${tool.name}`, start, operationsOf(tool).map(({ op, description }) => `- ${op}: ${(description ?? "").split(/(?<=\.)\s/)[0]}`).join("\n"),
+  'The arguments of one: {op:"help", name:"convert_sprites"}',
+].join("\n\n");
+
+/** The help of one operation or of the whole tool, for a client that calls `{op: "help"}` instead of reading the resource. */
+export function helpCall(tool: ToolDescriptor, args: unknown): ToolRunResult | undefined {
+  const operations = operationsOf(tool);
+  const { [OPERATION_DISCRIMINATOR]: given, ...others } = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+  // Also "help convert_sprites" and "help:convert_sprites".
+  const [, op, named] = /^(help)(?:\W+(\w+))?$/.exec(String(given)) ?? [];
+  const rest = { named, ...others };
+  if (op !== "help" || operations.length === 0 || operations.some((operation) => operation.op === "help")) return undefined;
+  const topic = Object.values(rest).find((value) => typeof value === "string" && operations.some((operation) => operation.op === value));
+  const start = LISTING_TEXT[tool.name]?.start;
+  return textResult(topic || !start ? toolHelp(tool, topic as string | undefined) : overview(tool, start.text));
+}
+
+/** Names that the operations of one tool use for the same thing. A name that the operation lacks is read as its counterpart. */
+const COUNTERPARTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  c64_graphics: { inputPath: "imagePath", imagePath: "inputPath", mode: "format", format: "mode" },
+};
+
+/** What true and false mean for an argument that takes a text. */
+const YES_OR_NO: Readonly<Record<string, Readonly<Record<string, string>>>> = { dither: { true: "diffusion", false: "none" }, anim: { true: "@8fps" } };
+
+export function readCounterparts(tool: ToolDescriptor, args: unknown): unknown {
+  const names = COUNTERPARTS[tool.name];
+  if (!names || typeof args !== "object" || args === null || Array.isArray(args)) return args;
+  const properties = operationsOf(tool).find((operation) => operation.op === (args as Record<string, unknown>)[OPERATION_DISCRIMINATOR])?.inputSchema.properties;
+  if (!properties) return args;
+  return Object.fromEntries(Object.entries(args).map(([name, given]) => {
+    const value = (name === "mode" || name === "format") && given === "multicolour" ? "multicolor" : YES_OR_NO[name]?.[String(given)] ?? given;
+    const other = names[name];
+    if (other === undefined || name in properties || !(other in properties) || other in args) return [name, value];
+    const allowed = properties[other]!.enum;
+    return [allowed === undefined || allowed.includes(value as never) ? other : name, value];
+  }));
+}
+
 /** Runs a call and adds the address of the help to an error about its arguments. */
-export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
+export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: () => Promise<ToolRunResult>, args?: unknown): Promise<ToolRunResult> {
+  // A call without arguments, or with "help" as one, asks what the operation needs.
+  const values = Object.entries((args ?? {}) as Record<string, unknown>).filter(([name]) => name !== OPERATION_DISCRIMINATOR).map(([, value]) => value);
+  const asked = operationsOf(tool).some((operation) => operation.op === op) && values.every((value) => value === "" || value === "help");
   let result: ToolRunResult;
   try { result = await call(); }
   catch (error) {
-    if (!(error instanceof ToolValidationError) || !ARGUMENT_ERROR.test(error.message)) throw error;
+    // An error about a known op itself says that it does not run here; its arguments do not matter then.
+    const refused = error instanceof ToolValidationError && error.path === "$.op";
+    if (!(error instanceof ToolValidationError) || !((asked && !refused) || ARGUMENT_ERROR.test(error.message))) throw error;
     result = toolErrorResult(error);
   }
   const [first, ...rest] = result.content;
+  // Help answers a wrong call only; a fault of the device or a refusal by the backend stays as it is.
+  const fault = (result.metadata?.error ?? {}) as { kind?: string; path?: string };
+  if (asked && result.isError && fault.kind === "validation" && fault.path !== "$.op" && first?.type === "text") return { ...result, content: [{ ...first, text: `${first.text}\n\n${toolHelp(tool, String(op))}` }, ...rest] };
   if (!result.isError || first?.type !== "text" || !ARGUMENT_ERROR.test(first.text)) return result;
   return { ...result, content: [{ ...first, text: `${first.text}${argumentHelp(tool, op)}` }, ...rest] };
 }

@@ -76,7 +76,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         ...(args.contactSheet ? ["contact_sheet.png"] : []), ...(args.gif ? ["sequence.gif"] : []),
       ];
       const stream = streamOptionsOf(args);
-      const { dir } = checkOutputTargets(args.outputDir, names, { overwrite: args.overwrite });
+      const { dir } = checkOutputTargets(args.outputDir, names, { overwrite: args.overwrite, keep: true });
 
       const thumbs: RgbaImage[] = [];
       const gifFrames: Buffer[] = [];
@@ -147,7 +147,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       }
       if (args.gif) extra.push({ name: "sequence.gif", data: assembleGif(width, height, gifFrames) });
       if (ctx.signal?.aborted) return cancelledResult("capture_sequence was cancelled; no file was written.");
-      writeOutputFiles(args.outputDir, [...files, ...extra], { overwrite: args.overwrite });
+      writeOutputFiles(args.outputDir, [...files, ...extra], { overwrite: args.overwrite, keep: true });
       // A replaced sequence must not keep frames of a longer earlier one; only files named like frames are removed.
       const stale: string[] = [];
       if (args.overwrite) {
@@ -177,7 +177,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
     handler: (rawArgs, ctx) => guard(async () => {
       const args = compareFramesArgs.parse(rawArgs);
       if (args.capture === true === (args.framePath !== undefined)) {
-        throw new ToolValidationError("Give exactly one of framePath and capture: true.", { path: "$.framePath" });
+        throw new ToolValidationError("Give exactly one of framePath and keep: true.", { path: "$.framePath" });
       }
       const golden = await loadRgbaImage(args.goldenPath, "goldenPath");
       let frame: RgbaImage;

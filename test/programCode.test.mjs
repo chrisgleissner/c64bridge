@@ -120,6 +120,14 @@ test("the code sees the memory of each frame, by label, address and as words, an
   assert.equal(log[3], "46: 7 2055 [0,7,8]");
 });
 
+test("frame(count) runs frames while frame remains the current frame number", async () => {
+  const { log, text, result } = await run("log(frame); frame(20); return [frame, frame + 1, frame % 2, frame === 20];");
+  assert.match(text, /^Ran 20 frames \(PAL\) in \d+\.\d s\./);
+  assert.deepEqual(log, ["0: 0"]);
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /Result: \[20,21,0,true\]/);
+});
+
 test("an address calls its function between the frames, with the registers and the beam, and can end the run", async () => {
   const { log, text } = await run(`
     const seen = [];

@@ -50,10 +50,12 @@ test("KNOWLEDGE-2 a focused chunk outranks a long table that repeats the query w
 test("the shortened numbers of the stored index rank the shipped documents as the full numbers do", async () => {
   const shipped = JSON.parse(fs.readFileSync(new URL("../data/embeddings_mixed.json", import.meta.url), "utf8"));
   const full = new LocalMiniHashEmbedding(shipped.dim);
-  assert.ok(shipped.records.every(({ vector }) => vector.every((value) => String(value).length <= 7 && !Object.is(value, -0))));
+  assert.ok(shipped.records.every((entry) => !("vector" in entry)), "the vectors follow from the texts, so the package does not carry them");
   for (const query of ["raster interrupt", "sprite pointer", "load a file from disk", "SID envelope"]) {
     const wanted = await full.embed(query);
-    for (const { text, vector } of shipped.records) {
+    for (const { text } of shipped.records) {
+      const vector = full.whole(text);
+      assert.ok(vector.every((value) => Number.isInteger(value) && !Object.is(value, -0)));
       const exact = cosineSimilarity(wanted, await full.embed(text));
       assert.ok(Math.abs(cosineSimilarity(wanted, vector) - exact) < 0.001, `${query}: ${text.slice(0, 40)}`);
     }

@@ -69,7 +69,7 @@ function lookAtSplits(replay: Replay, symbols: Symbols): Observation[] {
   const see = (weight: number, which: typeof inside, what: string) => (which.length === 0 ? [] : [{ weight, text: `${which.slice(0, 3).map(({ place }) => place).join(", ")}${which.length > 3 ? ` and ${which.length - 3} more` : ""}: ${what}.` }]);
   const moving = inside.filter(({ width, screen }) => !screen && width > 0).sort((left, right) => right.width - left.width);
   return [
-    ...see(50, moving, `written while the line is drawn, at a cycle that differs by up to ${moving[0]?.width} (${count((moving[0]?.width ?? 0) * 8)} pixels) from frame to frame`),
+    ...see(50, moving, `written while the line is drawn, at a cycle that differs by up to ${moving[0]?.width} (${count((moving[0]?.width ?? 0) * 8)} pixels) from frame to frame (a tested routine without this: c64://gamedev/techniques#stable-raster)`),
     ...see(40, inside.filter(({ screen }) => screen), "another screen or character set in the middle of the picture"),
     ...see(5, inside.filter(({ width, screen }) => !screen && width === 0), "written while the line is drawn, always at the same cycle"),
   ];

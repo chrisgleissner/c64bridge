@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
-import YAML from "yaml";
+import YAML, { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import { barHint, readLoosely } from "./sidsourceReading.js";
 import { classifyError, parseSidSource, SIDSOURCE_ASSEMBLERS, SIDSOURCE_SYMBOL_FORMATS, MUSIC_STYLES, type ConvertResult, type SidSourceReadOptions } from "sidsource";
 import { createLibsidplayfpEngine, type SidEmulation, type SidEngine, type TraceRequest, type RenderRequest } from "sidsource/engine";
 import { detectFormat, findFormat, formatDefinitions, type FormatDefinition } from "sidsource/export";
@@ -149,10 +150,28 @@ export interface Input {
   bytes: Buffer; name: string; stem: string; file?: string; read: SidSourceReadOptions;
   /** The host files read so far: `file`, and the libraries and samples of a parsed score. No output may replace one. */
   reads: Set<string>;
+  /** What the caller should know about how the score was read. */
+  notes?: string[];
 }
 
 /** The input of an operation: the host file `inputPath`, or the inline score `sidsource`. Exactly one is required. */
 export async function readInput(args: Args): Promise<Input> {
+  const input = await readScoreInput(args);
+  // Models write the argument `loop` into the score. At the top level it has one meaning, so it counts as the argument.
+  const line = /^loop:[ \t]*(true|false)[ \t]*\r?\n/m;
+  const loop = /\.(?:ya?ml|sidsource)$/i.test(input.name) ? line.exec(scoreText(input)) : null;
+  if (loop) {
+    args.loop ??= loop[1] === "true";
+    input.bytes = Buffer.from(scoreText(input).replace(line, ""), "utf8");
+  }
+  if (/\.(?:ya?ml|sidsource)$/i.test(input.name)) {
+    const { text, notes } = readLoosely(scoreText(input));
+    if (text !== scoreText(input)) { input.bytes = Buffer.from(text, "utf8"); input.notes = notes; }
+  }
+  return input;
+}
+
+async function readScoreInput(args: Args): Promise<Input> {
   if ((args.inputPath === undefined) === (args.sidsource === undefined)) {
     throw new ToolValidationError("Provide exactly one of inputPath and sidsource", { path: "$.inputPath" });
   }
@@ -181,7 +200,15 @@ export async function readFileInput(inputPath: string): Promise<Input> {
 }
 
 export const scoreText = (input: Input) => input.bytes.toString("utf8");
-export const parseScore = (input: Input) => parseSidSource(scoreText(input), input.read);
+export function parseScore(input: Input): ReturnType<typeof parseSidSource> {
+  try {
+    return parseSidSource(scoreText(input), input.read);
+  } catch (error) {
+    const hint = error instanceof Error && barHint(scoreText(input), error.message);
+    if (hint) (error as Error).message += `. ${hint}`;
+    throw error;
+  }
+}
 export const isSid = (bytes: Uint8Array) => bytes.length >= 4 && /^[PR]SID$/.test(String.fromCharCode(...bytes.subarray(0, 4)));
 
 export { existsError, type Artifact };

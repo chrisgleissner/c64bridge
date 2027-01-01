@@ -29,10 +29,28 @@ Your agent can:
 <!-- AUTO-GENERATED:BENCHMARK-START -->
 <!-- AUTO-GENERATED:BENCHMARK-END -->
 
+## Measured benefit
+
+Each pair of runs gave one request to the same model: once with C64 Bridge, and once with only a shell, VICE and an assembler. <!-- A:TOOL-996f -->
+
+| Work | Model | Pairs of runs | Token cost with C64 Bridge | Average time with | Average time without |
+| --- | --- | --- | --- | --- | --- |
+| Songs | Haiku 5.5 | 4 | 79% less | 61 s | 554 s |
+| Songs | Opus 5.6 | 4 | 70% less | 74 s | 764 s |
+| Songs | GPT-6 Luna | 4 | 26% less | 52 s | 117 s |
+| Sprites and tiles | Haiku 5.5 | 8 | 59% less | 45 s | 137 s |
+| Sprites and tiles | GPT-6 Luna | 8 | 14% less | 47 s | 86 s |
+| Programming and debugging | Sonnet 5.6 | 5 | 26% less | 217 s | 961 s |
+
+In the programming and debugging tasks, hidden tests accepted all 5 programs that were made with C64 Bridge and 4 of the 5 made without it. <!-- A:TOOL-996f -->
+
+The table shows series in which C64 Bridge saved tokens and time. They are small, and the benefit depends on the model and the task: see [all results, method and limits](doc/benchmark/development-results.md).
+
 ## Contents
 
 <!-- AUTO-GENERATED:TOC-START -->
 
+- [Measured benefit](#measured-benefit)
 - [Quick start](#quick-start)
 - [Project showcases](#project-showcases)
 - [Configuration](#configuration)
@@ -142,6 +160,14 @@ For a C64 Ultimate or Ultimate 64, ask for the `c64u` backend. For a U2-family c
 The agent should report seeing `HELLO VICE` on the emulated screen. The bridge runs the program and returns the observed text. The same run-and-check loop lets the agent catch a wrong value in RAM or confirm that a game reacts to input. It works the same way on hardware: [C64 Ultimate greeting screenshot](doc/img/backend-switch/hello-c64u.png).
 
 If the tools are missing, check that your client has enabled `c64bridge` and can find Node.js 24 or later. If a call fails, check the active backend in `c64://platform/status`. [Troubleshooting](doc/troubleshooting-mcp.md)
+
+### 4. Name C64 Bridge in your requests
+
+Write "Use C64 Bridge" in a request, or put this line into the `CLAUDE.md` or `AGENTS.md` of your project, so that the model chooses these tools before it writes its own scripts:
+
+```text
+Use C64 Bridge for everything on the C64: graphics, sprites, fonts, tiles, music, building, running and debugging.
+```
 
 ## Project showcases
 
@@ -529,7 +555,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **20 tools**, **73 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **20 tools**, **75 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -645,16 +671,16 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | `capture_frame` | Capture frames: one with the screenshot call of the firmware, else from a running stream or one it starts (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"`, `outputPath`, `overwrite`, `interface` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite`, `area`, `interface` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
-| `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
+| `convert_font` | 8x8 glyphs to a charset, screen-code order. Offline. | — | `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `style`, `background` | ✅ | ✅ | ✅ |
 | `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
-| `convert_sprites` | Sprite sheet to files. | `inputPath`, `outputDir`, `name`, `mode` | `overwrite`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor` | ✅ | ✅ | ✅ |
-| `convert_tiles` | Image to charset, tiles, map. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight`, `mode`, `background`, `sharedColors`, `editor` | ✅ | ✅ | ✅ |
+| `convert_sprites` | Sprite sheet to files. | — | `draw`, `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `anim`, `mode`, `cellWidth`, `cellHeight`, `background`, `sharedColors`, `overlay`, `editor`, `fit`, `frames`, `count`, `movement`, `inputPaths` | ✅ | ✅ | ✅ |
+| `convert_tiles` | Image to charset, tiles, map. | — | `draw`, `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `anim`, `colorMode`, `animation`, `tileWidth`, `tileHeight`, `mode`, `background`, `sharedColors`, `parts`, `editor`, `fit`, `frames` | ✅ | ✅ | ✅ |
 | `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
 | `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
 | `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite`, `interface` | ✅ |  |  |
-| `render_bitmap` | Convert any picture to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. | `imagePath` | `format="auto"`, `bitmapAddress=8192`, `screenAddress=1024`, `borderColor`, `backgroundColor`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `palette`, `overwrite` | ✅ | ✅ | ✅ |
-| `render_petscii_art` | Create PETSCII art from a prompt, text or bitmap, optionally displaying it. | — | `prompt`, `text`, `maxWidth`, `maxHeight`, `borderColor`, `backgroundColor`, `foregroundColor`, `dryRun=false`, `bitmap` | ✅ | ✅ | ✅ |
+| `render_bitmap` | Convert a picture file (imagePath) or your own drawing (svg, pixels) to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. A drawing returns a preview. | — | `imagePath`, `svg`, `pixels`, `mirror`, `preview`, `format="auto"`, `bitmapAddress=8192`, `screenAddress=1024`, `borderColor`, `backgroundColor`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `palette`, `overwrite` | ✅ | ✅ | ✅ |
+| `render_petscii_art` | PETSCII art: draw or animate with chars or pixels, or from svg or imagePath as the closest 40x25 screen with preview and .prg; or from a prompt, text or bitmap. | — | `svg`, `pixels`, `mirror`, `chars`, `imagePath`, `outputPath`, `overwrite`, `preview`, `prompt`, `text`, `maxWidth`, `maxHeight`, `borderColor`, `backgroundColor`, `foregroundColor`, `dryRun=false`, `bitmap` | ✅ | ✅ | ✅ |
 | `render_petscii_text` | Display PETSCII text with optional border and background colours. | `text` | `borderColor`, `backgroundColor` | ✅ | ✅ | ✅ |
 | `render_sprite` | Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). | `sprite` | `index=0`, `x=100`, `y=100`, `color=1`, `multicolour=false`, `dataAddress` | ✅ | ✅ | ✅ |
 
@@ -893,6 +919,7 @@ VICE resources, snapshots.
 | [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
 | [`c64://assembly/recipes`](data/assembly/recipes.md) | Tested routines for tools and text adventures: text input and output, memory and strings. |
 | [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
+| [`c64://sound/jobs`](data/sound/music-jobs.md) | One section for each job; read only that one. |
 | [`c64://sound/sidsource/quick`](data/sound/sidsource-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
 | [`c64://sound/sidsource/spec`](data/sound/sidsource.md) | Every field, range, default and error of the SIDSOURCE format, for details the quick card does not cover. |
 | [`c64://sound/examples`](data/sound/examples/) | Music presets with annotated SIDSOURCE scores. |
@@ -914,6 +941,7 @@ VICE resources, snapshots.
 | [`c64://sound/sid/file-format`](data/sound/sid-file-structure.md) | Explains PSID/RSID headers, metadata blocks, and compatibility notes for imported music. |
 | [`c64://sound/sid/best-practices`](data/sound/sid-programming-best-practices.md) | Captures proven waveforms, ADSR presets, phrasing, and verification workflow for pleasant SID music. |
 | [`c64://graphics/vic/spec`](data/graphics/vic-spec.md) | Covers raster timing, sprite control, colour RAM, and bitmap modes on the VIC-II. |
+| [`c64://graphics/drawing`](data/graphics/drawing.md) | Input formats, limits and results of the c64_graphics operations that turn drawings and pictures into C64 data. |
 | [`c64://graphics/character-set`](data/graphics/character-set.csv) | Character code table mapping PETSCII codes to screen codes, glyphs, and keyboard input. |
 | [`c64://graphics/petscii/style-guide`](data/graphics/petscii-style-guide.md) | Documents colour palette, readability presets, dithering patterns, and best practices for creating artistic and readable PETSCII displays. |
 | [`c64://graphics/sprite-charset/best-practices`](data/graphics/sprite-charset-best-practices.md) | Documents sprite and charset workflows, memory layout, VIC-II configuration, common pitfalls, and proven techniques for hardware-accelerated graphics. |

@@ -24,17 +24,23 @@ const WRONG = 35;
 /** Semitones above C-0 of equal temperament with A-4 at 440 Hz. */
 const pitch = (frequency: number, clock: number) => 57 + 12 * Math.log2((frequency * clock) / 0x1000000 / 440);
 
-/** A time with the volume at 0, and the notes that are started in it. */
-interface Mute { readonly since: number; readonly pc: number; notes: number }
+/** A time with the volume at 0, and the cycles at which notes are started in it. */
+interface Mute { readonly since: number; readonly pc: number; readonly starts: number[] }
 const MUTED = 3;
 
-function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: number; muted?: Mute } {
+function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: number; muted?: { since: number; pc: number; notes: number } } {
   const { sid, io, frameCycles } = replay;
   const notes: Note[] = [];
   const voices = [0, 1, 2].map((): Voice => ({ frequency: 0, control: 0, attack: 0, sustain: 0, pulse: 0, since: 0, pc: 0, onsets: 0, audible: false, heard: false, through: false, last: 0 }));
   let volume = 0;
   let mute: Mute | undefined;
-  let muted: Mute | undefined;
+  let muted: { since: number; pc: number; notes: number } | undefined;
+  // Many players set the volume after the gates of the same call: such a note loses nothing, so only a frame of silence counts.
+  const unmute = (cycle: number) => {
+    const notes = mute?.starts.filter((start) => cycle - start >= frameCycles).length ?? 0;
+    if (mute && notes > (muted?.notes ?? MUTED - 1)) muted = { since: mute.since, pc: mute.pc, notes };
+    mute = undefined;
+  };
   let [routed, modes] = [io[0x417]!, io[0x418]!];
   const through = (index: number) => ((routed >> index) & 1) !== 0 ? (modes & 0x70) !== 0 : index < 2 || (modes & 0x80) === 0;
   const close = (index: number, cycle: number) => {
@@ -47,7 +53,7 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
     const register = sid.register[entry]!;
     const value = sid.value[entry]!;
     const cycle = sid.cycle[entry]!;
-    if (register === 0x18) { volume = Math.max(volume, value & 15); modes = value; mute = value & 15 ? undefined : mute ?? { since: cycle, pc: sid.pc[entry]!, notes: 0 }; }
+    if (register === 0x18) { volume = Math.max(volume, value & 15); modes = value; if (value & 15) unmute(cycle); else mute ??= { since: cycle, pc: sid.pc[entry]!, starts: [] }; }
     if (register === 0x17) routed = value;
     if (register >= 0x17) voices.forEach((voice, index) => { if (voice.control & 1 && through(index)) voice.through = true; });
     if (register >= 21) continue;
@@ -69,7 +75,7 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
         if (((value ^ voice.control) & 0xf9) !== 0) { close(index, cycle); voice.since = cycle; }
         if (value & 1 && !(voice.control & 1)) {
           voice.onsets += 1;
-          if (mute && (mute.notes += 1) > (muted?.notes ?? MUTED - 1)) muted = mute;
+          mute?.starts.push(cycle);
         }
         voice.control = value;
         break;
@@ -85,7 +91,9 @@ function follow(replay: Replay): { notes: Note[]; voices: Voice[]; volume: numbe
       if (through(index)) voice.through = true;
     }
   }
-  voices.forEach((_, index) => close(index, sid.full ? sid.cycle[sid.count - 1]! : replay.last));
+  const end = sid.full ? sid.cycle[sid.count - 1]! : replay.last;
+  voices.forEach((_, index) => close(index, end));
+  unmute(end);
   return { notes, voices, volume: Math.max(volume, sid.count === 0 ? io[0x418]! & 15 : 0), ...(muted ? { muted } : {}) };
 }
 

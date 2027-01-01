@@ -52,16 +52,24 @@ const executeBatchArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-/** MCP calls name the arguments `arguments`, and so does start_task: a command may use that name as well. */
+/**
+ * MCP calls name the arguments `arguments`, and so does start_task: a command may use that name as well.
+ * A command may also have the arguments beside `tool`, as a direct call has them.
+ */
 function withArgs(raw: unknown): unknown {
   const commands = (raw as { commands?: unknown } | undefined)?.commands;
   if (!Array.isArray(commands)) return raw;
   return {
     ...(raw as object),
     commands: commands.map((command: unknown) => {
-      if (typeof command !== "object" || command === null || "args" in command || !("arguments" in command)) return command;
-      const { arguments: args, ...rest } = command as Record<string, unknown>;
-      return { ...rest, args };
+      if (typeof command !== "object" || command === null) return command;
+      const { tool, description, args, arguments: named, ...beside } = command as Record<string, unknown>;
+      const given = args ?? named;
+      const label = description === undefined ? {} : { description };
+      if (given === undefined) return Object.keys(beside).length > 0 ? { tool, ...label, args: beside } : command;
+      if (typeof given !== "object" || given === null || (args !== undefined && named !== undefined)) return command;
+      const { op, ...unknown } = beside;
+      return { tool, ...label, ...unknown, args: op === undefined || "op" in given ? given : { op, ...given } };
     }),
   };
 }

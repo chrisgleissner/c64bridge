@@ -1,9 +1,10 @@
 // Colour choice and packing for the FLI modes: the VIC-II reads screen RAM again on every raster line, so each cell has
 // its own screen colours on each line. "afli" is the hires form, "fli" the multicolour form, which also sets $D021 per
 // line. src/assets/fliViewer.ts shows the result; docs: data/graphics/vic-spec.md.
+import { convertStrip, STRIP_REGISTERS, STRIP_UNCOVERED, STRIP_WIDTH, type FliStrip } from "./vicFliStrip.js";
 import { refine, type RefineUnit } from "./vicRefine.js";
 import {
-  bestPair, CellCosts, PAIR, PAIRS, renderPixels, segments, spaces,
+  bestPair, CellCosts, PAIR, PAIRS, perceptualError, renderPixels, segments, spaces, TWO_COLORS,
   type DitherMode, type Rgb, type TargetPicture,
 } from "./vicConvert.js";
 
@@ -19,6 +20,8 @@ export interface FliData {
   readonly lineColors: Uint8Array;
   /** Whether a sprite covers the left columns (afli). */
   readonly sprite: boolean;
+  /** Two sprites with pixels of their own cover the left columns instead; lineColors is then unused (afli). */
+  readonly strip?: FliStrip;
 }
 
 export interface FliPicture extends FliData {
@@ -36,11 +39,17 @@ export const keepsSpriteColor = (line: number): boolean => line >= 10 && line < 
 /** The picture lines that share one pair of screen colours. */
 const UNITS: ReadonlyArray<readonly number[]> = Array.from({ length: LAST_FETCH_LINE + 1 }, (_, y) => (y < LAST_FETCH_LINE ? [y] : [196, 197, 198, 199]));
 
-/** Sweeps of the direct binary search that follows error diffusion. */
-const REFINE_PASSES = 3;
-/** Colour pairs of a unit that the search tries: those with the smallest mix error. */
+/** Sweeps of the search that follows error diffusion in multicolour FLI, and choices of a unit that it tries after the first. */
+const REFINE_PASSES = 4;
+const REFINE_KEPT = 12;
+/** Sweeps for hires FLI, before and after the sprites of the left columns are chosen. */
+const AFLI_PASSES = 3;
+const AFLI_LAST_PASSES = 2;
+/** Colour pairs of a unit that the search tries in multicolour FLI: those with the smallest mix error. */
 const REFINE_PAIRS = 24;
-const PAIR_CHOICES = PAIRS.map(([a, b]) => [a, b]);
+/** Pairs of a unit that the search still tries after its first sweep in hires FLI. */
+const AFLI_KEPT = 6;
+const ALL_COLORS = Array.from({ length: 16 }, (_, color) => color);
 /** The numbers of the REFINE_PAIRS smallest costs. */
 const closest = (costs: ArrayLike<number>, numbers = Array.from({ length: PAIRS.length }, (_, i) => i)): number[] => numbers
   .sort((a, b) => costs[a]! - costs[b]!).slice(0, REFINE_PAIRS);
@@ -62,48 +71,77 @@ function meanColor(picture: TargetPicture, lab: Float64Array, y: number, width: 
 const linePixels = (width: number, y: number, column: number, cellWidth: number): number[] =>
   Array.from({ length: cellWidth }, (_, x) => y * width + column * cellWidth + x);
 
+function withStrip(pixels: Uint8Array, strip: FliStrip): Uint8Array {
+  const out = Uint8Array.from(pixels);
+  for (let y = 0; y < 200; y += 1) out.set(strip.pixels.subarray(y * STRIP_WIDTH, (y + 1) * STRIP_WIDTH), y * 320);
+  return out;
+}
+
+/** Whether the left columns are exact with one colour per line. */
+const oneColorIsExact = (picture: TargetPicture, lineColors: Uint8Array): boolean =>
+  picture.exact.every((color, p) => p % 320 >= STRIP_WIDTH || color === lineColors[Math.floor(p / 320)]);
+
+/** Two pixels of the strip share a colour of the multicolour sprite; each of them may show the hires sprite instead. */
+function stripUnits(colors: Uint8Array): RefineUnit[] {
+  return Array.from({ length: 200 * (STRIP_WIDTH / 2) }, (_, n) => {
+    const y = Math.floor(n / (STRIP_WIDTH / 2)), p = y * 320 + (n % (STRIP_WIDTH / 2)) * 2;
+    const sets = [STRIP_UNCOVERED, ...colors.subarray(y * STRIP_REGISTERS + 1, (y + 1) * STRIP_REGISTERS)].map((behind) => [behind, colors[y * STRIP_REGISTERS]!]);
+    return { pixels: [p, p + 1], choices: sets.length, setOf: (choice: number) => sets[choice]!, take: () => {} };
+  });
+}
+
+/** Two sprites for the left columns, unless one colour per line is already exact or the whole picture gets no closer. */
+function betterStrip(picture: TargetPicture, palette: readonly Rgb[], dither: DitherMode, pixels: Uint8Array): FliStrip | undefined {
+  if (pixels.every((color, p) => p % 320 >= STRIP_WIDTH || picture.exact[p] === color)) return undefined;
+  const strip = convertStrip(picture, palette, dither, pixels);
+  return perceptualError(picture, withStrip(pixels, strip), palette) < perceptualError(picture, pixels, palette) ? strip : undefined;
+}
+
 function convertAfli(picture: TargetPicture, palette: readonly Rgb[], dither: DitherMode): { pixels: Uint8Array; data: FliPicture } {
   const shown = spaces(palette);
-  const segment = dither === "none" ? undefined : segments(shown.lab);
   const lineColors = new Uint8Array(200);
   for (let y = 0; y < 200; y += 1) {
-    lineColors[y] = keepsSpriteColor(y) ? lineColors[y - 1]! : meanColor(picture, shown.lab, y, FLI_BUG_COLUMNS * 8);
+    lineColors[y] = keepsSpriteColor(y) ? lineColors[y - 1]! : meanColor(picture, shown.lab, y, STRIP_WIDTH);
   }
-  const sets: number[][] = Array.from({ length: 200 * 40 }, () => [0, 0]);
-  const likely: number[][] = [];
-  for (let column = FLI_BUG_COLUMNS; column < 40; column += 1) {
-    for (const lines of UNITS) {
-      const pixels = lines.flatMap((y) => linePixels(320, y, column, 8));
-      const costs = new CellCosts(picture, pixels, shown.lab, segment);
-      const pair = bestPair(costs);
-      if (dither === "diffusion") likely[lines[0]! * 40 + column] = closest(PAIR_CHOICES.map((choice) => costs.cost(choice, Infinity)));
-      for (const y of lines) sets[y * 40 + column] = pair;
-    }
-  }
-  const pixels = renderPixels(picture, palette, dither, (x, y) => (x < FLI_BUG_COLUMNS * 8 ? EVERY_COLOR[lineColors[y]!]! : sets[y * 40 + (x >> 3)]!));
+  const sets: Array<readonly number[]> = Array.from({ length: 200 * 40 }, () => [0, 0]);
+  let pixels: Uint8Array;
+  let strip: FliStrip | undefined;
   if (dither === "diffusion") {
+    pixels = renderPixels(picture, palette, dither, () => ALL_COLORS);
     const units: RefineUnit[] = [];
-    for (let y = 0; y < 200; y += 1) {
-      if (keepsSpriteColor(y)) continue;
-      const lines = keepsSpriteColor(y + 1) ? [y, y + 1] : [y];
-      units.push({
-        pixels: lines.flatMap((line) => linePixels(320, line, 0, FLI_BUG_COLUMNS * 8)),
-        choices: 16,
-        setOf: (color) => EVERY_COLOR[color]!,
-        take: (color) => { for (const line of lines) lineColors[line] = color; },
-      });
-    }
     for (const lines of UNITS) {
       for (let column = FLI_BUG_COLUMNS; column < 40; column += 1) {
+        const start = pixels[lines[0]! * 320 + column * 8]!;
+        for (const y of lines) sets[y * 40 + column] = [start, start];
         units.push({
           pixels: lines.flatMap((y) => linePixels(320, y, column, 8)),
-          choices: REFINE_PAIRS,
-          setOf: (choice) => PAIR_CHOICES[likely[lines[0]! * 40 + column]![choice]!]!,
-          take: (choice) => { for (const y of lines) sets[y * 40 + column] = PAIR_CHOICES[likely[lines[0]! * 40 + column]![choice]!]!; },
+          choices: TWO_COLORS.length,
+          setOf: (choice) => TWO_COLORS[choice]!,
+          take: (choice) => { for (const y of lines) sets[y * 40 + column] = TWO_COLORS[choice]!; },
         });
       }
     }
-    refine(picture, palette, pixels, units, REFINE_PASSES);
+    refine(picture, palette, pixels, units, AFLI_PASSES, AFLI_KEPT);
+    if (oneColorIsExact(picture, lineColors)) {
+      for (let y = 0; y < 200; y += 1) pixels.fill(lineColors[y]!, y * 320, y * 320 + STRIP_WIDTH);
+      refine(picture, palette, pixels, units, AFLI_LAST_PASSES, AFLI_KEPT);
+    } else {
+      strip = convertStrip(picture, palette, dither, pixels);
+      pixels = withStrip(pixels, strip);
+      refine(picture, palette, pixels, [...stripUnits(strip.colors), ...units], AFLI_LAST_PASSES, AFLI_KEPT);
+      for (let y = 0; y < 200; y += 1) strip.pixels.set(pixels.subarray(y * 320, y * 320 + STRIP_WIDTH), y * STRIP_WIDTH);
+    }
+  } else {
+    const segment = dither === "none" ? undefined : segments(shown.lab);
+    for (let column = FLI_BUG_COLUMNS; column < 40; column += 1) {
+      for (const lines of UNITS) {
+        const pair = bestPair(new CellCosts(picture, lines.flatMap((y) => linePixels(320, y, column, 8)), shown.lab, segment));
+        for (const y of lines) sets[y * 40 + column] = pair;
+      }
+    }
+    pixels = renderPixels(picture, palette, dither, (x, y) => (x < STRIP_WIDTH ? EVERY_COLOR[lineColors[y]!]! : sets[y * 40 + (x >> 3)]!));
+    strip = betterStrip(picture, palette, dither, pixels);
+    if (strip) pixels = withStrip(pixels, strip);
   }
   const bitmapData = new Uint8Array(8000);
   const screens = new Uint8Array(8000);
@@ -117,7 +155,8 @@ function convertAfli(picture: TargetPicture, palette: readonly Rgb[], dither: Di
       bitmapData[cell * 8 + (y & 7)] = byte;
     }
   }
-  return { pixels, data: { screens, lineColors, sprite: true, bitmapData, colorRam: new Uint8Array(1000) } };
+  const data = { screens, lineColors, sprite: true, bitmapData, colorRam: new Uint8Array(1000) };
+  return { pixels, data: strip ? { ...data, strip } : data };
 }
 
 /** Rounds of choosing colour RAM per cell and then $D021 per line; the search after diffusion adjusts both again. */
@@ -157,7 +196,7 @@ function convertMulticolorFli(picture: TargetPicture, palette: readonly Rgb[], d
       votes[first]! += 2;
       votes[second]! += 1;
     }
-    return Array.from({ length: 16 }, (_, c) => c).sort((a, b) => votes[b]! - votes[a]! || a - b).slice(0, count);
+    return Array.from({ length: 16 }, (_, c) => c).sort((a, b) => votes[b]! - votes[a]! || a - b).slice(0, REFINE_PAIRS);
   };
   // The screen colours that are tried for each unit, and colour RAM and background per cell and line.
   const screenCandidates: number[][] = [];
@@ -319,7 +358,7 @@ function convertMulticolorFli(picture: TargetPicture, palette: readonly Rgb[], d
         },
       });
     }
-    refine(picture, palette, pixels, units, REFINE_PASSES);
+    refine(picture, palette, pixels, units, REFINE_PASSES, REFINE_KEPT);
   }
   const bitmapData = new Uint8Array(8000);
   for (let y = 0; y < 200; y += 1) {

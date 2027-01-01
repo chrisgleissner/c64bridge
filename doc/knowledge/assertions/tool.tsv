@@ -673,6 +673,14 @@ TOOL-994	test	bridge	test:test/gd2EditorFormats.test.mjs	2026-12-22	`readTmx` in
 TOOL-995	test	bridge	test:test/resultLimit.test.mjs ; src:BRIDGE:src/mcp/resultLimit.ts:12-24	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-996	test	bridge	test:test/asmListing.test.mjs ; src:BRIDGE:src/tools/asmListing.ts:148-184	2026-12-22	the expected addresses, bytes and cycles are counted by hand from the 6510 instruction table
 TOOL-997	test	bridge	test:test/toolHelp.test.mjs ; src:BRIDGE:src/tools/toolHelp.ts:65-128 ; see:test/toolListingText.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
+TOOL-997a	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`refine` in src/vicRefine.ts, used by src/vicConvert.ts and src/vicFli.ts; the test measures with test/helpers/blurredLabError.mjs, which shares no code with the converter, against the errors of commit 74ae17aa
+TOOL-997b	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`GRAIN` in src/vicRefine.ts; a grey ramp is converted in multicolor and afli and its black and white pixels are counted
+TOOL-997c	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`pictureQuality` in src/tools/graphics.ts; the limits per cell and line are those of the VIC-II modes
+TOOL-997d	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`evenPixels` in src/vicRefine.ts; a red that no mode can show is converted in all four modes
+TOOL-997e	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`movedSamples` in src/assets/pictureMotion.ts; connected pieces, holes and the area of the steps are counted in the test
+TOOL-997f	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`planNames` and `cutCells` in src/assets/pictureSheet.ts
+TOOL-997g	test	bridge	test:test/namesFirst.test.mjs	2027-01-01	`RECIPES` in src/tools/rag.ts, `finishedNames` and `isCompound` in src/assets/pictures.ts
+TOOL-997h	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`pathAsName` in src/tools/registry/index.ts
 TOOL-998	test	bridge	test:test/knowledge/contextDocs.test.mjs ; see:test/viceBoot.test.mjs	2026-12-22	`usesConsole` and `shouldUseXvfb` in src/vice/process.ts: -console with visible=false and with no graphical session, unless DISABLE_XVFB=1 or FORCE_XVFB=1; FORCE_XVFB=1 accepts only the exact value 1 and wins over DISABLE_XVFB=1; VICE_VISIBLE overrides the profile key; VICE_HEADLESS=1 bypasses the choice; perf on x64sc 3.10 showed about 40 % of the samples on Xvfb in the threads of llvmpipe
 TOOL-107	test	bridge	test:test/programPilot.test.mjs ; test:test/programCheckOp.test.mjs	2026-12-22	the pilot plays test/fixtures/pilot/bee.asm in the model of the C64; the example of the help is played by the test
 TOOL-108	test	bridge	test:test/programReview.test.mjs	2026-12-22	the program under test takes a key only after a long loop; the count of waiting keys at $C6 is the oracle
@@ -693,5 +701,62 @@ TOOL-999c	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`importImageAsVic
 TOOL-999d	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertCells` in src/vicConvert.ts; synthetic pictures, with the errors of the earlier converter as fixed numbers
 TOOL-999e	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildViewerPrg` in src/assets/viewerPrg.ts; the programs run in x64sc 3.10 (PAL and NTSC) and the screenshot equals the predicted picture
 TOOL-999f	test	bridge	test:test/captureFrameFile.test.mjs ; see:test/graphicsOnScreen.test.mjs	2026-12-31	capture_frame in src/tools/registry/graphics.ts; the VICE device run compares area screen with the source picture
-TOOL-999g	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildFliViewerPrg` in src/assets/fliViewer.ts; both FLI viewers run in x64sc 3.10 (PAL, NTSC, old NTSC) after two autostart delays and the screenshot equals the predicted picture
-TOOL-999h	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertFli` in src/vicFli.ts and the mode choice in `importImageAsVicBitmap`; synthetic pictures
+TOOL-999g	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildFliViewerPrg` in src/assets/fliViewer.ts; `src/assets/fliStripViewer.ts` with two sprites; the FLI viewers run in x64sc 3.10 (PAL, NTSC, old NTSC) after two autostart delays and the screenshot equals the predicted picture
+TOOL-999h	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertFli` in src/vicFli.ts, `convertStrip` in src/vicFliStrip.ts and the mode choice in `importImageAsVicBitmap`; synthetic pictures
+TOOL-999i	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`readPicture` in src/vicBitmap.ts, `rasteriseSvg` in src/svgPicture.ts, the preview in src/tools/graphics.ts
+TOOL-999j	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`textAsPath` and the reference check of `prepare` in src/svgPicture.ts; a local HTTP server receives no request
+TOOL-999k	test	bridge	test:test/shortResultTexts.test.mjs	2026-12-31	`executeGenerateBitmap` in src/tools/graphics.ts
+TOOL-999l	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parsePixels`, `pickDrawing` in src/assets/drawing.ts; the sprite converter of src/tools/graphicsConvert.ts
+TOOL-999m	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`buildCharset` in src/assets/charStyles.ts
+TOOL-999n	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	convert_tiles in src/tools/graphicsConvert.ts
+TOOL-999o	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`convertPetscii`, `buildPetsciiPrg` in src/assets/petsciiScreen.ts
+TOOL-999p	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`pixelPicture` in src/tools/graphics.ts
+TOOL-999q	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parseSheet` in src/assets/drawing.ts
+TOOL-999r	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`playerInclude`, `animationFaults` in src/assets/animation.ts
+TOOL-999s	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`animateTiles`, `tileAnimationInclude` in src/assets/tileAnimation.ts; real VICE: test/animationOnScreen.test.mjs
+TOOL-999t	test	bridge	test:test/playback.test.mjs	2027-01-01	`parseSequence`, `durations`, `sequenceInclude` in src/assets/playback.ts
+TOOL-999u	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgMovement`, `playOf` in src/assets/svgAnimation.ts
+TOOL-999v	test	bridge	test:test/petsciiAnimation.test.mjs	2027-01-01	`buildCharAnimation`, `parseCharSheet` in src/assets/petsciiAnimation.ts; real VICE: test/petsciiOnScreen.test.mjs
+TOOL-999w	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`storedOnce`, `evenly` in src/assets/drawing.ts; src/tools/graphicsConvert.ts
+TOOL-999x	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	c64_graphics lines in src/tools/listingText.ts name drawing with pixels or svg and animation
+TOOL-999y	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts; real VICE: test/animationOnScreen.test.mjs
+TOOL-999z	test	bridge	test:test/generatedImage.test.mjs	2027-01-01	`loadGenerated` in src/assets/generatedImage.ts
+TOOL-998a	test	bridge	test:test/generatedTiles.test.mjs	2027-01-01	`tileSheet` in src/assets/generatedTiles.ts; real VICE screen equal to the preview, 2027-01-01
+TOOL-998b	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts
+TOOL-998c	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`namedColours` in src/svgPicture.ts
+TOOL-998d	test	bridge	test:test/figures.test.mjs	2027-01-01	`planFigure`, `figureInclude` in src/assets/figure.ts; real VICE: test/figureOnScreen.test.mjs (PAL), test/figureOnScreenNtsc.test.mjs
+TOOL-998e	test	bridge	test:test/figures.test.mjs	2027-01-01	`MAX_FIGURE`, `svgFigure`, `drawnFigure` in src/tools/graphicsConvert.ts
+TOOL-998f	test	bridge	test:test/figures.test.mjs	2027-01-01	`overlayPair` in src/assets/sprites.ts, `byMajority` in src/assets/svgAnimation.ts
+TOOL-998g	test	bridge	test:test/figures.test.mjs	2027-01-01	`composite` in src/assets/composite.ts
+TOOL-998h	test	bridge	test:test/figures.test.mjs	2027-01-01	`compositeInclude` in src/assets/composite.ts; real VICE, PAL and NTSC: test/compositeOnScreen.test.mjs
+TOOL-998i	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPixels` in src/assets/composite.ts
+TOOL-998j	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPicture` in src/assets/composite.ts
+TOOL-998p	test	bridge	test:test/svgPoses.test.mjs	2027-01-01	`cellsAsPixels`, `inPairs` in src/tools/graphicsConvert.ts
+TOOL-998q	test	bridge	test:test/ownOutputFiles.test.mjs	2027-01-01	`isOwnUnchanged` in src/assets/output.ts
+TOOL-998r	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`nameSheet` in src/assets/pictureSheet.ts
+TOOL-998s	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`findPicture` in src/assets/pictures.ts
+TOOL-998t	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`creditOf`, `pictureComment` in src/assets/pictures.ts; scripts/pictures/sources.json
+TOOL-998u	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`expandPictures` in src/assets/pictures.ts
+TOOL-998v	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`movementOf` in src/assets/pictureMotion.ts
+TOOL-998w	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`pictureSheet`, `nameLayout` in src/tools/graphicsConvert.ts
+TOOL-998x	test	bridge	test:test/materials.test.mjs	2027-01-01	`MATERIALS` in src/assets/materials.ts
+TOOL-997t	test	bridge	test:test/materials.test.mjs	2027-01-01	`tileColoring` in src/assets/tileColors.ts; `chooseTileSet` in src/assets/tileSet.ts; `GROUND_ORDER` in src/assets/pictureSheet.ts
+TOOL-997u	test	bridge	test:test/materials.test.mjs	2027-01-01	`sort` of `Plan` in src/assets/pictureSheet.ts
+TOOL-998y	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`withWings`, `COLOR_WORDS` in src/assets/pictures.ts
+TOOL-996a	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	a compiled program is replaced without overwrite while nobody changed it
+TOOL-996b	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	field `program` of compile; the statement itself is SWV-312, played in VICE by the same test file
+TOOL-996c	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	`understand` in src/tools/sidsourceShared.ts; the program is byte for byte the one of the complete form
+TOOL-996f	test	bridge	test:test/developmentResults.test.mjs	2027-01-02	the test computes the published figures from doc/benchmark/development-runs.json; the runs are records of the harness
+TOOL-996p	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`inked` in src/assets/pictureReduce.ts, `inks` in src/assets/pictureSheet.ts
+TOOL-996q	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`MEANINGS`, `chooseColors` in src/assets/pictureReduce.ts
+TOOL-996r	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`withBodies` in src/assets/pictureSheet.ts; scripts/pictures/heads.txt
+TOOL-996s	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`savedPreview` in src/tools/graphicsConvert.ts
+TOOL-996t	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`partWarp` in src/assets/pictureMotion.ts
+TOOL-996u	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`withPixelSprites` in src/assets/pixelSprites.ts
+TOOL-996v	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`paintedPixels` in src/assets/pixelSprites.ts
+TOOL-996w	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`movingPixels` in src/assets/pixelSprites.ts
+TOOL-996x	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`pictureOfPixels` in src/assets/pictures.ts
+TOOL-996y	test	bridge	test:test/pixelTiles.test.mjs	2027-01-01	`withPixelTiles` in src/assets/pixelTiles.ts; `withDrawn` in src/assets/materials.ts
+TOOL-996z	test	bridge	test:test/pixelTiles.test.mjs	2027-01-01	`movingTile` in src/assets/pixelTiles.ts
+TOOL-996d	test	bridge	test:test/looseScores.test.mjs	2027-01-01	`readLoosely` in src/tools/sidsourceReading.ts
+TOOL-996e	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	the length of the compiled example is 24 bars of 3 quarter notes at its tempo

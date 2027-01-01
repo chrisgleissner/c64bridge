@@ -23,6 +23,13 @@ export type PictureMode = VicBitmapMode | FliMode;
 /** An FLI mode replaces a plain one only when it lowers the mean error by more than this: it keeps the CPU busy. */
 const FLI_MIN_GAIN = 0.1;
 
+const ALL_MODES: readonly PictureMode[] = ["hires", "multicolor", "afli", "fli"];
+/**
+ * The modes that are tried for a dithered picture. Hires shows nothing that afli cannot show, and fli, whose left columns
+ * have one colour per line, was farther from the source than afli in every picture that was measured.
+ */
+const DITHERED_MODES: readonly PictureMode[] = ["multicolor", "afli"];
+
 /** The screen for which the colours are chosen: the default colours of x64sc, or those of the Ultimate 64. */
 export type VicScreenPalette = "vice" | "ultimate64";
 
@@ -38,7 +45,12 @@ export interface RgbaImageData {
 }
 
 export interface BitmapImportOptions {
-  readonly imagePath: string;
+  /** A picture file, SVG included. */
+  readonly imagePath?: string;
+  /** SVG source, instead of imagePath. */
+  readonly svg?: string;
+  /** Colour indexes, -1 for transparent, instead of a file. */
+  readonly indexed?: { readonly width: number; readonly height: number; readonly pixels: Int8Array };
   /** Without it, the modes of `modes` are converted and the one with the smallest error is taken. */
   readonly mode?: PictureMode;
   /** Candidates without `mode`; default all four. */
@@ -70,6 +82,12 @@ export interface PreparedVicBitmap {
   /** Known palette whose colours were translated by index; absent when the source uses VIC_PALETTE or no known palette. */
   readonly sourcePalette?: string;
   readonly warnings?: readonly string[];
+  /** The source has at most 16 colours: pixel art, line art or a flat drawing. */
+  readonly fewColors?: boolean;
+  /** The source was SVG. */
+  readonly vector?: boolean;
+  /** The dithering that was used. */
+  readonly dither?: DitherMode;
   /** Mean perceptual error against the source (see perceptualError); set by importImageAsVicBitmap. */
   readonly meanError?: number;
 }
@@ -175,31 +193,66 @@ export function peekImageDimensions(buffer: Buffer): { width: number; height: nu
   return undefined;
 }
 
-export async function importImageAsVicBitmap(options: BitmapImportOptions): Promise<PreparedVicBitmap> {
-  // The path is confined and read as a regular file; Jimp.read would fetch http(s) values and read any path.
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(options.imagePath)) {
-    throw new ToolValidationError("imagePath must be a local file path; URLs are not fetched.");
+/** The decoded picture; SVG, given as source or as a file, is drawn at the size that it has on the screen. */
+async function readPicture(options: BitmapImportOptions, fill: number): Promise<{ image: JimpBitmapLike; svgWarnings?: string[] }> {
+  let svg = options.svg;
+  let buffer: Buffer | undefined;
+  if (svg === undefined && !options.indexed) {
+    const imagePath = options.imagePath!;
+    // The path is confined and read as a regular file; Jimp.read would fetch http(s) values and read any path.
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(imagePath)) {
+      throw new ToolValidationError("imagePath must be a local file path; URLs are not fetched.");
+    }
+    buffer = await readHostFile(imagePath);
+    // No pixel format begins with "<".
+    if (/\.svg$/i.test(imagePath) || /^(?:\uFEFF)?\s*</.test(buffer.toString("utf8", 0, 256))) svg = buffer.toString("utf8");
   }
-  const buffer = await readHostFile(options.imagePath);
-  const header = peekImageDimensions(buffer);
+  const header = buffer && svg === undefined ? peekImageDimensions(buffer) : undefined;
   if (header) {
     assertImageDimensions(header.width, header.height);
   }
   const { Jimp } = await import("jimp");
-  const image = await Jimp.fromBuffer(buffer);
-  assertImageDimensions(image.bitmap.width, image.bitmap.height);
+  if (options.indexed) {
+    const { width, height, pixels } = options.indexed;
+    const image = new Jimp({ width, height });
+    image.bitmap.data.fill(0);
+    pixels.forEach((color, p) => { if (color >= 0) image.bitmap.data.set([...VIC_PALETTE[color]!, 255], p * 4); });
+    return { image: image as unknown as JimpBitmapLike };
+  }
+  if (svg === undefined) {
+    const image = await Jimp.fromBuffer(buffer!);
+    assertImageDimensions(image.bitmap.width, image.bitmap.height);
+    return { image };
+  }
+  const { rasteriseSvg } = await import("./svgPicture.js");
+  const raster = await rasteriseSvg(svg, { background: VIC_PALETTE[fill]!, preserveAspect: options.preserveAspect !== false });
+  const image = new Jimp({ width: raster.width, height: raster.height });
+  image.bitmap.data.set(raster.data);
+  return { image: image as unknown as JimpBitmapLike, svgWarnings: raster.warnings };
+}
+
+/** The picture of a file, SVG or colour indexes as it fills a 320x200 screen. */
+export async function screenPicture(options: BitmapImportOptions, fill: number): Promise<{ image: RgbaImageData; warnings: readonly string[] }> {
+  const { image, svgWarnings } = await readPicture(options, fill);
+  const canvas = await renderImageToLogicalCanvas(image, { width: 320, height: 200, preserveAspect: options.preserveAspect !== false, backgroundColor: fill });
+  return { image: canvas, warnings: svgWarnings ?? [] };
+}
+
+export async function importImageAsVicBitmap(options: BitmapImportOptions): Promise<PreparedVicBitmap> {
+  // The colour of transparent pixels and of the bars which preserveAspect leaves.
+  const fill = normaliseColorIndex(options.backgroundColor ?? 0);
+  const { image, svgWarnings } = await readPicture(options, fill);
+  // A caller that names one of the plain modes for a pixel image gets what that call always gave: no dither, background 0.
+  const plain = (options.mode === "hires" || options.mode === "multicolor") && !options.indexed && svgWarnings === undefined;
+  const given = options.backgroundColor === undefined && !plain ? undefined : fill;
   const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
   const sourceWidth = image.bitmap.width;
   const sourceHeight = image.bitmap.height;
-  // A caller that names one of the plain modes gets what that call always gave: no dither, background 0.
-  const plain = options.mode === "hires" || options.mode === "multicolor";
-  const given = options.backgroundColor === undefined ? (plain ? 0 : undefined) : normaliseColorIndex(options.backgroundColor);
-  // The colour of transparent pixels and of the bars which preserveAspect leaves.
-  const fill = given ?? 0;
   const borderColor = normaliseColorIndex(options.borderColor ?? fill);
   const palette = SCREEN_PALETTES[options.palette ?? "vice"];
   // Pixel art is not dithered; a picture with many colours is.
-  const dither = options.dither ?? (plain || hasFewColors(image.bitmap.data) ? "none" : "diffusion");
+  const fewColors = hasFewColors(image.bitmap.data);
+  const dither = options.dither ?? (plain || fewColors ? "none" : "diffusion");
   const canvas = async (width: number): Promise<RgbaImageData> => renderImageToLogicalCanvas(image, {
     width,
     height: 200,
@@ -211,7 +264,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const square = await canvas(320);
   const reference = targetPicture(320, 200, square.data, palette, VIC_PALETTE, fill);
 
-  const modes: readonly PictureMode[] = options.mode ? [options.mode] : options.modes ?? ["hires", "multicolor", "afli", "fli"];
+  const modes: readonly PictureMode[] = options.mode ? [options.mode] : options.modes ?? (dither === "diffusion" ? DITHERED_MODES : ALL_MODES);
   let best: { prepared: PreparedVicBitmap; rgba: RgbaImageData; meanError: number } | undefined;
   for (const mode of modes) {
     const rgba = mode === "hires" || mode === "afli" ? square : await canvas(160);
@@ -224,7 +277,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   }
   const { prepared, rgba, meanError } = best!;
 
-  const warnings = [...colors.warnings.map((warning) => warning.replace(/ became the nearest colour index: .*$/, " were matched cell by cell. Draw with the exact RGB values to choose the index."))];
+  const warnings = [...svgWarnings ?? [], ...colors.warnings.map((warning) => warning.replace(/ became the nearest colour index: .*$/, " were matched cell by cell. Draw with the exact RGB values to choose the index."))];
   const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, fill);
   if (hiddenPixels > 0) {
     warnings.push(`Transparent pixels became backgroundColor ${fill}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
@@ -245,6 +298,9 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     sourceWidth,
     sourceHeight,
     meanError: Math.round(meanError * 100) / 100,
+    fewColors,
+    dither,
+    ...(svgWarnings ? { vector: true } : {}),
     ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
     warnings,
   };
@@ -256,7 +312,7 @@ function convertRgbaToFli(
   options: { readonly mode: FliMode; readonly fillColor: number; readonly borderColor: number; readonly dither: DitherMode; readonly palette: readonly Rgb[] },
 ): PreparedVicBitmap {
   const picture = targetPicture(image.width, image.height, image.data, options.palette, VIC_PALETTE, options.fillColor);
-  const { bitmapData, colorRam, screens, lineColors, sprite } = convertFli(picture, options.palette, options.dither).data;
+  const { bitmapData, colorRam, screens, lineColors, sprite, strip } = convertFli(picture, options.palette, options.dither).data;
   return {
     mode: options.mode,
     sourceWidth: image.width,
@@ -270,7 +326,7 @@ function convertRgbaToFli(
     bitmapData,
     screenRam: screens.slice(0, 1000),
     colorRam,
-    fli: { screens, lineColors, sprite },
+    fli: { screens, lineColors, sprite, ...(strip ? { strip } : {}) },
     clashes: [], // every line of a cell has its own colours
   };
 }
@@ -283,10 +339,11 @@ export function displayedPixels(picture: PreparedVicBitmap): Uint8Array {
     const cell = Math.floor(y / 8) * 40 + (x >> 3);
     const byte = picture.bitmapData[cell * 8 + (y & 7)]!;
     const fli = picture.fli;
-    // In FLI the screen colours of the lines from 196 on are those of line 196, and the left columns show one colour.
+    // In FLI the screen colours of the lines from 196 on are those of line 196, and the left columns show one colour
+    // or the pixels of two sprites.
     const screen = fli ? fli.screens[(Math.min(y, 196) & 7) * 1000 + cell]! : picture.screenRam[cell]!;
     if (fli && x < 24) {
-      out[p] = fli.lineColors[y]!;
+      out[p] = fli.strip ? fli.strip.pixels[y * 24 + x]! : fli.lineColors[y]!;
     } else if (picture.mode === "hires" || picture.mode === "afli") {
       out[p] = (byte >> (7 - (x & 7))) & 1 ? screen >> 4 : screen & 0x0f;
     } else {

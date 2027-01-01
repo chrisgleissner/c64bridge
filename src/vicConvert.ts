@@ -1,5 +1,7 @@
 // Picture conversion for the VIC-II bitmap modes. Each 8x8 cell gets the colours with the smallest error in OKLab, over
 // all combinations that the mode allows; a dithered picture is judged by what the colours of a cell can mix.
+import { refine, type RefineUnit } from "./vicRefine.js";
+
 export type Rgb = readonly [number, number, number];
 export type DitherMode = "none" | "ordered" | "diffusion";
 
@@ -105,6 +107,13 @@ export function segments(palette: Float64Array): Float64Array {
   });
   return out;
 }
+
+/** The pairs of two different colours. */
+export const TWO_COLORS: ReadonlyArray<readonly [number, number]> = PAIRS.filter(([a, b]) => a !== b);
+
+/** The pixels of an 8x8 cell of a 320 or 160 wide picture. */
+const cellPixels = (cell: number, width: number): number[] => Array.from({ length: width / 5 }, (_, i) =>
+  (Math.floor(cell / 40) * 8 + Math.floor(i / (width / 40))) * width + (cell % 40) * (width / 40) + (i % (width / 40)));
 
 /** Slots of the pairs of the set that cost() is looking at. */
 const slots = new Int32Array(8);
@@ -240,6 +249,12 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** Largest error per channel (linear light) that diffusion carries on, so colours out of reach do not smear. */
 const MAX_ERROR = 0.5;
 
+/** Colour pairs of a hires cell that the search tries: those with the smallest mix error. */
+const HIRES_TRIED = 32;
+/** Sweeps of the search that follows error diffusion, and the colour sets of a cell that it tries after the first sweep. */
+const CELL_PASSES = 5;
+const CELL_KEPT = 16;
+
 export interface CellPicture {
   /** One palette index per pixel of the target picture. */
   readonly pixels: Uint8Array;
@@ -256,18 +271,29 @@ export function convertCells(picture: TargetPicture, palette: readonly Rgb[], di
   const cellWidth = width / 40;
   const shown = spaces(palette);
   const segment = dither === "none" ? undefined : segments(shown.lab);
-  const cells = Array.from({ length: 1000 }, (_, cell) => {
-    const pixels: number[] = [];
-    for (let y = 0; y < 8; y += 1) {
-      for (let x = 0; x < cellWidth; x += 1) pixels.push((Math.floor(cell / 40) * 8 + y) * width + (cell % 40) * cellWidth + x);
-    }
-    return new CellCosts(picture, pixels, shown.lab, segment);
-  });
+  const cells = Array.from({ length: 1000 }, (_, cell) => new CellCosts(picture, cellPixels(cell, width), shown.lab, segment));
   const common = multicolor ? background ?? chooseBackground(cells, dither !== "none") : 0;
   const all = Array.from({ length: 16 }, (_, c) => c);
   const colors = cells.map((cell) => (multicolor ? bestTriple(cell, common, all).colors : bestPair(cell)));
 
   const pixels = renderPixels(picture, palette, dither, (x, y) => colors[(y >> 3) * 40 + Math.floor(x / cellWidth)]!);
+  if (dither === "diffusion") {
+    const likely = multicolor ? [] : cells.map((cell) => {
+      const error = new Map(TWO_COLORS.map((pair) => [pair, cell.cost(pair, Infinity)]));
+      return [...TWO_COLORS].sort((a, b) => error.get(a)! - error.get(b)!).slice(0, HIRES_TRIED);
+    });
+    refine(picture, palette, pixels, cells.map((_, cell): RefineUnit => {
+      const own = colors[cell]!;
+      const trial = [...own];
+      return {
+        pixels: cellPixels(cell, width),
+        choices: multicolor ? 48 : likely[cell]!.length,
+        // Multicolour: one of the three free colours becomes another one.
+        setOf: multicolor ? (choice) => { for (let i = 1; i < 4; i += 1) trial[i] = i - 1 === choice >> 4 ? choice & 15 : own[i]!; return trial; } : (choice) => likely[cell]![choice]!,
+        take: (choice) => { if (multicolor) own[1 + (choice >> 4)] = choice & 15; else colors[cell] = [...likely[cell]![choice]!]; },
+      };
+    }), CELL_PASSES, CELL_KEPT);
+  }
   return { pixels, background: common };
 }
 

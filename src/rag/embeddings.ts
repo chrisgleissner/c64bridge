@@ -9,6 +9,8 @@ export type EmbeddingVector = Float32Array;
 
 export interface EmbeddingModel {
   embed(text: string): Promise<EmbeddingVector>;
+  /** The same direction in whole numbers, quick enough that an index needs no vectors: they follow from its texts. */
+  whole?(text: string): number[];
   dim: number;
 }
 
@@ -27,6 +29,20 @@ export class LocalMiniHashEmbedding implements EmbeddingModel {
   }
 
   async embed(text: string): Promise<EmbeddingVector> {
+    const vector = this.sums(text);
+    const norm = Math.hypot(...Array.from(vector));
+    if (norm > 0) {
+      for (let i = 0; i < vector.length; i++) vector[i] /= norm;
+    }
+    return vector;
+  }
+
+  /** Every sum is a multiple of a quarter. */
+  whole(text: string): number[] {
+    return Array.from(this.sums(text), (value) => value * 4 + 0);
+  }
+
+  private sums(text: string): EmbeddingVector {
     const vector = new Float32Array(this.dim);
     if (!text) return vector;
 
@@ -44,16 +60,18 @@ export class LocalMiniHashEmbedding implements EmbeddingModel {
       vector[(base + 211) % this.dim] += sign * 0.25;
     }
 
-    const norm = Math.hypot(...Array.from(vector));
-    if (norm > 0) {
-      for (let i = 0; i < vector.length; i++) vector[i] /= norm;
-    }
     return vector;
   }
 
+  /** The texts of the index repeat their words, so each word is hashed once. */
+  private readonly hashes = new Map<string, number>();
+
   private hash(input: string): number {
-    const digest = crypto.createHash("sha256").update(input).digest();
-    return digest.readUInt32BE(0);
+    const known = this.hashes.get(input);
+    if (known !== undefined) return known;
+    const hash = crypto.createHash("sha256").update(input).digest().readUInt32BE(0);
+    if (this.hashes.size < 50_000) this.hashes.set(input, hash);
+    return hash;
   }
 }
 

@@ -37,6 +37,7 @@ The important decisions of C64 Bridge. They bind everybody who changes the proje
 | 0033 | [A tune is a short score and one call](0033-score-to-program-in-one-call.md) | 2027-01-01 | Accepted |
 | 0034 | [A drawing can be given by name](0034-pictures-by-name.md) | 2027-01-01 | Accepted |
 | 0035 | [A list of names draws what it knows, and materials and own drawings get the same treatment](0035-lists-of-names-draw-what-they-know.md) | 2027-01-01 | Accepted |
+| 0036 | [Names of finished pictures have an argument of their own](0036-names-have-their-own-argument.md) | 2027-01-02 | Accepted |
 
 ### Safety
 

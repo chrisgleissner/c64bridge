@@ -105,7 +105,8 @@ const FUNCTIONS = "Functions: run(count, each), call(place, {a, x, y}), at(place
 function failureText({ failure }: CodeRunResult, code: string, { symbols }: Built): string {
   const { message, line, frame } = failure!;
   const unknown = /^ReferenceError: ([\w$]+) is not defined$/.exec(message)?.[1];
-  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : FUNCTIONS;
+  const hint = /^TypeError: frame is not a function/.test(message) ? "frame is the number of the current frame; run(120) lets 120 frames pass."
+    : unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : FUNCTIONS;
   const text = line === undefined ? undefined : code.split(/\r?\n/)[line - 1]?.trim();
   return `Stopped in frame ${frame}${line === undefined ? "" : `, line ${line} of the code`}: ${message.replace(/\.$/, "")}.${hint && ` ${hint}`}${text ? `\n  ${clip(text, 160)}` : ""}`;
 }

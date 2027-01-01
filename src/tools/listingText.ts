@@ -25,6 +25,8 @@ export interface ListingText {
    * only what all of them require, and the schema has only the parameters of the other operations.
    */
   readonly rare?: ReadonlyArray<readonly string[]>;
+  /** The calls that do most jobs, at the start of the help of the operations that `start.ops` names and of the tool. */
+  readonly start?: { readonly ops: readonly string[]; readonly text: string };
   /** Texts of c64://help for parameters whose registry description is missing or too short. */
   readonly help?: Readonly<Record<string, string>>;
   /** A word for parameters that many operations take together; the description says what it stands for. */
@@ -52,12 +54,12 @@ const CODE_HELP = `Your test in JavaScript. The C64 program comes in program or 
 
 export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   c64_program: {
-    description: "Run BASIC or assembly source, PRG and CRT files; check source.",
+    description: "Run BASIC, assembly, PRG, CRT; check source.",
     searchHint: "run start launch load BASIC program listing, test and check a game, demo or tool after a change, typed input, save and load, disk errors, NTSC, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       ...bare("load_prg", "run_prg", "run_crt", "batch_run", "cross_platform_greeting"),
       upload_run_basic: "Run BASIC V2. To PRG or disk: c64_disk build_image.",
-      upload_run_asm: "Assemble (ACME, ca65, 64tass) and run; lists every error.",
+      upload_run_asm: "Assemble (ACME, ca65, 64tass) and run.",
       bundle_run: "Save screen and memory to a folder.",
       run_and_check: "Test: find crashes, hangs, faults by line.",
       run_js: "Own test: JavaScript on the host runs the C64, reads memory, screen; times routines.",
@@ -112,11 +114,11 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],
   },
   c64_memory: {
-    description: "Memory, text screen, waiting for a text or state.",
+    description: "Memory, text screen, waiting.",
     searchHint: "read write peek poke RAM memory address, hex dump, disassemble, search bytes, copy fill compare, read text on the screen, wait for text, list BASIC, find lives variable, zero page",
     ops: {
       read: "Up to 4096 bytes.",
-      find_variable: "Find where a program keeps a value: start, change, narrow down.",
+      find_variable: "Where a program keeps a value.",
       ...bare("wait_until", "write", "read_screen", "wait_for_text", "list_basic", "disassemble", "fill_memory", "search_memory", "compare_memory", "copy_memory", "save_memory"),
     },
     params: {
@@ -165,32 +167,41 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     params: bare("backend"),
   },
   c64_graphics: {
-    description: "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data.",
+    description: "Draws by name, or svg: sprites, tiles, fonts, PETSCII, animations. Convert pictures. Screenshots",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
-      record: "GIF, up to 30 s.",
-      capture_frame: "Screenshot: png or outputPath.",
-      render_petscii_art: "From a prompt, text or bitmap.",
-      render_bitmap: "Any picture, best fit; runnable .prg.",
-      convert_sprites: "Image to sprite data; mode hires or multicolor.",
-      convert_font: "Image to charset, tiles and map, or Upic picture.",
-      import: "SpritePad, CharPad, Tiled, Petmate, Koala ... to data.",
-      capture_sequence: "Save as PNGs.",
-      analyze_motion: "Find flicker, judder, stalls, tearing.",
+      record: "GIF",
+      capture_frame: "format \"png\", outputPath",
+      render_petscii_art: "chars or svg",
+      render_bitmap: "svg, imagePath to screen, .prg, FLI.",
+      convert_sprites: "auto mode",
+      convert_font: 'Charset: style, glyphs as pixels "A:\\n.1"; tiles, map as convert_sprites',
+      import: "SpritePad, CharPad, Tiled",
+      capture_sequence: "To PNGs.",
+      analyze_motion: "Flicker",
       ...bare("render_petscii_text", "render_sprite", "get_display_state", "convert_led", "compare_frames"),
     },
     params: {
-      ...bare("count", "format"),
+      ...bare("count"),
+      draw: "Finished: egg, angry bear, brick wall, key #7",
+      svg: "<svg> 24x21, fill #0-#f, <animate>",
+      anim: "go: walk @8fps; left: go flip",
+      ...bare("inputPath", "name", "outputDir"),
     },
     unlisted: [
       "encoding", "contactSheet", "area", "detail", "fps", "overwrite", "includePixels", "borderColor", "backgroundColor", "gif", "sprites", "scroll", "region",
-      "interface",
+      "interface", "mode",
+      "format", "mirror", "preview", "editor", "overlay", "sharedColors", "cellWidth", "cellHeight", "fit", "convert_sprites.background", "convert_sprites.frames", "convert_sprites.count", "convert_sprites.pixels", "convert_tiles.pixels", "render_bitmap.pixels", "movement", "inputPaths",
     ],
+    start: {
+      ops: ["convert_sprites", "convert_tiles"],
+      text: 'The server has finished pictures; name them instead of drawing: {op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, bat", anim:"bat: flap @12fps"}, {op:"convert_tiles", outputDir:"art", name:"land", draw:"grass, animated water, brick wall"}. Only what `missing` in the answer names needs svg or pixels.',
+    },
     help: {
-      cellWidth: "Pixels of one sprite in the sheet; default 24.",
-      cellHeight: "Default 21.",
+      cellWidth: "Pixels of one picture in the sheet, up to 192; default: the size of the drawing, or 24.",
+      cellHeight: "Up to 210; default 21.",
       sharedColors: "Sprites: colours of $D025 and $D026; characters: of $D022 and $D023. Default: the pair that changes the fewest pixels.",
-      overlay: "Multicolor sprites: a hires outline sprite and a fill sprite for each cell.",
+      overlay: "A hires outline sprite in the darkest colour over a multicolor fill sprite, for each sprite.",
       editor: "Also write a file for this editor: spd, spm for sprites, ctm for tiles.",
       colorMode: "Ink colour per character or per tile.",
       background: "Paper colour 0-15; for a font also transparent.",
@@ -201,7 +212,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       region: "[x, y, width, height]",
       sprites: "[x, y, width, height, color] each.",
     },
-    rare: [["render_petscii_art"], ["render_sprite"], ["render_bitmap"], ["convert_sprites"], ["convert_font", "convert_tiles", "convert_upic"], ["convert_led"], ["import"], ["compare_frames"], ["capture_sequence"], ["analyze_motion"], ["render_petscii_text"]],
+    rare: [["render_petscii_art"], ["render_sprite"], ["render_bitmap"], ["convert_font", "convert_tiles", "convert_upic"], ["convert_led"], ["import"], ["compare_frames"], ["capture_sequence"], ["analyze_motion"], ["render_petscii_text"]],
   },
   c64_rag: {
     description: "Search the C64 knowledge base.",
@@ -343,20 +354,21 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ],
   },
   c64_sidsource: {
-    description: "Compose, edit, convert, check and compile music on the host: SIDSource scores, SID, MIDI, trackers. Playback: c64_sound. reconstruct, compare: audible true aims at the sound, samples too. SCORE: sidsource or inputPath.",
+    description: "Music: compile turns a score into a PRG. SID, MIDI, tracker. Play: c64_sound. c64://skills/sid-music. SCORE: sidsource or inputPath.",
     searchHint: "compose music score, convert midi mod tracker to sid, sidsource, compile player for a game, render wav, transpose tempo, analyse harmony, sid header song length",
     ops: {
       ...bare("formats", "inspect", "validate", "lint", "format", "reconstruct", "extract_instruments", "analyze_music", "compare", "sample_render", "retarget", "preserve", "sid_edit", "complete"),
       convert: "to such as sid, midi.",
-      compile: "PRG, SID or game player; assembler (ca65, 64tass, acme, kickass) adds an include.",
-      transform: "transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure, quantise, humanise, substitute_instrument.",
+      compile: "prg with player, beside BASIC; sid; game: origin, assembler.",
+      transform: "transpose, set_tempo (bpm), restructure, quantise, substitute_instrument",
       render: "WAV; action mix, stems, solo or mute (voice).",
       sid_info: "Header, song lengths, STIL notes.",
       compose: "style chiptune, ambient or funk.",
     },
     params: {
-      ...bare("sidsource", "inputPath"),
-      origin: "Game needs it: $1000.",
+      sidsource: "{sidsource: 1.8,tempo: 125,instruments: {a: {waveform: saw,adsr: [0,6,9,4]}},voices: [{id: 1,instrument: a,patterns: {m: {length: 0.5,groove: \"C4 ~ E4 -\"}}}],sections: {s: {bars: 2,layers: {v1: m}}},timeline: [s]}",
+      ...bare("inputPath"),
+      origin: "Game: $1000",
       ...bare("outputPath", "action", "output", "outputDir", "to"),
     },
     help: {
@@ -372,7 +384,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     words: { SCORE: ["sidsource", "inputPath"] },
   },
   c64_stream: {
-    description: "Video, audio, debug streams of the Ultimate, by Ethernet or else Wi-Fi.",
+    description: "Video, audio, debug streams of the Ultimate, by Ethernet or Wi-Fi.",
     searchHint: "stream video audio debug over UDP network, wifi wireless ethernet",
     ops: { status: "", start: "Unencrypted UDP.", stop: "" },
     params: bare("stream", "target"),

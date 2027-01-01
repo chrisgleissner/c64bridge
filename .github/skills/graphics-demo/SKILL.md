@@ -1,81 +1,39 @@
 ---
 name: graphics-demo
-description: Use when the user wants PETSCII art, sprites, bitmap or character-set graphics created, or a frame captured from the C64 or VICE.
+description: Use when a C64 sprite, tile, font, PETSCII or picture, still or animated, is to be made, also as mere assembler data; by name, as SVG or text, with a preview. Also for screenshots of the C64 or VICE.
 ---
 
-## Intent
+The server has finished pictures and tiles. First call: all things of the request as names in `draw`, movements in `anim`. The `.inc` is assembled and its rates are exact on PAL and NTSC: with the preview the job is done, no test program. To add what `missing` names: the same call, `<svg>` shapes in its place, `overwrite:true`.
 
-Use this skill when the user wants visual output on the C64, whether generated directly through graphics tools or through supporting BASIC or assembly loaders.
+| You want | Call of `c64_graphics` |
+| --- | --- |
+| sprites | `{op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, key #7"}`: one each; a word before the name picks a version |
+| walks both ways | `draw:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open; your own `<svg>` too <!-- A:TOOL-997e --> |
+| a picture in your scene | `<use href='owl' x='4' y='0' width='16' height='14'/>` among the shapes |
+| your own shapes | `svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"` |
+| a few poses | shapes side by side, each pose 24 wide: `viewBox='0 0 72 21'`, `anim:"1-3 @8fps"` |
+| a movement of shapes | `anim:"right: @10fps; left: right flip", svg:"<svg viewBox='0 0 24 21'><circle cx='5' cy='10' r='4' fill='#7'><animate attributeName='cx' values='5;19;5' dur='1s' repeatCount='indefinite'/></circle></svg>"` |
+| a figure of several sprites | `"dragon 48x42"` or a larger viewBox, to `0 0 192 210`; the `.inc` places and animates it |
+| a fine dark outline | `overlay:true`; your shapes with `stroke='#0' stroke-width='1.4'` |
+| a huge opponent in parts | `{op:"convert_tiles", outputDir:"art", name:"boss", svg:"<svg viewBox='0 0 96 80'><path d='M16 8h64v72H16z' fill='#5'/><g class='sprite' id='eye'>...</g></svg>"}`: groups become sprites with their `<animate>`, the rest characters |
+| tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", draw:"grass, gravel path, pond with moving water, mossy brick wall, tree"}` (16x16) |
+| a font | `{op:"convert_font", outputDir:"art", name:"font", style:"bold", pixels:"*:\n..11\n.1111"}`: the C64 font with `style` and your glyphs |
+| text characters | `{op:"render_petscii_art", outputPath:"art/x.prg", svg:"..."}` in large flat shapes; `chars` for lettering and animation |
+| a full picture, a photo | `{op:"render_bitmap", outputPath:"art/x.prg", svg:"<svg viewBox='0 0 320 200'>..."}` or `imagePath` |
+| you make images | all poses in one picture, wide gaps, then `{op:"convert_sprites", inputPath:"x.png", frames:4, fit:"auto", outputDir:"art", name:"x", anim:"1-4 @8fps"}` |
 
-For a moving demo or intro (raster bars, scroller, music) use `.github/skills/assembly-program/SKILL.md`.
+`pixels`, for letters: one character a pixel, `0`-`f` C64 colours, `.` transparent; short rows are filled. `.inc` has the data and the routine of an animation, to call once per frame.
+Details, one section at a time: `c64_rag {op:"docs", q:"c64://graphics/drawing#sprite-animations"}`; others are `#animated-svg`, `#figures-of-several-sprites`, `#characters-with-sprite-parts`, `#animated-characters`, `#petscii-animation`, `#pictures-of-an-image-generator`, `#bitmap-pictures`, `#editor-files`, `#motion-and-comparison`, `#captured-frames`.
 
-## Inputs
+What makes a drawing good:
 
-- Desired visual mode: PETSCII, text banner, sprite, bitmap, frame capture, or Upic (Elite II and C64U only; U64 and Elite MK1 show an unverified picture, U2 cartridges are excluded). <!-- A:UPIC-010 -->
-- Artistic direction, palette constraints, and target backend.
-- Whether the user wants a preview, a rendered asset, or a running program.
+- As a stranger, can you name the subject?
+- The outline carries a small figure. Enlarge what tells it from others, and separate limbs, tools and body by gaps of a pixel.
+- Three colours: body, shading, eyes.
+- In an animation the shape changes; cloth, hair and legs move against the body.
 
-## Execution
+## Other work
 
-1. For direct graphics generation, use `c64_graphics` with the relevant operation such as `render_petscii_art`, `render_petscii_text`, `render_sprite`, `render_bitmap`, or `capture_frame`.
-   Files from an image, without a backend: `convert_sprites`, `convert_font` (`#sprites-and-fonts-from-an-image`), `convert_tiles` (`#characters-and-tiles-from-an-image`), `render_bitmap` with `outputPath` (`#bitmap-pictures`) and `import` of an editor file (`#editor-files`).
-   To check movement, flicker or a raster effect: `capture_sequence`, then `analyze_motion`; to compare with an expected picture: `compare_frames` (`#motion-and-comparison`).
-2. When the request needs custom loader logic, delegate code generation to `.github/skills/basic-program/SKILL.md` or `.github/skills/assembly-program/SKILL.md`.
-3. Reference `c64://graphics/vic/spec` and any character-set or PETSCII resources needed for the chosen mode. For Upic read `c64://ultimate/upic`; for picture files, palettes and animation loaded from storage read `c64://ultimate/streaming`. Upic cannot be previewed on VICE (no turbo, no sub-slot timing): capture the video stream on `c64u`, and do not call `read_screen` or `read` while it runs, because REST memory access stalls the CPU through DMA. <!-- A:UPIC-093 A:UPIC-091 -->
-
-Host bitmap inputs must be files, not URLs, of at most 4096 by 4096 pixels, in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. Graphics and charset memory spans must avoid `$D000-$DFFF` I/O.
-
-## Validation
-
-1. Use `c64_memory` with `op: "read_screen"` for text-mode validation.
-2. Use `c64_graphics` with `op: "capture_frame"` and `format: "png"` for a picture of the screen (C64U/U64 and VICE, not U2); size and source of a frame: `#captured-frames`. <!-- A:TOOL-106 -->
-3. For an animated GIF use `op: "record"` on C64U/U64 and `capture_sequence` with `gif` on VICE: `#captured-frames`.
-4. Summarize the resulting mode, palette choices, and any captured assets.
-
-## Safety
-
-- Confirm before resets or teardown steps that would disrupt the current display state.
-
-## Sprites and fonts from an image
-
-For game assets from an image, use the offline `c64_graphics` operations (no backend needed). `op: "convert_sprites"` with `inputPath`, `outputDir`, `name`, `mode: "hires" | "multicolor"` and optional `cellWidth` (default 24), `cellHeight` (default 21), `sharedColors: [$D025, $D026]` (default: the pair that changes the fewest pixels) and `overlay: true` (multicolor only: each cell becomes a hires outline sprite in the darkest colour, then a multicolor fill sprite; give the outline the lower hardware sprite number) writes `<name>.bin` (64 bytes per sprite), `<name>.inc` (labels, `<name>_frame_table` with the sprite pointer values, colour table; set `*=` to a multiple of 64 before including) and `<name>.png`. In multicolor mode the sheet is drawn at full width, 24 pixels per sprite, each multicolor pixel two source pixels wide (a pair with one transparent pixel uses the opaque one; differing pairs are counted in `warnings`); `cellWidth` must be even. Existing output files are refused unless `overwrite: true`. `convert_font` guesses the paper colour (transparency, else the most frequent colour) and warns when the guess is ambiguous; pass `background` (0-15 or `transparent`) to choose it. A sprite that needs more colours than the mode allows is listed under `clashes` with its position in the sheet. `op: "convert_font"` with `inputPath`, `outputDir`, `name` turns an image of 8x8 glyphs (at most 256, read left to right and top to bottom) into `<name>.bin`, `<name>.inc` and `<name>.png` in screen-code order.
-Without `sharedColors` in multicolor mode, `convert_sprites` takes the pair for which the fewest pixels change colour, so no other pair gives fewer replaced pixels for the whole sheet; to remove a clash, change the drawing. <!-- A:TOOL-949 -->
-Draw source images with the exact RGB values of the Palette section of `c64://graphics/vic/spec`. <!-- A:TOOL-944 -->
-When a result has a warning about colours that are not in the palette, check the listed colour indexes; pictures in a known C64 palette (`sourcePalette`) are translated. <!-- A:TOOL-946 -->
-
-## Characters and tiles from an image
-
-`op: "convert_tiles"` with `inputPath`, `outputDir`, `name` and `colorMode: "char" | "tile"` (optional `tileWidth`, `tileHeight`, multiples of 8, default 8) turns an image into `<name>.chr` (deduplicated characters, hires unless `mode` says otherwise, 8 bytes each, at most 256, reported as `charsUsed` of 256), `<name>.tiles` (character numbers per tile), `<name>.col` (ink colour per tile or per character), `<name>.map` (tile number per map cell; 16-bit little-endian words above 256 tiles), `<name>.inc` and `<name>.png`. Transparent pixels are paper: an image with transparent pixels gets a paper colour (`background`) that it does not use, or, when that would lose more pixels, one that it uses, which `warnings` says. <!-- A:TOOL-940 -->
-Without `background`, the paper colour is the one with which the fewest pixels change colour, the most frequent colour when several are equal; pass `background: "0"` to `"15"` to choose it. <!-- A:TOOL-986 -->
-`mode: "multicolor"` writes multicolor characters for scrolling games: draw the image at full width with pixels two source pixels wide. `sharedColors` in the result are $D022 and $D023 (pass `sharedColors` to choose them), `<name>.col` holds colour RAM values, and a cell with only the paper and one colour from 0 to 7 may use single pixels, because it becomes a hires character. A character has one colour of its own from 0 to 7, so give colours 8 to 15 to the paper and the two shared colours. <!-- A:TOOL-987 -->
-Cells with more colours than their mode allows are listed under `clashes`.
-
-## Bitmap pictures
-
-`render_bitmap` scales the picture to the screen: one with at most 16 colours (pixel art) keeps its exact colours when it is enlarged, so 160x100 or 80x50 pixels are enough to draw on; any other picture is interpolated. <!-- A:TOOL-942 -->
-`render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and the closer of hires and multicolor is taken, or the closest of all four modes for a `.prg` in `outputPath`; naming `format` `hires` or `multicolor` means no dither and background 0 unless you set them; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
-`format` `afli` (hires) and `fli` (multicolour) change the screen colours on every raster line and are taken by themselves only for a `.prg` in `outputPath` and when that lowers `meanError` by more than 0.1: a viewer program shows them (`display` runs it, `outputPath` writes the `.prg`), it keeps the CPU busy, and the three left character columns show one colour per line. Pass `hires` or `multicolor` when your own code needs the bitmap. <!-- A:TOOL-999h -->
-`render_bitmap` with `outputPath` writes a program that shows the picture (`.prg`, started with RUN on PAL or NTSC), a Koala (`.koa`, 10003 bytes) or an Art Studio (`.art`, 9009 bytes) file, `display: false` skips the backend, and `dither` is `none`, `ordered` or `diffusion`; `clashCells` counts the cells over the colour limit and `clashes` lists up to 48 of them in 320x200 display coordinates. <!-- A:TOOL-999e --> <!-- A:TOOL-999g -->
-
-## Editor files
-
-`op: "import"` with `inputPath`, `outputDir`, `name` (format from the extension or content: spd, spm, ctm, tmx, petmate, koala, artstudio) reads an editor file into the converter output; `editor` on `convert_sprites` (`spd`, `spm`) and `convert_tiles` (`ctm`) writes one for an editor.
-
-## Motion and comparison
-
-`op: "capture_sequence"` with `frames` (1 to 2000) and `outputDir` writes numbered PNG frames and `sequence.json` from the running machine, with optional `contactSheet` and `gif`. `op: "analyze_motion"` with `sequenceDir` (a `capture_sequence` output) reports duplicate frames, frames lost in the stream (kept apart), the rows that stay the same (`still`) and how the others change (`changing`), and with `scroll: true` the scroll vector, judder frames and tearing rows; `sprites: [[x, y, width, height, color], ...]` reports per-frame sprite visibility and its percentage (rectangles are in frame pixels, which depend on the video standard: PAL C64U/U64 stream 384x272 and VICE canvas 504x312, NTSC stream 384x240; the NTSC VICE canvas size has not been recorded; the stream size is not measured on the C64U; width and height at least 1, color 0 to 15, at most 32; a sprite counts as visible when any pixel of that colour is in the rectangle, so choose a rectangle without that colour in the background). The scroll analysis covers the area that changes, so a lone moving sprite reads as a scroll. At most 2000 frames of at most 1024x1024 pixels; shifts up to 8 px per frame; lists over 100 entries become `{total, first}`. `op: "compare_frames"` with `goldenPath` and `framePath` (or `capture: true`), optional `maskPath` (white pixels ignored) and `tolerance`, returns `pass`, `changedPixels` and `boundingBox`.
-To check a raster effect, read `changing`: each entry has `rows` and `columns` (first and last), `every` (frames between changes, `"once"` with `frame`, or `"irregular"`) and `changes`. A scroller has `moves`, its step in pixels. A line that should be still but is listed with `pictures`, the number of different pictures it shows, flickers; one row with a part of the columns is a raster split without a stable raster. <!-- A:TOOL-989 -->
-On a PAL capture from VICE the raster line is the row plus `rasterLineOfRow0` (1). <!-- A:TOOL-991 -->
-`region: [x, y, width, height]` analyses a part of the frame; use it to measure one scroller while other things move. <!-- A:TOOL-990 -->
-With `scroll: true`, `bands` lists rows with a steady speed of their own, such as a parallax split; they are not tearing. <!-- A:TOOL-988 -->
-When rows move at different speeds, judder and tearing are measured against the speed of each layer: an entry of `judderFrames` then has the first and last row of its layer in `rows`, and a band that does not step in every frame has `every`, the frames between two steps. <!-- A:TOOL-988b -->
-
-## Captured frames
-
-Use `c64_graphics` with `op: "capture_frame"` for full-frame verification (C64U/U64 and VICE, not U2). Pass `format: "png"` (at most 4 frames) to receive viewable images; raw pixels are off by default and need `includePixels: true` with a small `count`. On C64U/U64 one frame is a screenshot of the firmware where it has that call. Otherwise, and for more frames, the capture reuses a running stream without touching the device and reports `source` and the age of each frame; without a running stream it starts one briefly, which read-only mode refuses. On VICE a frame is the whole 504x312 canvas on PAL (`area: "canvas"`, the default; the NTSC canvas size is not verified); `area: "displayed"` crops it to the 384x272 displayed area at (104,15) on PAL, and on any other canvas size returns the whole canvas with a warning; the video stream of the C64U and U64 is 384x272 on PAL and 384x240 on NTSC (not measured on the C64U). <!-- A:TOOL-895 -->
-
-`capture_frame` with `outputPath` writes one frame as a PNG file of the host; `area: "screen"` (VICE only) is the 320x200 text window, so a capture compares with a picture pixel by pixel. <!-- A:TOOL-999f -->
-
-Streams come over Ethernet, or over Wi-Fi when there is no Ethernet, with the same pixels; `interface` selects one. <!-- A:TOOL-764c -->
-
-To show motion on C64U/U64, use `c64_graphics` with `op: "record"` (C64U/U64 only; on VICE use `capture_sequence` with `gif`) (`durationMs` 200 to 30000, `fps` up to 25, and floor(seconds x fps) + 1 at most 300 frames, so at 25 fps durations up to 11999 ms are accepted and 12000 ms is refused) to write an animated GIF; it writes a host file, so it needs `full` or `no-destructive` access (read-only mode refuses it even while a stream runs), and it starts a stream only when none runs. If no frame arrives on C64U/U64, check the stream with `.github/skills/stream-control/SKILL.md` (`c64_stream` `status`): multicast may not reach this host.
+- Screenshot: `c64_graphics {op:"capture_frame"}`; movement or flicker: `capture_sequence`, then `analyze_motion`.
+- A moving demo or intro with raster effects: `.github/skills/assembly-program/SKILL.md`. Registers and palette: `c64://graphics/vic/spec`. Upic: `c64://ultimate/upic`.
+- Ask before a reset that ends a running program.

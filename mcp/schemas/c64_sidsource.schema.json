@@ -4,6 +4,13 @@
     "op": {
       "type": "string"
     },
+    "sidsource": {
+      "type": [
+        "string",
+        "object"
+      ],
+      "description": "{sidsource: 1.8,tempo: 125,instruments: {a: {waveform: saw,adsr: [0,6,9,4]}},voices: [{id: 1,instrument: a,patterns: {m: {length: 0.5,groove: \"C4 ~ E4 -\"}}}],sections: {s: {bars: 2,layers: {v1: m}}},timeline: [s]}"
+    },
     "inputPath": {
       "type": "string"
     },
@@ -23,7 +30,7 @@
         "string",
         "integer"
       ],
-      "description": "Game needs it: $1000."
+      "description": "Game: $1000"
     }
   },
   "required": [

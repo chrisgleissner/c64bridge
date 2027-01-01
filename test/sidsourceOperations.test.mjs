@@ -277,7 +277,11 @@ test("compile builds the game target with symbols and the register contract", as
   assert.match(data.contract.port01, /\$36/);
   await rejected({ op: "compile", sidsource: SCORE, output: "game", outputDir: at("game2") }, /origin/);
   await rejected({ op: "compile", sidsource: SCORE, output: "game", origin: 0x8000, outputPath: at("x.bin") }, /outputDir/);
-  await rejected({ op: "compile", inputPath: path.join(EXAMPLES, "game_songs.yaml"), output: "game", origin: 0x8000, symbols: ["acme", "json"], outputDir: at("game") }, /exists/);
+  // The own build of before is replaced; with a file that somebody changed, nothing is.
+  const again = { op: "compile", inputPath: path.join(EXAMPLES, "game_songs.yaml"), output: "game", origin: 0x8000, symbols: ["acme", "json"], outputDir: at("game") };
+  await ok(again);
+  fs.appendFileSync(path.join(at("game"), "game_songs.acme"), "; mine");
+  await rejected(again, /exists/);
 });
 
 test("transform applies each action and names a missing parameter", async () => {

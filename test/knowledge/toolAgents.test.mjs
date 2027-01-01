@@ -230,7 +230,7 @@ knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-097", "TOOL-094", "TOOL
   // documents
   assert.match(oneLine(README, "TOOL-007"), /Physical input, debug registers, power-off, and streaming are unavailable on U2/);
   assert.match(oneLine(read(".github/skills/software-launch/SKILL.md"), "TOOL-031"), /On VICE `run_crt` takes a host-local CRT file/);
-  assert.match(oneLine(read(".github/skills/graphics-demo/SKILL.md"), "TOOL-106"), /\(C64U\/U64 and VICE, not U2\)/);
+  assert.match(oneLine(read("data/graphics/drawing.md"), "TOOL-106"), /\(C64U\/U64 and VICE, not U2\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

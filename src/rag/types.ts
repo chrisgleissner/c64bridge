@@ -24,7 +24,7 @@ export interface RagRetriever {
 export interface EmbeddingRecord {
   name: string; // e.g. graphics/bounce.bas
   language: RagLanguage;
-  vector: number[]; // float32 values serialized to JSON numbers
+  vector?: number[]; // float32 values serialized to JSON numbers; absent when the model computes them from `text`
   text: string; // full source content
   sourcePath: string; // absolute path on disk
   sourceMtimeMs: number; // for incremental updates

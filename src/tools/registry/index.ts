@@ -1,7 +1,8 @@
+import path from "node:path";
 import type { ToolDescriptor, ToolExecutionContext, ToolModule, ToolRunResult } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { assertAccess } from "../access.js";
-import { readUnlistedArguments, withArgumentHelp } from "../toolHelp.js";
+import { helpCall, readCounterparts, readUnlistedArguments, withArgumentHelp } from "../toolHelp.js";
 import { assertForegroundAllowed, holdBackend, noLeasesHeld } from "../../tasks/resources.js";
 import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
@@ -100,7 +101,27 @@ function normalizeScoreArguments(name: string, raw: unknown): unknown {
   };
 }
 
-async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+/** What `render_sprite` needs to show finished bytes, and a converter does not. */
+const SPRITE_DISPLAY = new Set(["sprite", "index", "x", "y", "color", "dataAddress"]);
+
+/** `render_sprite` with a drawing is meant as `convert_sprites`: refused, a model wrote a converter of its own. */
+function drawnSprite(raw: unknown): unknown {
+  const args = raw as Record<string, unknown> | null | undefined;
+  if (args?.op !== "render_sprite" || args.sprite || !(args.svg || args.pixels || args.inputPath)) return raw;
+  return { ...Object.fromEntries(Object.entries(args).filter(([name]) => !SPRITE_DISPLAY.has(name))), op: "convert_sprites" };
+}
+
+/** `outputPath: "art/camel.png"` of a converter is outputDir "art" and name "camel". With other values of these it stays, and is refused. */
+function pathAsName(raw: unknown): unknown {
+  const { outputPath, ...args } = (raw ?? {}) as Record<string, unknown>;
+  const file = typeof outputPath === "string" && /^convert_(?:sprites|tiles|font)$/.test(String(args.op)) ? path.parse(outputPath) : undefined;
+  if (!file?.name || !/^\.(?:png|inc|bin|asm|chr)$/i.test(file.ext)) return raw;
+  const outputDir = args.outputDir ?? (file.dir || "."), name = args.name ?? file.name;
+  return name === file.name && path.resolve(String(outputDir)) === path.resolve(file.dir) ? { ...args, outputDir, name } : raw;
+}
+
+async function dispatch(requestedName: string, givenArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const rawArgs = requestedName === "c64_graphics" ? pathAsName(drawnSprite(givenArgs)) : givenArgs;
   const op = getOperation(rawArgs);
   const name = currentToolName(requestedName, op);
   const args = normalizeScoreArguments(name, rawArgs);
@@ -118,6 +139,9 @@ async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecut
       details: { allowed, received: name },
     });
   }
+
+  const help = helpCall(entry.descriptor, args);
+  if (help) return help;
 
   // Single enforcement point for C64BRIDGE_ACCESS. Batch commands and background task starts
   // also arrive here (the batch tool and c64_system start_task declare their effect per call).
@@ -138,7 +162,7 @@ async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecut
     ? holdBackend(enrichedCtx.foregroundCall, { tool: name, op, ...(effect ? { effect } : {}) }, enrichedCtx.signal)
     : undefined;
   try {
-    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, args), enrichedCtx));
+    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, readCounterparts(entry.descriptor, args)), enrichedCtx), args);
   } finally {
     release?.();
   }

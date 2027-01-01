@@ -60,12 +60,14 @@ for (const [video, mode] of [["pal", "hires"], ["pal", "multicolor"], ["ntsc", "
 // The raster position at which RUN happens depends on the autostart delay, so two delays are two start moments.
 const START_MOMENTS = [3, 4].map((seconds) => ["+autostart-delay-random", "-autostart-delay", String(seconds)]);
 
-for (const mode of ["afli", "fli"]) {
+// The left columns of "sunset" need two sprites in afli; those of "banded" are exact with one.
+for (const [mode, name] of [["afli", "sunset"], ["afli", "banded"], ["fli", "sunset"]]) {
   for (const video of ["pal", "ntsc", "ntscold"]) {
-    test(`[A:TOOL-999g] real VICE (${video}): the ${mode} viewer program shows the predicted picture, pixel by pixel, from two start moments`, { timeout: 600_000 }, async (t) => {
+    test(`[A:TOOL-999g] [A:VIC-161] real VICE (${video}): the ${mode} viewer program of the ${name} picture shows the predicted picture, pixel by pixel, from two start moments`, { timeout: 600_000 }, async (t) => {
       const vice = gateVice(t, { display: true });
       if (!vice) return;
-      const picture = await importImageAsVicBitmap({ imagePath: await synthetic("sunset"), mode });
+      const picture = await importImageAsVicBitmap({ imagePath: await synthetic(name), mode });
+      assert.equal(Boolean(picture.fli.strip), mode === "afli" && name === "sunset");
       const expected = displayedPixels(picture);
       const prg = buildViewerPrg(picture);
       for (const moment of START_MOMENTS) {
