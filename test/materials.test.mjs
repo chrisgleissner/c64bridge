@@ -95,6 +95,8 @@ async function drawnTiles(list, options = {}) {
 }
 const share = (cell, color) => cell.filter((one) => one === color).length / cell.length;
 const light = (color) => luminance(color);
+/** For each character of a tile the colours that are neither the background nor shared. */
+const ownColors = (cell, paper, shared) => [0, 4, 64, 68].map((from) => [...new Set(Array.from({ length: 32 }, (_, i) => cell[from + Math.floor(i / 4) * 8 + (i % 4)]).filter((color) => color !== TRANSPARENT && color !== paper && !shared.includes(color)))]);
 
 test("[A:TOOL-998x] surfaces of a map are calm: one plain colour with few marks, and a hedge is no grass", () => {
   const plain = (name) => { const { material } = findPicture(name, { tiles: true }); const cell = [...paintMaterial(material.kind, material.version, 16, 16, 2)]; return Math.max(...[...new Set(cell)].map((color) => share(cell, color))); };
@@ -121,7 +123,7 @@ test("[A:TOOL-997t] pictures of a list stand on its ground, each material keeps 
   assert.ok(share(hedge, 5) > 0.4 && share(hedge, 0) > 0.2, "the gaps of the hedge are dark");
   assert.ok(share(fence, TRANSPARENT) > 0.25);
   // What a character can show: the background, the shared colours and one from 0 to 7.
-  for (const cell of cells) assert.ok(new Set(cell.filter((color) => color !== TRANSPARENT && color !== paper && !shared.includes(color))).size <= 1);
+  for (const cell of cells) for (const own of ownColors(cell, paper, shared)) assert.ok(own.length <= 1 && own.every((color) => color < 8), `${own}`);
   // A green tree on green grass has a line around it.
   const edge = tree.filter((color, p) => color !== TRANSPARENT && [p - 1, p + 1, p - 8, p + 8].some((q, i) => (i > 1 || Math.floor(q / 8) === Math.floor(p / 8)) && tree[q] === TRANSPARENT));
   assert.ok(edge.length > 10 && !edge.includes(5), `edge ${edge}`);
@@ -190,6 +192,35 @@ test("[A:TOOL-997t] waves are seen in every tile set, and hires tiles show their
   assert.deepEqual(hires.cells.map((cell) => [...new Set(cell)].sort((a, b) => a - b)), [[0, 5], [0, 12], [0, 2], [0, 5]]);
 });
 
+test("[A:TOOL-997t] pictures among surfaces keep their main colour and a dark line, with an own colour for each character", async () => {
+  const lists = [
+    ["sand, cliff, cactus, water, palm tree, path, skull, hay", { 2: 5, 4: 5, 6: 1 }], ["earth, grass, wheat, white fence, cow, chicken, tractor, pumpkin", { 4: 1 }],
+    ["floor tiles, dungeon wall, mossy stone wall, lava, door, torch, chest, skull", { 4: 8, 6: 8, 7: 1 }], ["sand, sea, wooden planks, cobblestone, barrel, anchor, sailboat, brick wall", { 4: 8 }],
+    ["jungle, earth, river, grass, mossy stone, tree, snake, banana", { 5: 5, 6: 5, 7: 7 }], ["cobblestone, castle wall, red carpet, crown, shield, key", { 3: 7, 5: 7 }],
+  ];
+  let several = 0;
+  for (const [list, mains] of lists) {
+    const { cells, paper, shared } = await drawnTiles(list);
+    for (const cell of cells) for (const own of ownColors(cell, paper, shared)) { assert.ok(own.length <= 1 && own.every((color) => color < 8), `${list}: ${own}`); }
+    for (const [index, main] of Object.entries(mains)) {
+      const name = `${list.split(", ")[index]} in "${list}"`, drawn = cells[index].filter((color) => color !== TRANSPARENT);
+      assert.ok(share(drawn, main) > 0.25, `${name}: ${[...new Set(drawn)]}`);
+      const edge = cells[index].filter((color, p) => color !== TRANSPARENT && [p - 8, p + 8].some((q) => cells[index][q] === TRANSPARENT));
+      assert.ok(edge.filter((color) => light(color) < light(paper) - 20 || color === 0).length > edge.length * 0.8, `${name}: line ${edge}`);
+    }
+    several += cells.filter((cell) => new Set(ownColors(cell, paper, shared).flat()).size > 1).length;
+  }
+  assert.ok(several > 0, "characters of one picture have different own colours");
+  const whole = await drawnTiles(GARDEN, { whole: true });
+  for (const cell of whole.cells) assert.ok(new Set(ownColors(cell, whole.paper, whole.shared).flat()).size <= 1, "colorMode tile");
+});
+
+test("[A:TOOL-997t] marks are light or dark neighbours of their surface: no brown waves, no red joints", () => {
+  assert.ok(!tileColoring([6, 14, 3], [0.88, 0.1, 0.02], true)([7, 8, 9, 6]).colors.some((color) => [8, 9].includes(color)));
+  assert.deepEqual(tileColoring([12, 15, 11], [0.6, 0.15, 0.25])([12, 7, 8, 2]).colors, [12, 12, 12]);
+  assert.equal(tileColoring([12, 15, 11], [0.6, 0.15, 0.25])([12, 7, 8, 0]).colors[2], 0);
+});
+
 test("[A:TOOL-998x] names of two words mean the material of the first: a log wall is no brick, a frozen lake no water", () => {
   const named = (name) => { const { material, unknown } = findPicture(name, { tiles: true }); assert.ok(material && !unknown, `${name}: ${unknown}`); return `${material.kind.versions[material.version].word} ${material.kind.names[0]}`.trim(); };
   const expected = {
@@ -201,4 +232,11 @@ test("[A:TOOL-998x] names of two words mean the material of the first: a log wal
   };
   for (const [material, names] of Object.entries(expected)) for (const name of names.split(", ")) assert.equal(named(name), material, name);
   assert.ok(!findPicture("frozen lake", { tiles: true }).material.kind.versions[0].moves);
+});
+
+test("[A:TOOL-997t] pictures stand on the first ground of the list, and lava keeps its glow", async () => {
+  const harbour = await drawnTiles("sand, sea, wooden planks, cobblestone, barrel, anchor, sailboat, brick wall");
+  assert.equal(harbour.paper, 7, "the pictures stand on sand, not in boxes of the grey of the cobbles");
+  const dungeon = await drawnTiles("floor tiles, dungeon wall, mossy stone wall, lava, door, torch, chest, skull");
+  assert.ok(share(dungeon.cells[3], 7) > 0.05, "yellow in the lava");
 });
