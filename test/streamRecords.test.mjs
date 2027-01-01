@@ -287,14 +287,16 @@ for (const [stream, tool, args] of [
   }));
 }
 
-test("[A:TOOL-766p] a device that gave the list and then has none is not taken for older firmware, unless its version changed", async () => {
+for (const silent of [false, true]) test(`[A:TOOL-766p]${silent ? " without an answer about its version at first:" : ""} a device that gave the list and then has none is not taken for older firmware, unless its version changed`, async () => {
   const mock = await startMockC64Server({ wifiStreams: true });
   let listed = true;
   let version = "3.16";
+  let untold = silent;
   const requests = [];
   const proxy = http.createServer(async (request, response) => {
     requests.push(request.url.replace(/\?.*/, ""));
     const json = (status, body) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    if (request.url === "/v1/info" && untold) { untold = false; return json(500, { errors: ["busy"] }); }
     if (request.url === "/v1/info") return json(200, { product: "Ultimate 64", firmware_version: version, errors: [] });
     if (request.url === "/v1/streams" && !listed) return json(404, { errors: ["Not found"] });
     const answer = await fetch(mock.baseUrl + request.url, { method: request.method });
@@ -308,6 +310,8 @@ test("[A:TOOL-766p] a device that gave the list and then has none is not taken f
     requests.length = 0;
     for (let i = 0; i < 2; i += 1) await assert.rejects(() => client.captureSamples({ count: 384 }), /it gave the list before/);
     assert.ok(!requests.some((url) => url.includes(":start")), String(requests));
+    // The version has to be known before a change of it can show.
+    if (silent) return;
     version = "3.14";
     await client.captureSamples({ count: 384 });
     assert.ok(requests.includes("/v1/streams/audio:start"));
