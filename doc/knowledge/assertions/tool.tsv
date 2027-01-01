@@ -708,4 +708,6 @@ TOOL-999r	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`playerInclud
 TOOL-999s	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`animateTiles`, `tileAnimationInclude` in src/assets/tileAnimation.ts; real VICE: test/animationOnScreen.test.mjs
 TOOL-999t	test	bridge	test:test/playback.test.mjs	2027-01-01	`parseSequence`, `durations`, `sequenceInclude` in src/assets/playback.ts
 TOOL-999u	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgMovement`, `playOf` in src/assets/svgAnimation.ts
-TOOL-999v	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts; real VICE: test/animationOnScreen.test.mjs
+TOOL-999v	test	bridge	test:test/petsciiAnimation.test.mjs	2027-01-01	`buildCharAnimation`, `parseCharSheet` in src/assets/petsciiAnimation.ts; real VICE: test/petsciiOnScreen.test.mjs
+TOOL-999w	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`storedOnce`, `evenly` in src/assets/drawing.ts; src/tools/graphicsConvert.ts
+TOOL-999y	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts; real VICE: test/animationOnScreen.test.mjs

@@ -133,7 +133,7 @@ test("[A:TOOL-999t] real VICE: @12fps shows each picture for 4 or 5 video frames
   }
 });
 
-test("[A:TOOL-999v] real VICE: pictures of an animated svg equal the preview and last as asked on PAL and NTSC", { timeout: 600_000, skip }, async () => {
+test("[A:TOOL-999y] real VICE: pictures of an animated svg equal the preview and last as asked on PAL and NTSC", { timeout: 600_000, skip }, async () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
   const ship = '<svg viewBox="0 0 24 21"><path d="M12 1L19 18L12 14L5 18Z" fill="#ffffff"><animateTransform attributeName="transform" type="rotate" from="0 12 10.5" to="360 12 10.5" dur="1s" repeatCount="indefinite"/></path></svg>';
   try {

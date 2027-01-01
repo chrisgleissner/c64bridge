@@ -129,7 +129,7 @@ const out = () => fs.mkdtempSync(path.join(os.tmpdir(), "svganim-"));
 
 const BAR = svg('<rect x="0" y="0" width="4" height="21" fill="#ffffff"><animate attributeName="x" values="0;20;0" dur="1s" repeatCount="indefinite"/></rect>');
 
-test("[A:TOOL-999v] convert_sprites makes the pictures, stores equal ones once and plays them with its routine", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] convert_sprites makes the pictures, stores equal ones once and plays them with its routine", { timeout: 600_000 }, async () => {
   const dir = out();
   const answer = ok(await run("convert_sprites", { svg: BAR, anim: "slide: @10fps", outputDir: dir, name: "bar" }));
   // Out and back: pictures 2 to 5 come again.
@@ -145,7 +145,7 @@ test("[A:TOOL-999v] convert_sprites makes the pictures, stores equal ones once a
   assert.deepEqual([lit(0), lit(1), sheet.data[(25 * 2 * 2 + 17) * 4]], [true, false, 255]);
 });
 
-test("[A:TOOL-999v] an animated figure has one colour per sprite in all pictures, also over several sprites and in multicolor", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] an animated figure has one colour per sprite in all pictures, also over several sprites and in multicolor", { timeout: 600_000 }, async () => {
   const blink = svg('<rect width="48" height="42" fill="#ffffff"><animate attributeName="fill" values="#ffffff;#ffffff;#68372b" calcMode="discrete" dur="1s"/></rect>', "0 0 48 42");
   const big = ok(await run("convert_sprites", { svg: blink, anim: "@3fps", cellWidth: 48, cellHeight: 42 }));
   assert.equal(big.data.spritesPerFrame, 4);
@@ -154,7 +154,7 @@ test("[A:TOOL-999v] an animated figure has one colour per sprite in all pictures
   assert.deepEqual([multi.data.frames, multi.data.warnings], [3, undefined]);
 });
 
-test("[A:TOOL-999v] 50 pictures cost one call of the same size and little processor time", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] 50 pictures cost one call of the same size and little processor time", { timeout: 600_000 }, async () => {
   const spin = svg('<path d="M12 1L19 18L12 14L5 18Z" fill="#ffffff"><animateTransform attributeName="transform" type="rotate" from="0 12 10.5" to="360 12 10.5" dur="1s" repeatCount="indefinite"/></path>');
   ok(await run("convert_sprites", { svg: spin }));
   const before = process.cpuUsage();
@@ -164,7 +164,7 @@ test("[A:TOOL-999v] 50 pictures cost one call of the same size and little proces
   assert.ok((used.user + used.system) / 1000 < 8000, `${(used.user + used.system) / 1000} ms`);
 });
 
-test("[A:TOOL-999v] convert_tiles animates characters, also when a picture leaves one empty", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] convert_tiles animates characters, also when a picture leaves one empty", { timeout: 600_000 }, async () => {
   const dir = out();
   // The dot moves from the left character to the right one, so each is empty in one picture.
   const dot = svg('<rect x="2" y="2" width="4" height="4" fill="#ffffff"><animate attributeName="x" values="2;10" calcMode="discrete" dur="1s"/></rect>', "0 0 16 8");
@@ -174,7 +174,7 @@ test("[A:TOOL-999v] convert_tiles animates characters, also when a picture leave
   assembleSource(`*=$2000\n${fs.readFileSync(path.join(dir, "dot.inc"), "utf8")}`);
 });
 
-test("[A:TOOL-999v] anim needs an animated svg, and a still picture says that it does not play one", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] anim needs an animated svg, and a still picture says that it does not play one", { timeout: 600_000 }, async () => {
   for (const [args, pattern] of [
     [{ pixels: "1", anim: "@5fps" }, /anim goes with an animated svg/],
     [{ svg: svg('<rect width="1" height="1"/>'), anim: "@5fps" }, /no animation element/],
@@ -188,7 +188,7 @@ test("[A:TOOL-999v] anim needs an animated svg, and a still picture says that it
   assert.match(JSON.stringify(still.result), /<animate> \(a still picture; convert_sprites and convert_tiles play it\)/);
 });
 
-test("[A:TOOL-999v] the call of the graphics-demo skill makes ten pictures of a bouncing ball", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] the call of the graphics-demo skill makes ten pictures of a bouncing ball", { timeout: 600_000 }, async () => {
   const skill = fs.readFileSync(".github/skills/graphics-demo/SKILL.md", "utf8");
   const call = /anim:"bounce: @10fps", svg:"(<svg[^"]*<\/svg>)"/.exec(skill)[1];
   const answer = ok(await run("convert_sprites", { svg: call, anim: "bounce: @10fps" }));

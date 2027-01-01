@@ -122,7 +122,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
   const frames = columns * rows;
   const spritesPerFrame = subColumns * subRows * (options.overlay ? 2 : 1);
   if (frames * spritesPerFrame > MAX_SPRITES) {
-    throw new ToolValidationError(`The sheet gives ${frames * spritesPerFrame} sprites; the limit is ${MAX_SPRITES}. Use a smaller sheet or cell.`, { path: "$.inputPath" });
+    throw new ToolValidationError(`The sheet gives ${frames * spritesPerFrame} sprites; the limit is ${MAX_SPRITES}. Use a smaller sheet or cell; for a picture from an image generator pass fit "auto".`, { path: "$.inputPath" });
   }
 
   let outlineColor: number | undefined;
