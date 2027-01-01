@@ -108,7 +108,8 @@ export function readCounterparts(tool: ToolDescriptor, args: unknown): unknown {
   if (!names || typeof args !== "object" || args === null || Array.isArray(args)) return args;
   const properties = operationsOf(tool).find((operation) => operation.op === (args as Record<string, unknown>)[OPERATION_DISCRIMINATOR])?.inputSchema.properties;
   if (!properties) return args;
-  return Object.fromEntries(Object.entries(args).map(([name, value]) => {
+  return Object.fromEntries(Object.entries(args).map(([name, given]) => {
+    const value = (name === "mode" || name === "format") && given === "multicolour" ? "multicolor" : given;
     const other = names[name];
     if (other === undefined || name in properties || !(other in properties) || other in args) return [name, value];
     const allowed = properties[other]!.enum;

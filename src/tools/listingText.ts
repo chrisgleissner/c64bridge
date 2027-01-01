@@ -12,6 +12,8 @@ export interface ListingText {
   readonly description?: string;
   /** Words of requests that need this tool. Claude Code searches them (_meta anthropic/searchHint) and does not pass them to the model. */
   readonly searchHint?: string;
+  /** Claude Code shows the tool to the model from the start (_meta anthropic/alwaysLoad); of the others it shows only the names until the model searches. */
+  readonly alwaysLoad?: boolean;
   readonly ops?: Readonly<Record<string, string>>;
   /** A text replaces the description; a schema replaces the whole published property. */
   readonly params?: Readonly<Record<string, string | JsonSchema>>;
@@ -166,6 +168,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
   },
   c64_graphics: {
     description: "Draw (pixels, svg), convert sprites, tiles, fonts, PETSCII, pictures, animations; preview. Screenshots",
+    alwaysLoad: true,
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "GIF, to 30 s.",

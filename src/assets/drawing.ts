@@ -30,6 +30,9 @@ export interface Drawing {
 export async function pickDrawing(
   args: { readonly svg?: string; readonly pixels?: string; readonly path?: string }, argument: "inputPath" | "imagePath", optional = false,
 ): Promise<Drawing | undefined> {
+  // Some clients send an empty text for an argument that they do not use.
+  const sources = [args.path, args.svg, args.pixels].filter((value) => value !== undefined);
+  if (sources.length > 1 && sources.some((value) => value !== "")) args = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== ""));
   const given = [args.path !== undefined && argument, args.svg !== undefined && "svg", args.pixels !== undefined && "pixels"].filter(Boolean);
   if (given.length !== 1 && !(given.length === 0 && optional)) {
     throw new ToolValidationError(`Give exactly one of ${argument} (a file), svg and pixels${given.length ? `, not ${given.join(" and ")}` : ""}.`, { path: `$.${given[1] ?? argument}` });

@@ -7,6 +7,7 @@ import path from "node:path";
 import { Jimp } from "jimp";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
+import { publishedToolMeta } from "../src/tools/types.js";
 
 const quiet = () => {};
 const call = (tool, args) => toolRegistry.invoke(tool, args, {
@@ -69,4 +70,17 @@ test("a large painted picture without fit is read as a picture of an image gener
   await image.write(file);
   const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", inputPath: file, outputDir: path.join(dir, "art"), name: "x" });
   assert.equal(data.frames, 2);
+});
+
+test("an empty argument beside a drawing counts as absent, and multicolour is multicolor", async () => {
+  const svg = '<svg viewBox="0 0 24 21"><rect width="9" height="9" fill="#fff"/></svg>';
+  const result = await ok("c64_graphics", { op: "convert_sprites", svg, pixels: "", mode: "multicolour" });
+  assert.equal(result.structuredContent.data.mode, "multicolor");
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", svg, pixels: "1" })), /not svg and pixels/);
+  assert.equal((await call("c64_graphics", { op: "convert_sprites", pixels: "" })).isError, true);
+});
+
+test("Claude Code is asked to show the graphics tool from the start, and only that one", () => {
+  const loaded = toolRegistry.list().filter((tool) => publishedToolMeta(tool.metadata, { tool: tool.name })["anthropic/alwaysLoad"]).map(({ name }) => name);
+  assert.deepEqual(loaded, ["c64_graphics"]);
 });

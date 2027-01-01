@@ -467,8 +467,10 @@ export function publishedToolMeta<T extends object>(
   for (const key of PUBLISHED_TOOL_META_KEYS) {
     if (source[key] !== undefined) published[key] = source[key];
   }
-  const hint = options.tool === undefined ? undefined : ownValue(LISTING_TEXT, options.tool)?.searchHint;
+  const text = options.tool === undefined ? undefined : ownValue(LISTING_TEXT, options.tool);
+  const hint = text?.searchHint;
   if (hint) published["anthropic/searchHint"] = `C64 ${hint}`;
+  if (text?.alwaysLoad) published["anthropic/alwaysLoad"] = true;
   return published as Partial<T>;
 }
 
