@@ -92,7 +92,16 @@ function pack(id) {
   const author = set === "g" ? authors.get(name) : undefined;
   if (set === "g" && !author) throw new Error(`${id} has no known author.`);
   const areas = flatten(icon.body).map((shape) => (/-light(?:-skin-tone)?$/.test(id) ? { ...shape, fill: skinOf(shape.fill) } : shape));
-  const { w, h, shapes } = simplify(grid(filled(areas)), SIZE, 2.5, 10);
+  const fine = grid(filled(areas));
+  const { w, h, shapes } = simplify(fine, SIZE, 2.5, 10);
+  const scale = (fine.k * SIZE) / 255;
+  // Shapes that one movement moves while the others stand still: movement, kind, place of the joint, amount, first shape, number.
+  const parts = [...new Set(shapes.flatMap((shape) => shape.part ?? []))].map((part) => {
+    const [on, how, px, py, by] = part.split(" "), first = shapes.findIndex((shape) => shape.part === part);
+    const far = how === "rise" || how === "drop" ? by * scale : by;
+    return [on, how, Math.round((px - fine.x0) * scale), Math.round((py - fine.y0) * scale), Math.round(far), first, shapes.filter((shape) => shape.part === part).length].join(",");
+  }).join(";");
+  if (parts && left.has(id)) throw new Error(`${id} is mirrored and has moving parts.`);
   const flip = left.has(id);
   const x = (value) => Math.max(0, Math.min(w, flip ? w - value : value)), y = (value) => Math.max(0, Math.min(h, value));
   const mono = shapes.every((shape) => shape.fill === "ink");
@@ -114,7 +123,7 @@ function pack(id) {
     streams.ops.push(4);
   }
   streams.shapes.push(shapes.length);
-  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? "", heads.has(id) ? 1 : ""].join("|").replace(/\|$/, "") };
+  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? "", heads.has(id) ? 1 : "", parts].join("|").replace(/\|+$/, "") };
   pictures.set(id, entry);
   return entry.index;
 }

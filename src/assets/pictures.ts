@@ -17,6 +17,8 @@ export interface PictureSource {
 /** M x y, L x y, C x1 y1 x2 y2 x y, Z, as numbers after the letter. */
 export type Command = readonly [op: "M" | "L" | "C" | "Z", ...values: number[]];
 export interface Shape { readonly color: number; readonly commands: readonly Command[] }
+/** The shapes `first` to `first + count - 1`: on the movement `on` they move in the way `how` by `by` units or degrees; the joint is at x, y. */
+export interface Part { readonly on: string; readonly how: string; readonly x: number; readonly y: number; readonly by: number; readonly first: number; readonly count: number }
 export interface Picture {
   /** Set and name in it, "g:snail". */
   readonly id: string;
@@ -30,6 +32,8 @@ export interface Picture {
   readonly winged?: boolean;
   /** Shows only a head or a bust, which has no legs to walk on. */
   readonly head?: boolean;
+  /** Groups of shapes that a movement moves while the others stand still. */
+  readonly parts?: readonly Part[];
   readonly evenOdd: boolean;
   readonly author: string;
   readonly shapes: readonly Shape[];
@@ -55,7 +59,7 @@ export function pictureLibrary(): Library {
   const byte = (name: string): number => { const one = column[name]!; return one.bytes[one.at++]!; };
   const step = (name: string): number => (byte(name) << 24) >> 24;
   const pictures = header.pictures.map((text): Picture => {
-    const [id, width, height, mono, evenOdd, author, head] = text.split("|");
+    const [id, width, height, mono, evenOdd, author, head, moving] = text.split("|");
     let x = 0, y = 0;
     const shapes = Array.from({ length: byte("shapes") }, (): Shape => {
       const color = mono ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
@@ -71,7 +75,7 @@ export function pictureLibrary(): Library {
       }
       return { color, commands };
     });
-    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, ...(head ? { head: true } : {}), shapes };
+    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, ...(head ? { head: true } : {}), ...(moving ? { parts: moving.split(";").map((text) => { const [on, how, ...v] = text.split(","), [px, py, by, first, count] = v.map(Number); return { on: on!, how: how!, x: px!, y: py!, by: by!, first: first!, count: count! }; }) } : {}), shapes };
   });
   const byName = new Map<string, Subject>();
   const subjects = header.subjects.map((text): Subject => {
@@ -442,7 +446,9 @@ export function cellSvg(item: Pick<PictureItem, "picture" | "color">, shapes: re
   const width = cellWidth - 2 * rim.x, height = cellHeight - 2 * rim.y;
   const w = Math.max(1, box.right - box.left), h = Math.max(1, box.bottom - box.top);
   const scale = Math.min(width / w, height / h);
-  const wide = Math.min(width, w * scale * STRETCH), high = Math.min(height, h * scale * STRETCH);
+  // The figures of this project are drawn on the pixels of a sprite; stretched, their eyes would fall between two lines.
+  const stretch = item.picture.id.startsWith("o:") ? 1 : STRETCH;
+  const wide = Math.min(width, w * scale * stretch), high = Math.min(height, h * scale * stretch);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-rim.x} ${-rim.y} ${cellWidth} ${cellHeight}"><svg x="${shown((width - wide) / 2)}" y="${shown(height - high)}" width="${shown(wide)}" height="${shown(high)}" viewBox="${[box.left, box.top, w, h].map(shown).join(" ")}" preserveAspectRatio="none">${pathsOf(item.picture, shapes, item.color === undefined ? undefined : c64(item.color))}</svg></svg>`;
 }
 

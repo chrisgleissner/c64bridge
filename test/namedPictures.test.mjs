@@ -264,7 +264,7 @@ test("[A:TOOL-998r] the reducer keeps a thin line, an eye and the colours of the
 
 test("the pack is small, and is read at the first name only", () => {
   const { size } = fs.statSync(new URL("../data/graphics/pictures.bin", import.meta.url));
-  assert.ok(size < 215_000, `${size} bytes`);
+  assert.ok(size < 225_000, `${size} bytes`);
 });
 
 test("[A:TOOL-998r] a list draws what it knows and says how to add the rest; markup may stand between names", async () => {

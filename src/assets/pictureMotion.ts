@@ -2,7 +2,7 @@
 // pixel is pushed around. A movement is a function of the place in the picture (0 to 1, the ground at 1) and of the time
 // (0 to 1, one round). A drawing in markup is moved by its samples instead of its outlines.
 import type { Samples } from "./pictureReduce.js";
-import { WING_SHAPES, boxOf, warped, type Box, type Picture, type Shape, type Warp } from "./pictures.js";
+import { WING_SHAPES, boxOf, warped, type Box, type Part, type Picture, type Shape, type Warp } from "./pictures.js";
 
 type Motion = (x: number, y: number, t: number, picture: Body) => readonly [number, number];
 const TURN = 2 * Math.PI;
@@ -46,6 +46,9 @@ const walk = (swing: number, lift: number): Motion => (x, y, t, { legs, hip, str
 /** A wave through the body, along its longer side. */
 const wave = (size: number): Motion => (x, y, t, { tall }) => (tall ? [x + size * (0.35 + 0.65 * y) * sin(y * 0.9 - t), y] : [x, y + size * (1 - 0.65 * x) * sin(x * 0.9 + t)]);
 
+/** From 0 slowly back to -1, fast forward to 1, and to 0 again. */
+const swingAt = (t: number): number => (t < 0.5 ? -t / 0.5 : t < 0.75 ? -1 + (t - 0.5) / 0.125 : 1 - (t - 0.75) / 0.25);
+
 const MOTIONS: Readonly<Record<string, Motion>> = {
   /** Claws, tongs, jaws: what hangs below the joint moves apart and together. */
   open: (x, y, t) => { const below = Math.max(0, (y - 0.35) / 0.65); return [0.5 + (x - 0.5) * (1 - 0.55 * below * (0.5 - 0.5 * cos(t))), y]; },
@@ -61,7 +64,7 @@ const MOTIONS: Readonly<Record<string, Motion>> = {
     return [0.5 + (x - 0.5) * wide, 1 - (1 - y) * high - 0.24 * (0.5 - 0.5 * cos(t))];
   },
   /** An arm, a hammer, a catapult: the upper part draws back slowly and comes forward fast. */
-  strike: (x, y, t) => { const swing = t < 0.5 ? -t / 0.5 : t < 0.75 ? -1 + (t - 0.5) / 0.125 : 1 - (t - 0.75) / 0.25, up = Math.max(0, 0.7 - y) / 0.7; return [x + 0.24 * swing * up, y + 0.1 * Math.abs(swing) * up * up]; },
+  strike: (x, y, t) => { const swing = swingAt(t), up = Math.max(0, 0.7 - y) / 0.7; return [x + 0.24 * swing * up, y + 0.1 * Math.abs(swing) * up * up]; },
   bob: (x, y, t) => [x, y - 0.06 * sin(t)],
   sway: (x, y, t) => [x + 0.13 * Math.max(0, 1 - y) ** 1.3 * sin(t), y],
   // Seen from the front or above, wings fold towards the body; from the side they swing up and down.
@@ -167,12 +170,38 @@ export interface Movement { readonly steps: ReadonlyArray<readonly Shape[]>; rea
 
 const warpOf = (name: string, t: number, body: Body, aspect: number): Warp => (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect, body.round) : MOTIONS[name]!(x, y, t, body));
 
+/** Where the shapes of a moving part are at the time `t`, in units of the picture. */
+function partWarp({ on, how, x: jointX, y: jointY, by }: Part, t: number, fast = false): Warp {
+  // A leg swings around its joint and is shorter while it comes forward.
+  if (how === "leg") {
+    const angle = (-by * (fast ? 1.5 : 1) * sin(t) * Math.PI) / 180, c = Math.cos(angle), s = Math.sin(angle), long = 1 - (fast ? 0.3 : 0.2) * Math.max(0, Math.sign(by) * cos(t));
+    return (x, y) => (y <= jointY ? [x, y] : [jointX + (x - jointX) * c - (y - jointY) * long * s, jointY + (x - jointX) * s + (y - jointY) * long * c]);
+  }
+  const swing = swingAt(t), share = on === "spin" ? t : on === "strike" ? (swing < 0 ? 0.3 * swing : swing) : 0.5 - 0.5 * cos(t);
+  if (how === "turn") {
+    const angle = (by * share * Math.PI) / 180, c = Math.cos(angle), s = Math.sin(angle);
+    return (x, y) => [jointX + (x - jointX) * c - (y - jointY) * s, jointY + (x - jointX) * s + (y - jointY) * c];
+  }
+  // A leaf on hinges, and blades seen from the side, get narrower.
+  if (how === "swing") return (x, y) => [jointX + (x - jointX) * (1 - (by / 100) * share), y];
+  if (how === "blades") { const wide = Math.abs(cos(t)) < 0.3 ? 0.3 : cos(t); return (x, y) => [jointX + (x - jointX) * wide, y]; }
+  // Up, not beyond the height of the joint, behind which the part disappears; or down.
+  return how === "rise" ? (x, y) => [x, Math.max(Math.min(y, jointY), y - by * share)] : (x, y) => [x, y + by * share];
+}
+
 /** `count` steps of a movement, and the box that holds all of them. */
 export function movementOf(picture: Picture, name: string, count: number, flip = false): Movement {
   const body = bodyOf(picture);
   const aspect = picture.width / picture.height;
   const steps = Array.from({ length: count }, (_, i) => {
     const t = i / count;
+    const parts = picture.parts?.filter((part) => part.on === (name === "run" ? "walk" : name)) ?? [];
+    if (parts.length) {
+      return picture.shapes.flatMap((shape, at) => {
+        const part = parts.find(({ first, count: size }) => at >= first && at < first + size), move = part && partWarp(part, t, name === "run");
+        return warped({ ...picture, shapes: [shape] }, (x, y) => { const [u, v] = move ? move(x * picture.width, y * picture.height) : [x * picture.width, y * picture.height]; return [u / picture.width, v / picture.height - (name === "run" ? 0.05 * (0.5 + 0.5 * cos(2 * t)) : 0)]; }, flip);
+      });
+    }
     const warp = warpOf(name, t, body, aspect);
     // Wings that the server added move alone.
     if (name === "flap" && picture.winged) {

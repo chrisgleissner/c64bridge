@@ -84,7 +84,7 @@ test("[A:TOOL-996r] what walks, runs or swims has a body: a head is replaced by 
 test("pictures of a head are marked as such in the pack", () => {
   const { subjects, pictures } = pictureLibrary();
   const heads = subjects.filter(({ versions }) => pictures[versions[0].picture].head).map(({ name }) => name);
-  assert.deepEqual(heads.sort(), ["baby", "medusa", "monster", "moose"]);
+  assert.deepEqual(heads.sort(), ["baby", "moose"]);
 });
 
 test("the common things of games that the pack lacked have pictures of their own", () => {
@@ -125,4 +125,38 @@ test("parts that get the same colour are parted by a black line", () => {
   const column = (picture) => Array.from({ length: height }, (_, y) => picture[y * width + 12]);
   assert.ok(!column(plain).slice(3, 18).includes(0));
   assert.ok(column(lined).slice(5, 15).includes(0), column(lined).join());
+});
+
+test("[A:TOOL-996t] open, strike, spin and walk move the part of a picture that moves, and the rest stands still", async () => {
+  const parted = { gate: "open", chest: "open", door: "open", "carnivorous plant": "open", catapult: "strike", warrior: "strike", lever: "strike", car: "spin", train: "spin", "mine cart": "spin", helicopter: "spin", wolf: "walk", horse: "walk" };
+  for (const [name, on] of Object.entries(parted)) {
+    const { cells } = await sprites(name, { anim: `${on} @8fps` });
+    assert.ok(cells.length >= 2 && cells.length <= 4, name);
+    const changed = cells[0].map((color, p) => cells.some((cell) => cell[p] !== color));
+    const drawn = cells[0].map((color, p) => cells.some((cell) => cell[p] !== -1));
+    const share = changed.filter(Boolean).length / drawn.filter(Boolean).length;
+    assert.ok(share > 0.02 && share < 0.62, `${name}: ${share}`);
+  }
+  // The grating rises: the opening is free from below, the towers beside it are the same in every step.
+  const { cells } = await sprites("gate", { anim: "open @8fps" });
+  const rows = (cell, from, to, left, right) => cell.filter((_, p) => p >= from * 12 && p < to * 12 && p % 12 >= left && p % 12 <= right);
+  assert.ok(rows(cells[0], 15, 19, 4, 7).some((color) => color > 0));
+  assert.ok(rows(cells.at(-1), 12, 19, 4, 7).every((color) => color === 0));
+  for (const cell of cells) for (const [left, right] of [[0, 2], [9, 11]]) assert.deepEqual(rows(cell, 0, 21, left, right), rows(cells[0], 0, 21, left, right));
+  // The body of a walking wolf stands still while its legs swing.
+  const wolf = (await sprites("wolf", { anim: "walk @8fps" })).cells;
+  for (const cell of wolf) assert.deepEqual(rows(cell, 0, 12, 0, 11), rows(wolf[0], 0, 12, 0, 11));
+  assert.notDeepEqual(wolf[1], wolf[3]);
+  // A picture without such a part is bent as a whole.
+  assert.ok((await sprites("claw", { anim: "open @8fps" })).cells.length === 4);
+});
+
+test("[A:TOOL-996u] a four-legged animal from the side has the proportions of a grown one", () => {
+  for (const name of ["wolf", "dog", "fox", "cat", "lion", "tiger", "horse", "cow", "bear", "goat", "sheep", "elephant", "pig", "deer"]) {
+    const { picture } = findPicture(name);
+    const legs = picture.parts.filter((part) => part.on === "walk");
+    assert.equal(legs.length, 4, name);
+    assert.ok(legs.every((leg) => picture.height - leg.y > picture.height * 0.25), name);
+    assert.ok(picture.width > picture.height * 0.95, name);
+  }
 });

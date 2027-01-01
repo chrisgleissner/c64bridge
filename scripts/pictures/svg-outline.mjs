@@ -216,6 +216,7 @@ export function flatten(body) {
     const op = inh.op * +(e.a.opacity ?? 1);
     if (op < 0.45)
       return;
+    const part = e.a["data-part"] ?? inh.part;
     const t = mul(m, matrix(e.a.transform));
     const shape = (d) => {
       const fo = op * +(e.a["fill-opacity"] ?? 1);
@@ -228,7 +229,7 @@ export function flatten(body) {
       };
       const D = d.map(map);
       if (f)
-        out.push({ fill: f, evenodd: a["fill-rule"] === "evenodd", d: D });
+        out.push({ fill: f, evenodd: a["fill-rule"] === "evenodd", d: D, ...(part ? { part } : {}) });
       const s = a.stroke && a.stroke !== "none" ? paint(a.stroke, ids) : null;
       if (s)
         out.push({ fill: s, stroke: +(a["stroke-width"] ?? 1) * Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2])), d: D });
@@ -248,7 +249,7 @@ export function flatten(body) {
         walk(r, mul(t, [1, 0, 0, 1, n("x"), n("y")]), { a, op, sym: true });
     } else
       for (const c of e.c)
-        walk(c, t, { a, op });
+        walk(c, t, { a, op, part });
   };
   walk(root, [1, 0, 0, 1, 0, 0], { a: {}, op: 1 });
   return out;
@@ -280,7 +281,7 @@ export function grid(shapes, size = 255) {
   }
   const k = size / Math.max(x1 - x0, y1 - y0);
   const q = (v, o) => Math.max(-127, Math.min(383, Math.round((v - o) * k)));
-  return { w: Math.round((x1 - x0) * k), h: Math.round((y1 - y0) * k), shapes: shapes.map((s) => ({ ...s, stroke: s.stroke && Math.max(1, Math.round(s.stroke * k)), d: s.d.map((c) => {
+  return { w: Math.round((x1 - x0) * k), h: Math.round((y1 - y0) * k), x0, y0, k, shapes: shapes.map((s) => ({ ...s, stroke: s.stroke && Math.max(1, Math.round(s.stroke * k)), d: s.d.map((c) => {
     const r = [c[0]];
     for (let i = 1;i < c.length; i += 2)
       r.push(q(c[i], x0), q(c[i + 1], y0));
