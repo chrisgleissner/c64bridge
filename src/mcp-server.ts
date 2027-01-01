@@ -150,8 +150,8 @@ const FIRST_CALLS = [
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
   "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>. Switch, also in read-only mode: c64_select_backend {op:\"select\", backend}.",
-  "A fact that you lack: c64_rag {op:\"docs\", q}; q may be c64://...#section.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges, C; game-development, graphics-demo, sid-music, ...).",
+  "A fact you lack: c64_rag {op:\"docs\", q}; q may be c64://...#section.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, graphics-demo, sid-music, ...).",
   "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start. Wait: c64_memory wait_until; background: c64_system start_task.",
   "Host files: only the working or temp directory or ~/.c64bridge (or C64BRIDGE_ALLOWED_DIRS).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads from here.",
