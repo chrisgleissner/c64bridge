@@ -10,6 +10,8 @@ import {
   type IndexedImage, type SpriteData, type SpriteMode, type SpriteSet,
 } from "./model.js";
 import { byteLines, hexByte, indexedToPng } from "./output.js";
+import { playerInclude } from "./animation.js";
+import type { Animation } from "./drawing.js";
 
 export const SPRITE_WIDTH = 24;
 export const SPRITE_HEIGHT = 21;
@@ -267,7 +269,7 @@ export function spriteSetBin(set: SpriteSet): Uint8Array {
  * Assembler include in the portable subset. The includer sets `*=` to an address that is a multiple of 64 before the
  * include. `<name>_frame_table` holds the sprite pointer value of each sprite relative to its VIC bank.
  */
-export function spriteSetInclude(name: string, result: ConvertSpritesResult): string {
+export function spriteSetInclude(name: string, result: ConvertSpritesResult, animations: readonly Animation[] = []): string {
   const { set } = result;
   const lines: string[] = [
     `; ${name}: ${set.sprites.length} sprite(s) from convert_sprites`,
@@ -293,6 +295,8 @@ export function spriteSetInclude(name: string, result: ConvertSpritesResult): st
   lines.push(...byteLines(set.sprites.map((sprite) => sprite.color), 16));
   lines.push(`${name}_multicolor:`);
   lines.push(...byteLines(set.sprites.map((sprite) => (sprite.multicolor ? 1 : 0)), 16));
+  // A frame of several sprites is named by its first one; the others follow it.
+  if (animations.length) lines.push(...playerInclude(name, animations, (frame) => `(${name}_sprite${frame * result.spritesPerFrame} & $3fff) / 64`));
   return `${lines.join("\n")}\n`;
 }
 

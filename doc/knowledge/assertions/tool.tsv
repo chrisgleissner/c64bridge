@@ -703,3 +703,5 @@ TOOL-999m	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`buildCharset
 TOOL-999n	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	convert_tiles in src/tools/graphicsConvert.ts
 TOOL-999o	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`convertPetscii`, `buildPetsciiPrg` in src/assets/petsciiScreen.ts
 TOOL-999p	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`pixelPicture` in src/tools/graphics.ts
+TOOL-999q	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parseSheet` in src/assets/drawing.ts
+TOOL-999r	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`playerInclude`, `animationFaults` in src/assets/animation.ts

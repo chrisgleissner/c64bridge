@@ -1,3 +1,4 @@
+import { assembleSource } from "../src/tools/sourceAssembly.js";
 // The drawing operations of c64_graphics with a drawing that the caller writes: pixel text and SVG.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -62,8 +63,8 @@ test("[A:TOOL-999l] convert_sprites draws sprites from pixel text with a preview
   assert.ok(preview.png);
   assert.ok(preview.text.length < 200, preview.text);
   const out = dir();
-  const written = ok(await run("convert_sprites", { pixels: "1\n11", outputDir: out, name: "hero" }));
-  assert.deepEqual([...file(written, ".bin").subarray(0, 6)], [0x80, 0, 0, 0xc0, 0, 0]);
+  const written = ok(await run("convert_sprites", { pixels: "1\n11", outputDir: out, name: "hero", mode: "hires" }));
+  assert.deepEqual([...file(written, ".bin").subarray(27, 33)], [0, 0x10, 0, 0, 0x18, 0]); // a smaller drawing sits in the middle
   assert.match(written.text, /hero\.\{bin,inc,png\}/);
   fs.rmSync(out, { recursive: true, force: true });
 });
@@ -73,7 +74,7 @@ test("[A:TOOL-999l] a multicolor character is one pixel of double width, and .tx
   fs.writeFileSync(path.join(out, "a.txt"), "12\n");
   fs.writeFileSync(path.join(out, "b.svg"), `<svg viewBox="0 0 24 21"><rect width="4" height="1" fill="#ffffff"/></svg>`);
   const text = ok(await run("convert_sprites", { inputPath: path.join(out, "a.txt"), mode: "multicolor", sharedColors: [1, 2], outputDir: out, name: "a" }));
-  assert.equal(file(text, ".bin")[0], 0b01110000);
+  assert.equal(file(text, ".bin")[31], 0b00011100);
   const svg = ok(await run("convert_sprites", { inputPath: path.join(out, "b.svg"), outputDir: out, name: "b" }));
   assert.deepEqual([...file(svg, ".bin").subarray(0, 2)], [0xf0, 0]);
   assert.ok(svg.png);
@@ -83,14 +84,14 @@ test("[A:TOOL-999l] a multicolor character is one pixel of double width, and .tx
 test("[A:TOOL-999l] two sources, no source and half an output are refused", { timeout: 600_000 }, async () => {
   refused(await run("convert_sprites", { pixels: "1", svg: "<svg/>" }), /exactly one/);
   refused(await run("convert_sprites", {}), /exactly one/);
-  refused(await run("convert_sprites", { pixels: "1", outputDir: "x" }), /name/);
+  refused(await run("convert_sprites", { pixels: "1", name: "x" }), /outputDir/);
   refused(await run("convert_sprites", { pixels: "1", preview: false }), /preview/);
   refused(await run("convert_sprites", { pixels: "1".repeat(25) }), /25 characters/);
 });
 
 test("[A:TOOL-999l] too many colours in a sprite are reported with row and column", { timeout: 600_000 }, async () => {
-  const answer = ok(await run("convert_sprites", { pixels: "1111\n1.2" }));
-  assert.match(answer.text, /frame 1: colour 2 at row 2, column 3/);
+  const answer = ok(await run("convert_sprites", { pixels: "1111\n1.2", mode: "hires" }));
+  assert.match(answer.text, /frame 1: colour 2 at row 11, column 13/);
 });
 
 test("[A:TOOL-999m] convert_font changes single glyphs of the C64 font and styles all of it", { timeout: 600_000 }, async () => {
@@ -181,4 +182,23 @@ test("[A:TOOL-999q] frames derive from frames, and animations order, roll and mi
   assert.throws(() => parseSheet("a:\n1\n\nanim x: a q"), /no cell "q"/);
   assert.throws(() => parseSheet("a:\n1\n\nb = a spin:\n"), /"spin" is not a change/);
   assert.throws(() => parseSheet("a:\n111\n\nanim x: a left 2"), /divides 3/);
+});
+
+test("[A:TOOL-999r] sprite animations give frames, sequence tables and a step routine that assemble, and name likely faults", { timeout: 600_000 }, async () => {
+  const out = dir();
+  const pixels = "a:\n..11\n1111\n\nb = a:\n2: 11\n\nanim walk: a b a @4\nanim left: walk flip";
+  const answer = ok(await run("convert_sprites", { pixels, outputDir: out }));
+  assert.deepEqual([answer.data.mode, answer.data.frames, answer.data.animations], ["multicolor", 4, { walk: 3, left: 3 }]);
+  const include = file(answer, ".inc").toString();
+  assert.match(include, /sprites_anim_left = 1/);
+  assert.match(include, /sprites_step:/);
+  const source = `*=$0801\n    .word $080b, 10\n    .byte $9e\n    .text "2061"\n    .byte 0, 0, 0\n    ldx #sprites_anim_walk\n    jsr sprites_step\n    rts\n*=$3000\n.include "sprites.inc"\n`;
+  fs.writeFileSync(path.join(out, "main.asm"), source);
+  const built = await assembleSource(source, { fileName: path.join(out, "main.asm") });
+  assert.equal(built.ok, true, JSON.stringify(built.diagnostics?.slice(0, 3)));
+  assert.ok(answer.png);
+  const faults = ok(await run("convert_sprites", { pixels: "a:\n11..........\n\nb = a right 2:\n\nc = a right 4:\n\nd = a right 6:\n\nanim x: a a b c d" }));
+  assert.match(faults.text, /step 2 looks like step 1/);
+  assert.match(faults.text, /jumps/);
+  fs.rmSync(out, { recursive: true, force: true });
 });

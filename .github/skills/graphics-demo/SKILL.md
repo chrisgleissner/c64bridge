@@ -59,6 +59,12 @@ Write only the drawing; the answer has the C64 data and a preview. Sources, one 
 `render_petscii_art` turns a drawing into the closest 40x25 screen on one background colour, shows it, and `outputPath` writes a `.prg` or the 2000 bytes of screen and colours (`.bin`). <!-- A:TOOL-999o -->
 `render_bitmap` takes `pixels` too: a picture of up to 320x200, scaled up by the pixel-art rule, with `format: "multicolor"` up to 160 characters a row. <!-- A:TOOL-999p -->
 
+## Sprite animations
+
+Multicolor is the default for rows of at most 12 characters: draw 12 double-width pixels a row. A later cell is written as a change of an earlier one, `name = base words:`, with the words `flip`, `flipy`, `left N`, `right N`, `up N`, `down N` (rolled with wrap-around), `swap A B`, and lines `17: pixels` that replace single rows. `anim walk: a b c b @6` shows cells in that order for 6 video frames each; `anim left: walk flip` mirrors an animation, and `anim roll: a left 2` rolls one cell until it repeats. Use `mirror` and `flip` only for things that look right mirrored. <!-- A:TOOL-999q -->
+
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n...1111\n..11..11\n\nb = a:\n3: .11..11\n\nanim walk: a b @8"}` writes the frames, the tables `hero_len`, `hero_speed`, `hero_start`, `hero_seq` and the routine `hero_step` in `art/hero.inc`: `.include` it where the VIC bank allows sprite data, and once per video frame run `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. The routine takes at most 51 cycles and keeps the state of one object. The answer shows each animation as one row of the preview and names steps that do not change, an outline that jumps at the loop and colours that flicker. <!-- A:TOOL-999r -->
+
 ## Bitmap pictures
 
 To create a picture without a source file, write SVG (`viewBox="0 0 320 200"`) and pass it to `render_bitmap` as `svg`, or as a `.svg` file in `imagePath`: the answer has a 320x200 preview of the converted picture, so change the drawing and call again; `display: false` leaves the machine alone, and `preview: true` gives the preview for a pixel image too. <!-- A:TOOL-999i -->
