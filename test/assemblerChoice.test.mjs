@@ -311,6 +311,8 @@ test("a label that nothing refers to is no doubt about a source for the built-in
 
 knowledgeTest(["TOOL-738b"], "a name alone in a line that nothing refers to is an unknown instruction", async () => {
   assert.deepEqual(said(await assembleSource("* = $c000\n lda #1\nrts2\n"), "error").map((text) => text.slice(0, 29)), ['3: Unknown instruction "rts2"']);
+  assert.equal((await assembleSource("* = $c000\nstart\n rts\n")).ok, true);
+  assert.match(said(await assembleSource("* = $c000\ninz\n"), "error")[0], /^2: Unknown instruction "inz"/);
   assert.equal((await assembleSource("* = $c000\n lda #1\nrts2:\n rts\n")).ok, true);
   assert.equal((await assembleSource("* = $c000\n lda #1\nrts2\n jmp rts2\n")).ok, true);
 });
