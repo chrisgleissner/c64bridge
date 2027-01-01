@@ -49,7 +49,7 @@ function checkedName(name: string, known: readonly string[], path: string): stri
 
 const isPart = (classes: string | undefined): boolean => classes !== undefined && classes.split(/\s+/).includes("sprite");
 /** Whether the drawing has groups that become sprites. */
-export const hasSpriteGroups = (svg: string): boolean => [...svg.matchAll(TOKEN)].some((match) => isPart(parseTag(match[0])?.attributes.get("class")));
+export const hasSpriteGroups = (svg: string): boolean => separate(svg).parts.length > 0;
 
 const SHARED_ELEMENTS = new Set(["defs", "style", "symbol", "linearGradient", "radialGradient", "clipPath", "mask", "pattern", "filter", "animate", "animateColor", "animateTransform", "animateMotion", "set"]);
 
@@ -80,7 +80,7 @@ function separate(source: string): { body: string; parts: Array<{ id: string | u
     }
     return out + svg.slice(at);
   };
-  const found = nodes.filter((node) => isPart(node.classes));
+  const found = nodes.filter((node) => node.parent && isPart(node.classes));
   return {
     body: without(found),
     parts: found.map((part) => {
@@ -90,6 +90,10 @@ function separate(source: string): { body: string; parts: Array<{ id: string | u
     }),
   };
 }
+
+/** What only moves needs places and no further pictures, so it can go in small steps. */
+const SMOOTH = "@25fps";
+const onlyMoves = (svg: string): boolean => [...svg.matchAll(/<(animate\w*|set)\b[^>]*>/g)].every(([tag, name]) => name === "animateMotion" || (name === "animateTransform" && /type\s*=\s*["']translate/.test(tag!)));
 
 /** "arm: @12fps; @8fps once": the words of each part, and those of the parts that are not named. */
 function ratesOf(anim: string | undefined): (name: string) => string {
@@ -118,7 +122,13 @@ async function fromSvg(svg: string, options: { anim?: string }): Promise<Source>
     const name = checkedName(part.id ?? `part${i + 1}`, names, "$.svg");
     names.push(name);
     if (!isAnimatedSvg(part.source)) return { part, name, sources: [part.source] };
-    const movement = svgMovement(part.source, `${name}: ${rate(name)}`);
+    const words = rate(name);
+    let movement: ReturnType<typeof svgMovement> | undefined;
+    if (!words.includes("@") && onlyMoves(part.source)) {
+      // A long movement would have too many steps and keeps the usual rate.
+      try { movement = svgMovement(part.source, `${name}: ${SMOOTH} ${words}`); } catch (error) { if (!(error instanceof ToolValidationError)) throw error; }
+    }
+    movement ??= svgMovement(part.source, `${name}: ${words}`);
     warnings.push(...movement.warnings);
     return { part, name, sources: movement.sources, movement };
   });
@@ -201,7 +211,9 @@ function fromPixels(pixels: string, options: { anim?: string; mode?: string; mir
   });
   const rest = blocks.filter((_, i) => !owner.has(i));
   if (rest.length !== 1) fail(`The figure needs one cell for its body${rest.length ? `; ${rest.length} cells have no place: ${rest.map((block) => block.name ?? "(no name)").join(", ")}. Give sprites a place, "arm at 12,8:", or show them in an anim line with one that has it` : ""}.`, "$.pixels");
-  const scale = (options.mode === undefined ? colorsIn(rest) > 1 : options.mode === "multicolor") ? 2 : 1;
+  // Several colours mean double-width pixels, and the whole text is drawn with the same ones.
+  const plain = blocks.filter((_, i) => !places.get(owner.get(i) ?? "")?.mode);
+  const scale = (options.mode === undefined ? plain.some((block) => colorsIn([block]) > 1) : options.mode === "multicolor") ? 2 : 1;
   const imageOf = (block: Block, scaleX: number): IndexedImage => ({
     width: block.width * scaleX, height: block.height,
     pixels: Int8Array.from({ length: block.width * scaleX * block.height }, (_, p) => block.data[Math.floor(p / (block.width * scaleX)) * block.width + Math.floor((p % (block.width * scaleX)) / scaleX)]!),
@@ -357,7 +369,10 @@ export async function composite(options: CompositeOptions): Promise<Composite> {
     const keys = part.pictures.map(({ x, y }, i) => `${x},${y},${pieces.map((piece) => set.sprites[piece.grids[i]!]!.bytes.join()).join(";")}`);
     const states = [...new Set(keys)].map((key) => keys.indexOf(key));
     const places = states.map((i) => ({ x: part.pictures[i]!.x, y: part.pictures[i]!.y }));
-    for (const piece of pieces) spans.push({ part: part.name, x: piece.x, top: Math.min(...places.map(({ y }) => y)) + piece.y, bottom: Math.max(...places.map(({ y }) => y)) + piece.y + SPRITE_HEIGHT - 1 });
+    for (const piece of pieces) {
+      const tops = places.map(({ y }) => y + piece.y);
+      spans.push({ part: part.name, x: piece.x, top: Math.min(...tops), bottom: Math.max(...tops) + SPRITE_HEIGHT - 1, tops });
+    }
     return {
       name: part.name, pictures: states.length, places,
       animations: states.length > 1 ? part.animations.map((animation) => ({ ...animation, frames: animation.frames.map((frame) => states.indexOf(keys.indexOf(keys[frame]!))) })) : [],

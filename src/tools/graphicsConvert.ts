@@ -333,7 +333,7 @@ const importArgs = objectSchema({
 interface CompositeArgs { anim?: string; mode?: string; mirror?: string; background?: string; sharedColors?: readonly number[]; parts?: string; overwrite?: boolean }
 
 /** A figure of characters with sprites on it, when the drawing says so. */
-async function compositeAnswer(args: CompositeArgs, src: Source, kind: string): Promise<ToolRunResult | undefined> {
+async function compositeAnswer(args: CompositeArgs, src: Source): Promise<ToolRunResult | undefined> {
   const { svg, pixels, image } = src.drawing;
   if (args.parts !== undefined && image === undefined) throw new ToolValidationError('parts goes with a picture file. In svg put each moving part into <g class="sprite" id="name">, in pixels head it "name at x,y:".', { path: "$.parts" });
   if (!(args.parts !== undefined || (svg !== undefined && /\bsprite\b/.test(svg)) || pixels !== undefined)) return undefined;
@@ -344,7 +344,7 @@ async function compositeAnswer(args: CompositeArgs, src: Source, kind: string): 
     svg, pixels, image: loaded, parts: args.parts, anim: args.anim, mode: args.mode as "hires" | "multicolor" | undefined, mirror: args.mirror,
     background: args.background === undefined ? undefined : Number(args.background), sharedColors: args.sharedColors as readonly [number, number] | undefined,
   });
-  const name = src.out?.name ?? kind;
+  const name = src.out?.name ?? "tiles";
   const built = compositeInclude(name, figure);
   const { set } = figure.body;
   const moments = compositeMoments(figure, 4).map((pictureOf) => compositePicture(figure, pictureOf));
@@ -424,8 +424,6 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const generated = wantsGenerated(args) || await isLargePicture(args) ? await loadGenerated(args) : undefined;
       if (generated) args = { ...args, ...generated.args };
       const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true } : await readSource(args, "sprites");
-      const onCharacters = generated ? undefined : await compositeAnswer({ ...args, background: undefined }, src, "sprites");
-      if (onCharacters) return onCharacters;
       let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.overlay === true && args.mode === undefined) || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
       // The outline needs single pixels, so the whole drawing has them.
       let scaleX = mode === "multicolor" && !args.overlay ? 2 : 1;
@@ -615,7 +613,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
       const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
-      const withSprites = sheet ? undefined : await compositeAnswer(args, src, "tiles");
+      const withSprites = sheet ? undefined : await compositeAnswer(args, src);
       if (withSprites) return withSprites;
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;

@@ -38,7 +38,14 @@ export interface FigurePart {
 }
 
 /** What the plan needs of a piece: the first and last line that it can cover, counted from the top of the figure. */
-export interface Span { readonly part?: string; readonly x: number; readonly top: number; readonly bottom: number }
+export interface Span {
+  readonly x: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** The sprites of a part move together; their first lines in each of its pictures. */
+  readonly part?: string;
+  readonly tops?: readonly number[];
+}
 
 interface FigureEvent {
   /** Raster line minus the Y register of the top of the figure. */
@@ -65,12 +72,17 @@ export interface FigurePlan {
 
 const fail = (message: string, path = "$.cellWidth"): never => { throw new ToolValidationError(message, { path }); };
 
-/** Most sprites that stand on one raster line. */
-export function busiestLine(spans: readonly Span[]): { line: number; sprites: number } {
-  let best = { line: 0, sprites: 0 };
-  for (const { top } of spans) {
-    const sprites = spans.filter((span) => span.top <= top && span.bottom >= top).length;
-    if (sprites > best.sprites) best = { line: top, sprites };
+/** Most sprites that can stand on one raster line, and how many of them each part has there. */
+export function busiestLine(spans: readonly Span[]): { line: number; sprites: number; parts: string } {
+  const parts = new Map<string, Span[]>();
+  for (const span of spans) parts.set(span.part ?? "", [...(parts.get(span.part ?? "") ?? []), span]);
+  const topsOf = (span: Span): readonly number[] => span.tops ?? [span.top];
+  const on = (list: readonly Span[], line: number): number => Math.max(...topsOf(list[0]!).map((_, state) => list.filter((span) => topsOf(span)[state]! <= line && (span.tops ? topsOf(span)[state]! + LINES - 1 : span.bottom) >= line).length));
+  let best = { line: 0, sprites: 0, parts: "" };
+  for (const line of new Set(spans.flatMap(topsOf))) {
+    const counts = [...parts].map(([name, list]) => ({ name, sprites: on(list, line) })).filter(({ sprites }) => sprites);
+    const sprites = counts.reduce((sum, count) => sum + count.sprites, 0);
+    if (sprites > best.sprites) best = { line, sprites, parts: counts.map((count) => `${count.name} ${count.sprites}`).join(", ") };
   }
   return best;
 }
@@ -80,18 +92,18 @@ const SETUP_LINES = 11;
 /** A piece below this raster line is under the border. */
 const LAST_LINE = 250;
 
+const FEWER = "Make a part narrower or let it turn less, take the overlay away, or draw what stands still as characters.";
+
 /** `columns` x positions in a grid, each one over the whole height, when the pieces form one. */
 export function planFigure(spans: readonly Span[], grid?: { readonly rows: number; readonly height: number }): FigurePlan {
-  const { sprites: busiest, line } = busiestLine(spans);
+  const { sprites: busiest, line, parts } = busiestLine(spans);
   if (busiest > SPRITES_ON_A_LINE) {
-    const there = spans.filter(({ top, bottom }) => top <= line && bottom >= line);
-    const counts = [...new Set(there.map(({ part }) => part))].map((part) => `${part} ${there.filter((span) => span.part === part).length}`);
-    fail(`Line ${line + 1} of the figure needs ${busiest} sprites${grid ? "" : ` (${counts.join(", ")})`}; the C64 shows ${SPRITES_ON_A_LINE} on a line. A sprite is 24 x 21 pixels, and an overlay takes two for each. `
-      + (grid ? "The widest figure is 192 pixels, or 96 with overlay." : "Make a part narrower or let it turn less, take the overlay away, or draw what stands still as characters."), grid ? "$.cellWidth" : "$.svg");
+    fail(`Line ${line + 1} of the figure needs ${busiest} sprites${grid ? "" : ` (${parts})`}; the C64 shows ${SPRITES_ON_A_LINE} on a line. A sprite is 24 x 21 pixels, and an overlay takes two for each. `
+      + (grid ? 'The widest figure is 192 pixels, or 96 with overlay. For a larger one use convert_tiles: characters, and what moves in <g class="sprite" id="arm">.' : FEWER), grid ? "$.cellWidth" : "$.svg");
   }
   if (spans.length <= SPRITES_ON_A_LINE) return { kind: "direct", slots: spans.map((_, i) => i), used: spans.length, events: [], busiest };
   return shared(spans, busiest) ?? (grid && sliding(spans, grid, busiest))
-    ?? fail(`The ${spans.length} sprites of the figure stand too close above each other to share the ${SPRITES_ON_A_LINE} of the C64: a hardware sprite needs ${SETUP_LINES} free lines before it shows the next one.`, "$.svg");
+    ?? fail(`The ${spans.length} sprites of the figure stand too close above each other to share the ${SPRITES_ON_A_LINE} of the C64: a hardware sprite needs ${SETUP_LINES} free lines before it shows the next one, in every picture of a movement. ${FEWER}`, "$.svg");
 }
 
 /** Whether the sprites can be shown without blocks of a grid that slides. */
