@@ -7,7 +7,7 @@
 - `c64_sound record_analyze` and `analyze` on VICE record the sound that VICE computes; before, they recorded the microphone of the computer
 - `c64_sound analyze` and `record_analyze` refuse an `expectedSidSource` that cannot be read; before, they gave a verdict without a comparison
 - list requests with an unknown cursor are refused with error -32602
-- `c64_graphics render_bitmap` matches the screen colours of the active backend unless `palette` names others, so its result can differ from before
+- `c64_graphics render_bitmap` matches colours by perceived distance instead of the distance of the red, green and blue values, and against the screen colours of the active backend unless `palette` names others, so the same call can give another picture
 
 ### Features
 
