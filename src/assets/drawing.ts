@@ -37,7 +37,8 @@ export async function pickDrawing(
   if (given.length !== 1 && !(given.length === 0 && optional)) {
     throw new ToolValidationError(`Give exactly one of ${argument} (a file), svg and pixels${given.length ? `, not ${given.join(" and ")}` : ""}.`, { path: `$.${given[1] ?? argument}` });
   }
-  if (args.svg !== undefined) return { svg: args.svg };
+  // Some clients escape the markup.
+  if (args.svg !== undefined) return { svg: /^\s*&lt;(?:\?xml|svg)/.test(args.svg) ? args.svg.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : args.svg };
   if (args.pixels !== undefined) return { pixels: args.pixels };
   if (args.path === undefined) return undefined;
   const extension = path.extname(args.path).toLowerCase();

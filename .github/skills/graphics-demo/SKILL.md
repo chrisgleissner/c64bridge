@@ -1,6 +1,6 @@
 ---
 name: graphics-demo
-description: Use when the user wants PETSCII art, sprites, bitmap or character-set graphics created, or a frame captured from the C64 or VICE.
+description: Use when a C64 sprite, tile, font, PETSCII or picture, still or animated, is to be made, also as mere assembler data; drawn as text or SVG, with a preview. Also for screenshots of the C64 or VICE.
 ---
 
 ## Intent
@@ -45,7 +45,7 @@ When a result has a warning about colours that are not in the palette, check the
 
 ## Characters and tiles from an image
 
-`op: "convert_tiles"` with `inputPath`, `outputDir`, `name` and `colorMode: "char" | "tile"` (optional `tileWidth`, `tileHeight`, multiples of 8, default 8) turns an image into `<name>.chr` (deduplicated characters, hires unless `mode` says otherwise, 8 bytes each, at most 256, reported as `charsUsed` of 256), `<name>.tiles` (character numbers per tile), `<name>.col` (ink colour per tile or per character), `<name>.map` (tile number per map cell; 16-bit little-endian words above 256 tiles), `<name>.inc` and `<name>.png`. Transparent pixels are paper: an image with transparent pixels gets a paper colour (`background`) that it does not use, or, when that would lose more pixels, one that it uses, which `warnings` says. <!-- A:TOOL-940 -->
+`op: "convert_tiles"` with `inputPath`, `outputDir`, `name` and `colorMode: "char" | "tile"` (optional `tileWidth`, `tileHeight`, multiples of 8; default: the size that `pixels` show, else 8) turns an image into `<name>.chr` (deduplicated characters, hires unless `mode` says otherwise, 8 bytes each, at most 256, reported as `charsUsed` of 256), `<name>.tiles` (character numbers per tile), `<name>.col` (ink colour per tile or per character), `<name>.map` (tile number per map cell; 16-bit little-endian words above 256 tiles), `<name>.inc` and `<name>.png`. Transparent pixels are paper: an image with transparent pixels gets a paper colour (`background`) that it does not use, or, when that would lose more pixels, one that it uses, which `warnings` says. <!-- A:TOOL-940 -->
 Without `background`, the paper colour is the one with which the fewest pixels change colour, the most frequent colour when several are equal; pass `background: "0"` to `"15"` to choose it. <!-- A:TOOL-986 -->
 `mode: "multicolor"` writes multicolor characters for scrolling games: draw the image at full width with pixels two source pixels wide. `sharedColors` in the result are $D022 and $D023 (pass `sharedColors` to choose them), `<name>.col` holds colour RAM values, and a cell with only the paper and one colour from 0 to 7 may use single pixels, because it becomes a hires character. A character has one colour of its own from 0 to 7, so give colours 8 to 15 to the paper and the two shared colours. <!-- A:TOOL-987 -->
 Cells with more colours than their mode allows are listed under `clashes`.

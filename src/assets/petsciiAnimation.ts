@@ -32,13 +32,14 @@ const fail = (message: string): never => { throw new ToolValidationError(message
 /** Block elements, as their bitmaps, and lines that the character table has no Unicode name for. */
 const BLOCKS: Readonly<Record<string, (x: number, y: number) => boolean>> = {
   "▘": (x, y) => x < 4 && y < 4, "▝": (x, y) => x >= 4 && y < 4, "▖": (x, y) => x < 4 && y >= 4, "▗": (x, y) => x >= 4 && y >= 4,
-  "▀": (_, y) => y < 4, "▄": (_, y) => y >= 4, "▌": (x) => x < 4, "▐": (x) => x >= 4, "█": () => true,
+  "▀": (_, y) => y < 4, "▄": (_, y) => y >= 4, "▌": (x) => x < 4, "▐": (x) => x >= 4, "█": () => true, "■": () => true,
+  "◢": (x, y) => x + y >= 7, "◣": (x, y) => y >= x, "◤": (x, y) => x + y <= 7, "◥": (x, y) => x >= y,
   "▚": (x, y) => x < 4 === y < 4, "▞": (x, y) => x < 4 !== y < 4,
   "▛": (x, y) => x < 4 || y < 4, "▜": (x, y) => x >= 4 || y < 4, "▙": (x, y) => x < 4 || y >= 4, "▟": (x, y) => x >= 4 || y >= 4,
   "▁": (_, y) => y === 7, "▂": (_, y) => y >= 6, "▃": (_, y) => y >= 5, "▔": (_, y) => y === 0,
   "▏": (x) => x === 0, "▎": (x) => x < 2, "▍": (x) => x < 3, "▕": (x) => x === 7,
 };
-const ALIASES: Readonly<Record<string, number>> = { "\\": 77, "|": 93, "●": 81, "○": 87, "┌": 112, "┐": 110, "└": 109, "┘": 125, "├": 107, "┤": 115, "┬": 114, "┴": 113, "▒": 102 };
+const ALIASES: Readonly<Record<string, number>> = { "\\": 77, "|": 93, "●": 81, "○": 87, "┌": 112, "┐": 110, "└": 109, "┘": 125, "├": 107, "┤": 115, "┬": 114, "┴": 113, "░": 102, "▒": 102, "▓": 102, "◆": 90, "★": 42, "•": 81 };
 
 let blockCodes: Map<string, number> | undefined;
 /** The screen code that shows `character`, or undefined. */

@@ -96,3 +96,27 @@ test("one or two characters too many in rows of pixels are cut with a warning th
   assert.match(textOf(result), /at most 12 characters; cut at the right: line 2 has 13 characters\./);
   assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", mode: "multicolor", pixels: "1".repeat(15) })), /has 15 characters/);
 });
+
+test("convert_tiles takes the tile size from the pixels when it is not given", async () => {
+  const size = async (args) => { const { data } = (await ok("c64_graphics", { op: "convert_tiles", ...args })).structuredContent; return [data.tileWidth, data.tileHeight, data.tiles]; };
+  const block = (width, height) => Array.from({ length: height }, () => "1".repeat(width)).join("\n");
+  assert.deepEqual(await size({ pixels: block(16, 16) }), [16, 16, 1]);
+  assert.deepEqual(await size({ pixels: block(8, 8) }), [8, 8, 1]);
+  assert.deepEqual(await size({ pixels: `${block(5, 7)}\n\n${block(8, 8).replace("1", ".")}` }), [8, 8, 2]);
+  assert.deepEqual(await size({ pixels: block(8, 16), mode: "multicolor" }), [16, 16, 1]);
+  assert.deepEqual(await size({ pixels: block(8, 16), tileHeight: 16 }), [8, 16, 1]);
+  assert.match(textOf(await call("c64_graphics", { op: "convert_tiles", pixels: block(9, 8) })), /9 characters; a row has at most 8/);
+});
+
+test("PETSCII takes the shading and triangle characters that text pictures usually have", async () => {
+  const { structuredContent: { data } } = await ok("c64_graphics", { op: "render_petscii_art", chars: "░▒▓ ◢◣◤◥\n■◆★•", dryRun: true });
+  assert.ok(data);
+  const { screenCodeOf } = await import("../src/assets/petsciiAnimation.js");
+  assert.deepEqual([..."░▓◆★•■"].map(screenCodeOf), [102, 102, 90, 42, 81, 160]);
+  assert.deepEqual([..."◤◥"].map(screenCodeOf), [105, 95]);
+  assert.deepEqual([..."◢◣"].map(screenCodeOf), [105 + 128, 95 + 128]);
+});
+
+test("an svg whose markup is escaped is read", async () => {
+  await ok("c64_graphics", { op: "convert_sprites", svg: '&lt;svg viewBox="0 0 24 21"&gt;&lt;rect width="9" height="9" fill="#fff"/&gt;&lt;/svg&gt;' });
+});

@@ -97,6 +97,17 @@ async function isLargePicture(args: { inputPath?: string; cellWidth?: number; ce
 const halfWidthRows = (pixels: string, half: number): boolean =>
   pixels.split("\n").every((line) => { const row = /^\s*(?:\d+\s*:)?\s*([0-9a-f. ]*)$/i.exec(line)?.[1]; return row === undefined || row.replace(/[. ]+$/, "").trim().length <= half; });
 
+/** The tile size that the pixels show when it is not given: whole characters. One or two pixels more than that are a miscount, which the parser names. */
+function drawnTileSize(pixels: string, given: { tileWidth?: number; tileHeight?: number; mirror?: string }, scaleX: number): { tileWidth: number; tileHeight: number } {
+  const blocks = parsePixels(pixels);
+  const size = (pixelsUsed: number): number => Math.min(64, Math.max(8, pixelsUsed % 8 <= 2 ? pixelsUsed - (pixelsUsed % 8) : pixelsUsed + 8 - (pixelsUsed % 8)));
+  const halves = given.mirror ? 2 : 1;
+  return {
+    tileWidth: given.tileWidth ?? size(Math.max(...blocks.map((block) => block.width)) * scaleX * halves),
+    tileHeight: given.tileHeight ?? size(Math.max(...blocks.map((block) => block.height))),
+  };
+}
+
 /** The argument `anim` as the last line of the pixels: "walk: a b @10fps" as it is, "@10fps" or "walk @10fps" for all pictures in their order. */
 function withAnimation(pixels: string, anim: string): string {
   const text = anim.trim().replace(/^anim\s+/, "");
@@ -228,7 +239,7 @@ const convertTilesArgs = objectSchema({
     op: literalSchema("convert_tiles"), ...source, ...target, overwrite, anim,
     colorMode: optionalSchema(stringSchema({ enum: ["char", "tile"], description: "Ink per char (default) or tile." })),
     animation: optionalSchema(stringSchema({ enum: ["chars", "sets"], description: "Animated chars are rewritten (default) or whole sets switched." })),
-    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
+    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8. Default: as the pixels show, else 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
     background: optionalSchema(paperSchema(false)),
@@ -473,6 +484,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
       const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
+      if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
       const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight });
