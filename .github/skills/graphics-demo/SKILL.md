@@ -53,6 +53,7 @@ Cells with more colours than their mode allows are listed under `clashes`.
 ## Drawings
 
 Write only the drawing; the answer has the C64 data and a preview. Sources, one per call: `svg`, `pixels`, or a file (`inputPath` for the converters, `imagePath` for the render operations; `.svg` and `.txt` files are read as such). `pixels` is one character per pixel, `0`-`9` and `a`-`f` for the colours, `.` transparent; an empty line or a `name:` line starts the next sprite, glyph or tile; `mirror: "x"` takes each row as the left half; short rows and missing rows are transparent, and a multicolor pixel is one character. <!-- A:TOOL-999l -->
+The tool list says which of these draw and animate: `pixels` animate sprites, tiles and PETSCII, `chars` animate PETSCII, and `svg` draws still pictures. <!-- A:TOOL-999x -->
 `c64_graphics {op:"convert_sprites", mode:"multicolor", mirror:"x", pixels:"....11\n..1111\n.11221"}` is a sprite; `outputDir` and `name` write the files, without them the answer is a preview.
 `convert_font` changes single glyphs of the C64 font headed by their character (`pixels:"A:\n..11"`) and with `style` (`bold`, `italic`, `shadow`, `outline`, `double`) changes the whole font, which gives 256 glyphs with the reversed ones. <!-- A:TOOL-999m -->
 `convert_tiles` takes one cell of `pixels` for each tile, and `.` is paper, black unless the drawing uses black. <!-- A:TOOL-999n -->
