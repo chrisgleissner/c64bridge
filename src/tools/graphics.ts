@@ -14,7 +14,7 @@ import { drawingProperties } from "./graphicsConvert.js";
 import { shownClashes } from "../assets/clash.js";
 import { encodeIndexedPng } from "../assets/framePng.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
-import { checkOutputTargets, REDRAW, writeOutputFiles } from "../assets/output.js";
+import { checkOutputTargets, writeOutputFiles } from "../assets/output.js";
 import { resolveHostPath } from "../hostPaths.js";
 import {
   defineToolModule,
@@ -743,7 +743,7 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   const result = jsonResult({
     backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
     ...(file ? { file } : {}), ...(screenMatches !== undefined ? { screenMatches } : {}), ...(warnings.length ? { warnings } : {}),
-  }, { success: true, ranOnC64: !args.dryRun, dryRun: args.dryRun }, { shown: { borderColor: borderColor === picture.backgroundColor ? undefined : borderColor, ...(file ? { file: `${file.path}${args.overwrite ? "" : REDRAW}` } : {}) } });
+  }, { success: true, ranOnC64: !args.dryRun, dryRun: args.dryRun }, { shown: { borderColor: borderColor === picture.backgroundColor ? undefined : borderColor, ...(file ? { file: file.path } : {}) } });
   if (!preview) return result;
   const png = await encodeIndexedPng(320, 200, picture.pixels, 9);
   return { ...result, content: [...result.content, { type: "image", data: png.toString("base64"), mimeType: "image/png" }] };
@@ -876,7 +876,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       clashes: clashes.length,
     }, {
       // Of a drawing that the caller wrote, the converter's own addresses and sizes say nothing new.
-      shown: { ...(drawing.image === undefined ? DRAWING_HIDES : {}), ...(file && drawing.image === undefined ? { file: `${file.path}${parsed.overwrite ? "" : REDRAW}` } : {}),
+      shown: { ...(drawing.image === undefined ? DRAWING_HIDES : {}),
         // Which cells lost which colours helps with pixel art; of a picture with many colours the count says enough.
         ...(prepared.fewColors ? shownClashes(clashes) : { clashes: undefined }), ...(drawing.image !== undefined && isRecord(details.registers) ? { registers: hexRegisters(details.registers) } : {}) },
     });

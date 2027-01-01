@@ -1,15 +1,13 @@
 // Output side of the converters: name validation, deterministic file writing inside the allowed host roots,
 // assembler include text in the portable subset (labels, .byte, constants) and a deterministic PNG writer.
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import { Buffer } from "node:buffer";
 import { refuseInputAsOutput, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
-
-/** After the path of a file that a drawing gave: a drawing is often corrected once, and a refusal would cost the whole drawing again. */
-export const REDRAW = " (to redraw: overwrite: true)";
 
 export interface OutputFile {
   /** File name without directory, for example "hero.bin". */
@@ -24,6 +22,20 @@ export interface OutputOptions {
   readonly inputs?: readonly string[];
   /** The parameter that gives the output name. */
   readonly argument?: string;
+  /** Keep the files also when this process wrote them: captures, because a second call cannot make them again, and everything that is not a drawing. */
+  readonly keep?: boolean;
+}
+
+/** Path and hash of the files that this process wrote from the arguments of a call. */
+const written = new Map<string, string>();
+const hashOf = (data: Uint8Array): string => createHash("sha256").update(data).digest("hex");
+
+/** True for a file that this process computed and that nobody changed since: a corrected drawing may replace it. */
+function isOwnUnchanged(target: string): boolean {
+  const hash = written.get(target);
+  if (hash === undefined) return false;
+  try { return fs.lstatSync(target).isFile() && hashOf(fs.readFileSync(target)) === hash; }
+  catch { return false; }
 }
 
 export interface WrittenFile {
@@ -41,7 +53,7 @@ export function validateAssetName(name: string): string {
 
 /**
  * Resolves `outputDir` and the target paths against the allowed host roots and refuses existing targets unless
- * `overwrite` is true. A target that is an input file is always refused. Nothing is created. Long operations call it before they start, so that a refusal does not
+ * `overwrite` is true or this process computed the file and nobody changed it since. A target that is an input file is always refused. Nothing is created. Long operations call it before they start, so that a refusal does not
  * come after minutes of work.
  */
 export function checkOutputTargets(outputDir: string, names: readonly string[], options: OutputOptions = {}): { dir: string; targets: string[] } {
@@ -49,7 +61,7 @@ export function checkOutputTargets(outputDir: string, names: readonly string[], 
   const targets = names.map((name) => resolveHostChildPath(dir, name));
   refuseInputAsOutput(targets, options.inputs ?? [], options.argument ?? "$.name");
   if (!options.overwrite) {
-    const existing = targets.filter((target) => fs.existsSync(target));
+    const existing = targets.filter((target) => fs.existsSync(target) && (options.keep || !isOwnUnchanged(target)));
     if (existing.length > 0) {
       throw new ToolValidationError(`Output file(s) already exist: ${existing.join(", ")}. Pass overwrite: true to replace them.`, { path: "$.overwrite", details: { existing } });
     }
@@ -59,7 +71,7 @@ export function checkOutputTargets(outputDir: string, names: readonly string[], 
 
 /**
  * Writes the files into `outputDir` (created when missing). The same input always produces the same bytes.
- * An existing target is refused unless `overwrite` is true; every target is checked before any file is written,
+ * An existing target is refused as `checkOutputTargets` says; every target is checked before any file is written,
  * and each file is written under a temporary name and renamed, so a failure leaves no partial set.
  */
 export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: OutputOptions = {}): WrittenFile[] {
@@ -73,7 +85,12 @@ export function writeOutputFiles(outputDir: string, files: readonly OutputFile[]
       temporary.push(temp);
       fs.writeFileSync(temp, data, { flag: "wx" });
     });
-    temporary.forEach((temp, index) => fs.renameSync(temp, targets[index]!));
+    temporary.forEach((temp, index) => {
+      fs.renameSync(temp, targets[index]!);
+      const { data } = files[index]!;
+      if (options.keep) written.delete(targets[index]!);
+      else written.set(targets[index]!, hashOf(typeof data === "string" ? Buffer.from(data, "utf8") : data));
+    });
   } catch (error) {
     for (const temp of temporary) fs.rmSync(temp, { force: true });
     throw error;

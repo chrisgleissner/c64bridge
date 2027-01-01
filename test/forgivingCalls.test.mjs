@@ -203,12 +203,8 @@ test("a sequence may stand in pixels without the word anim, several in one line,
   assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\n\nanim fly: a b @8fps`, anim: "fly: b a @4fps" })), /Give the animation once/);
 });
 
-test("empty rows below the last row of a copied cell do no harm, and the answer says how to draw again", async () => {
-  const dir = folder();
-  const args = { op: "convert_sprites", outputDir: dir, name: "x", pixels: "a:\n..11\n\nb = a:\n2: .11.\n22: ......" };
-  const shown = (result) => JSON.stringify(result.wire.shown);
-  assert.match(shown(await ok("c64_graphics", args)), /\(to redraw: overwrite: true\)/);
-  assert.match(textOf(await call("c64_graphics", args)), /already exist/);
-  assert.doesNotMatch(shown(await ok("c64_graphics", { ...args, overwrite: true })), /to redraw/);
-  assert.match(textOf(await call("c64_graphics", { ...args, pixels: "a:\n..11\n\nb = a:\n22: ..1" })), /no row 22/);
+test("empty rows below the last row of a copied cell do no harm", async () => {
+  const pixels = "a:\n..11\n\nb = a:\n2: .11.\n22: ";
+  await ok("c64_graphics", { op: "convert_sprites", pixels: `${pixels}......` });
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${pixels}..1` })), /no row 22/);
 });

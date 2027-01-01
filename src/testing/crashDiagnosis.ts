@@ -103,6 +103,22 @@ export function brkOrigin(memory: Uint8Array, sp: number): number | undefined {
   return (pulled(4) & 0x10) !== 0 && memory[origin] === 0x00 ? origin : undefined;
 }
 
+/** The KERNAL loop that waits for a key: the BASIC prompt, INPUT, or a program that returned. */
+const isKeyWait = (address: number): boolean => address >= 0xe5cd && address <= 0xe5d6;
+/** The bytes on the stack above the interrupted address: Y, X, A, and the returns of two calls inside the handler. */
+const HANDLER_STACK_BYTES = 7;
+
+/** Whether the CPU waits for a key, also when it is just in the interrupt of the KERNAL, which runs 50 or 60 times a second. */
+export function waitsForKey(memory: Uint8Array, pc: number, sp: number): boolean {
+  if (isKeyWait(pc)) return true;
+  const inHandler = (pc >= 0xea31 && pc < 0xeb48) || (pc >= 0xff48 && pc <= 0xff58);
+  if (!inHandler || memory[0xff48] !== 0x48 || memory[0xea31] !== 0x20) return false; // PHA and JSR of the ROM
+  const at = (offset: number): number => memory[0x100 + ((sp + offset) & 0xff)]!;
+  // The interrupt leaves the status with a clear B flag, then the address; before the first PHA it is on top.
+  return Array.from({ length: HANDLER_STACK_BYTES + 1 }, (_, i) => i + 1)
+    .some((offset) => (at(offset) & 0x10) === 0 && isKeyWait(at(offset + 1) | (at(offset + 2) << 8)));
+}
+
 const JSR = 0x20;
 const STACK_LOW_LIMIT = 0x10;
 

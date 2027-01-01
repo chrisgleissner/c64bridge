@@ -4,7 +4,7 @@ description: Use when a C64 sprite, tile, font, PETSCII or picture, still or ani
 ---
 
 One call turns a drawing into C64 data and returns a preview. Write only the drawing, no converter of your own.
-Draw with `svg`, straight into the call: nothing has to be counted, and the preview is your draft. Change what is wrong and call again with `overwrite:true`. `pixels` is for letters, small patterns and exact single pixels.
+Draw with `svg`, straight into the call: nothing has to be counted, and the preview is your draft. Change what is wrong and call again. `pixels` is for letters, small patterns and exact single pixels.
 
 | You want | Call of `c64_graphics` |
 | --- | --- |

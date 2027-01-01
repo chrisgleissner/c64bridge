@@ -717,3 +717,4 @@ TOOL-998a	test	bridge	test:test/generatedTiles.test.mjs	2027-01-01	`tileSheet` i
 TOOL-998b	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts
 TOOL-998c	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`namedColours` in src/svgPicture.ts
 TOOL-998p	test	bridge	test:test/svgPoses.test.mjs	2027-01-01	`cellsAsPixels`, `inPairs` in src/tools/graphicsConvert.ts
+TOOL-998q	test	bridge	test:test/ownOutputFiles.test.mjs	2027-01-01	`isOwnUnchanged` in src/assets/output.ts
