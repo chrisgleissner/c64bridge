@@ -508,7 +508,7 @@ const definitions: Definition[] = [
 ];
 
 /** Findings that the lint of a score counts as information; they stand in `lint`, and as a warning they made models write the score again. */
-const HINT = /^(?:TEMPO-GRID|TRACK-DRIFT): /;
+const HINT = /^(?:TEMPO-GRID|TRACK-DRIFT|TABLE-CUT|FILTER-MODEL): /;
 
 export const sidsourceOperations: readonly GroupedOperationConfig[] = definitions.map(operation);
 

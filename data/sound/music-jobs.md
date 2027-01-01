@@ -35,14 +35,14 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
 Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
 Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in `c64://sound/sidsource/spec#instruments`: a pitched ring note needs a harmonic source pitch and a free source channel.
 Check the resolved arrangement and table state, and inspect a full render's spectrum and harmony.
-Keep filter ownership and all three voices in mind.
+Keep filter ownership and all three voices in mind. A tune needs no filter sweep; where the user wants one, move the cutoff slowly and by little.
 `lib:bell_ring` and `lib:sync_lead` remain useful for deliberately inharmonic sound design; choose their source notes intentionally. Use octave jumps for variation and a delayed copy when a spare voice is available.
 
 ## Offline operations
 
 These `c64_sidsource` operations work on host files and do not play anything; `c64_sound` plays. <!-- A:SWV-020 -->
 Give the score as `inputPath` or inline as `sidsource`.
-A `key` at the top of a score is ignored with a warning, and an entry of `sids` may leave out `id` and, for the first SID, `address`; `model` may be a number. <!-- A:TOOL-996c -->
+A `key` at the top of a score is ignored with a warning, and an entry of `sids` may leave out `id` and, for the first SID, `address`; `model` may be a number. <!-- A:TOOL-996c --> An `instrument` of a pattern counts for all its notes, `Am` and `E7` in a row of chord names are chords (`Am@arp`), `pulse` is the pulse width, a drum may be described in the `kit`, and a drum letter from `a` to `g` is replaced by a free one. <!-- A:TOOL-996d -->
 Without `outputPath` an operation writes a new file below `artifacts/sidsource/` (a score with `imports`: next to its input file) and returns its path; an existing file is replaced only with `overwrite: true`. <!-- A:SWV-021 -->
 `includeScore: true` also returns the written score.
 
