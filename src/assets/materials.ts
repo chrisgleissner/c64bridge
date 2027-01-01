@@ -46,21 +46,23 @@ function stones(x: number, y: number, { w, h }: Tile, sizeX: number, sizeY: numb
 
 /** Courses of blocks, each course half a block further: the place inside the block, and its number. */
 function courses(x: number, y: number, { w, h }: Tile, blockW: number, blockH: number, shifted = true): { u: number; v: number; id: number } {
+  y = wrap(y, h);
   const nx = parts(w, blockW), ny = parts(h, blockH);
   const cx = w / nx, cy = h / ny, row = Math.floor(y / cy);
   const along = wrap(x + (shifted && row % 2 ? cx / 2 : 0), w);
   return { u: along % cx, v: y % cy, id: row * 31 + Math.floor(along / cx) };
 }
 
-const pixel = (x: number, y: number): readonly [number, number] => [Math.floor(x / 2), Math.floor(y)];
+const pixel = (x: number, y: number, { w, h }: Tile): readonly [number, number] => [Math.floor(wrap(x, w) / 2), Math.floor(wrap(y, h))];
 /** Single pixels here and there. */
-const specks = (x: number, y: number, seed: number, share: number): boolean => { const [a, b] = pixel(x, y); return dice(a, b, seed) < share; };
+const specks = (x: number, y: number, tile: Tile, seed: number, share: number): boolean => { const [a, b] = pixel(x, y, tile); return dice(a, b, seed) < share; };
 
 // Colours of a rule: 0 the surface, 1 its light, 2 its shadow, 3 what else there is.
-const grain = (light: number, dark: number, seed: number): Rule => (x, y) => (specks(x, y, seed, dark) ? 2 : specks(x, y, seed + 7, light) ? 1 : 0);
-const ripples: Rule = (x, y, { w, h }) => {
+const grain = (light: number, dark: number, seed: number): Rule => (x, y, tile) => (specks(x, y, tile, seed, dark) ? 2 : specks(x, y, tile, seed + 7, light) ? 1 : 0);
+const ripples: Rule = (x, y, tile) => {
+  const { w, h } = tile;
   const s = wrap(y + 1.6 * Math.sin((TURN * x) / w) + 0.8 * Math.sin((2 * TURN * x) / w + 1), h / parts(h, 5.3));
-  return s < 1 ? 2 : s < 2 ? 1 : specks(x, y, 3, 0.04) ? 2 : 0;
+  return s < 1 ? 2 : s < 2 ? 1 : specks(x, y, tile, 3, 0.04) ? 2 : 0;
 };
 const waves = (size: number, length: number): Rule => (x, y, { w, h, t }) => {
   const rows = Math.max(2, parts(h, size) & ~1), high = h / rows, row = Math.floor(y / high);
@@ -78,8 +80,8 @@ const veins: Rule = (x, y, tile) => {
   const heat = 0.5 + 0.5 * Math.sin(TURN * (tile.t + patches(x, y, tile, 8, 9)));
   return edge < 1 + heat ? (edge < 0.5 + heat * 0.8 ? 1 : 2) : 0;
 };
-const blades = (light: number, dark: number, long: number, seed = 1): Rule => (x, y, { h }) => {
-  const [a, b] = pixel(x, y);
+const blades = (light: number, dark: number, long: number, seed = 1): Rule => (x, y, tile) => {
+  const { h } = tile, [a, b] = pixel(x, y, tile);
   // A blade is a short upright stroke: its foot is rolled, and the pixels above belong to it.
   for (let k = 0; k < long; k += 1) {
     const foot = dice(a, wrap(b + k, h), seed);
@@ -98,19 +100,19 @@ const masonry = (sizeX: number, sizeY: number, joint: number, seed: number, loos
   const { edge, dx, dy, id } = stones(x, y, tile, sizeX, sizeY, seed, loose);
   if (edge < joint) return 2;
   const rim = dx * (sizeY / sizeX) + dy;
-  return rim < -sizeY * 0.22 ? 1 : specks(x, y, seed + id, 0.05) ? 2 : 0;
+  return rim < -sizeY * 0.22 ? 1 : specks(x, y, tile, seed + id, 0.05) ? 2 : 0;
 };
 const cracks: Rule = (x, y, tile) => { const { edge } = stones(x, y, tile, 8, 8, 31, 0.9); return edge < 0.9 ? 2 : edge < 2 ? 1 : 0; };
 const blocks = (wide: number, high: number, shifted = true): Rule => (x, y, tile) => {
   const { u, v, id } = courses(x, y, tile, wide, high, shifted);
   if (v >= high - 1 || u < 2) return 2;
-  return v < 1 || u < 4 && wide > 8 ? 1 : specks(x, y, id, 0.05) ? 2 : 0;
+  return v < 1 || u < 4 && wide > 8 ? 1 : specks(x, y, tile, id, 0.05) ? 2 : 0;
 };
 /** Some other colour over a rule, in patches. */
-const over = (rule: Rule, share: number, seed: number): Rule => (x, y, tile) => (patches(x, y, tile, 5, seed) * 0.8 + dice(...pixel(x, y), seed) * 0.2 > 1 - share ? 3 : rule(x, y, tile));
+const over = (rule: Rule, share: number, seed: number): Rule => (x, y, tile) => (patches(x, y, tile, 5, seed) * 0.8 + dice(...pixel(x, y, tile), seed) * 0.2 > 1 - share ? 3 : rule(x, y, tile));
 const broken = (rule: Rule): Rule => (x, y, tile) => (patches(x, y, tile, 6, 17) > 0.7 ? 2 : rule(x, y, tile));
 const boards = (upright: boolean): Rule => (x, y, tile) => {
-  const [along, across] = upright ? [y, x] : [x, y];
+  const [along, across] = upright ? [wrap(y, tile.h), wrap(x, tile.w)] : [wrap(x, tile.w), wrap(y, tile.h)];
   const long = upright ? tile.h : tile.w, size = (upright ? tile.w : tile.h) / parts(upright ? tile.w : tile.h, 8);
   const board = Math.floor(across / size), v = across - board * size, line = upright ? 2 : 1;
   if (v >= size - line) return 2;
@@ -147,14 +149,15 @@ const cobbles: Rule = (x, y, tile) => {
 };
 /** Stones of a wall without order, on 16 x 16 pixels: left, top, width, height. */
 const RUBBLE = [[0, 0, 10, 5], [10, 0, 6, 8], [0, 5, 6, 6], [6, 5, 4, 3], [6, 8, 10, 4], [-2, 11, 8, 5], [6, 12, 8, 4]] as const;
-const rubble = (bent: number): Rule => (x0, y0, { w, h }) => {
+const rubble = (bent: number): Rule => (x0, y0, tile) => {
+  const { w, h } = tile;
   const sx = (x0 * 16 * parts(w, 16)) / w, sy = (y0 * 16 * parts(h, 16)) / h;
   const x = wrap(sx + bent * 2 * Math.sin((TURN * sy) / 16 + 1), 16), y = wrap(sy + bent * 1.5 * Math.sin((TURN * sx) / 16), 16);
   for (const [left, top, wide, high] of RUBBLE) {
     const u = wrap(x - left, 16), v = y - top;
     if (v < 0 || v >= high || u >= wide) continue;
     if (v >= high - 1 || u >= wide - 2 || (v < 1 && u < 2)) return 2;
-    return v < 1 + bent || (u < 2 && v < high - 2) ? 1 : specks(x0, y0, left + 9, 0.06) ? 2 : 0;
+    return v < 1 + bent || (u < 2 && v < high - 2) ? 1 : specks(x0, y0, tile, left + 9, 0.06) ? 2 : 0;
   }
   return 2;
 };
@@ -183,7 +186,7 @@ const stars: Rule = (x, y, tile) => {
 /** Puffs of two clouds: middle, height and radius on 16 x 16 pixels; their lower side is flat and shaded. */
 const PUFFS = [[[3, 5, 2.4], [6.5, 3.5, 3.2], [10, 5, 2.4]], [[11, 13, 2], [14, 12, 2.6], [17, 13, 2]]] as const;
 const clouds: Rule = (x, y, { w, h }) => {
-  const sx = wrap((x * 16) / Math.min(w, 24), 16), sy = wrap((y * 16) / Math.min(h, 24), 16);
+  const sx = wrap((x * 16 * parts(w, 16)) / w, 16), sy = wrap((y * 16 * parts(h, 16)) / h, 16);
   for (const puffs of PUFFS) for (const shift of [0, 16]) {
     const floor = puffs[0][1] + 1.2;
     if (sy < floor && puffs.some(([px, py, r]) => Math.hypot((sx + shift - px) * 0.8, sy - py) < r)) return sy > floor - 1.2 ? 2 : 1;
@@ -191,7 +194,7 @@ const clouds: Rule = (x, y, { w, h }) => {
   return 0;
 };
 const facets: Rule = (x, y, tile) => { const { edge, dx, dy, id } = stones(x, y, tile, 8, 8, 8, 0.8); return edge < 0.8 ? 1 : dx + dy < -1 && id % 2 ? 1 : dx > dy ? 2 : 0; };
-const falling: Rule = (x, y, { h, t }) => { const a = Math.floor(x / 2), v = wrap(y - t * h, h); const n = dice(a, 0, 5) * h; const d = wrap(v - n, h); return d < h * 0.3 ? 1 : d > h * 0.6 && dice(a, 1, 5) < 0.6 ? 2 : 0; };
+const falling: Rule = (x, y, { w, h, t }) => { const a = Math.floor(wrap(x, w) / 2), v = wrap(y - t * h, h); const n = dice(a, 0, 5) * h; const d = wrap(v - n, h); return d < h * 0.3 ? 1 : d > h * 0.6 && dice(a, 1, 5) < 0.6 ? 2 : 0; };
 const belt: Rule = (x, y, { h, t, w }) => { const v = wrap(y, h); if (v < 1 || v >= h - 1) return 1; return wrap(x - t * w + Math.abs(v - h / 2), 8) < 4 ? 0 : 2; };
 const panel: Rule = (x, y, { w, h }) => {
   const u = wrap(x, Math.min(16, w)), v = wrap(y, Math.min(16, h));
@@ -208,7 +211,7 @@ export const MATERIALS: readonly Material[] = [
   M("sand, desert, beach", ["", "718", grain(0.07, 0.12, 2)], ["rippled", "718", ripples], ["dark", "879", grain(0.08, 0.12, 2)], ["wet", "989", grain(0.15, 0, 2)]),
   M("water, sea, ocean, river", ["", "6e3", waves(8, -0.2), true], ["deep", "6e0", waves(8, 0.45), true], ["shallow", "e31", waves(8, -0.2), true], ["foamy", "613", waves(5.4, -0.3), true], ["still", "6ee", waves(8, 0.2)]),
   M("acid, poison, slime, toxic water", ["", "5d7", waves(8, -0.2), true], ["bubbling", "57d", glow, true]),
-  M("lava, magma", ["", "278", glow, true], ["crusted", "978", veins, true], ["still", "278", glow]),
+  M("lava, magma", ["", "278", glow, true], ["crusted", "978", veins, true]),
   M("waterfall", ["", "6e3", falling, true]),
   M("grass, meadow, lawn", ["", "5db", blades(0.3, 0.16, 2)], ["tall", "5d0", blades(0.5, 0.3, 4)], ["dry", "879", blades(0.35, 0.2, 2)], ["flowery", "5d71", flowers], ["dark", "b50", blades(0.4, 0.2, 2)]),
   M("earth, dirt, soil, ground", ["", "980", grain(0.13, 0.1, 5)], ["cracked", "890", cracks], ["muddy", "9b8", ripples], ["stony", "9f0c", pebbles(grain(0, 0.08, 5))]),

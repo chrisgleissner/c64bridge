@@ -45,14 +45,11 @@ beer-stein 9
 berry-bush d
 big-gear f
 big-wave 3
-biplane d
-black-hole-bolas b
 black-knight-helm b
 blunderbuss 9
 boar 9
 boar-tusks 9
 bone-mace 1
-boots 9
 bouncing-spring f
 box-trap 9
 breastplate f
@@ -81,7 +78,6 @@ candle-holder f
 candle-skull 1
 candles 7
 candy-canes f
-cannon b
 cannon-shot 7
 car-battery c
 car-wheel b
@@ -159,7 +155,6 @@ devil-mask 2
 diamond-ring e
 dice-twenty-faces-twenty 7
 dinosaur-rex 5
-diving-helmet 7
 dolphin e
 double-dragon 5
 dragon-head 5
@@ -182,7 +177,6 @@ egyptian-pyramids 9
 egyptian-temple 9
 electric-whip e
 elephant-head c
-elevator c
 elven-castle d
 empty-hourglass 9
 evil-bat b
@@ -237,8 +231,6 @@ giant 9
 giant-squid 2
 goat 1
 goblin 5
-goblin-head 5
-gold-mine 7
 golem-head c
 gorilla b
 grand-piano b
@@ -247,7 +239,6 @@ graveyard c
 great-pyramid 9
 great-war-tank d
 greek-temple 1
-griffin-symbol 7
 half-heart 2
 hand-saw f
 handcuffs f
@@ -277,7 +268,6 @@ interceptor-ship f
 iron-hulled-warship b
 jawless-cyclop 5
 jellyfish e
-jet-fighter c
 jet-pack f
 jetpack f
 joystick b
@@ -313,7 +303,6 @@ magic-lamp 7
 magic-potion e
 magnet 2
 manual-water-pump c
-matchbox 2
 mayan-pyramid 9
 medieval-gate b
 medusa-head d
@@ -337,7 +326,6 @@ monk-face a
 monkey-wrench f
 monstera-leaf 5
 mountain-cave c
-mountain-climbing d
 mountains c
 mounted-knight f
 mouse c
@@ -350,12 +338,10 @@ needle-drill f
 ninja-head b
 ninja-heroic-stance b
 ninja-star f
-nunchaku 9
 oak-leaf d
 octopus 2
 ogre 5
 oil-pump b
-old-king a
 old-lantern 9
 on-target 2
 open-chest 9
@@ -363,7 +349,6 @@ open-gate b
 open-treasure-chest 7
 orange-slice 8
 orb-wand e
-orc-head 5
 ostrich 1
 owl 9
 paper-boat 1
@@ -389,7 +374,6 @@ pocket-radio b
 pointy-hat b
 pointy-sword f
 poison-bottle d
-power-generator c
 power-ring 7
 primitive-torch 7
 processor c
@@ -399,20 +383,17 @@ queen-crown 7
 rabbit 1
 race-car 2
 radar-dish c
-radar-sweep 5
 radio-tower b
 raise-zombie d
 ram-profile 1
 rat c
 ray-gun e
-reactor 5
 resting-vampire 9
 retro-controller b
 revolver f
 rhinoceros-horn c
 ringing-bell 7
 river 3
-robber b
 robber-mask b
 robot-antennas c
 robot-golem c
@@ -429,7 +410,6 @@ run a
 running-ninja b
 rusty-sword 9
 sailboat 1
-samurai-helmet f
 sand-castle 9
 sand-snake 9
 sauropod-skeleton 1
@@ -539,7 +519,6 @@ tied-scroll 9
 tiger-head 8
 time-bomb b
 time-dynamite 2
-torpedo c
 tow-truck d
 tracked-robot c
 transparent-slime d
@@ -586,7 +565,6 @@ wine-bottle 2
 winged-arrow 1
 winter-gloves 9
 witch-face 9
-witch-flight b
 wizard-face 9
 wizard-staff 9
 wolf-head c
@@ -597,4 +575,3 @@ wooden-crate 9
 wooden-door 9
 wooden-fence 9
 worm-mouth 2
-wyvern 5

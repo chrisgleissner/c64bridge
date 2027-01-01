@@ -51,7 +51,7 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
 
 /** The arguments of a drawing that the caller writes, and of its preview; shared with the render operations. */
 export const drawingProperties = {
-  svg: optionalSchema(stringSchema({ description: 'Names of ready pictures, one sprite or tile each: "snail, angry dragon, key #7 48x42" (a word before the name picks a version, #0-#f a colour). Or SVG source; <use href="owl" x y width height fill> places a picture in it. A sheet is drawn at its viewBox size.' })),
+  svg: optionalSchema(stringSchema({ description: 'Names of finished pictures that the server has, one sprite or tile each; a name is enough: "snail, angry dragon, key #7 48x42" (a word before it picks a version, #0-#f a colour); tiles also "sand, animated water, mossy brick". Or SVG source, also between names; <use href="owl" x y width height fill> places a picture in it. A sheet is drawn at its viewBox size.' })),
   pixels: optionalSchema(stringSchema({ description: 'Rows of text, one character per pixel: 0-9, a-f are the C64 colours, "." is transparent; a multicolor pixel is one character. An empty line or a line "name:" starts the next cell; short rows are filled with ".".' })),
   mirror: optionalSchema(stringSchema({ enum: ["x"], description: "Each row of pixels is the left half; the right half mirrors it." })),
   preview: optionalSchema(booleanSchema({ description: "Return a small PNG. Default: true for svg and pixels, and without outputDir." })),

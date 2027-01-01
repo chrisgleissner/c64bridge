@@ -68,8 +68,11 @@ export function animateTiles(result: ConvertTilesResult, animations: readonly An
     const frames = animation.frames.map(tileOf);
     let head = frames[0]!;
     // A character without a set bit shows paper in every colour, so it takes the colour of a frame that draws there.
+    // So does a multicolor character (colour 8 to 15) without the bit pair 11.
     const empty = (char: number): boolean => bytesOf(char) === "0,0,0,0,0,0,0,0";
-    const draws = (tile: typeof head, i: number): boolean => (tile.colors.length === tile.chars.length ? !empty(tile.chars[i]!) : !tile.chars.every(empty));
+    const inkless = (char: number): boolean => set.charset.bytes.subarray(char * 8, char * 8 + 8).every((byte) => !(byte & (byte >> 1) & 0x55));
+    const draws = (tile: typeof head, i: number): boolean => (tile.colors.length === tile.chars.length
+      ? !empty(tile.chars[i]!) && !(set.shared && tile.colors[i]! >= 8 && inkless(tile.chars[i]!)) : !tile.chars.every(empty));
     const colors = head.colors.map((color, i) => frames.find((tile) => draws(tile, i))?.colors[i] ?? color);
     head = { chars: head.chars, colors };
     if (frames.some((tile) => tile.colors.some((color, i) => draws(tile, i) && color !== colors[i]))) {

@@ -82,7 +82,7 @@ class Plan {
   readonly lines: string[] = [];
   add(sources: readonly string[], group: string, item?: PictureItem): number[] {
     const tone = item?.picture.mono ? item.color ?? item.picture.natural : undefined;
-    return sources.map((source) => this.cells.push({ source, group, ...(tone === undefined ? {} : { tone, single: tone < 8 && !item!.picture.winged }) }));
+    return sources.map((source) => this.cells.push({ source, group, ...(tone === undefined ? {} : { tone, single: item!.color !== undefined && tone < 8 && !item!.picture.winged }) }));
   }
   paint(steps: readonly Int8Array[], group: string): number[] { return steps.map((pixels) => this.cells.push({ source: "", group, pixels })); }
 }

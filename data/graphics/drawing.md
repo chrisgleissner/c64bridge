@@ -18,15 +18,24 @@ Cells with more colours than their mode allows are listed under `clashes`.
 
 ## Pictures by name
 
-The server has pictures of about 580 subjects: animals, monsters, people, vehicles, weapons, items, food, plants, buildings, signs. In `svg` write a name instead of markup; `"teapot #6, owl, key"` gives one sprite for each name. They fill the cell, stand on its lower edge and look to the right. Names take plurals and common synonyms (`mage`, `wizards`), and a name that is not there is refused with the nearest ones. <!-- A:TOOL-998r -->
+The server has pictures of about 580 subjects: animals, monsters, people, vehicles, weapons, items, food, plants, buildings, signs. In `svg` write a name instead of markup; `"teapot #6, owl, key"` gives one sprite for each name. They fill the cell, stand on its lower edge and look to the right. Names take plurals and common synonyms (`mage`, `wizards`), and markup may stand between them: `"lantern, <svg...>, scroll"`. A list draws what it knows; `missing` in the answer gives the nearest names for the rest and the call that adds them. <!-- A:TOOL-998r -->
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, double axe #7"}`
 
 - Version: a word before the name, `"angry dragon"`, `"spiral snail"`. The answer lists the other versions of a subject under `versions`; a word that no version has draws the usual picture and is reported there. <!-- A:TOOL-998s -->
-- Colour: `#0` to `#f` after the name. A picture of one colour takes that ink; a coloured one takes shades of it.
+- Colour: a colour word before the name or `#0` to `#f` after it. A picture of one colour takes that ink, with a light and a dark tone in multicolor; a coloured one takes shades of it.
+- Other words for every subject: `flying` adds wings, `left` turns the picture. <!-- A:TOOL-998y -->
+- More sprites with the same two shared colours: give the next call the `sharedColors` of the answer.
 - Mode: without `mode`, multicolor when one of the pictures has colours of its own, else hires. `overlay: true` adds the fine outline.
 - Size: `"dragon 48x42"`, or `cellWidth` and `cellHeight`, up to 192x210 in sprites. `convert_tiles` draws 16x16 multicolor tiles, or the size given, up to 64x64; `convert_font` 8x8 glyphs; `render_bitmap` and `render_petscii_art` put the named pictures side by side on the screen. <!-- A:TOOL-998w -->
 - In markup: `<use href="owl" x="4" y="0" width="16" height="14" fill="#5"/>` places a picture among your shapes, also inside a group that an `<animate...>` element moves. <!-- A:TOOL-998u -->
+
+Materials for `convert_tiles`, which continue at all four sides, in the same list as pictures: `svg:"grass, animated water, mossy brick, tree"`. <!-- A:TOOL-998x -->
+
+- Ground: `sand` (rippled, dark, wet), `grass` (tall, dry, flowery, dark), `earth` (cracked, muddy, stony), `path` (grey, sandy), `snow` (drifted), `ice` (cracked), `cobble` (brown, blue), `floor` (checkered, blue, large), `marble` (dark, green), `carpet` (blue), `hay`.
+- Walls: `brick` (large, grey, mossy, broken), `stone` (mossy, block, cracked, brown), `dungeon wall` (mossy, dark), `cave wall` (grey, blue), `wood` (upright, light, grey), `metal` (rusty, blue, studded), `grate` (rusty), `machine wall` (blue), `crystal` (green, blue), `roof` (blue, brown, thatched), `scales` (red), `leaves` (autumn, dark).
+- `water` (deep, shallow, foamy, still), `acid` (bubbling), `lava` (crusted), `waterfall`, `conveyor`, `sky` (pale), `space` (blue).
+- `animated` before water, acid, lava, waterfall or conveyor gives four steps; in `anim` the movement is `flow`.
 
 Movement: `anim` names one, and the picture is bent before it becomes pixels, so each step is drawn afresh. `walk`, `run` (legs), `swim` (a wave through the body), `wave` (flag), `flicker` (flame), `hop`, `bob`, `sway`, `flap`, `pulse`, `spin`, `turn` (coin). A round has 4 pictures, more at a higher rate. With several names each gets its own sequence (`dogWalk`), or name the one that moves: `"go: dog walk; up: bird flap"`. A named picture in markup moves the same way, while your own shapes stand still. <!-- A:TOOL-998v -->
 

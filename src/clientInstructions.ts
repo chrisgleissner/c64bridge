@@ -8,7 +8,7 @@ import type { Server } from "@modelcontextprotocol/server";
  * The model reads the line before it has seen a tool. GPT-6 Luna then printed the descriptions of all tools, 6,350 tokens, in each
  * of 27 runs, because it looked for the name of the server. The line shows how to get one tool: by name, as all descriptions have this text.
  */
-const REPEATED_INSTRUCTIONS = "Load 1: ALL_TOOLS.filter(t=>/c64_graphics/.test(t.name)); _program, _debug, _sidsource. c64://help/<tool>#<op>.";
+const REPEATED_INSTRUCTIONS = "Load 1: ALL_TOOLS.filter(t=>/_graphics/.test(t.name)) (art); _program, _debug, _sidsource. c64://help/<tool>#<op>";
 
 /**
  * Codex turns the schema of a tool into a TypeScript type and shows that. An argument that the schema leaves to the description

@@ -124,6 +124,7 @@ for (const line of read("names.txt").split("\n")) {
     const at = text.lastIndexOf(" ");
     const word = at < 0 ? "" : text.slice(0, at);
     if (words.has(word)) throw new Error(`${names}: "${word}" stands twice.`);
+    if (word.includes(":")) throw new Error(`${names}: a ";" is missing in "${text}".`);
     words.add(word);
     return `${word}:${pack(text.slice(at + 1))}`;
   });
