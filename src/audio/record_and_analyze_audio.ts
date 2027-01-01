@@ -44,6 +44,8 @@ export interface VoiceAnalysis {
   /** What the notes were measured from. */
   source?: string;
   detected_notes: DetectedNote[];
+  /** The number of notes found, when detected_notes has only the first of them. */
+  notes_total?: number;
   average_deviation: number | null;
 }
 
@@ -260,6 +262,9 @@ function convertInt16ToFloat32(buf: Buffer): Float32Array {
   return out;
 }
 
+/** The most notes that an analysis without a verdict on the pitch lists. */
+export const UNDECIDED_NOTES = 12;
+
 /**
  * The reference score of an analysis. One that cannot be read is an error: a comparison that did not happen must not
  * end in a verdict.
@@ -406,9 +411,12 @@ export async function analyzePcm(
     notes_per_minute: rate === null ? null : Math.round(rate),
   };
 
+  // Without a verdict on the pitch every note is uncertain, and a long recording gives a long row of chance pitches.
+  const reportedNotes = pitch.verdict === "undecided"
+    ? detected_notes.slice(0, UNDECIDED_NOTES).map((note) => ({ ...note, uncertain: true }))
+    : detected_notes;
   const voices: VoiceAnalysis[] = [
-    // Without a verdict the list is a long row of chance pitches between gaps.
-    { id: 0, source: analyzedVoiceSource, detected_notes: pitch.verdict === "undecided" ? [] : detected_notes, average_deviation: avgDev },
+    { id: 0, source: analyzedVoiceSource, detected_notes: reportedNotes, ...(reportedNotes.length < detected_notes.length ? { notes_total: detected_notes.length } : {}), average_deviation: avgDev },
   ];
 
   return {

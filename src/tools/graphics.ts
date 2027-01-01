@@ -443,7 +443,7 @@ const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
       maximum: 15,
     })),
     backgroundColor: optionalSchema(numberSchema({
-      description: "Colour index of padding and transparency (default 0) and multicolor background (default: the best).",
+      description: "Colour index of padding and transparency (default 0) and multicolor background (default: the best; 0 with format multicolor).",
       integer: true,
       minimum: 0,
       maximum: 15,
@@ -455,7 +455,7 @@ const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
     outputPath: optionalSchema(stringSchema({ description: "Also write a .prg (runnable viewer), .koa (multicolor) or .art (hires) file." })),
     fileFormat: optionalSchema(stringSchema({ enum: ["prg", "koala", "artstudio"], description: "Default: from outputPath, else format." })),
     display: booleanSchema({ description: "false: write the file only, no backend.", default: true }),
-    dither: optionalSchema(stringSchema({ enum: ["none", "ordered", "diffusion"], description: "Default: diffusion above 16 colours, else none." })),
+    dither: optionalSchema(stringSchema({ enum: ["none", "ordered", "diffusion"], description: "Default: diffusion above 16 colours, else none; none with format hires or multicolor." })),
     palette: optionalSchema(stringSchema({ enum: ["vice", "ultimate64"], description: "Screen colours to match: x64sc default, or the Ultimate firmware default. Default: of the active backend." })),
     overwrite: optionalSchema(booleanSchema()),
   },
@@ -753,7 +753,8 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     // With format auto, a Koala or Art Studio file decides the mode.
     const fitting = named ?? (extension === ".koa" || extension === ".kla" ? "koala" : extension === ".art" || extension === ".aas" ? "artstudio" : undefined);
     const format = parsed.format ?? "auto";
-    const mode = format !== "auto" ? format : fitting === "koala" ? "multicolor" : fitting === "artstudio" ? "hires" : undefined;
+    const mode = format !== "auto" ? format : undefined;
+    const fileModes = fitting === "koala" ? ["multicolor"] as const : fitting === "artstudio" ? ["hires"] as const : undefined;
     const ownAddresses = parsed.bitmapAddress !== 0x2000 || parsed.screenAddress !== 0x0400;
     if (ownAddresses && (format === "fli" || format === "afli")) {
       throw new ToolValidationError(`format ${format} is shown by its own viewer program; leave out bitmapAddress and screenAddress.`, { path: "$.format" });
@@ -769,7 +770,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       mode,
       // Only a .prg or a mode that the caller names brings the FLI viewer: it takes the machine over, while a plain bitmap only
       // goes into memory, where a running program or the caller's own code may use it.
-      ...(ownAddresses || named !== "prg" ? { modes: ["hires", "multicolor"] as const } : {}),
+      ...(fileModes ? { modes: fileModes } : ownAddresses || named !== "prg" ? { modes: ["hires", "multicolor"] as const } : {}),
       palette,
       preserveAspect: parsed.preserveAspect,
       backgroundColor: parsed.backgroundColor,

@@ -23,7 +23,7 @@ const ROWS = [
   row("raster", "bridge", 1, 100, 10),
   row("raster", "bridge", 2, 300, 30),
   row("raster", "bridge", 3, 100, 10),
-  row("raster", "direct", 1, 400, 20, { solved: false, run_dir: "results/earlier/raster-direct-1" }),
+  row("raster", "direct", 1, 400, 20, { solved: false }),
   row("raster", "direct", 2, 400, 20),
   row("raster", "direct", 3, 999, 90),
   row("song", "direct", 1, 500, 50, { solved: null }),
@@ -54,13 +54,25 @@ test("the import keeps valid runs and only the published fields", () => {
   assert.equal(runs.length, 9);
   const text = JSON.stringify(runs);
   assert.ok(!text.includes("/home/") && !text.includes("private words") && !text.includes("results/"), text);
-  assert.equal(runs.find((r) => r.task === "raster" && r.arm === "direct" && r.run === 1).reused, true);
   assert.equal(runs.find((r) => r.task === "song").solved, false);
+});
+
+test("the import refuses a run of another series and runs of several versions", () => {
+  const { root } = fixture();
+  const write = (name, rows) => {
+    const file = path.join(root, `${name}.jsonl`);
+    fs.writeFileSync(file, `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`);
+    return file;
+  };
+  const other = write("other", [row("raster", "direct", 1, 400, 20)]);
+  assert.throws(() => importRuns([other]), /belongs to another series/);
+  const mixed = [row("raster", "bridge", 1, 1, 1), row("raster", "bridge", 2, 1, 1, { server: { version: "9.9.9", commit: "fedcba9876543210" } })];
+  assert.throws(() => importRuns([write("series", mixed)]), /several versions/);
 });
 
 test("a Codex run has a model name of its own and no cost", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bench-report-"));
-  const file = path.join(root, "luna.jsonl");
+  const file = path.join(root, "series.jsonl");
   fs.writeFileSync(file, JSON.stringify(row("greeting", "bridge", 1, 200, 20, { model: "gpt-6-luna", cost_usd: null })));
   const [run] = importRuns([file]);
   assert.equal(run.costUsd, null);

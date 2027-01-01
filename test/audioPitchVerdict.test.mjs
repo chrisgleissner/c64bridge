@@ -93,10 +93,20 @@ test("a held chord is reported as undecided with the reason and a way to check i
   }
 });
 
+test("without a verdict the result has at most 12 notes and says how many were found", async () => {
+  const chords = Array.from({ length: 20 }, (_, k) => [60, 64, 67].map((midi) => ({ midi: midi + [0, 5, 2, 7][k % 4], start: k * 0.3, length: 0.2, wave: "pulse" }))).flat();
+  const long = await analyze(synthesize(chords, 6));
+  assert.equal(long.pitch.verdict, "undecided");
+  assert.equal(long.notes.length, 12);
+  assert.ok(long.voices[0].notes_total > 12, `${long.voices[0].notes_total}`);
+  assert.ok(long.message.includes(`12 of ${long.voices[0].notes_total} uncertain notes listed`), long.message);
+});
+
 test("noise is sound without a pitch, and only silence is reported as no audio", async () => {
   const noise = await analyze(synthesize([{ wave: "noise", level: 0.1 }], 0.6));
   assert.equal(noise.pitch.verdict, "undecided");
-  assert.deepEqual(noise.voices[0].detected_notes, [], "no list of chance pitches without a verdict");
+  const chance = noise.voices[0].detected_notes;
+  assert.ok(chance.length <= 12 && chance.every((note) => note.uncertain === true), "without a verdict: few notes, all uncertain");
   assert.ok(!/No audio was detected/.test(noise.message));
   for (const level of [0, 0.002]) {
     const silence = await analyze(synthesize([{ midi: 60, level }], 0.6));

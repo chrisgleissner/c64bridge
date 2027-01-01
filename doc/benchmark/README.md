@@ -47,7 +47,7 @@ A checker that the agent cannot see runs the delivered files in VICE after the r
 - Tokens are the sum of input, cached input and output, as each agent reports them. The two agents count and cache differently, so compare the two sides of one model, not two models.
 - Other work ran on the computer at the same time, so times are rough.
 - The author of C64 Bridge wrote the tasks and the checkers.
-- The tasks trainer, find-faults, raster and speed-up were seen during the development of C64 Bridge. After a first run of picture and song, the picture converter was rewritten and sound recording was added for VICE, both for any picture and any program; all runs shown here were made after that. hardware-config and disk-tool were not used for development.
+- The tasks trainer, find-faults, raster and speed-up were seen during the development of C64 Bridge. After a first run of picture and song, the picture converter was rewritten and sound recording was added for VICE, both for any picture and any program. hardware-config was seen after pilot runs. disk-tool was not used for development.
 - Both sides of a pair started at the same moment, so that they met the same load on the computer.
 
 ## Repeat it
@@ -69,9 +69,9 @@ Medians. "Factor" is without divided by with, written as what C64 Bridge needed.
 
 ### Every run
 
-All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. <!-- A:TOOL-999 -->
+All valid runs of the series. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. <!-- A:TOOL-999 -->
 
-| Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date | Earlier series |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 <!-- AUTO-GENERATED:BENCHMARK-TABLES-END -->

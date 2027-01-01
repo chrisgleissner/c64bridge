@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Breaking Changes
+
+- `c64_sound record_analyze` and `analyze` on VICE record the sound that VICE computes; before, they recorded the microphone of the computer
+- `c64_sound analyze` and `record_analyze` refuse an `expectedSidSource` that cannot be read; before, they gave a verdict without a comparison
+- list requests with an unknown cursor are refused with error -32602
+- `c64_graphics render_bitmap` matches colours by perceived distance instead of the distance of the red, green and blue values, and against the screen colours of the active backend unless `palette` names others, so the same call can give another picture
+
 ### Features
 
 - a Codex client gets short server instructions, because it repeats them in the description of every tool
@@ -13,7 +20,7 @@
 - `c64_sound record_analyze` and `analyze` work on VICE: they record the sound that VICE computes, without audio hardware or PortAudio, up to 120 s, and `outputPath` keeps the WAV file. `sid_silent` checks run on VICE too.
 - `c64_program run_and_check` shows the text of the screen when the program ended at the BASIC prompt, and a step that waits for `READY.` counts as done then
 - `c64_program run_js` has `disassemble(a, n)`, which lists code in memory with its labels, also after a program has unpacked itself
-- `c64_sound record_analyze` and `analyze` leave out the list of chance pitches when there is no verdict on the pitch
+- `c64_sound record_analyze` and `analyze` list at most 12 notes, marked as uncertain, when there is no verdict on the pitch, and say how many were found
 - `c64_rag` answers how to set the border and background colour
 
 ### Bug Fixes
@@ -24,7 +31,6 @@
 - a VICE that ended between two calls is reported, and its labels are dropped. Before, it was started again without a word, and the next call read an empty machine
 - an answer that does not come from an Ultimate, such as the page of a router, or that lists errors, is a failure. Before, memory writes, configuration changes and resets reported success
 - `c64_config snapshot` and `restore` are complete again on VICE 3.10
-- `c64_sound analyze`: an `expectedSidSource` that cannot be read is an error, no longer a verdict without a comparison
 - `c64_stream status` reports a device that refuses or does not answer
 - errors of a device name the next step: network password, address, or a call that was cut off
 - a checkpoint that stops the CPU while a program is loaded is named with what to do; a cancelled `create_checkpoint` removes its checkpoint
@@ -32,7 +38,6 @@
 - `c64_program batch_run` gives the reason of a failure and the number of programs that did not run
 - `run_and_check` and `run_js` accept `location: "host"` and `verify: true` from `run_prg`, which describe what they do anyway
 - a signal that ends the server cancels its running calls, so that the server and VICE end sooner
-- list requests with an unknown cursor are refused with error -32602
 
 ## 1.11.0 - 2026-12-27
 

@@ -14,11 +14,11 @@ Use this skill for preset music demos, SIDSOURCE composition, direct voice contr
 - Desired format for custom work: direct voice events, SIDSOURCE, or BASIC playback.
 - Input files for conversion or reconstruction, and the target format, clock, SID model or CPU budget.
 
-## Own player: write, then check with one call
+## A tune in your own code: write, then check with one call
 
-For a tune with your own player routine you need nothing else of this skill.
+For a tune that your own program plays you need nothing else of this skill.
 Execute `c64_program` with `op: "run_and_check"`, `path` and `frames` (50 a second on PAL, 60 on NTSC; take the length of the tune and some more). <!-- A:SWV-311 -->
-The answer has the tempo of the note starts, the key, the notes and range of each voice, long rests, the time after which the tune starts again, notes beside the scale, and the CPU time of the player. It takes about half the playing time, and no recording or VICE script of your own is needed. <!-- A:SWV-311 -->
+The answer has the tempo of the note starts, the key, the notes and range of each voice, long rests, the time after which the tune starts again, notes beside the scale, and the CPU time it needs. It takes about half the playing time, and no recording or VICE script of your own is needed. <!-- A:SWV-311 -->
 Execute `c64_sound` with `op: "record_analyze"` and `outputPath` only when you need the sound itself as a WAV file.
 
 ## Play any music file

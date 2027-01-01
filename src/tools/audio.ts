@@ -556,7 +556,7 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
 
     voices.forEach((voice: any, index: number) => {
       const notes = Array.isArray(voice?.detected_notes) ? voice.detected_notes : [];
-      const validNotes = notes.filter((n: any) => n?.note && n?.frequency);
+      const validNotes = analysis.pitch?.verdict === "undecided" ? [] : notes.filter((n: any) => n?.note && n?.frequency);
       const voiceId = voice?.id ?? index + 1;
       const label = voiceId === 0 ? "Mix" : `Voice ${voiceId}`;
 
@@ -569,7 +569,8 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
         }
         feedback += "\n";
       } else {
-        feedback += `${label}: No clear notes detected\n`;
+        const total = voice?.notes_total;
+        feedback += `${label}: No clear notes detected${typeof total === "number" ? ` (${notes.length} of ${total} uncertain notes listed)` : ""}\n`;
       }
     });
 
