@@ -333,12 +333,12 @@ async function converted(
   const shared = data.sharedColors as readonly number[] | undefined;
   if (pictures.length || missing) {
     const { missingReport, pictureReport } = await import("../assets/pictures.js");
-    data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared }) } : {}), ...pictureReport(pictures) };
+    data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared, background: data.background as number | undefined }) } : {}), ...pictureReport(pictures) };
   }
   // The next call would draw the same things again, for fewer lost colours.
   const own = src.drawing && !pictures.length && shown.clashes ? (await import("../assets/pictures.js")).finishedNames(src.drawing, { tiles: op === "convert_tiles" }) : [];
   if (own.length) data = { ...data, finished: `the server has these without lost colours: svg:"${own.join(", ")}"` };
-  if (shared && src.written) data = { ...data, more: `in the same colours: sharedColors:[${shared.join(",")}]` };
+  if (shared && src.written) data = { ...data, more: `in the same colours: ${data.background === undefined ? "" : `background:"${data.background as number}", `}sharedColors:[${shared.join(",")}]` };
   const result = jsonResult(data, metadata, {
     shown: { ...shown, ...(src.out ? {} : { saved: "nothing was saved; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
   });
@@ -733,8 +733,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         const whole = width <= 64 && height <= 64 && width % 8 === 0 && height % 8 === 0 && width > 0;
         args = { ...args, tileWidth: args.tileWidth ?? (whole ? width : 16), tileHeight: args.tileHeight ?? (whole ? height : args.tileWidth ?? 16), mode: args.mode ?? (await isColored(src.drawing.svg) ? "multicolor" : "hires") };
       }
-      // Tiles of materials have no holes, so the background may be one of their colours.
-      if (layout && !(args.mode === "multicolor" && src.drawing.names!.every((item) => item.material))) args = { ...args, background: args.background ?? "0" };
+      // In multicolor the background is chosen with the other colours: the ground of the list, else black.
+      if (layout && args.mode !== "multicolor") args = { ...args, background: args.background ?? "0" };
       const multicolor = args.mode === "multicolor";
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
@@ -778,7 +778,10 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         ...(animated ? { animatedChars: animated.runs.reduce((sum, run) => sum + run.chars, 0), ...(animated.kind === "chars" ? { cycles: rewriteCycles(animated.runs) } : { charsets: animated.sets!.length / 2048 }) } : {}),
         ...(files && src.written ? { use: tilesUse(src.out!.name, String(built.files.find((file) => file.name.endsWith(".inc"))!.data)) } : {}),
-        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings), ...sheet?.report,
+        ...(files ? { files } : {}), clashes: result.clashes,
+        ...("ground" in image && image.ground && set.background ? { ground: `pictures stand on ${String(image.ground)}, background ${set.background}; background:"0" puts them on black` } : {}),
+        // The colours of named things are chosen with the background, so one of them may have its colour.
+        ...colorReport(image, layout ? result.warnings.filter((text) => !/^(?:Transparent pixels became paper in colour|With background)/.test(text)) : result.warnings, built.warnings), ...sheet?.report,
       };
       const shown = src.written ? {
         clashes: lostColors(image, result.clashes, { label: "tile", width: tileWidth, height: tileHeight, scaleX }),
