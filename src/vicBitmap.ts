@@ -23,6 +23,13 @@ export type PictureMode = VicBitmapMode | FliMode;
 /** An FLI mode replaces a plain one only when it lowers the mean error by more than this: it keeps the CPU busy. */
 const FLI_MIN_GAIN = 0.1;
 
+const ALL_MODES: readonly PictureMode[] = ["hires", "multicolor", "afli", "fli"];
+/**
+ * The modes that are tried for a dithered picture. Hires shows nothing that afli cannot show, and fli, whose left columns
+ * have one colour per line, was farther from the source than afli in every picture that was measured.
+ */
+const DITHERED_MODES: readonly PictureMode[] = ["multicolor", "afli"];
+
 /** The screen for which the colours are chosen: the default colours of x64sc, or those of the Ultimate 64. */
 export type VicScreenPalette = "vice" | "ultimate64";
 
@@ -79,6 +86,8 @@ export interface PreparedVicBitmap {
   readonly fewColors?: boolean;
   /** The source was SVG. */
   readonly vector?: boolean;
+  /** The dithering that was used. */
+  readonly dither?: DitherMode;
   /** Mean perceptual error against the source (see perceptualError); set by importImageAsVicBitmap. */
   readonly meanError?: number;
 }
@@ -255,7 +264,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const square = await canvas(320);
   const reference = targetPicture(320, 200, square.data, palette, VIC_PALETTE, fill);
 
-  const modes: readonly PictureMode[] = options.mode ? [options.mode] : options.modes ?? ["hires", "multicolor", "afli", "fli"];
+  const modes: readonly PictureMode[] = options.mode ? [options.mode] : options.modes ?? (dither === "diffusion" ? DITHERED_MODES : ALL_MODES);
   let best: { prepared: PreparedVicBitmap; rgba: RgbaImageData; meanError: number } | undefined;
   for (const mode of modes) {
     const rgba = mode === "hires" || mode === "afli" ? square : await canvas(160);
@@ -290,6 +299,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     sourceHeight,
     meanError: Math.round(meanError * 100) / 100,
     fewColors,
+    dither,
     ...(svgWarnings ? { vector: true } : {}),
     ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
     warnings,

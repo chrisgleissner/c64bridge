@@ -51,7 +51,7 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
 
 /** The arguments of a drawing that the caller writes, and of its preview; shared with the render operations. */
 export const drawingProperties = {
-  svg: optionalSchema(stringSchema({ description: 'Names of ready pictures, one sprite or tile each: "snail, angry dragon, key #7 48x42" (a word before the name picks a version, #0-#f a colour). Or SVG source; <use href="owl" x y width height fill> places a picture in it. A sheet is drawn at its viewBox size.' })),
+  svg: optionalSchema(stringSchema({ description: 'Names of finished pictures that the server has, one sprite or tile each; a name is enough: "snail, angry dragon, key #7 48x42" (a word before it picks a version, #0-#f a colour); tiles also "sand, animated water, mossy brick". Or SVG source, also between names; <use href="owl" x y width height fill> places a picture in it. A sheet is drawn at its viewBox size.' })),
   pixels: optionalSchema(stringSchema({ description: 'Rows of text, one character per pixel: 0-9, a-f are the C64 colours, "." is transparent; a multicolor pixel is one character. An empty line or a line "name:" starts the next cell; short rows are filled with ".".' })),
   mirror: optionalSchema(stringSchema({ enum: ["x"], description: "Each row of pixels is the left half; the right half mirrors it." })),
   preview: optionalSchema(booleanSchema({ description: "Return a small PNG. Default: true for svg and pixels, and without outputDir." })),
@@ -79,7 +79,7 @@ interface Source {
 }
 
 async function readSource(args: { inputPath?: string; svg?: string; pixels?: string; preview?: boolean; outputDir?: string; name?: string }, kind: string, optional = false): Promise<Source & { drawing: Drawing | undefined }> {
-  const drawing = await pickDrawing({ path: args.inputPath, svg: args.svg, pixels: args.pixels }, "inputPath", optional);
+  const drawing = await pickDrawing({ path: args.inputPath, svg: args.svg, pixels: args.pixels }, "inputPath", optional, kind === "tiles");
   const out = outputTarget(args, kind);
   const written = drawing?.image === undefined;
   const preview = args.preview ?? (written || out === undefined);
@@ -213,7 +213,7 @@ function cellsAsPixels(image: IndexedImage, width: number, height: number): stri
 }
 
 interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number }
-type Sheet = LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours. */ sameColors?: boolean; shared?: readonly [number, number] };
+type Sheet = LoadedImage & { paper?: number; blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours. */ sameColors?: boolean; shared?: readonly [number, number] };
 
 const namesMovement = async (anim: string | undefined): Promise<boolean> => anim !== undefined && (await import("../assets/pictureSheet.js")).namesMotion(anim);
 
@@ -243,7 +243,7 @@ function nameLayout(names: NonNullable<Drawing["names"]>, limit: { width: number
   const sizes = names.flatMap((item) => (item.size ? [item.size] : []));
   const [width, height] = [Math.max(0, ...sizes.map((size) => size.width)), Math.max(0, ...sizes.map((size) => size.height))];
   if (sizes.length && (width > limit.width || height > limit.height || !width || !height)) throw new ToolValidationError(`${width}x${height}: the largest size is ${limit.width}x${limit.height}.`, { path: "$.svg" });
-  return { colored: names.some((item) => !item.picture.mono), ...(sizes.length ? { width, height } : {}) };
+  return { colored: names.some((item) => !item.picture.mono || item.picture.winged), ...(sizes.length ? { width, height } : {}) };
 }
 
 /** The files with the origin of the named pictures at the top of the include file. */
@@ -323,10 +323,16 @@ const fileNames = (out: { dir: string; name: string }, files: ReadonlyArray<{ pa
 
 /** The result of a converter, with its preview picture. */
 async function converted(
-  src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
+  op: string, src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
   files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
 ): Promise<ToolRunResult> {
-  if (src.drawing?.pictures?.length) data = { ...data, ...(await import("../assets/pictures.js")).pictureReport(src.drawing.pictures) };
+  const { pictures = [], missing } = src.drawing ?? {};
+  const shared = data.sharedColors as readonly number[] | undefined;
+  if (pictures.length || missing) {
+    const { missingReport, pictureReport } = await import("../assets/pictures.js");
+    data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared }) } : {}), ...pictureReport(pictures) };
+  }
+  if (shared && src.written) data = { ...data, more: `in the same colours: sharedColors:[${shared.join(",")}]` };
   const result = jsonResult(data, metadata, {
     shown: { ...shown, ...(src.out ? {} : { saved: "no; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
   });
@@ -454,7 +460,7 @@ async function compositeAnswer(args: CompositeArgs, src: Source): Promise<ToolRu
   };
   // Cells of the body that lost a colour are counted; their places say little in a drawing of shapes.
   const lost = figure.clashes.reduce((sum, clash) => sum + clash.replacedPixels, 0);
-  return converted({ ...src, written: true }, data, { success: true, sprites }, { clashes: lost ? `${lost} pixels changed colour in ${figure.clashes.length} characters or sprites` : undefined }, files,
+  return converted("convert_tiles", { ...src, written: true }, data, { success: true, sprites }, { clashes: lost ? `${lost} pixels changed colour in ${figure.clashes.length} characters or sprites` : undefined }, files,
     () => previewCells(moments.map((moment) => moment.pixels), moments[0]!.width, moments[0]!.height, { paper: set.background, columns: Math.max(1, Math.floor(400 / (moments[0]!.width + 1))) }));
 }
 
@@ -609,7 +615,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         ? shownSteps.flatMap((steps) => Array.from({ length: longest }, (_, step) => (step < steps.length ? pictures[steps[step]!]! : empty)))
         : pictures;
       const colors = data.colors as number[];
-      return converted(src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
+      return converted("convert_sprites", src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
         { ...shown, ...(figure ? { colors: undefined } : (src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         // Many computed pictures wrap earlier, so that their pixels stay doubled.
         () => previewCells(sheet, frameWidth, frameHeight, animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}));
@@ -649,7 +655,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const cells = (): Int8Array[] => Array.from({ length: shownGlyphs }, (_, glyph) => Int8Array.from({ length: 64 }, (__, p) =>
         (result.charset.bytes[glyph * 8 + (p >> 3)]! & (0x80 >> (p & 7)) ? 1 : TRANSPARENT)));
       const shown = src.written ? { clashes: undefined, columns: undefined, rows: undefined, background: undefined } : shownClashes(result.clashes);
-      return converted(src, data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, shown, files,
+      return converted("convert_font", src, data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, shown, files,
         () => previewCells(cells(), 8, 8, { paper: 6, columns: 16 }));
     }),
   },
@@ -714,7 +720,9 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (sheet && args.parts !== undefined) throw new ToolValidationError("parts does not go with fit or frames.", { path: "$.parts" });
       const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
       const layout = src.drawing.names && nameLayout(src.drawing.names, { width: 64, height: 64 });
-      if (layout) args = { ...args, tileWidth: args.tileWidth ?? layout.width ?? 16, tileHeight: args.tileHeight ?? layout.height ?? args.tileWidth ?? 16, mode: args.mode ?? (layout.colored ? "multicolor" : "hires"), background: args.background ?? "0" };
+      if (layout) args = { ...args, tileWidth: args.tileWidth ?? layout.width ?? 16, tileHeight: args.tileHeight ?? layout.height ?? args.tileWidth ?? 16, mode: args.mode ?? (layout.colored ? "multicolor" : "hires") };
+      // Tiles of materials have no holes, so the background may be one of their colours.
+      if (layout && !(args.mode === "multicolor" && src.drawing.names!.every((item) => item.material))) args = { ...args, background: args.background ?? "0" };
       const multicolor = args.mode === "multicolor";
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
@@ -723,8 +731,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
-      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, paper: Number(args.background ?? 0) });
-      let background = args.background === undefined ? undefined : Number(args.background);
+      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
+      let background = args.background === undefined ? image.paper : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;
       const converted1 = convertTiles(image, {
@@ -774,7 +782,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
           ? previewCells(cellsOf(map, set.tileWidth, set.tileHeight), set.tileWidth, set.tileHeight)
           : previewCells(cellsOf(map, map.width, map.height), map.width, map.height);
       };
-      return converted(src, data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, shown, files, preview);
+      return converted("convert_tiles", src, data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, shown, files, preview);
     }),
   },
   {

@@ -22,6 +22,10 @@ if (!packages) throw new Error("Give the folder that holds @iconify-json.");
 const SIZE = 127;
 const sources = JSON.parse(read("sources.json"));
 const icons = Object.fromEntries(Object.entries(sources).map(([key, source]) => {
+  if (source.own) {
+    const folder = path.join(here, "own");
+    return [key, Object.fromEntries(fs.readdirSync(folder).map((file) => [file.replace(/\.svg$/, ""), { body: fs.readFileSync(path.join(folder, file), "utf8").replace(/<\/?svg[^>]*>/g, "") }]))];
+  }
   const [, name, version] = /^(.+)@([^@]+)$/.exec(source.package);
   const folder = path.join(packages, name);
   const found = JSON.parse(fs.readFileSync(path.join(folder, "package.json"), "utf8")).version;
@@ -30,6 +34,8 @@ const icons = Object.fromEntries(Object.entries(sources).map(([key, source]) => 
 }));
 const authorName = (folder) => folder.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
 const authors = new Map(read("game-icons-authors.txt").trim().split("\n").map((line) => { const [author, name] = line.split("/"); return [name, authorName(author)]; }));
+// The main colour that a picture of one colour has beside coloured ones.
+const natural = new Map(read("game-icons-colors.txt").trim().split("\n").map((line) => line.split(" ")));
 const left = new Set(read("facing-left.txt").split(/\s+/).filter(Boolean));
 
 /** Strokes as areas: the line moved by half its width to each side. */
@@ -99,7 +105,7 @@ function pack(id) {
     streams.ops.push(4);
   }
   streams.shapes.push(shapes.length);
-  const entry = { index: pictures.size, text: [id, w, h, mono ? 1 : 0, shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? ""].join("|") };
+  const entry = { index: pictures.size, text: [id, w, h, mono ? natural.get(name) ?? "f" : "", shapes.some((shape) => shape.evenodd) ? 1 : 0, author ?? ""].join("|") };
   pictures.set(id, entry);
   return entry.index;
 }
@@ -118,6 +124,7 @@ for (const line of read("names.txt").split("\n")) {
     const at = text.lastIndexOf(" ");
     const word = at < 0 ? "" : text.slice(0, at);
     if (words.has(word)) throw new Error(`${names}: "${word}" stands twice.`);
+    if (word.includes(":")) throw new Error(`${names}: a ";" is missing in "${text}".`);
     words.add(word);
     return `${word}:${pack(text.slice(at + 1))}`;
   });

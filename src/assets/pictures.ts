@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { ToolValidationError } from "../tools/errors.js";
+import { materialNames, materialOf, materialPicture, moves, type Material } from "./materials.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TOKEN, parseTag, writeTag } from "../svgPicture.js";
 import { labOf } from "./pictureReduce.js";
@@ -23,6 +24,10 @@ export interface Picture {
   readonly height: number;
   /** Has no colours of its own: one ink. */
   readonly mono: boolean;
+  /** The C64 colour that a picture of one ink has beside coloured ones. */
+  readonly natural: number;
+  /** Has wings that the server added; they keep their own colours. */
+  readonly winged?: boolean;
   readonly evenOdd: boolean;
   readonly author: string;
   readonly shapes: readonly Shape[];
@@ -51,7 +56,7 @@ export function pictureLibrary(): Library {
     const [id, width, height, mono, evenOdd, author] = text.split("|");
     let x = 0, y = 0;
     const shapes = Array.from({ length: byte("shapes") }, (): Shape => {
-      const color = mono === "1" ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
+      const color = mono ? WHITE : ((byte("colors") * 17) << 16) | ((byte("colors") * 17) << 8) | (byte("colors") * 17);
       const commands: Command[] = [];
       for (let op = byte("ops"); op !== 4; op = byte("ops")) {
         if (op === 0) { commands.push(["Z"]); continue; }
@@ -64,7 +69,7 @@ export function pictureLibrary(): Library {
       }
       return { color, commands };
     });
-    return { id: id!, width: Number(width), height: Number(height), mono: mono === "1", evenOdd: evenOdd === "1", author: author!, shapes };
+    return { id: id!, width: Number(width), height: Number(height), mono: mono !== "", natural: parseInt(mono || "1", 16), evenOdd: evenOdd === "1", author: author!, shapes };
   });
   const byName = new Map<string, Subject>();
   const subjects = header.subjects.map((text): Subject => {
@@ -114,7 +119,7 @@ function edits(a: string, b: string): number {
 
 function nearest(name: string): string[] {
   const words = name.split(" ");
-  const scored = [...pictureLibrary().byName.keys()].map((known) => {
+  const scored = [...new Set([...pictureLibrary().byName.keys(), ...materialNames()])].map((known) => {
     const shared = known.split(" ").some((word) => words.includes(word)) ? -2 : 0;
     const part = name.length >= 3 && known.length >= 3 && (known.includes(name) || name.includes(known)) ? -2 : 0;
     return { known, score: Math.min(...words.map((word) => edits(word, known) / Math.max(word.length, known.length)), edits(name, known) / Math.max(name.length, known.length)) * 4 + shared + part };
@@ -131,43 +136,142 @@ export interface Named {
   readonly words: readonly string[];
   /** Words that no version has. */
   readonly unknown?: string;
+  /** A terrain or building material instead of a picture of the pack. */
+  readonly material?: { readonly kind: Material; readonly version: number };
+  /** Set by a word of the name, such as "red" or "left". */
+  readonly color?: number;
+  readonly flip?: boolean;
+  /** Markup that stands in a list of names. */
+  readonly markup?: string;
 }
 
-/** The picture that words such as "angry dragon" name. The longest name at the end is the subject ("hot dog" is no dog). */
-export function findPicture(text: string): Named {
-  const { pictures } = pictureLibrary();
-  const name = plain(text);
-  const words = name.split(" ");
-  const named = (subject: Subject, adjectives: readonly string[]): Named => {
-    const fits = (word: string): boolean => { const own = word.split(/[ -]/); return own.every((part) => adjectives.includes(part)); };
-    const version = adjectives.length ? subject.versions.filter(({ word }) => word && fits(word)).sort((a, b) => b.word.length - a.word.length)[0] : subject.versions[0]!;
-    const used = version?.word.split(/[ -]/) ?? [];
-    const unknown = adjectives.filter((word) => !used.includes(word)).join(" ");
-    return { subject: subject.name, picture: pictures[(version ?? subject.versions[0]!).picture]!, words: wordsOf(subject).filter((word) => word !== version?.word), ...(unknown ? { unknown } : {}) };
-  };
+/** Words that change any picture, where it has no version of that name. */
+const COLOR_WORDS: Readonly<Record<string, number>> = {
+  black: 11, white: 1, red: 2, cyan: 3, turquoise: 3, purple: 4, violet: 4, magenta: 4, green: 5, blue: 6, yellow: 7, golden: 7, gold: 7, orange: 8,
+  brown: 9, pink: 10, grey: 12, gray: 12, silver: 15,
+};
+const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing)$/;
+
+const splitWords = (word: string): string[] => word.split(/[ -]/);
+/** The version whose words are all among the adjectives, the longest first. */
+function versionOf<T extends { readonly word: string }>(versions: readonly T[], adjectives: readonly string[]): { version: T; left: string[] } {
+  const version = versions.filter(({ word }) => word && splitWords(word).every((part) => adjectives.includes(part))).sort((a, b) => b.word.length - a.word.length)[0] ?? versions[0]!;
+  const used = splitWords(version.word);
+  return { version, left: adjectives.filter((word) => !used.includes(word)) };
+}
+
+const pictureNamed = (subject: Subject, adjectives: readonly string[]): Named & { left: string[] } => {
+  const { version, left } = versionOf(subject.versions, adjectives);
+  return { subject: subject.name, picture: pictureLibrary().pictures[version.picture]!, words: wordsOf(subject).filter((word) => word !== version.word), left };
+};
+
+function materialNamed(words: readonly string[]): (Named & { left: string[] }) | undefined {
   for (let from = 0; from < words.length; from += 1) {
+    const name = words.slice(from).join(" ");
+    const kind = singulars(name).map(materialOf).find(Boolean);
+    if (!kind) continue;
+    const { version, left } = versionOf(kind.versions, words.slice(0, from));
+    return { subject: kind.names[0]!, picture: materialPicture(kind, kind.versions.indexOf(version)), material: { kind, version: kind.versions.indexOf(version) }, words: kind.versions.map(({ word }) => word).filter((word) => word && word !== version.word), left };
+  }
+  return undefined;
+}
+
+/** The wings are the first shapes. */
+export const WING_SHAPES = 4;
+
+/** The picture with a pair of wings behind it, in the same frame: the picture takes its lower middle. */
+function withWings(picture: Picture): Picture {
+  const width = 127, height = 111, scale = Math.min(70 / picture.width, 84 / picture.height);
+  const left = (width - picture.width * scale) / 2, top = height - picture.height * scale;
+  const wing = (mirrored: boolean, color: number, points: readonly number[]): Shape => {
+    const p = points.map((value, i) => (i % 2 || !mirrored ? value : width - value));
+    const [mx, my, a, b, c, d, e, f, g, h, k, l, m, n, x, y] = p as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+    return { color, commands: [["M", mx, my], ["C", a, b, c, d, e, f], ["C", g, h, k, l, m, n], ["L", x, y], ["Z"]] };
+  };
+  const wings = [false, true].flatMap((mirrored) => [
+    wing(mirrored, c64(15), [46, 78, 30, 80, 8, 62, 0, 14, 14, 22, 36, 30, 50, 50, 50, 78]),
+    wing(mirrored, c64(12), [46, 78, 34, 86, 16, 82, 5, 52, 14, 62, 26, 68, 46, 66, 46, 78]),
+  ]);
+  const body = picture.shapes.map((shape): Shape => ({ ...shape, commands: shape.commands.map(([op, ...v]) => [op, ...v.map((value, i) => (i % 2 ? top : left) + value * scale)] as Command) }));
+  return { ...picture, width, height, winged: true, shapes: [...wings, ...body] };
+}
+
+/** How a name is read: as a tile, "stone" and "water" are materials; as a sprite they are a boulder and a drop. */
+export interface Reading { readonly tiles?: boolean }
+
+/** What words such as "angry dragon" name, or undefined. The longest name at the end is the subject ("hot dog" is no dog). */
+function namedBy(text: string, { tiles = false }: Reading): Named | undefined {
+  const words = plain(text).split(" ");
+  let picture: (Named & { left: string[] }) | undefined;
+  for (let from = 0; from < words.length && !picture; from += 1) {
     const subject = subjectOf(words.slice(from).join(" "));
-    if (subject) return named(subject, words.slice(0, from).filter((word) => !/^(?:a|an|the)$/.test(word)));
+    if (subject) picture = pictureNamed(subject, words.slice(0, from));
   }
   // "dragon head": the version behind its subject.
-  for (let to = words.length - 1; to > 0; to -= 1) {
+  for (let to = words.length - 1; to > 0 && !picture; to -= 1) {
     const subject = subjectOf(words.slice(0, to).join(" "));
-    const found = subject && named(subject, words.slice(to));
-    if (found && !found.unknown) return found;
+    const found = subject && pictureNamed(subject, words.slice(to));
+    if (found && !found.left.length) picture = found;
   }
-  return fail(`There is no picture "${text.trim()}". Nearest names: ${nearest(name).join(", ")}. Or draw it as SVG markup.`);
+  const bare = words.filter((word, i) => !FILLERS.test(word) && !(i === words.length - 1 && /^tiles?$/.test(word)));
+  const material = materialNamed(words) ?? materialNamed(bare);
+  const count = (found: { left: string[] }): number => found.left.filter((word) => !FILLERS.test(word)).length;
+  const first = tiles ? material : picture, second = tiles ? picture : material;
+  const found = first && second ? (count(first) <= count(second) ? first : second) : first ?? second;
+  if (!found) return undefined;
+  const { left, ...named } = found;
+  const color = left.find((word) => word in COLOR_WORDS);
+  const wings = !named.material && left.find((word) => /^(?:flying|winged)$/.test(word));
+  const unknown = left.filter((word) => word !== color && word !== wings && word !== "left" && !FILLERS.test(word)).join(" ");
+  return {
+    ...named, ...(wings ? { picture: withWings(named.picture) } : {}), ...(color ? { color: COLOR_WORDS[color]! } : {}),
+    ...(left.includes("left") ? { flip: true } : {}), ...(unknown ? { unknown } : {}),
+  };
 }
 
-/** One entry of a list such as "angry dragon #6 flip 48x42". */
-export interface PictureItem extends Named { readonly color?: number; readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number } }
+const unknownName = (text: string): never => fail(`There is no picture "${text.trim()}". Nearest names: ${nearest(plain(text)).join(", ")}. Or draw it as SVG markup.`);
+export const findPicture = (text: string, reading: Reading = {}): Named => namedBy(text, reading) ?? unknownName(text);
 
-export function parsePictureList(text: string): PictureItem[] {
-  const items = text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
-  if (!items.length) fail('svg is empty; write a name such as "snail", or markup.');
-  return items.map((item) => {
+/** One entry of a list such as "angry dragon #6 flip 48x42", or a drawing in markup. */
+export interface PictureItem extends Named { readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number }; /** "animated water" */ readonly animated?: boolean }
+/** A name of a list that nothing has, and the nearest names. */
+export interface Missing { readonly name: string; readonly nearest: readonly string[]; /** Differs from the nearest name by a typing error only. */ readonly typo: boolean }
+
+/** The text of a list and the markup in it: each run of elements is one drawing. */
+function listParts(text: string): Array<{ text: string; markup: boolean }> {
+  const parts: Array<{ text: string; markup: boolean }> = [];
+  let depth = 0, start = 0, end = 0;
+  const words = (to: number): void => { for (const part of text.slice(end, to).split(/[,;\n]/)) if (part.trim()) parts.push({ text: part.trim(), markup: false }); };
+  for (const match of text.matchAll(TOKEN)) {
+    const tag = parseTag(match[0]);
+    if (!tag) { if (!depth) { words(match.index); end = match.index + match[0].length; } continue; }
+    if (!depth && !tag.closing) {
+      const between = text.slice(end, match.index);
+      const joined = parts.length > 0 && parts[parts.length - 1]!.markup && !between.trim() && !/^\s*<svg/.test(parts[parts.length - 1]!.text);
+      words(match.index);
+      start = match.index;
+      if (joined) start -= between.length + parts.pop()!.text.length;
+    }
+    depth = Math.max(0, depth + (tag.closing ? -1 : tag.empty ? 0 : 1));
+    if (!depth) { end = match.index + match[0].length; parts.push({ text: text.slice(start, end), markup: true }); }
+  }
+  if (depth) { end = text.length; parts.push({ text: text.slice(start), markup: true }); }
+  words(text.length);
+  return parts;
+}
+
+const NO_PICTURE: Picture = { id: "x:", width: 24, height: 21, mono: false, natural: 1, evenOdd: false, author: "", shapes: [] };
+
+/** The entries of a list that are known, and the names that are not. */
+export function readPictureList(text: string, reading: Reading = {}): { items: PictureItem[]; missing: Missing[] } {
+  const parts = listParts(text);
+  if (!parts.length) fail('svg is empty; write a name such as "snail", or markup.');
+  const missing: Missing[] = [];
+  const items = parts.flatMap((part): PictureItem[] => {
+    if (part.markup) return [{ subject: "drawing", picture: NO_PICTURE, words: [], flip: false, markup: part.text }];
     let color: number | undefined, flip = false, size: PictureItem["size"];
     const rest: string[] = [];
-    for (const word of item.split(/\s+/)) {
+    for (const word of part.text.split(/\s+/)) {
       const dimensions = /^(\d+)x(\d+)$/i.exec(word);
       if (/^#[0-9a-f]$/i.test(word)) color = parseInt(word.slice(1), 16);
       else if (/^#1[0-5]$/.test(word)) color = Number(word.slice(1));
@@ -176,12 +280,29 @@ export function parsePictureList(text: string): PictureItem[] {
       else if (word.toLowerCase() === "flip") flip = true;
       else rest.push(word);
     }
-    return { ...findPicture(rest.join(" ")), flip, ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}) };
+    const name = rest.join(" ");
+    const found = /[a-z]/i.test(name) ? namedBy(name, reading) : undefined;
+    if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
+    const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving)\b/i.test(name);
+    return [{ ...found, flip: flip !== (found.flip ?? false), ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}), ...(animated ? { animated } : {}) }];
   });
+  if (!items.length) fail(missing.map(({ name, nearest: near }) => `There is no picture "${name}". Nearest names: ${near.join(", ")}.`).join(" ") + " Or draw it as SVG markup.");
+  return { items, missing };
+}
+
+export function parsePictureList(text: string, reading: Reading = {}): PictureItem[] {
+  const { items, missing } = readPictureList(text, reading);
+  if (missing.length) unknownName(missing[0]!.name);
+  return items;
 }
 
 /** Whether `svg` holds names instead of markup. */
-export const isPictureList = (svg: string): boolean => !svg.includes("<") && /[a-z]/i.test(svg);
+export function isPictureList(svg: string): boolean {
+  if (!svg.includes("<")) return /[a-z]/i.test(svg);
+  const parts = listParts(svg);
+  // Words outside of every element are names.
+  return parts.some((part) => part.markup) && parts.some((part) => !part.markup && /[a-z]{2}/i.test(part.text));
+}
 
 // Colours --------------------------------------------------------------------------------------------------------------
 
@@ -209,7 +330,7 @@ const sizeOf = (shape: Shape): number => {
 /** The colours of the shapes, or shades of one colour: what is lighter stays lighter; near black and white stay, as eyes and teeth. */
 function colorsOf(picture: Picture, to: number | undefined): number[] {
   if (to === undefined) return picture.shapes.map((shape) => shape.color);
-  if (picture.mono) return picture.shapes.map(() => to);
+  if (picture.mono) return picture.shapes.map((shape) => (picture.winged && shape.color !== WHITE ? shape.color : to));
   const neutral = ([l, a, b]: readonly [number, number, number]): boolean => Math.hypot(a, b) < 0.04 && (l < 0.35 || l > 0.93);
   let weight = 0, sum = 0;
   const largest = Math.max(...picture.shapes.map(sizeOf));
@@ -294,6 +415,18 @@ export function cellSvg(item: Pick<PictureItem, "picture" | "color">, shapes: re
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><svg x="${shown((width - wide) / 2)}" y="${shown(height - high)}" width="${shown(wide)}" height="${shown(high)}" viewBox="${[box.left, box.top, w, h].map(shown).join(" ")}" preserveAspectRatio="none">${pathsOf(item.picture, shapes, item.color === undefined ? undefined : c64(item.color))}</svg></svg>`;
 }
 
+/** Markup of a list as a cell, or as a part of a screen at `place`. */
+export function markupCell(markup: string, width: number, height: number, place?: { x: number; y: number }): string {
+  const text = expandPictures(markup).svg;
+  const match = /^\s*<(?:\w+:)?svg\b[^>]*>/.exec(text);
+  const tag = match && parseTag(match[0].trim());
+  const attributes = new Map(tag ? tag.attributes : []);
+  if (!attributes.has("viewBox")) attributes.set("viewBox", `0 0 ${parseFloat(attributes.get("width") ?? "") || width} ${parseFloat(attributes.get("height") ?? "") || height}`);
+  attributes.set("xmlns", "http://www.w3.org/2000/svg");
+  for (const [key, value] of Object.entries({ ...place, width, height })) attributes.set(key, shown(value));
+  return writeTag("svg", attributes, false) + (match ? text.slice(match[0].length) : `${text}</svg>`);
+}
+
 /** The pictures of a list side by side on a screen, each as large as its share allows. */
 export function screenSvg(items: readonly PictureItem[], width = 320, height = 200): string {
   const columns = Math.min(items.length, Math.ceil(Math.sqrt((items.length * width) / height)));
@@ -302,7 +435,7 @@ export function screenSvg(items: readonly PictureItem[], width = 320, height = 2
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${items.map((item, i) => {
     const w = item.size?.width ?? cellWidth * 0.9, h = item.size?.height ?? cellHeight * 0.9;
     const x = (i % columns) * cellWidth + (cellWidth - w) / 2, y = Math.floor(i / columns) * cellHeight + (cellHeight - h) / 2;
-    return useSvg(item, item.color === undefined ? undefined : c64(item.color), { x, y, width: w, height: h });
+    return item.markup === undefined ? useSvg(item, item.color === undefined ? undefined : c64(item.color), { x, y, width: w, height: h }) : markupCell(item.markup, w, h, { x, y });
   }).join("")}</svg>`;
 }
 
@@ -374,8 +507,8 @@ export function creditOf(items: readonly Named[]): string | undefined {
   const { sources } = pictureLibrary();
   const byAuthor = new Map<string, Set<string>>();
   for (const { picture, subject } of items) {
-    const source = sources[picture.id[0]!]!;
-    if (!source.creditDuty || source.withoutDuty?.includes(picture.author)) continue;
+    const source = sources[picture.id[0]!];
+    if (!source?.creditDuty || source.withoutDuty?.includes(picture.author)) continue;
     byAuthor.set(picture.author, (byAuthor.get(picture.author) ?? new Set()).add(subject));
   }
   if (!byAuthor.size) return undefined;
@@ -389,27 +522,38 @@ const LISTED = 3;
 export function pictureReport(items: readonly Named[]): { versions?: string; credit?: string } {
   const notes: string[] = [];
   const seen = new Set<string>();
-  const colors = ["black", "white", "red", "cyan", "purple", "green", "blue", "yellow", "orange", "brown", "pink", "grey", "gray"];
+  const known = (words: readonly string[]): string => words.slice(0, 5).join(", ");
   for (const { subject, words, unknown } of items) {
     if (unknown === undefined) continue;
     seen.add(subject);
-    const color = unknown.split(" ").some((word) => colors.includes(word));
-    notes.push(`${subject}: no version "${unknown}"${words.length ? `; has ${words.slice(0, 5).join(", ")}` : ""}${color ? "; for a colour write #0-#f after the name" : ""}`);
+    notes.push(`${subject}: no version "${unknown}"${words.length ? `; has ${known(words)}` : ""}`);
   }
   for (const { subject, words } of items) {
     if (seen.has(subject) || !words.length || seen.size >= LISTED) continue;
     seen.add(subject);
-    notes.push(`${subject}: also ${words.slice(0, 5).join(", ")}`);
+    notes.push(`${subject}: also ${known(words)}`);
   }
+  const flows = items.find((item) => item.material && moves(item.material.kind, item.material.version) && !(item as PictureItem).animated);
+  if (flows) notes.push(`"animated ${flows.subject}" moves`);
   const credit = creditOf(items);
   return { ...(notes.length ? { versions: notes.join(". ") } : {}), ...(credit ? { credit } : {}) };
 }
 
-/** The comment line for the .inc file: the pictures, their set and licence, and the credit. */
+/** What the answer says about names that nothing has: the nearest ones, and the call that adds them. */
+export function missingReport(missing: readonly Missing[], call: { readonly op: string; readonly name?: string; readonly sharedColors?: readonly number[] }): string {
+  const names = missing.map(({ name, nearest: near }) => `no "${name}" (nearest: ${near.slice(0, 4).join(", ")})`).join("; ");
+  const typos = missing.filter(({ typo }) => typo), others = missing.filter(({ typo }) => !typo);
+  const list = [...typos.map(({ name, nearest: near }) => [...near].sort((a, b) => edits(plain(name), a) - edits(plain(name), b))[0]!), ...others.map(({ name }) => `<svg>...${name}...</svg>`)].join(", ");
+  const more = [`op:"${call.op}"`, `svg:'${list}'`, ...(call.name ? [`name:"${call.name}2"`] : []), ...(call.sharedColors ? [`sharedColors:[${call.sharedColors.join(",")}]`] : [])];
+  return `${names}. The others are drawn; to add: {${more.join(", ")}}`;
+}
+
+/** The comment line for the .inc file: the pictures, their set and licence, and the credit. Own drawings need none. */
 export function pictureComment(items: readonly Named[]): string {
   const { sources } = pictureLibrary();
   const bySet = new Map<string, Set<string>>();
-  for (const { picture, subject } of items) bySet.set(picture.id[0]!, (bySet.get(picture.id[0]!) ?? new Set()).add(subject));
+  for (const { picture, subject } of items) if (sources[picture.id[0]!]?.licence) bySet.set(picture.id[0]!, (bySet.get(picture.id[0]!) ?? new Set()).add(subject));
+  if (!bySet.size) return "";
   const sets = [...bySet].map(([key, subjects]) => `${[...subjects].join(", ")} (${sources[key]!.name} by ${sources[key]!.by}, ${sources[key]!.licence}, changed)`);
   const credit = creditOf(items);
   return `; Pictures: ${sets.join("; ")}.${credit ? ` ${credit}.` : ""}\n`;

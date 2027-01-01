@@ -700,7 +700,11 @@ const screenPaletteOf = (ctx: ToolExecutionContext, given?: string): VicScreenPa
   (given ?? (ctx.platform?.id === "c64u" || ctx.platform?.id === "u2" ? "ultimate64" : "vice")) as VicScreenPalette;
 
 /** What the answer says about the named pictures of a drawing. */
-const picturesOf = async ({ pictures }: Drawing): Promise<{ versions?: string; credit?: string }> => (pictures?.length ? (await import("../assets/pictures.js")).pictureReport(pictures) : {});
+async function picturesOf(op: string, { pictures, missing }: Drawing): Promise<{ missing?: string; versions?: string; credit?: string }> {
+  if (!pictures?.length && !missing) return {};
+  const { missingReport, pictureReport } = await import("../assets/pictures.js");
+  return { ...(missing ? { missing: missingReport(missing, { op }) } : {}), ...pictureReport(pictures ?? []) };
+}
 
 /** render_petscii_art of a drawing: the 40x25 text screen that comes closest to it. */
 async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolExecutionContext): Promise<ToolRunResult> {
@@ -744,12 +748,20 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   }
   const file = pending ? writeOutputFiles(pending.dir, [{ name: pending.name, data: pending.data }], options)[0] : undefined;
   const result = jsonResult({
-    ...await picturesOf(drawing), backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
+    ...await picturesOf("render_petscii_art", drawing), backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
     ...(file ? { file } : {}), ...(screenMatches !== undefined ? { screenMatches } : {}), ...(warnings.length ? { warnings } : {}),
   }, { success: true, ranOnC64: !args.dryRun, dryRun: args.dryRun }, { shown: { borderColor: borderColor === picture.backgroundColor ? undefined : borderColor, ...(file ? { file: file.path } : {}) } });
   if (!preview) return result;
   const png = await encodeIndexedPng(320, 200, picture.pixels, 9);
   return { ...result, content: [...result.content, { type: "image", data: png.toString("base64"), mimeType: "image/png" }] };
+}
+
+/** One line on how close the picture is and whether another call gets closer, so that the caller knows when to stop. */
+function pictureQuality(picture: PreparedVicBitmap, choice: { readonly auto: boolean; readonly prg: boolean }): string {
+  if (picture.meanError === 0) return "exact";
+  if (picture.dither !== "diffusion") return `flat colours; dither "diffusion" is closer to ${picture.fewColors ? "colours outside the palette" : "a picture with many colours"}`;
+  if (!choice.auto) return "colours searched for this mode; format auto takes the closest mode";
+  return choice.prg ? "closest mode; further calls do not get closer" : "closest plain bitmap; further calls without .prg do not get closer";
 }
 
 async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
@@ -838,13 +850,14 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       mode: prepared.mode,
       backgroundColor: prepared.backgroundColor,
       meanError: prepared.meanError,
+      quality: pictureQuality(prepared, { auto: mode === undefined && !fileModes, prg: named === "prg" && !ownAddresses }),
       clashCells: clashes.length,
       ...(better ? { hint: 'outputPath "*.prg" also tries FLI (new colours in every line)' } : {}),
       palette,
       ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
       ...(screenMatches !== undefined ? { screenMatches } : {}),
       ...(parsed.imagePath !== undefined ? { imagePath: parsed.imagePath } : {}),
-      ...await picturesOf(drawing),
+      ...await picturesOf("render_bitmap", drawing),
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
       logicalWidth: prepared.logicalWidth,

@@ -3,7 +3,7 @@ name: graphics-demo
 description: Use when a C64 sprite, tile, font, PETSCII or picture, still or animated, is to be made, also as mere assembler data; by name, as SVG or text, with a preview. Also for screenshots of the C64 or VICE.
 ---
 
-Take a ready picture by its name first: animals, monsters, people, vehicles, items, food, buildings. Draw what has no name with `svg` shapes, and look at the preview. `pixels` is for letters and patterns.
+The server has finished pictures; take one by name first: animals, monsters, people, vehicles, items, food, buildings, terrain. Draw the rest with `svg` shapes, and look at the preview. `pixels` is for letters and patterns.
 
 | You want | Call of `c64_graphics` |
 | --- | --- |
@@ -16,7 +16,7 @@ Take a ready picture by its name first: animals, monsters, people, vehicles, ite
 | a figure of several sprites | `"dragon 48x42"` or a larger viewBox, to `0 0 192 210`; the `.inc` places and animates it |
 | a fine dark outline | `overlay:true`; your shapes with `stroke='#0' stroke-width='1.4'` |
 | a huge opponent with moving parts | `{op:"convert_tiles", outputDir:"art", name:"boss", svg:"<svg viewBox='0 0 96 80'><path d='M16 8h64v72H16z' fill='#5'/><g class='sprite' id='eye'>...</g></svg>"}`: groups become sprites with their `<animate>`, the rest characters |
-| tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", svg:"tree, rock"}` (16x16), or `pixels:"wall:\n11111111\n1...1...\n\nsea:\n..66....\n\nanim flow: sea left 2 @8fps"` |
+| tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", svg:"grass, animated water, mossy brick, tree"}` (16x16), or `pixels:"sea:\n..66....\n\nanim flow: sea left 2 @8fps"` |
 | a font | `{op:"convert_font", outputDir:"art", name:"font", style:"bold", pixels:"*:\n..11\n.1111"}`: the C64 font with `style` and your glyphs |
 | text characters | `{op:"render_petscii_art", outputPath:"art/x.prg", svg:"..."}` in large flat shapes; `chars` for lettering and animation |
 | a full picture or a photo | `{op:"render_bitmap", outputPath:"art/x.prg", svg:"<svg viewBox='0 0 320 200'>..."}` or `imagePath` |
@@ -27,7 +27,7 @@ Details, one section at a time: `c64_rag {op:"docs", q:"c64://graphics/drawing#s
 
 What makes a drawing good:
 
-- Look at the preview as a stranger: can the subject be named?
+- As a stranger, can you name the subject?
 - The outline carries a small figure. Enlarge what tells it from others, and separate limbs, tools and body by gaps of a pixel.
 - Three colours: body, shading, eyes. The outer one differs clearly from the background.
 - In an animation the shape changes, not only the size; cloth, hair and legs move against the body.

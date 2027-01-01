@@ -8,7 +8,7 @@ import path from "node:path";
 import { Jimp } from "jimp";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
-import { boxOf, creditOf, expandPictures, findPicture, parsePictureList, pictureLibrary, warped } from "../src/assets/pictures.js";
+import { boxOf, creditOf, expandPictures, findPicture, isPictureList, parsePictureList, pictureLibrary, warped } from "../src/assets/pictures.js";
 import { MOTION_NAMES, movementOf, stepsAt } from "../src/assets/pictureMotion.js";
 import { reducePictures } from "../src/assets/pictureReduce.js";
 
@@ -88,6 +88,7 @@ test("[A:TOOL-998s] every version has its own word and picture, at most five bes
     assert.ok(subject.versions.length <= 6, subject.name);
     assert.equal(new Set(subject.versions.map((version) => version.picture)).size, subject.versions.length, subject.name);
     for (const { word, picture } of subject.versions) {
+      assert.ok(pictures[picture], `${word} ${subject.name} has no picture`);
       if (byName.get(`${word} ${subject.name}`.trim()) !== undefined && word) continue;
       const found = findPicture(`${word} ${subject.name}`.trim());
       assert.equal(found.picture, pictures[picture], `${word} ${subject.name} gives ${found.picture.id}`);
@@ -97,9 +98,8 @@ test("[A:TOOL-998s] every version has its own word and picture, at most five bes
 });
 
 test("[A:TOOL-998s] an unknown word draws the default and says which words there are; an unknown name gives the nearest ones", async () => {
-  const { data, text } = ok(await run("convert_sprites", { svg: "purple dragon" }));
-  assert.match(data.versions, /dragon: no version "purple"; has .*angry/);
-  assert.match(data.versions, /#0-#f/);
+  const { data, text } = ok(await run("convert_sprites", { svg: "wet dragon" }));
+  assert.match(data.versions, /dragon: no version "wet"; has .*angry/);
   assert.match(text, /angry/);
   const wrong = await run("convert_sprites", { svg: "dragn" });
   assert.equal(wrong.error, true);
@@ -124,6 +124,7 @@ test("[A:TOOL-998t] the licence of every packed set is recorded, with its text, 
     if (source.creditDuty) assert.ok(author, `${key} has no author`);
   }
   for (const [key, source] of Object.entries(sources)) {
+    if (source.own) continue; // drawn for this project: scripts/pictures/own
     assert.match(source.source, /^https:\/\/github\.com\//, key);
     assert.match(source.commit, /^[0-9a-f]{40}$/, key);
     assert.ok(source.licenceUrl.includes(source.commit), key);
@@ -227,7 +228,7 @@ test("[A:TOOL-998w] larger figures, tiles, glyphs, bitmaps and PETSCII art take 
   assert.equal(tiles.data.tiles, 3);
   assert.equal(tiles.data.clashes.length, 0, tiles.text);
   // A picture of one colour keeps its single pixels beside multicolor tiles.
-  const mixed = await saved("convert_tiles", { svg: "tree, double axe" });
+  const mixed = await saved("convert_tiles", { svg: "tree, double axe #1" });
   assert.equal(mixed.data.clashes.length, 0, mixed.text);
   const own = mixed.file(".col");
   assert.ok([...own].some((value) => value >= 8) && [...own].some((value) => value === 1), [...own].join());
@@ -264,4 +265,45 @@ test("[A:TOOL-998r] the reducer keeps a thin line, an eye and the colours of the
 test("the pack is small, and is read at the first name only", () => {
   const { size } = fs.statSync(new URL("../data/graphics/pictures.bin", import.meta.url));
   assert.ok(size < 215_000, `${size} bytes`);
+});
+
+test("[A:TOOL-998r] a list draws what it knows and says how to add the rest; markup may stand between names", async () => {
+  const { data, file } = await saved("convert_sprites", { svg: "lantern, scrol, zqxv, owl" });
+  assert.equal(file(".bin").length, 2 * 64);
+  const shared = `sharedColors:[${data.sharedColors.join(",")}]`;
+  assert.match(data.missing, /no "scrol" \(nearest: scroll/);
+  assert.ok(data.missing.includes('op:"convert_sprites"') && data.missing.includes("svg:'scroll, <svg>") && data.missing.includes('name:"x2"') && data.missing.includes(shared), data.missing);
+  assert.ok(data.more.includes(shared));
+  const circle = '<svg viewBox="0 0 24 21"><g><circle cx="12" cy="10" r="9" fill="#2"/></g></svg>';
+  for (const svg of [`lantern, ${circle}, owl`, `${circle}, lantern, owl`, `lantern\nowl\n${circle}`, 'lantern, <circle cx="12" cy="10" r="9" fill="#2"/><circle cx="12" cy="10" r="4" fill="#7"/>, owl']) {
+    assert.equal(ok(await run("convert_sprites", { svg })).data.sprites, 3, svg);
+  }
+  assert.match((await run("convert_sprites", { svg: "zqxv, qqqk" })).text, /no picture "zqxv".*no picture "qqqk"/);
+  for (const op of [["render_bitmap", { display: false }], ["render_petscii_art", { dryRun: true }]]) assert.match(ok(await run(op[0], { svg: `owl, scrol, ${circle}`, ...op[1] })).text, /scroll/);
+});
+
+test("[A:TOOL-998r] markup stays markup: text, comments and a declaration outside of it are no names", () => {
+  for (const svg of ['<?xml version="1.0"?><!-- an owl --><svg viewBox="0 0 24 21"><text>owl</text></svg>', "<svg><title>A snail, an owl</title><rect width='9' height='9'/></svg>", '<rect width="9" height="9"/>\n<rect width="4" height="4"/>']) {
+    assert.equal(isPictureList(svg), false, svg);
+  }
+});
+
+test("[A:TOOL-998y] a colour word, flying and left work for a subject without such a version", () => {
+  assert.equal(findPicture("red dragon").color, 2);
+  assert.equal(findPicture("red dragon").unknown, undefined);
+  const plain = findPicture("eye").picture, winged = findPicture("flying eye").picture;
+  assert.ok(winged.winged && winged.shapes.length > plain.shapes.length);
+  assert.ok(boxOf(warped(winged, (x, y) => [x, y])).right <= winged.width + 1);
+  assert.equal(parsePictureList("left snail")[0].flip, true);
+  assert.equal(parsePictureList("snail flip")[0].flip, true);
+  const bee = findPicture("flying bee");
+  assert.ok(!bee.picture.winged && bee.unknown === undefined, "its own version goes first");
+});
+
+test("a picture of one ink gets a light and a dark tone in multicolor", async () => {
+  const { subjects, pictures } = pictureLibrary();
+  const ofOneInk = subjects.filter((subject) => pictures[subject.versions[0].picture].mono).slice(0, 12).map((subject) => subject.name);
+  const { file } = await saved("convert_sprites", { svg: ofOneInk.join(", "), mode: "multicolor" });
+  const values = ofOneInk.map((_, i) => new Set([...file(".bin").subarray(i * 64, i * 64 + 63)].flatMap((byte) => [byte >> 6, (byte >> 4) & 3, (byte >> 2) & 3, byte & 3])).size);
+  assert.ok(values.every((count) => count >= 3) && values.filter((count) => count === 4).length >= 6, values.join());
 });
