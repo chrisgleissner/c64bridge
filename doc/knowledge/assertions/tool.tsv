@@ -705,3 +705,5 @@ TOOL-999o	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`convertPetsc
 TOOL-999p	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`pixelPicture` in src/tools/graphics.ts
 TOOL-999q	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parseSheet` in src/assets/drawing.ts
 TOOL-999r	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`playerInclude`, `animationFaults` in src/assets/animation.ts
+TOOL-999s	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`animateTiles`, `tileAnimationInclude` in src/assets/tileAnimation.ts; real VICE: test/animationOnScreen.test.mjs
+TOOL-999t	test	bridge	test:test/playback.test.mjs	2027-01-01	`parseSequence`, `durations`, `sequenceInclude` in src/assets/playback.ts

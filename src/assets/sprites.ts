@@ -10,7 +10,7 @@ import {
   type IndexedImage, type SpriteData, type SpriteMode, type SpriteSet,
 } from "./model.js";
 import { byteLines, hexByte, indexedToPng } from "./output.js";
-import { playerInclude } from "./animation.js";
+import { sequenceInclude } from "./playback.js";
 import type { Animation } from "./drawing.js";
 
 export const SPRITE_WIDTH = 24;
@@ -296,7 +296,7 @@ export function spriteSetInclude(name: string, result: ConvertSpritesResult, ani
   lines.push(`${name}_multicolor:`);
   lines.push(...byteLines(set.sprites.map((sprite) => (sprite.multicolor ? 1 : 0)), 16));
   // A frame of several sprites is named by its first one; the others follow it.
-  if (animations.length) lines.push(...playerInclude(name, animations, (frame) => `(${name}_sprite${frame * result.spritesPerFrame} & $3fff) / 64`));
+  if (animations.length) lines.push(...sequenceInclude(`${name}_`, animations, (frame) => `(${name}_sprite${frame * result.spritesPerFrame} & $3fff) / 64`));
   return `${lines.join("\n")}\n`;
 }
 

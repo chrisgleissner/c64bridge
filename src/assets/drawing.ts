@@ -2,6 +2,7 @@
 // c64_graphics takes its source from here, and its small preview picture is made here.
 import { Buffer } from "node:buffer";
 import path from "node:path";
+import { MAX_STEPS, parseSequence, stepsOf, type Sequence } from "./playback.js";
 import { readHostFile } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
@@ -51,13 +52,7 @@ export interface Block {
   readonly data: Int8Array;
 }
 
-export interface Animation {
-  readonly name: string;
-  /** Indexes of the blocks, in the order in which they show. */
-  readonly frames: readonly number[];
-  /** Video frames that each one stays. */
-  readonly speed: number;
-}
+export type Animation = Sequence;
 
 export interface Sheet {
   readonly blocks: Block[];
@@ -75,7 +70,6 @@ export interface PixelLayout {
   readonly center?: boolean;
 }
 
-const DEFAULT_SPEED = 6;
 const ROLLS: Readonly<Record<string, readonly [number, number]>> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 const fail = (message: string): never => { throw new ToolValidationError(message, { path: "$.pixels" }); };
@@ -215,11 +209,11 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
     if (blocks.length >= MAX_CELLS) fail(`pixels gives more than ${MAX_CELLS} cells.`);
     return blocks.push({ width: base.width, height: base.height, data }) - 1;
   };
-  for (const { name, words, line } of animLines) {
-    let speed = DEFAULT_SPEED;
-    const last = words[words.length - 1]!;
-    if (/^@\d+$/.test(last)) { speed = Number(last.slice(1)); words.pop(); }
-    if (speed < 1 || speed > 255) fail(`pixels line ${line}: the speed is 1 to 255 video frames.`);
+  for (const { name, words: written, line } of animLines) {
+    let parsed: ReturnType<typeof parseSequence>;
+    try { parsed = parseSequence(written); }
+    catch (error) { return fail(`pixels line ${line}: ${(error as Error).message}.`); }
+    const { refs: words, timing, mode } = parsed;
     const other = animations.find((animation) => animation.name === words[0]);
     let frames: number[];
     if (words.length === 2 && words[1] === "flip" && other) {
@@ -234,7 +228,8 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
       frames = words.map((word) => byName(word, line));
     }
     if (!frames.length) fail(`pixels line ${line}: the animation has no frames.`);
-    animations.push({ name, frames, speed });
+    if (stepsOf({ frames, mode }).length > MAX_STEPS) fail(`pixels line ${line}: the animation has more than ${MAX_STEPS} steps.`);
+    animations.push({ name, frames, timing, mode });
   }
   return { blocks, animations };
 }
