@@ -61,10 +61,9 @@ export async function runWithCode(args: CodeArgs, ctx: ToolExecutionContext): Pr
   const began = Date.now();
   const play = async (side: Side, index: number): Promise<Outcome> => {
     const child = new CodeProcess(code);
-    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean; reuse?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
-      // The emulator has just been started for this run.
-      let fresh = own;
-      const bootToBasic = () => { const reuse = fresh; fresh = false; return tools.bootToBasic({ shortBoot: true, reuse }); };
+    const run = (client: ViceClient, tools: { readonly bootToBasic: (options?: { shortBoot?: boolean; cleanMemory?: boolean }) => ReturnType<CaseTools["bootToBasic"]>; readonly attachDisk?: CaseTools["attachDisk"] }) => {
+      // With the same memory and at the same cycle at the start of every run, equal programs give equal logs.
+      const bootToBasic = () => tools.bootToBasic({ shortBoot: true, cleanMemory: true });
       return runCode(client, { bootToBasic, ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}) }, child, {
         prg: side.built.prg, symbols: side.built.symbols, ...namesOf(side.built), mostMs: MOST_MS, ...(disk ? { disk } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
         onFrame: (frame) => { frames[index] = frame; ctx.reportProgress?.(frames.reduce((sum, count) => sum + count, 0), undefined, `frame ${frame}`); },
@@ -100,26 +99,30 @@ async function codeOf(code: string): Promise<string> {
 }
 
 const HELP = "All functions: c64://help/c64_program#run_js.";
+/** For a name that does not exist: with the ones that do, the next attempt needs no look at the help. */
+const FUNCTIONS = "Functions: run(count, each), call(place, {a, x, y}), at(place, each), peek, word, bytes, poke, screen, cpu, joy1, joy2, type, pixel, row, column, picture, shot, disassemble, disk, reset, frame, log. Their arguments: c64://help/c64_program#run_js.";
 
 function failureText({ failure }: CodeRunResult, code: string, { symbols }: Built): string {
   const { message, line, frame } = failure!;
   const unknown = /^ReferenceError: ([\w$]+) is not defined$/.exec(message)?.[1];
-  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : HELP;
+  const hint = unknown === undefined ? /^(Syntax|Type)Error: /.test(message) ? HELP : "" : symbols.has(unknown) ? `A label is written in quotes: peek("${unknown}").` : FUNCTIONS;
   const text = line === undefined ? undefined : code.split(/\r?\n/)[line - 1]?.trim();
   return `Stopped in frame ${frame}${line === undefined ? "" : `, line ${line} of the code`}: ${message.replace(/\.$/, "")}.${hint && ` ${hint}`}${text ? `\n  ${clip(text, 160)}` : ""}`;
 }
 
 /** The first and the last lines when the log is long. */
 function shorten(lines: readonly string[], most: number): { readonly text: string; readonly whole: boolean } {
-  const cut = lines.map((line) => clip(line, 1_100));
-  if (cut.join("\n").length <= most) return { text: cut.join("\n"), whole: cut.every((line, index) => line === lines[index]) };
+  // An entry of the log may have several lines, such as a disassembly.
+  const all = lines.join("\n").split("\n");
+  const cut = all.map((line) => clip(line, 1_100));
+  if (cut.join("\n").length <= most) return { text: cut.join("\n"), whole: cut.every((line, index) => line === all[index]) };
   const take = (list: readonly string[], room: number) => {
     let used = 0;
     return list.findIndex((line) => (used += line.length + 1) > room);
   };
   const first = Math.max(1, take(cut, most * 0.6));
   const last = Math.max(1, take([...cut].reverse(), most * 0.4));
-  return { text: [...cut.slice(0, first), `... ${lines.length - first - last} lines ...`, ...cut.slice(-last)].join("\n"), whole: false };
+  return { text: [...cut.slice(0, first), `... ${all.length - first - last} lines ...`, ...cut.slice(-last)].join("\n"), whole: false };
 }
 
 async function report(outcomes: readonly Outcome[], code: string, seconds: number): Promise<ToolRunResult> {
@@ -142,7 +145,7 @@ async function report(outcomes: readonly Outcome[], code: string, seconds: numbe
     if (first.log.length + second.log.length > 0) parts.push(`The logs: ${outcomes.map(({ side }, index) => save(`log-${side.name.replace(/[^\w.-]+/g, "_")}.txt`, lines[index]!)).join(", ")}`);
   } else if (first.log.length > 0) {
     const { text, whole } = shorten(lines[0]!, LONGEST_LOG);
-    parts.push(`Log (frame: text)${whole ? "" : `, all ${first.log.length} lines in ${save("log.txt", lines[0]!)}`}:`, text);
+    parts.push(`Log (frame: text)${whole ? "" : `, all ${lines[0]!.join("\n").split("\n").length} lines in ${save("log.txt", lines[0]!)}`}:`, text);
   } else if (!first.run.failure && first.run.result === undefined) parts.push("The code logged nothing and returned nothing.");
   each(({ run }) => run.changes === undefined ? undefined : `Disk: ${run.changes}.`);
   if (first.side.built.note) parts.push(first.side.built.note);

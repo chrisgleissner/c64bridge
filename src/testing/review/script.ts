@@ -2,6 +2,7 @@
 import { formatWord } from "../crashDiagnosis.js";
 import { joystickByte, ScenarioValidationError, type JoyDirection } from "../scenario.js";
 import { parseNumericLiteral } from "../../numericArg.js";
+import { isCiaTimer } from "../../vice/ciaRead.js";
 import { typedKeys, type TypedKey } from "../../tools/keyText.js";
 import { parseExpression, type Expression } from "./expression.js";
 import { labelAddress } from "./labels.js";
@@ -213,6 +214,13 @@ export class ScriptPlayer {
     const step = this.steps[this.index];
     return this.typing !== undefined || step?.waitFor !== undefined || (step !== undefined && this.keysUntil !== undefined && this.follows(step));
   }
+  /** An expectation that is still to come asks for a timer or a control register of a CIA. */
+  get readsTimers(): boolean {
+    return this.steps.slice(this.index).some(({ tests }) => tests.some(({ address = 0, bytes, wanted = 0, value }) => {
+      const ranges = value ? value.reads : [{ from: address, to: address + (bytes ? bytes.length : wanted > 0xff ? 2 : 1) - 1 }];
+      return ranges.some(({ from, to }) => { for (let at = from; at <= to; at += 1) if (isCiaTimer(at)) return true; return false; });
+    }));
+  }
   /** Keys are given one by one. */
   get types(): boolean { return this.typing !== undefined; }
   /** What the present step waits for or does: `step 3 (waitFor "SAVED")`. */
@@ -266,6 +274,20 @@ export class ScriptPlayer {
       this.ended = frame + (step.joy ? step.hold : 0);
       this.keysUntil = step.key === undefined ? undefined : frame + KEYS_TAKEN;
       if (this.from > frame) return;
+    }
+  }
+
+  /**
+   * The program has ended at the prompt and its screen stays as it is: a step that only waits for a text on it, and may look at
+   * the memory, needs no more frames.
+   */
+  settle(frame: number, view: ScriptView): void {
+    for (let step = this.steps[this.index]; step?.waitFor !== undefined && !this.typing; step = this.steps[this.index]) {
+      const { joy, key, typed, disk, shot, waitFor } = step;
+      if (joy || key !== undefined || typed || disk !== undefined || shot !== undefined || !shows(view.text(), waitFor)) return;
+      this.judge(step, frame, view);
+      this.index += 1;
+      this.from = frame;
     }
   }
 

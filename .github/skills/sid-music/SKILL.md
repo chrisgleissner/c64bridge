@@ -14,6 +14,13 @@ Use this skill for preset music demos, SIDSOURCE composition, direct voice contr
 - Desired format for custom work: direct voice events, SIDSOURCE, or BASIC playback.
 - Input files for conversion or reconstruction, and the target format, clock, SID model or CPU budget.
 
+## A tune in your own code: write, then check with one call
+
+For a tune that your own program plays you need nothing else of this skill.
+Execute `c64_program` with `op: "run_and_check"`, `path` and `frames` (50 a second on PAL, 60 on NTSC; take the length of the tune and some more). <!-- A:SWV-311 -->
+The answer has the tempo of the note starts, the key, the notes and range of each voice, long rests, the time after which the tune starts again, notes beside the scale, and the CPU time it needs. It takes about half the playing time, and no recording or VICE script of your own is needed. <!-- A:SWV-311 -->
+Execute `c64_sound` with `op: "record_analyze"` and `outputPath` only when you need the sound itself as a WAV file.
+
 ## Play any music file
 
 To play a file or score the user has, execute `c64_sound` with `op: "play"` and `inputPath` (or `sidsource`).
@@ -90,8 +97,8 @@ Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it 
 4. Deploy with `c64_sound` `op: "compile_play"` (or `op: "pipeline"`), passing the score as `sidsource`. Use `configure: true` for scores with several SIDs on an Ultimate. <!-- A:SWV-033 -->
 5. Capture and verify:
    - Ultimate (`c64u`): `c64_sound` `op: "record_analyze"` with `durationSeconds` and `expectedSidSource` records the audio stream. <!-- A:SWV-034 -->
-   - VICE: `record_analyze` records the host microphone, not the emulator; it needs a host microphone and naudiodon, otherwise the result is `measured: false` and you report that nothing was measured. <!-- A:SWV-035 -->
-   - To capture the emulator, the operator starts the server with `VICE_ARGS="-sounddev dump -soundarg <file>.dump -soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` and `VICE_WARP=false` (`.dump` lists SID writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). The server adds `-sounddev dummy`; behind it, `-soundrecdev wav` alone records audio on VICE 3.11 and writes an empty WAV header on VICE 3.10. Warp mode (also `-autostart` loading) records no audio. The file is complete when VICE ends. <!-- A:SWV-036 -->
+   - VICE: the same call records the sound that the emulator computes, with no audio hardware; `durationSeconds` counts C64 time and takes up to 120, and `outputPath` keeps the WAV for the user to hear. VICE must run on this computer and must not be paused. <!-- A:SWV-310 -->
+   - Only for a list of the SID register writes, the operator starts the server with `VICE_ARGS="-sounddev dump -soundarg <file>.dump -soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` and `VICE_WARP=false` (`.dump` lists SID writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). The server adds `-sounddev dummy`; behind it, `-soundrecdev wav` alone records audio on VICE 3.11 and writes an empty WAV header on VICE 3.10. Warp mode (also `-autostart` loading) records no audio. The file is complete when VICE ends. <!-- A:SWV-036 -->
    - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `c64_sidsource` `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 

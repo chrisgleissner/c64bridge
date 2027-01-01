@@ -1,6 +1,7 @@
 // Palettes in which C64 pictures are commonly drawn. The converters expect the colours of VIC_PALETTE; a picture drawn
 // in another known palette is translated by colour index, because the nearest colour of VIC_PALETTE is often another one.
-type Rgb = readonly [number, number, number];
+import { VICE_DEFAULT_PALETTE, type Rgb } from "../vicConvert.js";
+
 
 const hexPalette = (values: string): readonly Rgb[] => values.split(" ").map((value) => {
   const rgb = parseInt(value, 16);
@@ -9,9 +10,11 @@ const hexPalette = (values: string): readonly Rgb[] => values.split(" ").map((va
 
 /**
  * Colour index 0 to 15 of each palette. Values: the .vpl files of the same name in VICE 3.10; `ultimate64` is
- * default_colors in software/u64/u64_config.cc of the 1541ultimate firmware.
+ * default_colors in software/u64/u64_config.cc of the 1541ultimate firmware; `vice-default` is what x64sc 3.10
+ * shows without a palette file.
  */
 export const KNOWN_PALETTES: Readonly<Record<string, readonly Rgb[]>> = {
+  "vice-default": VICE_DEFAULT_PALETTE,
   "pepto-pal": hexPalette("000000 ffffff 68372b 70a4b2 6f3d86 588d43 352879 b8c76f 6f4f25 433900 9a6759 444444 6c6c6c 9ad284 6c5eb5 959595"),
   colodore: hexPalette("000000 ffffff 96282e 5bd6ce 9f2dad 41b936 2724c4 eff347 9f4815 5e3500 da5f66 474747 787878 91ff84 6864ff aeaeae"),
   godot: hexPalette("000000 ffffff 880000 aaffee cc44cc 00cc55 0000aa eeee77 dd8855 664400 fe7777 333333 777777 aaff66 0088ff bbbbbb"),

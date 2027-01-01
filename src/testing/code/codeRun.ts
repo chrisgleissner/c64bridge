@@ -9,6 +9,7 @@ import { ioVisible } from "../../vice/ciaRead.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { typedKeys } from "../../tools/keyText.js";
+import { compactDisassembly, disassemble } from "../../tools/translation/disassembler.js";
 import { visiblePicture } from "../borderProfile.js";
 import { brkOrigin, jamAt, KERNAL_BRK_HANDLER } from "../crashDiagnosis.js";
 import type { ScenarioPlan } from "../scenario.js";
@@ -645,6 +646,8 @@ class CodeRun {
         try { answer = { address: addressOf(request.name, this.options.symbols) }; } catch (error) { answer = { error: error instanceof Error ? error.message.replace(/^\$: /, "") : String(error) }; }
         return this.send(answer, false);
       }
+      case "disassemble":
+        return this.send({ listing: compactDisassembly(disassemble(Uint8Array.from(request.bytes), request.address, request.count, this.options.names)) }, false);
       case "memory":
         await this.need(request.pages ?? []);
         return this.send({});

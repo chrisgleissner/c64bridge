@@ -195,6 +195,13 @@ vicetest("a BRK and a JAM end the run with their place, whether the code looks a
   }
 });
 
+vicetest("a program that reads timers and the raster line is equal to itself", async (run) => {
+  const code = "for (let i = 0; i < 3; i += 1) { run(7); log(peek(0xdc04), peek(0xdc05), peek(0xd012), peek(0xa2), cpu().line, cpu().cycle); }";
+  const runs = [];
+  for (let n = 0; n < 3; n += 1) runs.push(await run({ program: "* = $c000\nstart: jmp start", compare: "* = $c000\nstart: jmp start", code }));
+  for (const { text } of runs) assert.ok(!/differ/.test(text), text);
+});
+
 vicetest("two versions of a program are compared, and a cancelled call leaves nothing", async (run) => {
   const { text } = await run({ program: BAND, compare: BAND.replace("#110", "#112"), code: "run(3); log('band', column(360)); log('count', peek('count'));" });
   assert.match(text, /^Ran first and second: 3 frames each, .*\nThe logs differ in 1 of 2 lines \(- first, \+ second; frame: text\):\n- 3: band .*\[110,6\].*\n\+ 3: band .*\[112,6\]/, text);
@@ -348,4 +355,13 @@ vicetest("call gives the cycles of a routine to the cycle, over many frames as w
     log(wrong, cpu.pc === 0xc006);` });
   // slow: LDY 2; 256 times LDX 2, 256 DEX and BNE with 1279, DEY 2 and BNE 3, the last one 2; RTS 6.
   assert.deepEqual(log, [`1 ${2 + 5 * 2 + 4 * 3 + 2 + 2 + 6} ${2 + 256 * (2 + 1279 + 2 + 3) - 1 + 6}`, "0 true"], text);
+});
+
+vicetest("disassemble reads the program of the RAM and the ROM that the CPU sees", async (run) => {
+  const { log, text } = await run({
+    program: "* = $c000\nstart: inc count\n jmp start\ncount: .byte 0",
+    code: 'run(2); log(disassemble("start", 2)); log(disassemble("cpu $ff48", 1));',
+  });
+  assert.match(text, /\n\d+: start:\nC000 EE06C0 INC \$C006 ;count\nC003 4C00C0 JMP \$C000 ;start\n\d+: FF48 48 PHA\b/, text);
+  assert.equal(log.length, 2, text);
 });

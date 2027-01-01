@@ -1,5 +1,5 @@
 // PNG files of captured frames. A capture writes hundreds of them, so speed counts more than the last byte: at the
-// highest compression level a picture full of text takes 30 to 200 ms of processor time, at the level used here about 3 ms.
+// highest compression level a picture full of text takes 30 to 200 ms of processor time, at the level used for files about 3 ms.
 import { Buffer } from "node:buffer";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
@@ -10,20 +10,21 @@ import { pngFile } from "./output.js";
 const LEVEL = 5;
 const deflate = promisify<Buffer, zlib.ZlibOptions, Buffer>(zlib.deflate);
 
-/** The bytes R, G, B, A of each palette index as one number in the byte order of this computer. */
-const COLOURS = new Uint32Array(Uint8Array.from(VIC_PALETTE.flatMap(([r, g, b]) => [r, g, b, 0xff])).buffer);
+const PALETTE = Uint8Array.from(VIC_PALETTE.flat());
 
-/** RGBA PNG of palette indexes, one per byte; indexes above 15 use their low four bits. Compresses on a thread of the pool. */
-export async function encodeIndexedPng(width: number, height: number, pixels: Uint8Array): Promise<Buffer> {
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  const row = new Uint32Array(width);
-  const bytes = new Uint8Array(row.buffer);
+/**
+ * PNG with a palette and four bits per pixel; indexes above 15 use their low four bits. Compresses on a thread of the pool.
+ * `level` 9 is for a picture in an answer: some clients hand its base64 to the model as text, where each byte costs tokens.
+ */
+export async function encodeIndexedPng(width: number, height: number, pixels: Uint8Array, level = LEVEL): Promise<Buffer> {
+  const stride = Math.ceil(width / 2) + 1;
+  const raw = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y += 1) {
     const from = y * width;
-    for (let x = 0; x < width; x += 1) row[x] = COLOURS[pixels[from + x]! & 0x0f]!;
-    raw.set(bytes, y * (width * 4 + 1) + 1); // the byte before it is 0: no filter
+    const to = y * stride + 1; // the byte before it is 0: no filter
+    for (let x = 0; x < width; x += 1) raw[to + (x >> 1)]! |= (pixels[from + x]! & 0x0f) << (x & 1 ? 0 : 4);
   }
-  return pngFile(width, height, await deflate(raw, { level: LEVEL }));
+  return pngFile(width, height, await deflate(raw, { level }), PALETTE);
 }
 
 /** Compressions that run at the same time; the pool of Node has four threads by default. */

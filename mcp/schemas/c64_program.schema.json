@@ -55,7 +55,7 @@
     },
     "code": {
       "type": "string",
-      "description": "run(60); joy2(\"fire\"); run(9, () => log(peek(\"x\")))."
+      "description": "run(n,fn) peek(\"x\") word bytes poke screen cpu frame call joy1 joy2 type at pixel row column picture shot log reset disk disassemble(a,n)"
     }
   },
   "required": [

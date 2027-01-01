@@ -2,6 +2,8 @@ import type { StreamOptions } from "../streamLink.js";
 import { parseSidSource, midiToHz, noteNameToMidi } from "sidsource/sidsource";
 import { arrangeSidSource } from "sidsource/compiler";
 import { hostSidSourceReadOptionsFor } from "../sidsourceHost.js";
+import { ToolValidationError } from "../tools/errors.js";
+import { VICE_RECORDING_RATE } from "../vice/soundRecording.js";
 import { isBeatingCluster, isHarmonicSeries, semitoneBeatSeconds } from "./singlePitch.js";
 import { detectOnsets, matchSpeed, noteRate } from "./tempo.js";
 
@@ -24,6 +26,8 @@ export interface RecordAndAnalyzeParams {
   signal?: AbortSignal;
   /** Interface and options of the stream of the Ultimate; the host microphone ignores them. */
   stream?: StreamOptions;
+  /** VICE only: keeps the recording as a WAV file and returns its path. */
+  saveWav?: (wav: Buffer) => Promise<string>;
 }
 
 export interface DetectedNote {
@@ -40,6 +44,8 @@ export interface VoiceAnalysis {
   /** What the notes were measured from. */
   source?: string;
   detected_notes: DetectedNote[];
+  /** The number of notes found, when detected_notes has only the first of them. */
+  notes_total?: number;
   average_deviation: number | null;
 }
 
@@ -68,7 +74,7 @@ export interface TempoFinding {
 export interface AnalysisResult {
   sidsource: number;
   analysis: {
-    source: "microphone" | "ultimate-stream" | "wav";
+    source: "microphone" | "ultimate-stream" | "vice" | "wav";
     durationSeconds: number;
     voices: VoiceAnalysis[];
     pitch?: PitchFinding;
@@ -80,7 +86,7 @@ export interface AnalysisResult {
       max_rms: number | null;
     };
   };
-  /** How the sound came from the Ultimate: interface, format and, over Wi-Fi, what was lost and filled. */
+  /** How the sound came from the Ultimate (interface, format and, over Wi-Fi, what was lost) or where VICE's was kept. */
   capture?: {
     interface?: "ethernet" | "wifi";
     streamFormat?: string;
@@ -88,6 +94,7 @@ export interface AnalysisResult {
     filledMs?: number;
     /** Sound at the end that did not come. */
     missingMs?: number;
+    outputPath?: string;
     warnings?: readonly string[];
     [key: string]: unknown;
   };
@@ -99,7 +106,8 @@ export function noAudioMeasurement(backend: string, error?: unknown) {
   const reason = microphoneUnavailable
     ? "the host microphone is unavailable because naudiodon (PortAudio) is not installed."
     : `host microphone capture did not provide a measurement: ${detail}`;
-  const message = backend === "vice" || backend === "u2"
+  // VICE records itself: its errors say what to do, and no microphone is involved.
+  const message = backend === "u2" || (backend === "vice" && microphoneUnavailable)
     ? `No measurement: the ${backend} backend has no audio stream (only c64u streams audio), and ${reason}`
     : `No measurement: ${detail || reason}`;
   return { measured: false, message } as const;
@@ -204,6 +212,18 @@ export async function analyzeStereoStream(
   return analyzePcm(left, sampleRate, "ultimate-stream", expectedSidSource, right, signal);
 }
 
+/** Analyzes a recording that VICE made of itself. Each channel is one group of SIDs and has its own constant offset. */
+export async function analyzeViceSound(
+  samples: Int16Array,
+  channels: number,
+  expectedSidSource?: unknown,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
+  const interleaved = channels === 2 ? samples : Int16Array.from({ length: samples.length * 2 }, (_, i) => samples[i >> 1]!);
+  const [left, right] = stereoToCenteredChannels(interleaved);
+  return analyzePcm(left, VICE_RECORDING_RATE, "vice", expectedSidSource, channels === 2 ? right : undefined, signal);
+}
+
 function stereoToCenteredChannels(interleaved: Int16Array): [Float32Array, Float32Array] {
   const frames = Math.floor(interleaved.length / 2);
   const left = new Float32Array(frames);
@@ -240,6 +260,25 @@ function convertInt16ToFloat32(buf: Buffer): Float32Array {
     out[i] = v / 32768;
   }
   return out;
+}
+
+/** The most notes that an analysis without a verdict on the pitch lists. */
+export const UNDECIDED_NOTES = 12;
+
+/**
+ * The reference score of an analysis. One that cannot be read is an error: a comparison that did not happen must not
+ * end in a verdict.
+ */
+export function readExpectedSidSource(input: unknown): ReturnType<typeof parseSidSource> | undefined {
+  if (!input) return undefined;
+  try {
+    return parseSidSource(input as any, hostSidSourceReadOptionsFor());
+  } catch (error) {
+    throw new ToolValidationError(
+      `expectedSidSource cannot be read (it takes score text or an object, not a file path): ${error instanceof Error ? error.message : String(error)}`,
+      { path: "$.expectedSidSource", cause: error },
+    );
+  }
 }
 
 export async function analyzePcm(
@@ -334,14 +373,7 @@ export async function analyzePcm(
   const maxRms = rmsValues.length ? round(maxRmsRaw, 0.0001) : 0;
 
   // Map to detected notes with deviations
-  let expected: ReturnType<typeof parseSidSource> | undefined;
-  if (expectedSidSource) {
-    try {
-      expected = parseSidSource(expectedSidSource as any, hostSidSourceReadOptionsFor());
-    } catch {
-      expected = undefined;
-    }
-  }
+  const expected = readExpectedSidSource(expectedSidSource);
 
   const score = expected ? readScore(expected) : null;
   const analyzedVoiceSource = source === "wav" ? "host WAV" : "mixed SID output (the voices are not separated)";
@@ -379,8 +411,12 @@ export async function analyzePcm(
     notes_per_minute: rate === null ? null : Math.round(rate),
   };
 
+  // Without a verdict on the pitch every note is uncertain, and a long recording gives a long row of chance pitches.
+  const reportedNotes = pitch.verdict === "undecided"
+    ? detected_notes.slice(0, UNDECIDED_NOTES).map((note) => ({ ...note, uncertain: true }))
+    : detected_notes;
   const voices: VoiceAnalysis[] = [
-    { id: 0, source: analyzedVoiceSource, detected_notes, average_deviation: avgDev },
+    { id: 0, source: analyzedVoiceSource, detected_notes: reportedNotes, ...(reportedNotes.length < detected_notes.length ? { notes_total: detected_notes.length } : {}), average_deviation: avgDev },
   ];
 
   return {

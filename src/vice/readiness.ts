@@ -204,6 +204,8 @@ export type BootWaitOptions = {
   stopped?: () => boolean;
   /** Leaves the test of the RAM out. The clock is then below the point from which VICE types keys, so the caller has to write them itself. */
   shortBoot?: boolean;
+  /** Give the RAM the values that it has after power-on, so that what an earlier program left there does not hide a missing initialisation. */
+  cleanMemory?: boolean;
   /** Told each checkpoint that this wait sets itself, so that its hit does not count as a stop of the debugger. */
   onCheckpoint?: (id: number) => void;
 };
@@ -241,20 +243,49 @@ const DRIVE_IDLE = { start: 0xebe7, end: 0xecff } as const;
  * time that has passed. A drive that is busy may need that time, and with a cartridge at $8000 or another KERNAL the test ends elsewhere,
  * so in these cases the test runs as usual.
  */
-async function skipRamTest(bm: ViceClient): Promise<void> {
+async function skipRamTest(bm: ViceClient): Promise<"skipped" | "drive busy" | "kept"> {
   const { ram } = await viceBankIds(bm);
-  if (ram === 0) return;
-  const [code, page, seen, below, registers, drive] = await Promise.all([
+  if (ram === 0) return "kept";
+  const [code, page, seen, below, registers, drive, driveType] = await Promise.all([
     bm.memGet(RAM_TEST, RAM_TEST + RAM_TEST_CODE.length - 1), bm.memGet(RAM_TEST_PAGE, RAM_TEST_PAGE),
     bm.memGet(0x8000, 0x9fff), readViceBank(bm, "ram", 0x8000, 0x9fff),
-    bm.registersAvailable(1), bm.registersGet(1),
+    bm.registersAvailable(1), bm.registersGet(1), bm.resourceGet("Drive8Type").then(({ value }) => Number(value), () => undefined),
     bm.cpuHistoryGet(1), // without the clock, nobody could tell later that VICE does not type yet
   ]);
   const counter = registers.find(({ name }) => name === "PC")?.id;
   const at = drive.find(({ id }) => id === counter)?.value ?? 0;
-  if (code.equals(RAM_TEST_CODE) && page[0]! >= FIRST_PAGE && page[0]! < LAST_PAGE && seen.equals(below) && at >= DRIVE_IDLE.start && at <= DRIVE_IDLE.end) {
-    await bm.memSet(RAM_TEST_PAGE, Buffer.from([LAST_PAGE]));
+  if (!code.equals(RAM_TEST_CODE) || page[0]! < FIRST_PAGE || page[0]! >= LAST_PAGE || !seen.equals(below)) return "kept";
+  // The registers of a drive that is switched off keep the values of the moment in which that was done.
+  if (driveType !== 0 && (at < DRIVE_IDLE.start || at > DRIVE_IDLE.end)) return "drive busy";
+  await bm.memSet(RAM_TEST_PAGE, Buffer.from([LAST_PAGE]));
+  return "skipped";
+}
+
+/**
+ * So often a reset is repeated when the drive is at work: a long boot leaves the timers at another phase than a short one, and
+ * a program that reads them would then behave differently from run to run. An idle drive is in its timer interrupt for a part of the time.
+ * VICE lets the drive catch up only at the end of a frame, so the machine runs for DRIVE_GAP_MS before the next look.
+ */
+const DRIVE_LOOKS = 6;
+const DRIVE_GAP_MS = 15;
+
+/** $00 and $01 are the port of the CPU. */
+const FIRST_RAM = 2;
+/**
+ * The pattern of VICE for a C64: four bytes $00 and four bytes $FF, shifted by two and inverted every 16 KB. A power-on of
+ * VICE also flips a few random bits, so runs would differ, and it resets the drive, which takes longer than the boot.
+ */
+const POWER_ON_RAM = Buffer.from(Array.from({ length: 0x10000 - FIRST_RAM }, (_, index) => ((index + FIRST_RAM + 2) & 4 ? 0xff : 0) ^ ((index + FIRST_RAM) & 0x4000 ? 0xff : 0)));
+
+/** The CPU runs from here on. */
+async function markAndReset(bm: ViceClient, cleanMemory: boolean): Promise<void> {
+  if (cleanMemory) {
+    const { ram } = await viceBankIds(bm);
+    // Without the bank the bytes would go into the chips.
+    if (ram !== 0) await bm.memSet(FIRST_RAM, POWER_ON_RAM, ram);
   }
+  await bm.memSet(BOOT_MARKER_ADDRESS, Buffer.from([BOOT_MARKER_VALUE]));
+  await bm.reset();
 }
 
 /**
@@ -262,9 +293,11 @@ async function skipRamTest(bm: ViceClient): Promise<void> {
  * not show the prompt ends them, and the wait goes on by polling.
  */
 class BootStops {
-  private constructor(private readonly bm: ViceClient, private readonly ids: Set<number>, private readonly ramTest: number | undefined) {}
+  private repeats = 0;
 
-  static async set(bm: ViceClient, options: { shortBoot?: boolean; onCheckpoint?: (id: number) => void } = {}): Promise<BootStops> {
+  private constructor(private readonly bm: ViceClient, private readonly ids: Set<number>, private ramTest: number | undefined, private readonly stopAt: (start: number) => Promise<number>, private readonly cleanMemory: boolean) {}
+
+  static async set(bm: ViceClient, options: { shortBoot?: boolean; cleanMemory?: boolean; onCheckpoint?: (id: number) => void } = {}): Promise<BootStops> {
     const stopAt = async (start: number) => {
       const { id } = await bm.checkpointCreate({ start, stopOnHit: true, operations: { execute: true } });
       options.onCheckpoint?.(id);
@@ -272,7 +305,7 @@ class BootStops {
     };
     const prompt = await stopAt(KEY_WAIT);
     const ramTest = options.shortBoot ? await stopAt(RAM_TEST) : undefined;
-    return new BootStops(bm, new Set(ramTest === undefined ? [prompt] : [prompt, ramTest]), ramTest);
+    return new BootStops(bm, new Set(ramTest === undefined ? [prompt] : [prompt, ramTest]), ramTest, stopAt, options.cleanMemory === true);
   }
 
   /** Lets the time pass; "own" when only the checkpoint at the prompt has stopped the CPU, "other" for any other stop. */
@@ -284,7 +317,17 @@ class BootStops {
       const { ramTest } = this;
       if (ramTest === undefined || !hits.includes(ramTest)) return "own";
       await this.remove(ramTest);
-      await skipRamTest(this.bm).catch(() => undefined);
+      const driveBusy = await skipRamTest(this.bm).then((result) => result === "drive busy", () => false);
+      if (driveBusy && this.repeats < DRIVE_LOOKS) {
+        this.repeats += 1;
+        await exitMonitorIfNeeded(this.bm);
+        const other = await this.bm.stopWithin(DRIVE_GAP_MS);
+        if (other?.some((id) => !this.ids.has(id))) return "other";
+        this.ramTest = await this.stopAt(RAM_TEST);
+        this.ids.add(this.ramTest);
+        await markAndReset(this.bm, this.cleanMemory);
+        continue;
+      }
       await exitMonitorIfNeeded(this.bm);
     }
   }
@@ -309,11 +352,10 @@ export async function resetAndWaitForBasic(
 ): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
   const timeoutMs = Math.max(1, options.timeoutMs);
   const maxGapMs = Math.max(1, options.maxGapMs ?? 400);
-  await bm.memSet(BOOT_MARKER_ADDRESS, Buffer.from([BOOT_MARKER_VALUE]));
-  const stops = await BootStops.set(bm, { ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.onCheckpoint ? { onCheckpoint: options.onCheckpoint } : {}) });
+  const stops = await BootStops.set(bm, { ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.cleanMemory ? { cleanMemory: true } : {}), ...(options.onCheckpoint ? { onCheckpoint: options.onCheckpoint } : {}) });
   let last: { pointersOk: boolean; promptOk: boolean } = { pointersOk: false, promptOk: false };
   try {
-    await bm.reset(); // the CPU runs from here on
+    await markAndReset(bm, options.cleanMemory === true);
     const start = nowNs();
     let gap = Math.max(1, options.firstCheckMs);
     let nextGapMs = Math.max(1, options.initialGapMs ?? 120);

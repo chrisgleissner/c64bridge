@@ -53,6 +53,14 @@ function hzToNoteName(hz) {
 
 const SR = 44100;
 
+/** A minimal readable score that holds `notes`. */
+const referenceScore = (notes) => ({
+  sidsource: "1.7", title: "T", tempo: 100, mode: "PAL",
+  instruments: { i: { waveform: "pulse", adsr: [0, 0, 15, 0] } },
+  voices: [{ id: 1, instrument: "i", patterns: { a: { length: 4, groove: notes } } }],
+  timeline: [{ bars: 1, layers: { v1: "a" } }],
+});
+
 test("analyzes exact tone sequence C4->E4 with silence gap", async () => {
   const c4 = genSine(261.63, 0.5, SR);
   const silence = new Float32Array(Math.floor(0.2 * SR));
@@ -97,17 +105,7 @@ test("returns structure with global metrics and voices", async () => {
 
 test("handles expectedSidSource with patterns", async () => {
   const c4 = genSine(261.63, 0.5, SR);
-  const expectedSidSource = {
-    voices: [
-      {
-        patterns: {
-          intro: {
-            notes: ["C4", "D4", "E4"]
-          }
-        }
-      }
-    ]
-  };
+  const expectedSidSource = referenceScore("C4 D4 E4");
   const res = await analyzePcmForTest(c4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
   const notes = res.analysis.voices[0].detected_notes.filter((n) => n.note);
@@ -146,77 +144,22 @@ test("uses expectedSidSource parsed doc to compute deviations", async () => {
 
 test("handles expectedSidSource with groove instead of notes", async () => {
   const e4 = genSine(329.63, 0.5, SR);
-  const expectedSidSource = {
-    voices: [
-      {
-        patterns: {
-          main: {
-            groove: ["E4", "F4", "G4"]
-          }
-        }
-      }
-    ]
-  };
+  const expectedSidSource = referenceScore("E4 F4 G4");
   const res = await analyzePcmForTest(e4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 
-test("handles invalid expectedSidSource gracefully", async () => {
+test("an expectedSidSource that cannot be read is an error, not a comparison that is skipped", async () => {
   const a4 = genSine(440, 0.3, SR);
-  const invalidSidSource = "not a valid sidsource";
-  const res = await analyzePcmForTest(a4, SR, invalidSidSource);
-  assert.ok(res.analysis.voices.length > 0);
-  // Should still work without crashing
+  for (const unreadable of ["not a valid sidsource", "}{", "garbage: [", "scores/s.sidwave.yaml"]) {
+    await assert.rejects(analyzePcmForTest(a4, SR, unreadable), (error) => error.path === "$.expectedSidSource" && /cannot be read/.test(error.message), unreadable);
+  }
 });
 
 test("parses note names with sharps and flats", async () => {
   const fSharp4 = genSine(369.99, 0.3, SR);
-  const expectedSidSource = {
-    voices: [
-      {
-        patterns: {
-          test: {
-            notes: ["F#4", "Bb3", "C#5"]
-          }
-        }
-      }
-    ]
-  };
+  const expectedSidSource = referenceScore("F#4 Bb3 C#5");
   const res = await analyzePcmForTest(fSharp4, SR, expectedSidSource);
-  assert.ok(res.analysis.voices.length > 0);
-});
-
-test("handles patterns without notes or groove", async () => {
-  const a4 = genSine(440, 0.3, SR);
-  const expectedSidSource = {
-    voices: [
-      {
-        patterns: {
-          empty: {
-            // no notes or groove
-          }
-        }
-      }
-    ]
-  };
-  const res = await analyzePcmForTest(a4, SR, expectedSidSource);
-  assert.ok(res.analysis.voices.length > 0);
-});
-
-test("handles invalid note names in expected sidsource", async () => {
-  const a4 = genSine(440, 0.3, SR);
-  const expectedSidSource = {
-    voices: [
-      {
-        patterns: {
-          test: {
-            notes: ["INVALID", "Z99", ""]
-          }
-        }
-      }
-    ]
-  };
-  const res = await analyzePcmForTest(a4, SR, expectedSidSource);
   assert.ok(res.analysis.voices.length > 0);
 });
 

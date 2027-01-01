@@ -19,7 +19,7 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 import { screenText } from "../mcp/resultText.js";
-import { disassemble, formatDisassembly, opcodeMetadata } from "./translation/disassembler.js";
+import { compactDisassembly, disassemble, formatDisassembly, opcodeMetadata } from "./translation/disassembler.js";
 import { getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 import { stripHexByteSeparators } from "./hex.js";
@@ -694,15 +694,6 @@ const disassembleArgsSchema = objectSchema({
   required: ["address"],
   additionalProperties: false,
 });
-
-/** One line per instruction without padding, as the model gets it: `C000 A900 LDA #$00`. */
-function compactDisassembly(lines: ReturnType<typeof disassemble>): string {
-  const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, "0");
-  return lines.flatMap((line) => [
-    ...(line.label ? [`${line.label}:`] : []),
-    `${hex(line.address, 4)} ${line.bytes.map((byte) => hex(byte, 2)).join("")} ${line.mnemonic}${line.undocumented ? "*" : ""}${line.operand ? ` ${line.operand}` : ""}${line.operandLabel ? ` ;${line.operandLabel}` : ""}`,
-  ]).join("\n");
-}
 
 async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {

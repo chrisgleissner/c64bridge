@@ -1,0 +1,16 @@
+{
+ "wall": 2700,
+ "turns": 200,
+ "quality": {
+  "kind": "a useful application with files on disk",
+  "weights": {
+   "task": 30,
+   "faults": 30,
+   "picture": 10,
+   "sound": 5,
+   "controls": 15,
+   "source": 10
+  }
+ },
+ "usd": 4
+}

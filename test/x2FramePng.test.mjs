@@ -4,6 +4,8 @@ import { Jimp } from "jimp";
 import { encodeFrames, encodeIndexedPng } from "../src/assets/framePng.js";
 import { encodePng } from "../src/assets/output.js";
 import { indexedToRgba } from "../src/assets/sequence.js";
+import { image } from "../src/tools/programReview.js";
+import { frameToPngContent } from "../src/tools/registry/graphics.js";
 
 /** A picture with every colour, which does not repeat from line to line. */
 function busy(width, height, seed) {
@@ -40,4 +42,17 @@ test("the callback can end the encoding", async () => {
   let calls = 0;
   await assert.rejects(encodeFrames(pictures, () => { calls += 1; if (calls === 3) throw new Error("enough"); }), /enough/);
   assert.ok(calls < 12);
+});
+
+test("a picture in an answer has a palette and four bits per pixel, because a client may hand its base64 to the model as text", async () => {
+  // A plain text screen: rows of characters with gaps between them.
+  const { width, height } = { width: 384, height: 272 };
+  const pixels = Uint8Array.from({ length: width * height }, (_, index) => (index * 7919 >> 5) % 3 === 0 && (index / width >> 3) % 2 === 0 ? 14 : 6);
+  const wanted = indexedToRgba(pixels, width, height);
+  for (const content of [await image([{ width, height, pixels }]), await frameToPngContent({ width, height, bitsPerPixel: 4, pixels })]) {
+    const png = Buffer.from(content.data, "base64");
+    assert.deepEqual([png[24], png[25]], [4, 3], "bits per sample and type of colour");
+    assert.deepEqual((await decoded(png)).data, Buffer.from(wanted));
+    assert.ok(png.length * 3 < encodePng(width, height, wanted).length, `${png.length} bytes`);
+  }
 });

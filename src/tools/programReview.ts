@@ -12,8 +12,9 @@ import { codePlace } from "../debugger/flow.js";
 import type { ExclusiveMonitorTools } from "../device.js";
 import type { ViceClient } from "../vice/viceClient.js";
 import { lacksLine, loadsOver, noLineText, noStartText } from "../testing/review/start.js";
-import { addLines, reportRun, reportText, sameText, shorten, type RunReport } from "../testing/review/report.js";
+import { addLines, reportRun, reportText, sameText, screenLines, shorten, type RunReport } from "../testing/review/report.js";
 import { KEYS_AT_ONCE, MOST_SHOTS as MOST_SHOTS_OF_RUN, runForReview, type ReviewRun } from "../testing/review/runVice.js";
+import { fromLabelFile } from "../testing/review/labels.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
@@ -157,6 +158,7 @@ export async function buildForCheck(args: CheckArgs, signal?: AbortSignal): Prom
       if (prg.length < 3) throw new ToolValidationError(`${args.path} is shorter than 3 bytes.`, { path: "$.path" });
       const project = args.symbolsFile === undefined ? await projectOfPrg(file) : undefined;
       const symbols = args.symbolsFile === undefined ? project?.labels : parseSymbolFile((await readHostFile(resolveHostPath(args.symbolsFile, { purpose: "read" }), { maxBytes: MAX_FILE_BYTES })).toString("utf8"));
+      if (args.symbolsFile !== undefined) fromLabelFile.add(symbols!);
       return { prg, symbols: symbols ?? new Map(), segments: project?.segments ?? [], lines: new Map() };
     }
   }
@@ -179,6 +181,7 @@ export function otherStandard(first: RunReport, second: RunReport, name: string)
   return [
     second.summary, ...faults.slice(0, MOST_ONLY).map((text) => `Fault on ${name}: ${shorten(text, 240)}`), ...rates(first, second, name, other),
     ...seen.slice(0, MOST_ONLY).map((text) => `Only on ${name}, may be wanted: ${shorten(text, 240)}`), ...(more > 0 ? [`And ${more} more only on ${name}.`] : []),
+    ...(second.screen === first.screen ? [] : screenLines(second, ` on ${name}`)),
   ];
 }
 
@@ -241,16 +244,16 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const runs = args.bothStandards ? 2 : 1;
   // After a short boot VICE does not type yet, and the keys must fit into the buffer of the KERNAL.
   const shortBoot = [...args.script ?? [], ...args.pilot ?? []].every(({ key = "" }) => key.length <= KEYS_AT_ONCE);
-  const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0, reuse = true } = {}): Promise<Checked> => {
+  const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0 } = {}): Promise<Checked> => {
     if (withDisk) return await onDisk(client, tools, async (disk) => {
       await disk.start(drive.disk, drive.state);
-      // The drive is another one now.
-      return await play(client, tools, { index, reuse: false, changeDisk: (action) => disk.change(action) });
+      return await play(client, tools, { index, changeDisk: (action) => disk.change(action) });
     });
-    return await play(client, tools, { index, reuse });
+    return await play(client, tools, { index });
   };
-  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, reuse, changeDisk }: { readonly index: number; readonly reuse: boolean; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
-    const boot = () => tools.bootToBasic({ shortBoot, reuse });
+  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, changeDisk }: { readonly index: number; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
+    // What the program before has left in memory would hide that this one never sets it.
+    const boot = () => tools.bootToBasic({ shortBoot, cleanMemory: true });
     const bootToBasic = withDisk ? bootWithDisk(boot, client) : boot;
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
@@ -296,14 +299,14 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     let missing: string | undefined;
     try {
       await client.resourceSet(STANDARD, other);
-      second = await run(client, tools, { index: 1, reuse: false });
+      second = await run(client, tools, { index: 1 });
     } catch (error) {
       ctx.signal?.throwIfAborted();
       missing = `${name}: ${reason(error)}`;
     } finally {
       await client.resourceSet(STANDARD, standard);
     }
-    return { first: await run(client, tools, { reuse: false }), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
+    return { first: await run(client, tools), ...(second ? { second: { ...second, name } } : {}), ...(missing === undefined ? {} : { missing }) };
   });
   const { first } = both;
   let { second, missing } = both;
@@ -431,9 +434,6 @@ export function judge(run: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap
 }
 
 export async function image(pictures: ReadonlyArray<ReviewRun["pictures"][number]["picture"]>) {
-  const { width, height, data } = sheet(pictures);
-  const { Jimp } = await import("jimp");
-  const png = await new Jimp({ width, height, data: Buffer.from(data.buffer, data.byteOffset, data.length) }).getBuffer("image/png");
-  if (png.length === 0) throw new ToolExecutionError("The pictures could not be written as PNG.");
-  return { type: "image" as const, data: Buffer.from(png).toString("base64"), mimeType: "image/png" };
+  const { width, height, pixels } = sheet(pictures);
+  return { type: "image" as const, data: (await encodeIndexedPng(width, height, pixels, 9)).toString("base64"), mimeType: "image/png" };
 }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 56" width="440" height="56" role="img" aria-label="Tokens and time for a typical task, with and without C64 Bridge" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect x="2" y="0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="20" y="11" font-size="14" font-weight="400" fill="#1f2328">With C64 Bridge</text>
+<rect x="170" y="0" width="12" height="12" rx="3" fill="#8c959f"/>
+<text x="188" y="11" font-size="14" font-weight="400" fill="#1f2328">Without</text>
+<text x="2" y="50" font-size="14" font-weight="400" fill="#59636e">No comparison data yet.</text>
+</svg>

@@ -5,7 +5,7 @@ import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { compileSidSourceToPrg, compileSidSourceToSid, planSidSourceSidExport, type CompileResult } from "sidsource/compiler";
 import { midiToHz, noteNameToMidi, parseSidSource, type ParsedSidSource } from "sidsource/sidsource";
 import {
-  analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
+  analyzePcm, noAudioMeasurement, NOISE_GATE_RMS, readExpectedSidSource, recordAndAnalyzeAudio, type PitchFinding, type TempoFinding,
 } from "../audio/record_and_analyze_audio.js";
 import { cancelledResult, defineToolModule, type JsonSchema, type ToolExecutionContext } from "./types.js";
 import {
@@ -31,7 +31,7 @@ import { getPlatformStatus } from "../platform.js";
 import { readPcmFile } from "sidsource/pcm";
 import { hostSidSourceFileReader, hostSidSourceReadOptions, hostSidSourceReadOptionsFor } from "../sidsourceHost.js";
 import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
-import { storeArtifact } from "./hostOutput.js";
+import { refuseExistingFiles, storeArtifact } from "./hostOutput.js";
 import type { StreamOptions } from "../streamLink.js";
 import { soundStreamProperties, streamArgument } from "./streamArgs.js";
 
@@ -322,14 +322,27 @@ const musicCompileArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+/** Seconds that the Ultimate stream and the host microphone record at most; VICE takes MAX_VICE_SECONDS. */
+const MAX_LIVE_SECONDS = 30;
+const MAX_VICE_SECONDS = 120;
+
+/** A long recording needs the backend that can make it; the other ones would be minutes of silence or lost packets. */
+function assertRecordableDuration(seconds: number | undefined, ctx: ToolExecutionContext): void {
+  if (seconds !== undefined && seconds > MAX_LIVE_SECONDS && (ctx.platform?.id ?? getPlatformStatus().id) !== "vice") {
+    throw new ToolValidationError(`durationSeconds above ${MAX_LIVE_SECONDS} needs the vice backend.`, { path: "$.durationSeconds" });
+  }
+}
+
 const recordAndAnalyzeArgsSchema = objectSchema({
-  description: "Record audio and analyze SID playback characteristics. On the c64u backend the audio comes from the Ultimate audio stream; on other backends it is recorded from the host default input device (microphone).",
+  description: "Record audio and analyze SID playback. c64u: the Ultimate audio stream; vice: the sound VICE computes; u2: the host microphone.",
   properties: {
     durationSeconds: numberSchema({
-      description: "Capture duration in seconds (0.5 - 30).",
+      description: "Capture duration in seconds of the C64 (0.5 - 30; on vice up to 120).",
       minimum: 0.5,
-      maximum: 30,
+      maximum: MAX_VICE_SECONDS,
     }),
+    outputPath: optionalSchema(stringSchema({ description: "vice: keep the recording as this WAV file.", minLength: 1 })),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file.", default: false }), false),
     expectedSidSource: optionalSchema(sidsourceSourceSchema),
     ...soundStreamProperties,
   },
@@ -346,9 +359,9 @@ const analyzeAudioArgsSchema = objectSchema({
       minLength: 1,
     }), "analyze the SID output"),
     durationSeconds: optionalSchema(numberSchema({
-      description: "Override capture duration in seconds (0.5 - 30).",
+      description: "Override capture duration in seconds (0.5 - 30; on vice up to 120).",
       minimum: 0.5,
-      maximum: 30,
+      maximum: MAX_VICE_SECONDS,
     })),
     expectedSidSource: optionalSchema(sidsourceSourceSchema),
     ...soundStreamProperties,
@@ -418,6 +431,7 @@ type AudioAnalyzer = (options: {
   expectedSidSource?: string | Record<string, unknown>;
   signal?: AbortSignal;
   stream?: StreamOptions;
+  saveWav?: (wav: Buffer) => Promise<string>;
 }) => Promise<Awaited<ReturnType<typeof recordAndAnalyzeAudio>>>;
 
 function resolveAnalyzer(ctx: ToolExecutionContext): AudioAnalyzer {
@@ -441,7 +455,7 @@ function audioMeasurementError(ctx: ToolExecutionContext, error: unknown) {
 
 /**
  * Measure whether the SID is silent by capturing audio (the Ultimate audio
- * stream on C64U, otherwise the host microphone). The SID's control registers
+ * stream on C64U, VICE's own output, otherwise the host microphone). The SID's control registers
  * are write-only, so reading them back cannot show whether a voice sounds.
  */
 export async function measureSidSilence(ctx: ToolExecutionContext): Promise<{ silent: boolean; averageRms: number; maxRms: number; threshold: number }> {
@@ -542,7 +556,7 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
 
     voices.forEach((voice: any, index: number) => {
       const notes = Array.isArray(voice?.detected_notes) ? voice.detected_notes : [];
-      const validNotes = notes.filter((n: any) => n?.note && n?.frequency);
+      const validNotes = analysis.pitch?.verdict === "undecided" ? [] : notes.filter((n: any) => n?.note && n?.frequency);
       const voiceId = voice?.id ?? index + 1;
       const label = voiceId === 0 ? "Mix" : `Voice ${voiceId}`;
 
@@ -555,7 +569,8 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
         }
         feedback += "\n";
       } else {
-        feedback += `${label}: No clear notes detected\n`;
+        const total = voice?.notes_total;
+        feedback += `${label}: No clear notes detected${typeof total === "number" ? ` (${notes.length} of ${total} uncertain notes listed)` : ""}\n`;
       }
     });
 
@@ -1190,7 +1205,7 @@ export const audioModule = defineToolModule({
     },
     {
       name: "record_and_analyze_audio",
-      description: "Record audio and analyze SID playback characteristics. On the c64u backend the audio comes from the Ultimate audio stream; on other backends it is recorded from the host default input device (microphone).",
+      description: "Record audio and analyze SID playback. c64u: the Ultimate audio stream; vice: the sound VICE computes; u2: the host microphone.",
       summary: "Captures PCM data, extracts notes, tempo, and deviation metrics for SID verification workflows.",
       inputSchema: recordAndAnalyzeArgsSchema.jsonSchema,
       relatedResources: ["c64://sound/sid/spec", "c64://sound/sid/file-format"],
@@ -1210,11 +1225,21 @@ export const audioModule = defineToolModule({
           if (ctx.signal?.aborted) return cancelledResult();
           ctx.logger.info("Recording audio for analysis", { durationSeconds: parsed.durationSeconds });
 
+          const expectedSidSource = normaliseSidSourceInput(parsed.expectedSidSource);
+          readExpectedSidSource(expectedSidSource); // before anything is recorded
+          assertRecordableDuration(parsed.durationSeconds, ctx);
+          let saveWav: ((wav: Buffer) => Promise<string>) | undefined;
+          if (parsed.outputPath !== undefined) {
+            const target = resolveHostPath(parsed.outputPath, { purpose: "write" });
+            refuseExistingFiles([target], parsed.overwrite === true, "$.overwrite");
+            saveWav = async (wav) => (await storeArtifact(target, wav, parsed.overwrite === true)).outputPath;
+          }
           const analyzer = resolveAnalyzer(ctx);
           const result = await analyzer({
             durationSeconds: parsed.durationSeconds,
-            expectedSidSource: normaliseSidSourceInput(parsed.expectedSidSource),
+            expectedSidSource,
             ...streamArgument(parsed),
+            ...(saveWav ? { saveWav } : {}),
           });
 
           return jsonResult(result, {
@@ -1262,7 +1287,9 @@ export const audioModule = defineToolModule({
 
           let analysis: Awaited<ReturnType<AudioAnalyzer>>;
           const expected = normaliseSidSourceInput(parsed.expectedSidSource);
+          readExpectedSidSource(expected);
           const stream = streamArgument(parsed);
+          if (!parsed.wavPath) assertRecordableDuration(parsed.durationSeconds, ctx);
           if (parsed.wavPath) {
             const { data, rate } = readPcmFile(parsed.wavPath, undefined, hostSidSourceFileReader);
             if (!data.length) throw new ToolValidationError("WAV contains no audio frames");

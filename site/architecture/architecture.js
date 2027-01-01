@@ -26,7 +26,7 @@
   var NODES = {
     you: [["You"], ["plain words"]],
     agent: [["AI agent"], ["LLM + MCP client", "Claude Code, Codex,", "Copilot, Cursor …"]],
-    bridge: [["C64 Bridge"], ["MCP server on", "your computer", "17 tools", "manuals and skills"]],
+    bridge: [["C64 Bridge"], ["MCP server on", "your computer", "20 tools", "manuals and skills"]],
     tv: [["Binary", "Monitor"], ["VICE, TCP"]],
     tr: [["Ultimate", "REST API"], ["HTTP"]],
     vice: [["VICE"], ["C64 emulator"]],
@@ -182,7 +182,7 @@
       var heads = content[0], lines = content[1];
       /* In the tall layout the wide boxes join their detail lines. */
       if (name === "tall" && (id === "agent")) { lines = ["LLM + MCP client", "Claude Code, Codex, Copilot, Cursor …"]; }
-      if (name === "tall" && id === "bridge") { lines = ["MCP server on your computer", "17 tools, manuals and skills"]; }
+      if (name === "tall" && id === "bridge") { lines = ["MCP server on your computer", "20 tools, manuals and skills"]; }
       var big = id === "bridge";
       var hh = big ? 34 : (b[3] < 80 ? 20 : 23), lh = b[3] < 80 ? 17 : 20;
       var y = b[1] + (b[3] - heads.length * hh - lines.length * lh - 4) / 2;

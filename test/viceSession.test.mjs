@@ -492,7 +492,9 @@ test("run_prg that meets a checkpoint during the reset leaves the CPU stopped an
     await waitUntil(() => server.commands.some(([cmd]) => cmd === 0xcc), "the reset was sent");
     await hitWhenRunning(server, id);
     const error = await settled;
-    assert.match(String(error?.message), /checkpoint stopped the CPU at \$[0-9A-F]{4}/);
+    assert.match(String(error?.message), /^Checkpoint \d+ \(exec \$E000\) stopped the CPU during the reset/);
+    assert.match(error.message, new RegExp(`delete_checkpoint or toggle_checkpoint, id ${id}\\)`));
+    assert.doesNotMatch(error.message, /Resume/);
     assert.equal(server.running, false, "the CPU was not resumed past the checkpoint");
     assert.equal(server.keyboardFeeds.length, 0, "RUN was not typed");
     assert.equal(backend.sessionInfo().debugStop, true);
@@ -880,5 +882,25 @@ test("I9 cancelling a VICE stop wait removes its underlying waiter immediately",
     assert.equal(result, "AbortError");
     assert.equal(session.waiters.size, 0);
     assert.equal(server.running, true, "cancellation must not stop the CPU");
+  });
+});
+
+test("a cancelled create_checkpoint with waitMs removes the checkpoint the caller has no id of", async () => {
+  await withClient(async (client, server) => {
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const previous = getPlatformStatus().id;
+    setPlatform("vice");
+    try {
+      const abort = new AbortController();
+      const running = toolRegistry.invoke("c64_debug", { op: "create_checkpoint", address: "$C000", waitMs: 30_000 },
+        { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform, signal: abort.signal });
+      await waitUntil(() => server.checkpoints.size === 1, "the checkpoint is set");
+      await delay(50);
+      abort.abort();
+      assert.equal((await running).isError, true);
+      assert.equal(server.checkpoints.size, 0);
+    } finally {
+      setPlatform(previous);
+    }
   });
 });

@@ -66,42 +66,49 @@ if (import.meta.main) {
   await main();
 }
 
-export async function main() {
-  await fs.mkdir(coverageDir, { recursive: true });
-  await fs.rm(path.join(coverageDir, "matrix"), { recursive: true, force: true });
-  await fs.mkdir(path.join(coverageDir, "matrix"), { recursive: true });
+/**
+ * Without arguments: all batches one after another, then the merged report and the threshold.
+ * `--part 2/4`: every fourth batch from the second on, reports only, for a job of its own in CI.
+ * `--merge`: the report and the threshold from the batches that the parts left in coverage/matrix.
+ */
+export async function main(argv = process.argv.slice(2)) {
+  const merge = argv.includes("--merge");
+  const part = argv.includes("--part") ? parsePart(argv[argv.indexOf("--part") + 1]) : { index: 1, of: 1 };
+  const matrixDir = path.join(coverageDir, "matrix");
+  if (!merge) await fs.rm(matrixDir, { recursive: true, force: true });
+  await fs.mkdir(matrixDir, { recursive: true });
 
-  const legOutputs = [];
-  const allTestFiles = await listRepoTestFiles(testRoot);
-  const isolatedTestSet = new Set(isolatedTests);
-  const defaultTestFiles = allTestFiles.filter((f) => !isolatedTestSet.has(f));
-  for (const leg of legs) {
-    const legDir = path.join(coverageDir, "matrix", leg.name);
-    await fs.mkdir(legDir, { recursive: true });
-
-    const legDefaultFiles = leg.name === "vice-mock"
-      ? DEFAULT_VICE_MOCK_TEST_FILES
-      : leg.name === "vice-device"
-        ? DEFAULT_VICE_DEVICE_TEST_FILES
-        : defaultTestFiles;
-    const legSupplementalTests = leg.name.startsWith("vice")
-      ? []
-      : [...supplementalTests, ...isolatedTests];
-    const coverageBatches = buildCoverageBatches(legDefaultFiles, legSupplementalTests, process.env);
-
-    const reports = [];
-    for (const batch of coverageBatches) {
-      reports.push(await runCoverageLeg(leg, legDir, batch.label, batch.files));
+  const plan = planBatches(await listRepoTestFiles(testRoot), process.env);
+  const failures = [];
+  if (!merge) {
+    for (const { leg, label, files } of batchesOfPart(plan, part)) {
+      const legDir = path.join(matrixDir, leg.name);
+      await fs.mkdir(legDir, { recursive: true });
+      // The other batches still run, so that one run names every failing test.
+      try {
+        await runCoverageLeg(leg, legDir, label, files);
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : String(error));
+      }
     }
+  }
+  if (failures.length > 0) {
+    for (const failure of failures) console.error(failure);
+    process.exitCode = 1;
+    return;
+  }
+  if (part.of > 1) return;
 
-    const mergedLeg = mergeReports(await Promise.all(reports.map(readReport)));
-    const legPath = path.join(coverageDir, `${leg.name}.lcov.info`);
-    await fs.writeFile(legPath, serializeReport(mergedLeg), "utf8");
-    legOutputs.push(legPath);
+  const reportPaths = plan.map(({ leg, label }) => path.join(matrixDir, leg.name, `${label}.lcov.info`));
+  const missing = await missingFiles(reportPaths);
+  if (missing.length > 0) {
+    console.error(`No coverage report of ${missing.map((file) => path.relative(matrixDir, file)).join(", ")}: every batch has to run before the merge.`);
+    process.exitCode = 1;
+    return;
   }
 
   const finalReport = await dropNonCodeLines(
-    mergeReports(await Promise.all(legOutputs.map(readReport))),
+    mergeReports(await Promise.all(reportPaths.map(readReport))),
     (relativePath) => fs.readFile(path.join(repoRoot, relativePath), "utf8"),
   );
   const finalPath = path.join(coverageDir, "lcov.info");
@@ -135,6 +142,35 @@ export function enforceLineThreshold(summary, minimum) {
   if (!(pct >= minimum)) {
     throw new Error(`Line coverage ${summary.pct}% is below the required ${minimum}%`);
   }
+}
+
+/** Every batch of every leg, in a fixed order that all parts of a run share. */
+export function planBatches(allTestFiles, env = process.env) {
+  const isolated = new Set(isolatedTests);
+  const defaultTestFiles = allTestFiles.filter((file) => !isolated.has(file));
+  return legs.flatMap((leg) => {
+    const files = leg.name === "vice-mock" ? DEFAULT_VICE_MOCK_TEST_FILES
+      : leg.name === "vice-device" ? DEFAULT_VICE_DEVICE_TEST_FILES
+      : defaultTestFiles;
+    const supplemental = leg.name.startsWith("vice") ? [] : [...supplementalTests, ...isolatedTests];
+    return buildCoverageBatches(files, supplemental, env).map((batch) => ({ leg, ...batch }));
+  });
+}
+
+export function parsePart(raw) {
+  const [, index, of] = /^(\d+)\/(\d+)$/.exec(raw ?? "") ?? [];
+  if (!(Number(index) >= 1 && Number(index) <= Number(of))) throw new Error(`--part takes a number of a count, such as 2/4, not "${raw}".`);
+  return { index: Number(index), of: Number(of) };
+}
+
+/** Neighbouring batches go to different parts, because slow test files have similar names. */
+export function batchesOfPart(plan, { index, of }) {
+  return plan.filter((_, i) => i % of === index - 1);
+}
+
+async function missingFiles(files) {
+  const found = await Promise.all(files.map((file) => fs.access(file).then(() => true, () => false)));
+  return files.filter((_, i) => !found[i]);
 }
 
 export function buildCoverageBatches(testFiles, extraTests, env = process.env) {

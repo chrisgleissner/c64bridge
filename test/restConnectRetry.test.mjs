@@ -24,7 +24,7 @@ async function startServer({ stall = false } = {}) {
     req.on("end", () => {
       requests.push({ method: req.method, url: req.url, body });
       if (stall) held.push(res);
-      else res.end(JSON.stringify({ ok: true }));
+      else res.end(JSON.stringify({ ok: true, errors: [] }));
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -69,7 +69,7 @@ test("a connect that never completes is abandoned after the connect limit and re
   assert.ok(elapsed >= 290 && elapsed < 2_000, `gave up after the three connect limits, not the request timeout: ${elapsed} ms`);
   assert.match(error.message, /^PUT \/v1\/machine:reset: /);
   assert.match(error.message, /did not complete/);
-  assert.match(error.message, /after \d+ ms$/);
+  assert.match(error.message, /after \d+ ms\./);
   assert.ok(isTransportFailure(error), "counts as a transport failure, so the device is marked down");
   assert.equal(server.requests.length, 0, "no request reached the server");
 });
@@ -85,7 +85,7 @@ test("a first connect that stalls and a second that succeeds returns the respons
   const response = await client.instance.request({ method: "POST", url: "/v1/runners:run_prg", data: "payload", headers: { "Content-Type": "application/octet-stream" } });
 
   assert.equal(response.status, 200);
-  assert.deepEqual(response.data, { ok: true });
+  assert.deepEqual(response.data, { ok: true, errors: [] });
   assert.equal(calls.length, 2, "one abandoned attempt, one successful attempt");
   assert.ok(Number.isInteger(calls[1].localPort), "the retry binds another local port");
   assert.deepEqual(server.requests, [{ method: "POST", url: "/v1/runners:run_prg", body: "payload" }]);

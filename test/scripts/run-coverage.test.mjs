@@ -4,11 +4,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  batchesOfPart,
   buildCoverageBatches,
   chunkFiles,
   copyCoverageOutput,
   dropNonCodeLines,
   enforceLineThreshold,
+  parsePart,
+  planBatches,
   resolveLineThreshold,
   summariseReport,
   resolveCoverageShardSize,
@@ -127,4 +130,24 @@ test("run-coverage reads the line threshold from .c8rc.json and allows an enviro
   assert.equal(resolveLineThreshold({ lines: 90 }, { C64BRIDGE_COVERAGE_MIN_LINES: "85" }), 85);
   assert.equal(resolveLineThreshold({ lines: 90 }, { C64BRIDGE_COVERAGE_MIN_LINES: "abc" }), 90);
   assert.equal(resolveLineThreshold({}, {}), 0);
+});
+
+test("the parts of a coverage run have every batch exactly once, and all test files of the suite", () => {
+  const files = Array.from({ length: 100 }, (_, i) => `test/t${String(i).padStart(3, "0")}.test.mjs`);
+  const plan = planBatches([...files, "test/ragRefresh.test.mjs"], {});
+  const names = (batches) => batches.map(({ leg, label }) => `${leg.name}/${label}`);
+  for (const of of [1, 3, 4]) {
+    const parts = Array.from({ length: of }, (_, i) => names(batchesOfPart(plan, { index: i + 1, of })));
+    assert.deepEqual(parts.flat().sort(), names(plan).sort());
+  }
+  assert.equal(new Set(names(plan)).size, plan.length);
+  const suite = plan.filter(({ leg }) => leg.name === "c64u-mock").flatMap((batch) => batch.files);
+  for (const file of [...files, "test/ragRefresh.test.mjs"]) assert.ok(suite.includes(file), file);
+  // A test that needs a module cache of its own is alone in its batch.
+  assert.ok(plan.some((batch) => batch.files.length === 1 && batch.files[0] === "test/ragRefresh.test.mjs"));
+});
+
+test("a part is a number of a count", () => {
+  assert.deepEqual(parsePart("2/4"), { index: 2, of: 4 });
+  for (const wrong of ["0/4", "5/4", "2", "", undefined]) assert.throws(() => parsePart(wrong), /--part takes/);
 });

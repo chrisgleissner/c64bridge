@@ -106,11 +106,16 @@ export const DEVICE_DOWN_BACKOFF_MS = 3_000;
 export class DeviceUnreachableError extends Error {
   readonly retryInMs: number;
   constructor(baseUrl: string | undefined, retryInMs: number) {
-    super(`Device unreachable${baseUrl ? ` at ${baseUrl}` : ""}: the previous request got no response; not sending more requests for ${Math.max(1, Math.ceil(retryInMs / 1000))} s`);
+    super(`Device unreachable${baseUrl ? ` at ${baseUrl}` : ""}: the previous request got no response; not sending more requests for ${Math.max(1, Math.ceil(retryInMs / 1000))} s. ${NO_DEVICE_HINT}`);
     this.name = "DeviceUnreachableError";
     this.retryInMs = retryInMs;
   }
 }
+
+/** The one next step for each cause of a failed request. */
+const NO_PASSWORD_HINT = "Set C64U_PASSWORD (U2_PASSWORD) to the device's network password.";
+const NO_DEVICE_HINT = "Check that the device is on and C64U_HOST is right, or use c64_select_backend vice.";
+const CUT_ANSWER_HINT = "The connection was cut before the whole answer arrived, so the call may or may not have taken effect: check the machine, then repeat.";
 
 const TRANSPORT_FAILURE_CODES = new Set([
   "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH",
@@ -386,6 +391,12 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
     (response) => {
       (response.config as TimedRequestConfig).__c64Timers?.idle?.stop();
       handleResponse(response, logger);
+      const refusal = refusedAnswer(response);
+      if (refusal) {
+        appendFirmwareErrors(refusal);
+        handleError(refusal, logger);
+        return Promise.reject(scrubRequestError(refusal));
+      }
       return response;
     },
     (error: AxiosError) => {
@@ -402,6 +413,7 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
       }
       nameFailedConnect(error);
       appendFirmwareErrors(error);
+      appendNextStep(error);
       handleError(error, logger);
       return Promise.reject(scrubRequestError(error));
     },
@@ -424,6 +436,49 @@ function nameFailedConnect(error: AxiosError): void {
   error.message = `${method} ${path}: ${error.message}; nothing was sent${elapsed}`;
 }
 
+/** Routes whose answer is not JSON: binary attachments, and the fixed HTML page of /v1/help. */
+const NOT_JSON_ROUTES = /\/v1\/(help|machine:(readmem|menu_screen|screenshot|measure))\b/;
+
+/**
+ * The `errors` array of a firmware answer, or undefined when the body is none. Every JSON answer of the firmware has
+ * one (ResponseWrapper::json_response, software/api/routes.h). Firmware before 1541ultimate e7871e636 does not escape
+ * strings, so a quote in a value gives invalid JSON; it still is a whole object that ends in its `errors` list.
+ */
+function firmwareErrorList(body: unknown): unknown[] | undefined {
+  if (typeof body === "string") {
+    const list = /^\s*\{[\s\S]*"errors"\s*:\s*\[([\s\S]*)\]\s*\}\s*$/.exec(body)?.[1]?.trim();
+    return list === undefined ? undefined : list ? [list] : [];
+  }
+  const errors = (body as { errors?: unknown } | null | undefined)?.errors;
+  return Array.isArray(errors) ? errors : undefined;
+}
+
+/**
+ * The failure that a 2xx answer stands for: it is not from an Ultimate (a router page, a cut-off body), or it lists
+ * errors. The other PUT and POST routes hand their errors to the caller (C64uBackend.actionResult), which reports them.
+ */
+function refusedAnswer(response: AxiosResponse): AxiosError | undefined {
+  const path = resolvePath(response.config);
+  // A binary route that answers with JSON instead is judged by its reader, which checks the length.
+  if (!path.includes("/v1/") || NOT_JSON_ROUTES.test(path)) return undefined;
+  const method = (response.config.method ?? "get").toUpperCase();
+  const body: unknown = response.data;
+  const errors = firmwareErrorList(body);
+  const judgedByCaller = method !== "GET" && typeof body !== "string" && !/machine:(writemem|debugreg|input)\b/.test(path);
+  if (errors && (errors.length === 0 || judgedByCaller)) return undefined;
+  const route = `${method} ${redactConfigPath(method, path)}`;
+  return new axios.AxiosError(
+    errors
+      ? `The device refused ${route}`
+      : `The server at ${response.config.baseURL ?? ""} does not answer as an Ultimate (${route}); check C64U_HOST (U2_HOST for an Ultimate II)`,
+    "ERR_BAD_RESPONSE",
+    response.config,
+    response.request,
+    // A foreign body is not repeated to the caller.
+    { ...response, data: errors ? (typeof body === "string" ? { errors } : body) : undefined },
+  );
+}
+
 /** Longest firmware error text appended to an error message. */
 const FIRMWARE_ERROR_TEXT_MAX = 500;
 
@@ -440,10 +495,12 @@ function appendFirmwareErrors(error: AxiosError): void {
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
     const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     const text = new TextDecoder().decode(bytes.subarray(0, 64 * 1024)).trim();
-    if (!text.startsWith("{")) return;
-    try { data = JSON.parse(text); } catch { return; }
+    // Another server's error page is shown as text: the bytes would print as one number each.
+    try { data = text.startsWith("{") ? JSON.parse(text) : text; } catch { data = text; }
     response.data = data;
   }
+  // The result repeats the body, so the start of a page is enough.
+  if (typeof data === "string" && data.length > 200) response.data = `${data.slice(0, 200)}...`;
   if (!data || typeof data !== "object" || !Array.isArray((data as { errors?: unknown }).errors)) return;
   const errors = (data as { errors: unknown[] }).errors
     .filter((entry) => entry !== undefined && entry !== null && String(entry).trim() !== "")
@@ -452,6 +509,15 @@ function appendFirmwareErrors(error: AxiosError): void {
   let text = redactText(errors.join("; "));
   if (text.length > FIRMWARE_ERROR_TEXT_MAX) text = `${text.slice(0, FIRMWARE_ERROR_TEXT_MAX)}...`;
   error.message = `${error.message}: ${text}`;
+}
+
+function appendNextStep(error: AxiosError): void {
+  const status = error.response?.status;
+  const cut = error.response
+    ? status! < 300 && /aborted/i.test(error.message)
+    : error.code === "ECONNRESET" || error.code === "EPIPE";
+  const hint = status === 403 ? NO_PASSWORD_HINT : cut ? CUT_ANSWER_HINT : isUnsentRequest(error) ? NO_DEVICE_HINT : undefined;
+  if (hint) error.message = `${error.message.replace(/\.$/, "")}. ${hint}`;
 }
 
 function readPasswordHeader(headers: unknown): string | undefined {

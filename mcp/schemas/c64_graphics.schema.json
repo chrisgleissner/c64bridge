@@ -8,8 +8,11 @@
       "type": "string",
       "enum": [
         "png",
+        "auto",
         "hires",
-        "multicolor"
+        "multicolor",
+        "fli",
+        "afli"
       ]
     }
   },

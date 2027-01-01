@@ -188,3 +188,12 @@ test("RAGGOLD-003 questions about files, packaging, text input and other program
   assert.ok(QUESTIONS.length >= 40);
   assert.deepEqual(missed, KNOWN_MISSES);
 });
+
+test("RAGGOLD-006 the top hit for setting the border or background colour gives the POKE addresses", async () => {
+  for (const [scope, query] of [["docs", "how do I change the border color"], ["basic", "set background color"], ["docs", "change border colour"], ["docs", "set the background colour"]]) {
+    const [top] = await retriever.retrieve(query, 3, scope === "docs" ? undefined : scope);
+    const text = serializeReference(top, snippetBudget(3), query).snippet;
+    assert.match(text, /53281/, `[${scope}] ${query}: ${top.uri}`);
+    assert.match(text, /14 light blue/, `[${scope}] ${query}: ${top.uri}`);
+  }
+});

@@ -17,6 +17,8 @@ import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
 import { SKILL_URI_PREFIX, listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
+import { refuseCursor } from "./mcp/listCursor.js";
+import { RunningCalls } from "./mcp/runningCalls.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
 import { attachHttpSession, runHttpExchange, trackHttpCall } from "./mcp/httpCancellation.js";
 import { SKILLS_EXTENSION_ID, isSkillExtensionUri, readSkillExtensionResource, registerSkillsHandlers } from "./mcp/skillsAdapter.js";
@@ -26,6 +28,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
+import { answerPerClient } from "./clientInstructions.js";
 import { HELP_URI_PREFIX, operationsOf, toolHelp } from "./tools/toolHelp.js";
 import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, SKILL_INDEX_URI, SKILL_TEXT, listedResource } from "./rag/resourceListing.js";
@@ -112,6 +115,8 @@ export function checkHttpRequestAccess(
   return null;
 }
 
+const runningCalls = new RunningCalls();
+
 const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
 /** Longest wait for the end of captures on a device: a stop, the stream list and the start of the stream that a capture replaced. */
 const SHUTDOWN_CAPTURES_MS = 3_500;
@@ -137,19 +142,19 @@ const FIRST_CALLS = [
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),
   "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
+  "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
+  "- A picture: c64_graphics render_bitmap converts any image in seconds, up to hires FLI, to a .prg; try it before writing one.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
-  "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}. Put independent calls in one request.",
-  "\"...\" in an operation: more arguments, all in c64://help/<tool>#<op>.",
-  "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "For a fact that you lack: c64_rag {op:\"docs\", q} finds one passage; c64://...#name reads one section.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, ...).",
-  "Addresses: $HHHH, decimal, or a label from upload_run_asm or a symbolsFile until the next start; bare hex such as 0400 is rejected.",
-  "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
-  "Ultimate hardware reads paths of run_prg/load_prg from its own storage; location: \"host\" uploads a file of this machine.",
-  "In the background: c64_system start_task. Wait for a condition: c64_memory wait_until.",
+  "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
+  "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>. Switch, also in read-only mode: c64_select_backend {op:\"select\", backend}.",
+  "A fact that you lack: c64_rag {op:\"docs\", q}; one section: c64://...#name.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, sid-music, ...).",
+  "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start. Wait: c64_memory wait_until; background: c64_system start_task.",
+  "Host files: only the working directory, ~/.c64bridge or the temp directory (or C64BRIDGE_ALLOWED_DIRS).",
+  "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads one from here.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
@@ -165,7 +170,7 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
   return [
     ...FIRST_CALLS,
     `Active backend: ${active}; configured: ${client.getAvailableBackends().join(", ")}`
-      + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge, vice: emulator)."
+      + " (c64u: C64 Ultimate or Ultimate 64, u2: Ultimate II cartridge)."
       + ` Access mode: ${access} (${ACCESS_MODE_EFFECT[access]}).`
       + " Operations with a [backend] mark run only there.",
     SERVER_INSTRUCTIONS,
@@ -173,8 +178,8 @@ export function serverInstructions(client: Pick<C64Client, "getAvailableBackends
 }
 
 /**
- * Installs the single shutdown path. The first trigger stops background
- * tasks, ends captures with their streams and stops managed VICE processes, then
+ * Installs the single shutdown path. The first trigger cancels the running calls and
+ * background tasks, ends captures with their streams and stops managed VICE processes, then
  * exits. Later triggers return the same promise. Stdin end/close is a
  * trigger only in stdio mode (the client went away).
  */
@@ -191,8 +196,8 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_CAPTURES_MS).unref()),
       ]);
       try {
-        // Tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
-        const cleanup = Promise.allSettled([stopAllBackgroundTasks()]).then(() =>
+        // Calls and tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
+        const cleanup = Promise.allSettled([runningCalls.end(), stopAllBackgroundTasks()]).then(() =>
           Promise.allSettled([
             endViceSessions(SHUTDOWN_VICE_ANSWER_MS), // deletes stopping checkpoints and exits the monitor before the sockets close
           ]));
@@ -315,6 +320,7 @@ async function main() {
   // creation and handler registration live in this factory. The handler bodies
   // below are unchanged and intentionally not re-indented.
   const createMcpServer = (factoryContext?: { era: "legacy" | "modern" }): Server => {
+  const fullInstructions = serverInstructions(client);
   const server = new Server(
     implementationInfo,
     {
@@ -327,15 +333,17 @@ async function main() {
           extensions: { [SKILLS_EXTENSION_ID]: {}, [TASKS_EXTENSION_ID]: {} },
         }),
       },
-      instructions: serverInstructions(client),
+      instructions: fullInstructions,
     }
   );
+  answerPerClient(server, fullInstructions, getPlatformStatus().id);
   if (factoryContext?.era === "legacy") attachHttpSession(server);
   registerSkillsHandlers(server);
   registerTaskHandlers(server, factoryContext?.era);
 
   // RESOURCES: Expose C64 knowledge base
-  server.setRequestHandler("resources/list", async () => {
+  server.setRequestHandler("resources/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_resources_start");
     try {
@@ -371,7 +379,10 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("resources/templates/list", async () => ({ resourceTemplates: [...RESOURCE_TEMPLATES] }));
+  server.setRequestHandler("resources/templates/list", async (request) => {
+    refuseCursor(request.params);
+    return { resourceTemplates: [...RESOURCE_TEMPLATES] };
+  });
 
   server.setRequestHandler("resources/read", async (request, ctx) => {
     // A #fragment names a section, as in the links of c64_rag.
@@ -447,7 +458,8 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("tools/list", async () => {
+  server.setRequestHandler("tools/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_tools_start");
     try {
@@ -488,7 +500,8 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("prompts/list", async () => {
+  server.setRequestHandler("prompts/list", async (request) => {
+    refuseCursor(request.params);
     const startedAt = Date.now();
     writeDiagnosticEvent("mcp_list_prompts_start");
     try {
@@ -545,7 +558,7 @@ async function main() {
     }
   });
 
-  server.setRequestHandler("tools/call", async (request, ctx) => {
+  server.setRequestHandler("tools/call", (request, ctx) => runningCalls.run(async () => {
     const { name } = request.params;
     const args = request.params.arguments ?? {};
     const callName = [name, args.op].filter((part) => typeof part === "string").join(".").slice(0, 80);
@@ -575,7 +588,7 @@ async function main() {
         logger: toolLogger,
         platform: getPlatformStatus(),
         setPlatform,
-        signal: combineSignals(ctx?.mcpReq?.signal, ...httpCall.signals),
+        signal: combineSignals(runningCalls.signal, ctx?.mcpReq?.signal, ...httpCall.signals),
         ...(progress ? { reportProgress: progress.report } : {}),
       };
       // Native Tasks: only for a request that declares the extension and an allowlisted (tool, op).
@@ -641,7 +654,7 @@ async function main() {
     } finally {
       httpCall.release();
     }
-  });
+  }));
 
   server.setRequestHandler("prompts/get", async (request, ctx) => {
     const { name } = request.params;

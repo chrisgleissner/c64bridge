@@ -28,12 +28,14 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
    | --- | --- | --- |
    | Crash, hang, black screen, BASIC error | `diagnose` | `try_run` with the corrected instruction in `set` |
    | The program ended, returned to READY or gave a wrong result | `try_run` with `address` of its entry | `trace` with `entry` |
+   | A fault now and then, or without a crash, in a program that you can start again | `c64_program` `run_and_check` with a `script` that leads to it | `trace` with the address that the report names |
    | Something overwrites a variable, or its value is wrong | `trace` with `address`: finds which instruction stores to it | `create_checkpoint` with `operations: {"store": true}`, `condition` and `waitMs` |
    | A routine gives a wrong result | `try_run` with `address` and `regs: "A=5 X=$10"` | the same call with a patch in `set` |
    | Something happens only in one case | `create_checkpoint` with `condition: "A == 0 && @lives < 3"` and `waitMs` | `step`, `step_return` |
    | A raster effect on the wrong line, or one that flickers | `trace` with `address: "irq1,irq2"` and `access: "execute"` | `trace` with `address: "$D020,$D021"` |
    | Too slow, flicker, missed frames | `profile_frame` | `profile_frame` with `frameClock` for statistics |
 
+   `diagnose` sees one or two frames of a game; `run_and_check` looks for the same patterns in the whole run, in up to 7 parts of 16384 instructions that leave out the waiting for the next frame. <!-- A:TOOL-111 -->
    What the results mean: `#results-of-the-debugger`; on an Ultimate, where `diagnose` reads the `crash_record` of the program: `#crash-on-an-ultimate`.
 6. To measure raster time on VICE use `profile_frame`; with a marker colour, also on a C64U: `#raster-time-with-the-border-colour`.
 

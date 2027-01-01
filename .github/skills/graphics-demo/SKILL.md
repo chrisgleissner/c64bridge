@@ -53,7 +53,9 @@ Cells with more colours than their mode allows are listed under `clashes`.
 ## Bitmap pictures
 
 `render_bitmap` scales the picture to the screen: one with at most 16 colours (pixel art) keeps its exact colours when it is enlarged, so 160x100 or 80x50 pixels are enough to draw on; any other picture is interpolated. <!-- A:TOOL-942 -->
-`render_bitmap` with `outputPath` also writes a Koala (`fileFormat: "koala"`, multicolor, 10003 bytes) or Art Studio (`"artstudio"`, hires, 9009 bytes) file, `display: false` skips the backend, and `dither` is `none` (default), `ordered` or `diffusion`; its `clashes` list cells over the colour limit in 320x200 display coordinates.
+`render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and the closer of hires and multicolor is taken, or the closest of all four modes for a `.prg` in `outputPath`; naming `format` `hires` or `multicolor` means no dither and background 0 unless you set them; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
+`format` `afli` (hires) and `fli` (multicolour) change the screen colours on every raster line and are taken by themselves only for a `.prg` in `outputPath` and when that lowers `meanError` by more than 0.1: a viewer program shows them (`display` runs it, `outputPath` writes the `.prg`), it keeps the CPU busy, and the three left character columns show one colour per line. Pass `hires` or `multicolor` when your own code needs the bitmap. <!-- A:TOOL-999h -->
+`render_bitmap` with `outputPath` writes a program that shows the picture (`.prg`, started with RUN on PAL or NTSC), a Koala (`.koa`, 10003 bytes) or an Art Studio (`.art`, 9009 bytes) file, `display: false` skips the backend, and `dither` is `none`, `ordered` or `diffusion`; `clashCells` counts the cells over the colour limit and `clashes` lists up to 48 of them in 320x200 display coordinates. <!-- A:TOOL-999e --> <!-- A:TOOL-999g -->
 
 ## Editor files
 
@@ -71,6 +73,8 @@ When rows move at different speeds, judder and tearing are measured against the 
 ## Captured frames
 
 Use `c64_graphics` with `op: "capture_frame"` for full-frame verification (C64U/U64 and VICE, not U2). Pass `format: "png"` (at most 4 frames) to receive viewable images; raw pixels are off by default and need `includePixels: true` with a small `count`. On C64U/U64 one frame is a screenshot of the firmware where it has that call. Otherwise, and for more frames, the capture reuses a running stream without touching the device and reports `source` and the age of each frame; without a running stream it starts one briefly, which read-only mode refuses. On VICE a frame is the whole 504x312 canvas on PAL (`area: "canvas"`, the default; the NTSC canvas size is not verified); `area: "displayed"` crops it to the 384x272 displayed area at (104,15) on PAL, and on any other canvas size returns the whole canvas with a warning; the video stream of the C64U and U64 is 384x272 on PAL and 384x240 on NTSC (not measured on the C64U). <!-- A:TOOL-895 -->
+
+`capture_frame` with `outputPath` writes one frame as a PNG file of the host; `area: "screen"` (VICE only) is the 320x200 text window, so a capture compares with a picture pixel by pixel. <!-- A:TOOL-999f -->
 
 Streams come over Ethernet, or over Wi-Fi when there is no Ethernet, with the same pixels; `interface` selects one. <!-- A:TOOL-764c -->
 

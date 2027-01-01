@@ -40,6 +40,7 @@ const bare = (...names: readonly string[]): Record<string, string> => Object.fro
 const CODE_HELP = `Your test in JavaScript. The C64 program comes in program or path. The code runs from top to bottom and starts at the program's first instruction. It is synchronous (no await); the machine stands still except in run, call, type and reset. It may be the path of a .js file.
   - run(n): n frames pass. run(n, fn): fn(frame) is called after each. A true from fn, or from a function of at, ends it early and is the result.
   - peek(a), word(a): a byte, a word. bytes(a, n): an array. poke(a, byte or [bytes]). a: "label", "label+2", "$D020" or a number. $D000-$DFFF are the chips (a SID register gives what was last written), all else is RAM, never the ROM above it. "cpu $E000" instead reads what the CPU sees there now.
+  - disassemble(a, n): n instructions from a (RAM, or "cpu $E000") as text, one per line: address, bytes, mnemonic, operand, labels where known; * marks an undocumented opcode. log() it: a long return value is cut.
   - screen(): the text, 25 rows of 40 characters with "\\n" between them (reversed characters look like plain ones; codes: bytes(0x400, 1000)). cpu(): {pc, a, x, y, sp, flags, line, cycle}. frame: frames since the start.
   - call("label", {a, x, y}, frames = 3000): runs one routine as JSR does and gives {cycles, a, x, y, flags} at its return; put other inputs into memory with poke before. The program then goes on where it stood. cycles: to the cycle, RTS included, without the 6 of the JSR. Interrupts wait. The cycles that the VIC takes count; poke("$D011", 11); run(2) before the call switches the picture off.
   - joy1("fire left"), joy2(...): held until the next call; "" releases. type("HI{RETURN}"): gives each key when the program asks for one, while frames pass.
@@ -55,12 +56,12 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "run start launch load BASIC program listing, test and check a game, demo or tool after a change, typed input, save and load, disk errors, NTSC, assemble 6502 assembly machine code, prg file, crt cartridge, greeting hello world, lint",
     ops: {
       ...bare("load_prg", "run_prg", "run_crt", "batch_run", "cross_platform_greeting"),
-      upload_run_basic: "Run BASIC V2 source. As PRG or on a disk: c64_disk build_image.",
-      upload_run_asm: "Assemble (ACME, ca65 or 64tass syntax) and run; lists every error.",
+      upload_run_basic: "Run BASIC V2. To PRG or disk: c64_disk build_image.",
+      upload_run_asm: "Assemble (ACME, ca65, 64tass) and run; lists every error.",
       bundle_run: "Save screen and memory to a folder.",
       run_and_check: "Test: find crashes, hangs, faults by line.",
-      run_js: "Own test: JavaScript outside the C64 steps it by frame, reads memory, screen, moves joystick, stops at labels, times routines.",
-      lint: "Check assembly for IRQ, zero page, ROM and timing faults.",
+      run_js: "Own test: JavaScript on the host runs the C64, reads memory, screen; times routines.",
+      lint: "Check assembly: IRQ, zero page, ROM, timing faults.",
     },
     params: {
       path: "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate.",
@@ -80,7 +81,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       },
       cases: { type: "array", items: { type: "object" }, description: '{name, script, disk: full}' },
       ...bare("source", "bothStandards", "compare"),
-      code: 'run(60); joy2("fire"); run(9, () => log(peek("x"))).',
+      code: 'run(n,fn) peek("x") word bytes poke screen cpu frame call joy1 joy2 type at pixel row column picture shot log reset disk disassemble(a,n)',
     },
     unlisted: [
       "platforms", "messageTemplate", "cycles", "watch", "frames", "disk", "zoom", "run_and_check.symbolsFile", "run_js.symbolsFile",
@@ -106,7 +107,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
         + `\`if\`: ${EXPRESSION_SYNTAX}.`,
       watch: "Expressions as in pilot: value at the end and range.",
       bothStandards: "Also runs on the other video standard.",
-      programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
+      programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u, vice)]} each.",
     },
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],
   },
@@ -115,7 +116,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     searchHint: "read write peek poke RAM memory address, hex dump, disassemble, search bytes, copy fill compare, read text on the screen, wait for text, list BASIC, find lives variable, zero page",
     ops: {
       read: "Up to 4096 bytes.",
-      find_variable: "Find where a program keeps a value: start, let it change, narrow down.",
+      find_variable: "Find where a program keeps a value: start, change, narrow down.",
       ...bare("wait_until", "write", "read_screen", "wait_for_text", "list_basic", "disassemble", "fill_memory", "search_memory", "compare_memory", "copy_memory", "save_memory"),
     },
     params: {
@@ -167,13 +168,13 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Screenshots, recordings; show PETSCII, sprites, bitmaps; convert images and editor files to C64 data.",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
-      record: "GIF, at most 30 s.",
-      capture_frame: "Screenshot with format png, else only frame data.",
+      record: "GIF, up to 30 s.",
+      capture_frame: "Screenshot: png or outputPath.",
       render_petscii_art: "From a prompt, text or bitmap.",
-      render_bitmap: "Show an image; format hires or multicolor.",
+      render_bitmap: "Any picture, best fit; runnable .prg.",
       convert_sprites: "Image to sprite data; mode hires or multicolor.",
       convert_font: "Image to charset, tiles and map, or Upic picture.",
-      import: "SpritePad, CharPad, Tiled, Petmate, Koala ... file to data.",
+      import: "SpritePad, CharPad, Tiled, Petmate, Koala ... to data.",
       capture_sequence: "Save as PNGs.",
       analyze_motion: "Find flicker, judder, stalls, tearing.",
       ...bare("render_petscii_text", "render_sprite", "get_display_state", "convert_led", "compare_frames"),

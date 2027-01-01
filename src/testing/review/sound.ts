@@ -3,6 +3,7 @@ import { START } from "./pace.js";
 import type { Replay } from "./replay.js";
 import { at, median, percentile, ranges, times, type Measurement, type Observation, type Symbols } from "./measurement.js";
 import { hex2, hex4 } from "../../debugger/flow.js";
+import { musicOf, musicText } from "./music.js";
 
 /** A frequency that a voice held with its gate open. */
 interface Note { readonly voice: number; readonly frequency: number; readonly from: number; readonly frames: number; readonly pc: number; readonly wave: number; readonly envelope: number }
@@ -198,9 +199,11 @@ export function lookAtSound(replay: Replay, symbols: Symbols): Measurement {
   const tempo = uneven ? undefined : unclocked(replay);
   if (uneven) see(54, `The main program writes to the SID at intervals from ${uneven.from.toFixed(1)} to ${uneven.to.toFixed(1)} frames.`);
   if (tempo) see(54, `The main program starts notes ${tempo.from.toFixed(1)} to ${tempo.to.toFixed(1)} frames apart (${times(tempo.notes, "note")}, at ${at(tempo.pc, symbols)}) and looks at no raster line, interrupt or timer.`);
+  const music = volume === 0 ? undefined : musicOf(replay, clock);
   const compared = [...new Set(notes.map(({ voice }) => voice))].filter((voice) => !open.includes(voice));
   return {
     seen, looked: ["voices", ...(compared.length > 0 ? [`tuning of voice ${ranges(compared.map((voice) => voice + 1))}`] : [])],
     values: [`sound on voice ${ranges(sounding.map(({ index }) => index + 1))}${notes.length > 0 ? ` (${times(notes.length, "held note")})` : ""}`],
+    ...(music ? { more: musicText(music) } : {}),
   };
 }

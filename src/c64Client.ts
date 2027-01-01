@@ -6,6 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { buildViewerPrg } from "./assets/viewerPrg.js";
 import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -65,9 +66,11 @@ import {
   analyzeStereoStream,
   normalizeAudioDuration,
   recordAndAnalyzeAudio,
+  analyzeViceSound,
   type AnalysisResult,
   type RecordAndAnalyzeParams,
 } from "./audio/record_and_analyze_audio.js";
+import { recordViceSound, wavFile } from "./vice/soundRecording.js";
 import type {
   ViceClient,
   ViceCheckpoint,
@@ -686,6 +689,11 @@ export class C64Client {
    * through the tool registry are bound as a whole (`runOnSelectedBackend`);
    * pin when the work outlives the call or runs without the registry.
    */
+  /** After VICE ended on its own: the sentence for a call that starts its own program, once. */
+  async takeViceRestartNotice(): Promise<string | undefined> {
+    return (await this.facadePromise).takeRestartNotice?.();
+  }
+
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
   }
@@ -1197,6 +1205,12 @@ export class C64Client {
     readonly screenAddress?: number;
   }): Promise<RunBasicResult & { details?: BitmapDisplayResult | unknown }> {
     try {
+      // An FLI picture lives only while a program switches the screen RAM on every raster line, so that program is run.
+      if (bitmap.fli || (bitmap.mode !== "hires" && bitmap.mode !== "multicolor")) {
+        const run = await this.runPrg(buildViewerPrg(bitmap));
+        return { ...run, details: run.success ? { mode: bitmap.mode } : run.details };
+      }
+      const mode = bitmap.mode;
       const layout = resolveVicBitmapMemoryLayout(
         options?.bitmapAddress ?? 0x2000,
         options?.screenAddress ?? 0x0400,
@@ -1211,13 +1225,13 @@ export class C64Client {
       }
 
       const registers = buildVicBitmapRegisters(layout, {
-        mode: bitmap.mode,
+        mode,
         backgroundColor: bitmap.backgroundColor,
         borderColor: bitmap.borderColor,
         currentDd00,
       });
 
-      const cursor = await this.bitmapCursorHold(facade, bitmap.mode, layout);
+      const cursor = await this.bitmapCursorHold(facade, mode, layout);
       const cells = [
         { address: layout.screenAddress, bytes: bitmap.screenRam },
         { address: layout.colorRamAddress, bytes: bitmap.colorRam },
@@ -2485,14 +2499,26 @@ export class C64Client {
 
   /**
    * Records and analyzes audio. On the C64 Ultimate the PCM comes from the
-   * device audio stream; other backends have no stream, so the host microphone is used.
+   * device audio stream and VICE records its own output; the Ultimate II has neither, so the host microphone is used.
    */
   async recordAndAnalyzeAudio(params: RecordAndAnalyzeParams): Promise<AnalysisResult> {
     params.signal?.throwIfAborted();
     const durationSeconds = normalizeAudioDuration(params.durationSeconds);
     const facade = await this.facadePromise;
+    if (facade.type === "vice") {
+      const vice = facade as ViceBackend;
+      // The queue of the backend keeps every other command away, which would stop the CPU during the recording.
+      const recording = await vice.withExclusiveMonitor((client) => recordViceSound(client, { seconds: durationSeconds, ...(params.signal ? { signal: params.signal } : {}) }));
+      const result = await analyzeViceSound(recording.samples, recording.channels, params.expectedSidSource, params.signal);
+      const ignored = ignoredStreamOptions(params.stream, "vice");
+      const outputPath = await params.saveWav?.(wavFile(recording));
+      return ignored || outputPath
+        ? { ...result, capture: { ...(outputPath ? { outputPath } : {}), ...(ignored ? { warnings: [ignored] } : {}) } }
+        : result;
+    }
     if (facade.type !== "c64u") {
-      const { stream, ...local } = params;
+      const { stream, saveWav, ...local } = params;
+      if (saveWav) throw new ToolValidationError("outputPath needs the vice backend.", { path: "$.outputPath" });
       const ignored = ignoredStreamOptions(stream, facade.type);
       const result = await recordAndAnalyzeAudio(local);
       return ignored ? { ...result, capture: { ...result.capture, warnings: [ignored] } } : result;
@@ -2966,7 +2992,8 @@ export class C64Client {
     if (facade.type !== "c64u") throw new Error("Stream status is only available on C64 Ultimate and Ultimate 64");
     const { group, port } = await this.resolveVideoGroup(facade);
     const stream = `${group}:${port}`;
-    const streams = await listRunningStreams(facade).catch(() => null);
+    // Null: the firmware has no list. A refusal, a server error and no answer go to the caller.
+    const streams = await listRunningStreams(facade);
     const listed = streams ? { streams } : {};
     const elsewhere = streams?.filter((entry) => entry.stream === "video") ?? [];
     const empty = { ...listed, stream, framesPerSecond: null, newestPacketAgeMs: null, sourceAddress: null, listenMs: options.listenMs } as const;
@@ -4339,6 +4366,11 @@ export class C64Client {
     async viceSnapshotSave(path: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
       const backend = await this.requireViceBackend();
       await backend.withMonitor((client) => backend.saveSnapshot(client, path, options));
+    }
+
+    /** Whether VICE reads and writes the files that this server sees. */
+    async viceSharesFileSystem(): Promise<boolean> {
+      return (await this.requireViceBackend()).sharesFileSystem();
     }
 
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */

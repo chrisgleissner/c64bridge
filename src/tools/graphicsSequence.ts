@@ -5,7 +5,7 @@ import path from "node:path";
 import { booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
 import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
-import { cancelledResult, type ToolRunResult } from "./types.js";
+import { cancelledResult, type ToolExecutionContext, type ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadRgbaImage } from "../assets/model.js";
 import { checkOutputTargets, encodePng, writeOutputFiles, type OutputFile } from "../assets/output.js";
@@ -20,6 +20,15 @@ import type { StreamOptions } from "../streamLink.js";
 import { linkResult, streamLinkProperties, streamOptionsOf } from "./streamArgs.js";
 
 
+/** The crop that `area` names; screen is the 320x200 text window, which is known only for VICE. */
+export function viceArea(area: string | null | undefined, ctx: ToolExecutionContext): "canvas" | "displayed" | "inner" {
+  if (area !== "screen") return area === "displayed" ? "displayed" : "canvas";
+  if (ctx.platform?.id !== "vice") {
+    throw new ToolValidationError("area screen is only available on VICE; use the whole frame", { path: "$.area" });
+  }
+  return "inner";
+}
+
 const captureSequenceArgs = objectSchema({
   description: "Capture frames to numbered PNGs. Task-capable.",
   properties: {
@@ -29,7 +38,7 @@ const captureSequenceArgs = objectSchema({
     contactSheet: optionalSchema(booleanSchema()),
     gif: optionalSchema(booleanSchema()),
     overwrite: optionalSchema(booleanSchema()),
-    area: optionalSchema(stringSchema({ enum: ["canvas", "displayed"] })),
+    area: optionalSchema(stringSchema({ enum: ["canvas", "displayed", "screen"] })),
     ...streamLinkProperties,
   },
   required: ["op", "frames", "outputDir"],
@@ -82,7 +91,7 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         if (hardware) await client.prepareVideoCapture!({ keepAliveMs: 2_000, stream });
         if (ctx.signal?.aborted) return cancelled();
         // One continuous capture for the whole sequence, so that gaps in the frame numbers are real stream loss.
-        capture = await client.captureFrames({ count: total, area: args.area === "displayed" ? "displayed" : "canvas", sequence: true, stream, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
+        capture = await client.captureFrames({ count: total, area: viceArea(args.area, ctx), sequence: true, stream, signal: ctx.signal, ...(hardware ? { reuseSession: true, keepAliveMs: 2_000 } : {}) });
       } catch (error) {
         if (ctx.signal?.aborted) return cancelled();
         throw error;

@@ -180,13 +180,13 @@ const NAME_SOURCE = { "tools/call": "name", "prompts/get": "name", "resources/re
  * with `extensions` (object of declared extensions) or, for malformed metadata tests, `capabilities` verbatim
  * and `omit` (list of envelope keys to leave out).
  */
-export async function connect(server, { era = "modern", extensions, capabilities, omit = [], protocolVersion = MODERN, timeoutMs = 30_000 } = {}) {
+export async function connect(server, { era = "modern", extensions, capabilities, omit = [], protocolVersion = MODERN, timeoutMs = 30_000, clientName } = {}) {
   const channel = server.transport === "http" ? httpChannel(server) : stdioChannel(server.child);
   let nextId = 1;
   const envelope = () => {
     const meta = {
       [KEY_VERSION]: protocolVersion,
-      [KEY_INFO]: { name: "native-test", version: "0.0.0" },
+      [KEY_INFO]: { name: clientName ?? "native-test", version: "0.0.0" },
       [KEY_CAPS]: capabilities !== undefined ? capabilities : (extensions ? { extensions } : {}),
     };
     for (const key of omit) delete meta[key];
@@ -230,7 +230,7 @@ export async function connect(server, { era = "modern", extensions, capabilities
     const init = await client.request("initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
-      clientInfo: { name: "legacy-test", version: "0.0.0" },
+      clientInfo: { name: clientName ?? "legacy-test", version: "0.0.0" },
     });
     if (init.error) throw new Error(`initialize failed: ${JSON.stringify(init.error)}`);
     client.initializeResult = init.result;

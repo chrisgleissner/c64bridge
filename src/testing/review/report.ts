@@ -44,6 +44,8 @@ export interface RunReport {
   /** What was looked at, and values. */
   readonly measured: string;
   readonly activity?: Activity;
+  /** The non-blank rows of the screen of a program that has ended at the prompt. */
+  readonly screen?: string;
 }
 
 const addresses = (text: string) => new Set([...text.matchAll(/\$([0-9A-F]{4})\b/g)].map((match) => match[1]!));
@@ -56,7 +58,7 @@ const CAUSES = ["ran_into_non_code", "return_to_wrong_address", "kernal_not_visi
 const LOOPS = ["loop_without_end", "compare_without_effect"];
 /** Other findings of diagnose are observations. These are measured better over the whole run, or follow from the end of the program. */
 const ELSEWHERE = /^(?:hang|left_program|code_overwritten|writes_code|handler_too_long|frame_counter_stopped|basic_error|stuck_pc|stack_low|recorded_crash|sid_|possible_)/;
-const WEIGHTS: Readonly<Record<string, number>> = { irq_not_acknowledged: 98, irq_changes_register: 97, stack_drift: 96, raster_line_unreachable: 92, nmi_not_acknowledged: 90, io_not_visible: 82, kernal_error_ignored: 72, keyboard_ports: 70, reads_past_label: 83 };
+const WEIGHTS: Readonly<Record<string, number>> = { irq_not_acknowledged: 98, irq_changes_register: 97, stack_drift: 96, raster_line_unreachable: 92, nmi_not_acknowledged: 90, io_not_visible: 82, kernal_error_ignored: 72, keyboard_ports: 70, reads_past_label: 83, writes_past_label: 81, collision_read_twice: 84, pointer_without_carry: 78, carry_not_set: 76 };
 const OTHER = 35;
 const VIC = 60;
 /** What to do about a finding is for diagnose to say; here it can be wanted. */
@@ -67,9 +69,15 @@ interface Diagnosed { readonly kind: string; readonly frame: number; readonly te
 /** What diagnose found at some moment of the run, each once. The last moment comes first: it is the state that remains. */
 function diagnosed(diagnoses: ReportInput["diagnoses"]): Diagnosed[] {
   const all = new Map<string, Diagnosed>();
-  for (const { frame, found } of [...diagnoses].reverse()) for (const { kind, text } of [...found.faults, ...found.remarks]) {
-    const key = kernel(text);
-    if (!all.has(key)) all.set(key, { kind, frame, text });
+  for (const { frame, found } of [...diagnoses].reverse()) {
+    const before = [...all.values()];
+    for (const { kind, text } of [...found.faults, ...found.remarks]) {
+      const key = kernel(text);
+      // The same defect seen from another place, such as another ADC after the same SED. Addresses of the chips name no place.
+      const places = addresses(text);
+      const again = before.some((entry) => entry.kind === kind && [...addresses(entry.text)].some((address) => !/^D[0-7]/.test(address) && places.has(address)));
+      if (!all.has(key) && !again) all.set(key, { kind, frame, text });
+    }
   }
   return [...all.values()];
 }
@@ -136,8 +144,9 @@ export function reportRun(input: ReportInput): RunReport {
   const values = [...(replay.gap && replay.end?.kind !== "reset" ? ["some instructions were not seen"] : []), ...(loads === undefined ? [] : [loads]), ...parts.flatMap((part) => part.values), ...(met > 0 ? [`${times(met, "expectation")} met`] : [])];
   return {
     summary: lines(`${outcome.text}${left}`), faults: faults.map(lines), seen: seen.map(({ text }) => lines(text)),
-    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}`,
+    measured: `Looked at: ${parts.flatMap(({ looked }) => looked).join(", ")}.${values.length > 0 ? ` ${values[0]![0]!.toUpperCase()}${values.join("; ").slice(1)}.` : ""}${parts.flatMap(({ more }) => (more === undefined ? [] : [`\n${more}`])).join("")}`,
     activity: placed(activityOf(replay, symbols), input.lineOf),
+    ...(replay.returned === undefined ? {} : { screen: replay.screenText().split("\n").map((row) => row.trim()).filter((row) => row !== "").join("\n") }),
   };
 }
 
@@ -172,6 +181,17 @@ export function shorten(text: string, length: number): string {
   return end <= length + 60 ? `${text.slice(0, end)}...` : `${clip(text, length)} ${place[0]}`;
 }
 
+const LONGEST_SCREEN = 600;
+
+/** The screen with a line that names it; of a long one the last rows, where the prompt and the last output are. */
+export function screenLines({ screen }: RunReport, where = ""): string[] {
+  if (!screen) return [];
+  const rows = screen.split("\n");
+  let kept = rows.length;
+  while (rows.slice(-kept).join("\n").length > LONGEST_SCREEN) kept -= 1;
+  return [`Screen at the end${where}${kept < rows.length ? ` (the last ${kept} rows)` : ""}:`, ...rows.slice(-kept)];
+}
+
 /** A finding in a few words. */
 const brief = (text: string) => shorten(text.replace(/^Frame \d+: /, ""), 85).replace(/(?<!\.)[.:]$/, "");
 /** The same finding of another run of the program: its numbers and addresses may differ. */
@@ -184,7 +204,8 @@ const MOST_SEEN = 5;
  * The report: the first line, the faults, what stands out most of the rest, and what was looked at. `known` has the texts of
  * earlier reports about this program, which need no second explanation; the new ones are added.
  */
-export function reportText({ summary, faults, seen, measured }: RunReport, extra: readonly string[] = [], known = new Set<string>()): string {
+export function reportText(report: RunReport, extra: readonly string[] = [], known = new Set<string>()): string {
+  const { summary, faults, seen, measured } = report;
   const earlier = new Set(known);
   const line = (head: string) => (text: string) => {
     known.add(sameText(text));
@@ -194,6 +215,6 @@ export function reportText({ summary, faults, seen, measured }: RunReport, extra
   return [
     summary, ...faults.slice(0, MOST_FAULTS).map(line("Fault: ")), ...more(faults, MOST_FAULTS),
     ...(seen.length > 0 ? ["May be wanted:", ...seen.slice(0, MOST_SEEN).map(line("- ")), ...more(seen, MOST_SEEN)] : []),
-    ...(measured ? [measured] : []), ...extra,
+    ...(measured ? [measured] : []), ...screenLines(report), ...extra,
   ].join("\n");
 }

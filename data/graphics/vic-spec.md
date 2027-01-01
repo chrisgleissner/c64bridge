@@ -185,8 +185,14 @@ The KERNAL sets $d011=$9b, $d016=$08, $d018=$14, $d020=$0e, $d021=$06 when the s
 The colour names above are those of VIC-AUG section 3.3; the RGB values depend on chip revision and on the display or emulator palette. <!-- A:VIC-039 -->
 
 The RGB column holds the colours that the C64 Bridge image converters (`render_bitmap`, `convert_*`, `import`) expect and that `capture_frame` PNG files use: draw with exactly these values to choose the colour index. <!-- A:TOOL-944 -->
-A picture whose colours all belong to one of the palettes `pepto-pal`, `colodore`, `godot`, `vice`, `pixcen`, `ptoing`, `community-colors`, `lemon64`, `ultimate64` or `rgb` (pure `#FF0000` red and so on) is translated by colour index, and the result names it in `sourcePalette`. <!-- A:TOOL-945 -->
-In any other picture each pixel becomes the nearest of the 16 colours, which can be another index than intended; `warnings` then lists the source colours and the index each became. <!-- A:TOOL-946 -->
+A picture whose colours all belong to one of the palettes `vice-default` (the list below), `pepto-pal`, `colodore`, `godot`, `vice`, `pixcen`, `ptoing`, `community-colors`, `lemon64`, `ultimate64` or `rgb` (pure `#FF0000` red and so on) is translated by colour index, and the result names it in `sourcePalette`. <!-- A:TOOL-945 -->
+In any other picture the sprite, character and tile converters take for each pixel the nearest of the 16 colours, which can be another index than intended; `warnings` then lists the source colours and the index each became. <!-- A:TOOL-946 -->
+
+`render_bitmap` matches a picture against the colours of the screen that shows it (`palette`): `vice`, the default of x64sc 3.10, or `ultimate64`, the default of the Ultimate 64 firmware. A picture whose pixels are all values of the RGB column keeps its colour indexes. <!-- A:TOOL-999c -->
+
+### VICE default palette
+
+x64sc 3.10 and 3.11 with their default settings (PAL, no palette file) shows these colours, index 0 to 15: `#000000` `#FFFFFF` `#AF3C58` `#7EF3D6` `#AA40F5` `#62D532` `#2C3DEC` `#FFFF46` `#B7631E` `#775300` `#EE7B95` `#626262` `#949494` `#B7FF86` `#7385FF` `#CDCDCD`; an NTSC screen has other values. <!-- A:VICE-028 -->
 
 ## Display Geometry
 

@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { C64Client } from "../src/c64Client.js";
@@ -39,7 +40,7 @@ test("snapshot_save, snapshot_restore and version reach the monitor", async () =
     versionInfo: async () => ({ version: "3.10.0.0", svnRevision: 5 }),
   });
   const ctx = { client, logger };
-  const file = path.join(os.tmpdir(), "h6p4.vsf");
+  const file = snapshotLike();
   const saved = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_save", path: file }, ctx);
   assert.equal(saved.isError, undefined);
   assert.deepEqual(calls[0].slice(0, 1), ["dump"]);
@@ -126,12 +127,42 @@ test("snapshot_save works with 1541 and 1571 drives", async () => {
   }
 });
 
+/** A file that begins as every VICE snapshot does. */
+const snapshotLike = () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "h6p4-")), "state.vsf");
+  fs.writeFileSync(file, "VICE Snapshot File\x1a and the rest", "latin1");
+  return file;
+};
+
+test("snapshot_restore of a missing or foreign file says so and does not blame a 1581 drive", async () => {
+  const client = viceClient({ undumpSnapshot: async () => { throw new Error("BM error 0x8f in undump 0x42"); } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "h6p4-"));
+  fs.writeFileSync(path.join(dir, "junk.txt"), "hello");
+  for (const [name, expected] of [["missing.vsf", /No snapshot file at .*missing\.vsf/], ["junk.txt", /junk\.txt is not a VICE snapshot/]]) {
+    const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(dir, name) }, { client, logger });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, expected);
+    assert.doesNotMatch(res.content[0].text, /1581/);
+  }
+});
+
+test("snapshot_save into a missing folder or a file as folder names the folder", async () => {
+  const client = viceClient({ dumpSnapshot: async () => { throw new Error("must not be called"); } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "h6p4-"));
+  fs.writeFileSync(path.join(dir, "file"), "");
+  for (const folder of ["no/such", "file"]) {
+    const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_save", path: path.join(dir, folder, "x.vsf") }, { client, logger });
+    assert.equal(res.isError, true);
+    assert.ok(res.content[0].text.includes(`${path.join(folder)} is missing or not writable`), res.content[0].text);
+  }
+});
+
 test("snapshot_restore turns BM error 0x8f in undump into a message about 1581 drives", async () => {
   const client = viceClient({
     resourceGet: driveTypes({ 8: 1581 }),
     undumpSnapshot: async () => { throw new Error("BM error 0x8f (general failure after basic validation) in undump 0x42"); },
   });
-  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: snapshotLike() }, { client, logger });
   assert.equal(res.isError, true);
   const text = res.content[0].text;
   assert.match(text, /1581 drive/);
@@ -142,7 +173,8 @@ test("snapshot_restore turns BM error 0x8f in undump into a message about 1581 d
 
 test("snapshot_restore leaves other errors unchanged", async () => {
   const client = viceClient({ undumpSnapshot: async () => { throw new Error("BM error 0x01 (object does not exist) in undump 0x42"); } });
-  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: snapshotLike() }, { client, logger });
   assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /0x01/);
   assert.ok(!/1581/.test(res.content[0].text), res.content[0].text);
 });

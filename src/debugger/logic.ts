@@ -246,6 +246,8 @@ function nextInProgram(flow: Flow, index: number): Executed | undefined {
   return undefined;
 }
 
+const SHIFTS = new Set(["ASL", "LSR", "ROL", "ROR"]);
+
 /** ADC or SBC with a carry that nothing in the program has prepared. */
 function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] {
   let setter: Executed | undefined;
@@ -263,7 +265,9 @@ function strayCarry(flow: Flow, symbols: Symbols, complete: boolean): Finding[] 
       // CMP low, SBC high and a branch is the 16-bit compare; it needs the carry of the CMP.
       const next = step.mnemonic === "SBC" ? nextInProgram(flow, index) : undefined;
       const compares = step.mnemonic === "SBC" && (!next || COMPARE_ENDS.has(next.mnemonic));
-      if (setter && COMPARES[setter.mnemonic] && wrong && !tested && !compares) return [{ kind: "carry_not_set", text: `${at(step, symbols)} uses the carry that ${at(setter, symbols)} left (C=${step.p & 1}): the result is 1 off unless that is meant. Use ${remedy} before it.` }];
+      // What a shift in another routine leaves is a leftover, unless the operand 0 shows that only the carry is to be added.
+      const leftover = setter && (COMPARES[setter.mnemonic] || (SHIFTS.has(setter.mnemonic) && setter.frame !== step.frame && !(step.mode === "immediate" && step.operand === 0)));
+      if (setter && leftover && wrong && !tested && !compares) return [{ kind: "carry_not_set", text: `${at(step, symbols)} uses the carry that ${at(setter, symbols)} left (C=${step.p & 1}): the result is 1 off unless that is meant. Use ${remedy} before it.` }];
     }
     if (SETS_C.has(step.mnemonic)) { setter = step; known = true; tested = false; }
   }
@@ -291,6 +295,65 @@ function pointerWrap(flow: Flow, symbols: Symbols): Finding[] {
   return [];
 }
 
+/**
+ * The low byte of a pointer gets a sum that carried, or a difference that borrowed, and the pointer is used before the
+ * high byte changes. A program that tests the carry, or that writes the high byte first, has thought of it.
+ */
+function pointerCarry(flow: Flow, symbols: Symbols): Finding[] {
+  /** The sum in A, and the instruction whose carry is the present one. */
+  let sum: { readonly step: Executed; readonly stored: Set<number> } | undefined;
+  let carry: Executed | undefined;
+  const short = new Map<number, { readonly store: Executed; readonly sum: Executed }>();
+  for (const step of flow.steps) {
+    if (interruptOf(flow, step)) continue;
+    if (isSystemCode(step.pc, step.port ?? flow.port)) { sum = carry = undefined; continue; }
+    if (step.mnemonic === "BCC" || step.mnemonic === "BCS") {
+      for (const [address, entry] of short) if (entry.sum === carry) short.delete(address);
+      sum = undefined;
+    }
+    if (step.ea !== undefined && step.access !== undefined && step.access !== "load") {
+      short.delete(step.ea);
+      short.delete(step.ea - 1);
+      const over = sum && (step.p & 1) === (sum.step.mnemonic === "ADC" ? 1 : 0);
+      if (sum && over && step.mnemonic === "STA" && step.ea < 0xff && !sum.stored.has(step.ea + 1)) short.set(step.ea, { store: step, sum: sum.step });
+      sum?.stored.add(step.ea);
+    }
+    const found = step.mode === "indirectY" ? short.get(step.operand) : undefined;
+    if (found) {
+      const add = found.sum.mnemonic === "ADC";
+      return [{ kind: "pointer_without_carry", text: `${at(found.store, symbols)} stores the low byte of a ${add ? "sum that carried" : "difference that borrowed"} (${at(found.sum, symbols)}), but $${hex4(found.store.ea! + 1)} did not change before ${at(step, symbols)} used the pointer: it is 256 too ${add ? "low" : "high"} unless that is meant. Use ${found.sum.mnemonic} #0 on the high byte as well.` }];
+    }
+    if (step.mnemonic === "ADC" || step.mnemonic === "SBC") { sum = { step, stored: new Set() }; carry = step; }
+    else if (SETS_C.has(step.mnemonic)) sum = carry = undefined;
+    else if (LOADS_A.has(step.mnemonic)) sum = undefined;
+  }
+  return [];
+}
+
+/** What puts something else than the sum into A. The carry of the sum stays, but the next store is not of its low byte. */
+const LOADS_A = new Set(["LDA", "TXA", "TYA", "PLA", "AND", "ORA", "EOR"]);
+
+/** The latches of the sprite collisions are cleared by reading: a second read soon after a hit gets 0. */
+function collisionReadTwice(flow: Flow, symbols: Symbols): Finding[] {
+  const before = new Map<number, { readonly step: Executed; readonly value: number }>();
+  for (const [index, step] of flow.steps.entries()) {
+    if (step.access !== "load" || (step.ea !== 0xd01e && step.ea !== 0xd01f)) continue;
+    const register = COLLISION_LOADS[step.mnemonic];
+    const next = flow.steps[index + 1];
+    const value = register && next && next.pc === step.pc + step.size ? next[register] : undefined;
+    const first = before.get(step.ea);
+    if (first && first.step.pc !== step.pc && first.value !== 0 && (value === undefined || value === 0) && step.cycle - first.step.cycle < SOON) {
+      return [{ kind: "collision_read_twice", text: `$${hex4(step.ea)} is read twice for one look at the collisions, and reading clears it: ${at(first.step, symbols)} got $${hex2(first.value)}, ${at(step, symbols)} ${step.cycle - first.step.cycle} cycles later gets 0. Use one read per frame and keep its value.` }];
+    }
+    if (value === undefined) before.delete(step.ea); else before.set(step.ea, { step, value });
+  }
+  return [];
+}
+
+const COLLISION_LOADS: Readonly<Record<string, "a" | "x" | "y">> = { LDA: "a", LDX: "x", LDY: "y" };
+/** Cycles within which a second read belongs to the same look at the collisions: ten lines, less than a sprite is high. */
+const SOON = 630;
+
 export interface LogicFindings {
   readonly faults: readonly Finding[];
   /** Often a mistake, sometimes intended. */
@@ -307,6 +370,6 @@ export function findLogicFaults(flow: Flow, code: ProgramCode, symbols: Symbols,
       ...endlessLoop(flow, code, symbols),
       ...lostCompare(new Map([...code.handlers, ...code.main]), executed, symbols),
     ],
-    remarks: [...clash.remarks, ...strayCarry(flow, symbols, complete), ...pointerWrap(flow, symbols)],
+    remarks: [...clash.remarks, ...strayCarry(flow, symbols, complete), ...pointerWrap(flow, symbols), ...pointerCarry(flow, symbols), ...collisionReadTwice(flow, symbols)],
   };
 }

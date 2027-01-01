@@ -211,6 +211,9 @@ export async function writeConfigSnapshot(
       ...(options.categories ? { categories: options.categories } : {}),
     }),
   ]);
+  if (!options.categories && Object.keys(snapshotData.categories).length === 0) {
+    throw new ToolExecutionError("The device listed no configuration category, so no snapshot was written.");
+  }
   if (options.kept) await carryOriginals(snapshotData.categories, options.kept);
   const snapshot = {
     createdAt: new Date().toISOString(),

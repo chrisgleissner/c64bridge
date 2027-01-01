@@ -39,6 +39,11 @@ export type ResourceNameProblem =
   | { readonly kind: "prefix"; readonly message: string }
   | { readonly kind: "host_file"; readonly message: string };
 
+/** What to use instead of a refused resource. */
+const alternative = (name: string) => (/palette/i.test(name)
+  ? "The colours that VICE shows are listed in c64://graphics/vic/spec#vice-default-palette."
+  : "To set it, start VICE with the option in VICE_ARGS.");
+
 /** Returns why a resource name is refused, or undefined when it is allowed. */
 export function resourceNameProblem(name: string): ResourceNameProblem | undefined {
   if (!RESOURCE_NAME_PATTERN.test(name)) {
@@ -49,10 +54,10 @@ export function resourceNameProblem(name: string): ResourceNameProblem | undefin
   }
   if (!SAFE_RESOURCE_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix.toLowerCase()))
     && !SAFE_RESOURCE_NAMES.some((safe) => safe.toLowerCase() === name.toLowerCase())) {
-    return { kind: "prefix", message: `Resource name must start with one of: ${SAFE_RESOURCE_PREFIXES.join(", ")}` };
+    return { kind: "prefix", message: `Resource name must start with one of: ${SAFE_RESOURCE_PREFIXES.join(", ")}. ${alternative(name)}` };
   }
   if (HOST_FILE_RESOURCE_PATTERN.test(name.toLowerCase())) {
-    return { kind: "host_file", message: `Resource '${name}' refers to a host file or directory and cannot be accessed through this tool.` };
+    return { kind: "host_file", message: `Resource '${name}' refers to a host file or directory and cannot be accessed through this tool. ${alternative(name)}` };
   }
   return undefined;
 }

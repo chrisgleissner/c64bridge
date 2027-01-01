@@ -315,6 +315,16 @@ test("S-04 c64_config on VICE applies the c64_vice resource policy on get, set a
   assert.ok(!touched.some((entry) => entry[1] !== "WarpMode"), JSON.stringify(touched));
 });
 
+test("a refused VICE resource names what to use instead", async () => {
+  const { resourceNameProblem } = await import("../src/vice/resourcePolicy.js");
+  for (const name of ["PaletteFile", "VICIIPaletteFile"]) {
+    assert.match(resourceNameProblem(name).message, /c64:\/\/graphics\/vic\/spec#vice-default-palette/, name);
+  }
+  for (const name of ["SidFilterFile", "Printer4"]) assert.match(resourceNameProblem(name).message, /VICE_ARGS/, name);
+  const refused = await viceModuleGroup.invoke("c64_vice", { op: "resource_get", name: "PaletteFile" }, createCtx());
+  assert.match(refused.content[0].text, /vice-default-palette/);
+});
+
 test("HARD03-001 host-file VICE resources are refused in every spelling on both tool paths", async () => {
   const { resourceNameProblem } = await import("../src/vice/resourcePolicy.js");
   const { ViceBackend } = await import("../src/device.js");

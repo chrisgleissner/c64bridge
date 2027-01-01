@@ -26,10 +26,10 @@ import { graphicsConvertOperations } from "../graphicsConvert.js";
 import { encodeGif } from "../../gifEncode.js";
 import { defaultHostOutputDir } from "../../hostPaths.js";
 import { planOutput } from "../sidsourceShared.js";
-import { graphicsSequenceOperations } from "../graphicsSequence.js";
+import { graphicsSequenceOperations, viceArea } from "../graphicsSequence.js";
 import { graphicsMotionOperations } from "../graphicsMotion.js";
 import { vicSeesCharRom } from "../../ioRange.js";
-import { VIC_PALETTE } from "../../vicBitmap.js";
+import { encodeIndexedPng } from "../../assets/framePng.js";
 import type { ToolResponseContentImage } from "../types.js";
 import { cancelledResult } from "../types.js";
 import {
@@ -66,10 +66,12 @@ const captureFrameArgsSchema = objectSchema({
       default: "base64",
     }), "base64"),
     area: optionalSchema(stringSchema({
-      description: "VICE PAL: canvas 504x312, displayed 384x272",
-      enum: ["canvas", "displayed"],
+      description: "VICE PAL: canvas 504x312, displayed 384x272, screen 320x200 (the text window, VICE only).",
+      enum: ["canvas", "displayed", "screen"],
       default: "canvas",
     }), "canvas"),
+    outputPath: optionalSchema(stringSchema({ description: "Write the frame (count 1) as a PNG file." })),
+    overwrite: optionalSchema(booleanSchema({})),
     ...streamLinkProperties,
   },
   required: ["op"],
@@ -123,18 +125,7 @@ export async function frameToPngContent(frame: {
       details: { bitsPerPixel: frame.bitsPerPixel, width, height, byteLength: frame.pixels.length },
     });
   }
-  const rgba = Buffer.alloc(width * height * 4);
-  for (let i = 0; i < width * height; i += 1) {
-    const [r, g, b] = VIC_PALETTE[frame.pixels[i]! & 0x0f]!;
-    rgba[i * 4] = r;
-    rgba[i * 4 + 1] = g;
-    rgba[i * 4 + 2] = b;
-    rgba[i * 4 + 3] = 0xff;
-  }
-  const { Jimp } = await import("jimp");
-  const image = new Jimp({ width, height, data: rgba });
-  const png = await image.getBuffer("image/png");
-  return { type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" };
+  return { type: "image", data: (await encodeIndexedPng(width, height, frame.pixels, 9)).toString("base64"), mimeType: "image/png" };
 }
 
 // ---------------------------------------------------------------------------
@@ -327,8 +318,17 @@ const graphicsOperations: GroupedOperationConfig[] = [
           });
         }
 
+        if (parsed.outputPath !== undefined && (parsed.count ?? 1) > 1) {
+          throw new ToolValidationError("outputPath takes one frame; use capture_sequence for more", { path: "$.count" });
+        }
+        const area = viceArea(parsed.area, ctx);
+        // Checked before the capture, so a path error or an existing file costs no stream.
+        const output = parsed.outputPath === undefined
+          ? undefined
+          : planOutput({ outputPath: parsed.outputPath, overwrite: parsed.overwrite }, "c64-frame", ".png");
+
         // VICE's default inner-area crop hides border effects; return its full display canvas unless the displayed area is requested.
-        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area === "displayed" ? "displayed" : "canvas", stream: streamOptionsOf(parsed), signal: ctx.signal });
+        const capture = await ctx.client.captureFrames({ count: parsed.count, area, stream: streamOptionsOf(parsed), signal: ctx.signal });
         const includePixels = parsed.includePixels === true;
         const encoding = parsed.encoding ?? "base64";
         if (includePixels) {
@@ -344,7 +344,15 @@ const graphicsOperations: GroupedOperationConfig[] = [
         const images = parsed.format === "png"
           ? await Promise.all(capture.frames.map((frame) => frameToPngContent(frame)))
           : [];
-        const pngWarnings = parsed.format === "png" ? pngRenderingWarnings(capture.frames) : undefined;
+        const pngWarnings = parsed.format === "png" || output ? pngRenderingWarnings(capture.frames) : undefined;
+        let file: { path: string; bytes: number } | undefined;
+        if (output) {
+          const first = capture.frames[0];
+          if (!first) throw new ToolValidationError("No video frame was captured");
+          const png = Buffer.from((await frameToPngContent(first)).data, "base64");
+          const written = await output.write(png, ctx);
+          file = { path: written.outputPath, bytes: written.bytes };
+        }
         const frames = capture.frames.map((frame, index) => {
           const pixels = includePixels
             ? {
@@ -376,6 +384,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
             ...(capture.stream ? { stream: capture.stream } : {}),
             count: frames.length,
             frames,
+            ...(file ? { file } : {}),
             ...(() => {
               const all = [...(capture.warnings ?? []), ...(pngWarnings?.warnings ?? [])];
               return all.length > 0 ? { warnings: all } : {};
@@ -432,7 +441,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_bitmap",
       ensureDescriptor(graphicsDescriptorIndex, "render_bitmap").inputSchema,
-      { description: "Convert an image to VIC-II bitmap, write it to RAM and display it." },
+      { description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer." },
     ),
     handler: groupedGraphicsHandlers.render_bitmap,
   },
@@ -497,6 +506,7 @@ export const graphicsModuleGroup = defineToolModule({
         convert_sprites: "write", convert_font: "write", convert_upic: "write", convert_led: "write", convert_tiles: "write", import: "write",
         capture_sequence: "write", compare_frames: "read", analyze_motion: "read",
       },
+      effectOf: (op, args) => (op === "capture_frame" && (args as { outputPath?: unknown }).outputPath !== undefined ? "write" : undefined),
       tags: ["graphics", "vic", "grouped"],
       examples: [
         {

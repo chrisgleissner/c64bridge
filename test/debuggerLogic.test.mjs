@@ -250,6 +250,35 @@ test("the carry of a 16-bit compare is used on purpose; the one of a compare bef
   assert.match(logic("*=$c000\nstart: lda #9\n cmp #10\n lda #5\n sbc #1\n sta $0400\nd: jmp d").remarks[0], /SBC #\$01 .* uses the carry that CMP #\$0A .* Use SEC before it/);
 });
 
+test("the carry that a shift in another routine left is named, and a rounding with 0 is not", () => {
+  const program = (add) => `*=$c000\nstart: lda #3\n jsr half\n lda #5\n ${add}\n sta $0400\nd: jmp d\nhalf: lsr\n rts`;
+  assert.match(logic(program("adc #6")).remarks[0], /^ADC #\$06 at start\+7 .* uses the carry that LSR .*at half .* left \(C=1\)/);
+  assert.deepEqual(logic(program("adc #0")).remarks, []);
+  assert.deepEqual(logic(program("clc\n adc #6")).remarks, []);
+  assert.deepEqual(logic("*=$c000\nstart: lda #3\n lsr\n adc #6\nd: jmp d").remarks, [], "a shift and a sum in one routine are often one calculation");
+});
+
+test("a pointer whose low byte got a sum that carried is named when it is used without a change of the high byte", () => {
+  const program = (after, { sum = "clc\n adc #40", low = 240 } = {}) => `*=$c000\nstart: lda #${low}\n sta $fb\n lda #$04\n sta $fc\n lda $fb\n ${sum}\n sta $fb\n ${after}\n ldy #0\n lda ($fb),y\nd: jmp d`;
+  assert.match(logic(program("nop")).remarks[0], /^STA \$FB at start\+13 .* the low byte of a sum that carried \(ADC #\$28 .*\), but \$00FC did not change before LDA \(\$FB\),Y .* 256 too low/);
+  assert.match(logic(program("nop", { sum: "sec\n sbc #40", low: 10 })).remarks[0], /a difference that borrowed .* 256 too high/);
+  for (const [name, source] of Object.entries({
+    "the high byte gets the carry": program("lda $fc\n adc #0\n sta $fc"),
+    "a branch on the carry": program("bcc n\n inc $fc\nn: nop"),
+    "no carry": program("nop", { low: 10 }),
+    "a new high byte": program("lda #5\n sta $fc"),
+  })) assert.deepEqual(logic(source).remarks, [], name);
+});
+
+test("a second read of the sprite collisions right after a hit is named", () => {
+  // The store stands for the chip, which clears the register when it is read.
+  const program = (between) => `*=$c000\nstart: lda $d01e\n ldx #0\n stx $d01e\n ${between}\n lda $d01e\nd: jmp d`;
+  const hit = { memory: { 0xd01e: [3] } };
+  assert.match(logic(program("nop"), hit).remarks[0], /^\$D01E is read twice .* LDA \$D01E at start .* got \$03, LDA \$D01E at start\+9 .* cycles later gets 0/);
+  assert.deepEqual(logic(program("nop")).remarks, [], "no hit");
+  assert.deepEqual(logic(program("ldy #200\nw: dey\n bne w"), hit).remarks, [], "a look at another part of the picture");
+});
+
 test("sprite pointers written for another screen are named", () => {
   const source = "start: lda #$80\n sta $07f8\nd: jmp d";
   assert.match(setup(source, { 0x15: 1, 0x18: 0x35 })[0], /^STA \$07F8 at start\+2 .* the screen is at \$0C00 .* pointers from \$0FF8/);

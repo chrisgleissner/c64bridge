@@ -170,7 +170,7 @@ describe("meta/audio", () => {
       "music_compile_play_analyze",
       {
         sidsource: SAMPLE_SIDSOURCE,
-        expectedSidSource: "expected",
+        expectedSidSource: SAMPLE_SIDSOURCE,
         waitBeforeCaptureMs: 1,
         verifySilenceBefore: false,
         verifySilenceAfter: false,
@@ -184,7 +184,7 @@ describe("meta/audio", () => {
     assert.deepEqual(result.structuredContent?.data?.playback?.details, { value: "ran" });
     assert.equal(result.structuredContent?.data?.analysisMetrics?.averageRms, null);
     assert.ok(Math.abs(result.structuredContent?.data?.analysisMetrics?.maxRms - 0.03) < 0.005);
-    assert.deepEqual(analyzerCalls, [{ durationSeconds: 1, expectedSidSource: "expected" }]);
+    assert.deepEqual(analyzerCalls, [{ durationSeconds: 1, expectedSidSource: SAMPLE_SIDSOURCE.trim() }]);
   });
 
   test("music_compile_play_analyze uses SID playback path", async () => {

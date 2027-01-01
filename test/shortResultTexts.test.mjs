@@ -54,11 +54,13 @@ test("render_bitmap counts the clashes of a picture and lists the worst cells", 
   const result = await invoke("c64_graphics", { op: "render_bitmap", imagePath: file("busy.png"), format: "hires" }, context(client));
   assert.equal(result.isError, undefined, textOf(result));
   const { data } = result.structuredContent;
-  assert.ok(data.clashes.length > 100, `${data.clashes.length} clashes`);
+  // Every cell has four colours and hires shows two of them: 32 of the 64 pixels change. The list is cut, the count is not.
+  assert.equal(data.clashCells, 1000);
+  assert.ok(data.clashes.length > 0 && data.clashes.length < 100, `${data.clashes.length} clashes listed`);
   const text = textOf(result);
   assert.ok(Buffer.byteLength(text) < 1700, `${Buffer.byteLength(text)} bytes:\n${text}`);
-  assert.match(text, new RegExp(`cells: ${data.clashes.length}\\b`));
-  assert.match(text, new RegExp(`replacedPixels: ${data.clashes.reduce((sum, clash) => sum + clash.replacedPixels, 0)}\\b`));
+  assert.match(text, /cells: 1000\b/);
+  assert.match(text, /replacedPixels: 32000\b/);
   assert.match(text, /registers: .*d011=\$3B/);
 
   // The addresses of the result are arguments of the next call.

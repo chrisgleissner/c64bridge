@@ -5,6 +5,7 @@
  */
 import type { ProgramImage } from "../../debugger/code.js";
 import { MOST_HISTORY, startFreshHistory } from "../../vice/cpuHistory.js";
+import { readChipsWithoutTimers } from "../../vice/ciaRead.js";
 import { viceBankIds } from "../../vice/memoryBanks.js";
 import { parseCpuHistory, type ViceRegisterMetadata } from "../../vice/viceClient.js";
 import { visiblePicture } from "../borderProfile.js";
@@ -313,12 +314,15 @@ class CaseRun {
     const { ram, io } = await viceBankIds(client);
     const follow = player.types || this.keyboard.open;
     if (follow && this.kept > KEEP_HISTORY) { await startFreshHistory(client); this.kept = 0; }
+    // Each read of a CIA timer can end a transfer of the serial bus that is under way (vice/ciaRead.ts), and a case may use the disk at any time.
+    const chips = (from: number, to: number) => client.memGetBank(from, to, io);
+    const readChips = () => player.readsTimers ? chips(0xd000, 0xdfff) : readChipsWithoutTimers(chips);
     const read = client.batch(() => {
       const stops = Array.from({ length: count }, () => {
         const exit = client.exitMonitor();
         return Promise.all([client.registersGet(0), client.memGet(0, 0x01ff), exit]);
       });
-      const all = [Promise.all(stops), client.memGetBank(0, 0xffff, ram), client.memGetBank(0xd000, 0xdfff, io), follow ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : Promise.resolve(undefined)] as const;
+      const all = [Promise.all(stops), client.memGetBank(0, 0xffff, ram), readChips(), follow ? client.cpuHistoryFrame(FRAME_INSTRUCTIONS) : Promise.resolve(undefined)] as const;
       return Promise.all(all);
     }, BATCH_TIMEOUT_MS);
     const [stops, memory, registers, history] = await read;

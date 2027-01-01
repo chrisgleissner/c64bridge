@@ -35,6 +35,13 @@ const C64_SCREENSHOT_PALETTE = [
   0xb2b2b2ff,
 ] as const;
 
+/** The error of a program that did not start, with the reason of the backend. */
+function playbackFailure(kind: "PRG" | "CRT", details: unknown): ToolExecutionError {
+  const record = details as { message?: unknown; errors?: unknown[] } | undefined;
+  const reason = typeof details === "string" ? details : record?.message ?? record?.errors?.[0];
+  return new ToolExecutionError(`${kind} playback failed${typeof reason === "string" && reason ? `: ${reason}` : ""}`, { details: record });
+}
+
 type GreetingBackend = "vice" | "c64u" | "u2";
 
 function hasOwnProperty(value: object, key: string): boolean {
@@ -312,7 +319,7 @@ const batchRunWithAssertionsArgsSchema = objectSchema({
         assertions: optionalSchema(arraySchema(objectSchema({
           description: "Assertion to check after run",
           properties: {
-            type: stringSchema({ description: "Assertion type; sid_silent needs the C64 Ultimate audio stream (c64u backend).", enum: ["screen_contains", "memory_equals", "sid_silent"] }),
+            type: stringSchema({ description: "Assertion type; sid_silent needs sound from the C64 (c64u stream or vice).", enum: ["screen_contains", "memory_equals", "sid_silent"] }),
             pattern: optionalSchema(stringSchema({ description: "Pattern for screen_contains", minLength: 1 })),
             address: optionalSchema(addressSchema({ description: "Address for memory_equals" })),
             expected: optionalSchema(stringSchema({ description: "Expected value (hex)", minLength: 1 })),
@@ -738,11 +745,11 @@ export const tools: ToolDefinition[] = [
             const ext = programPath.toLowerCase().split(".").pop();
             if (ext === "prg") {
               const run = await (ctx.client as any).runPrgFile(programPath);
-              if (!run.success) throw new ToolExecutionError("PRG playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("PRG", run.details);
               clearViceSymbols(); // labels belong to one program
             } else if (ext === "crt") {
               const run = await (ctx.client as any).runCrtFile(programPath);
-              if (!run.success) throw new ToolExecutionError("CRT playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("CRT", run.details);
               clearViceSymbols(); // labels belong to one program
             }
 
@@ -854,11 +861,11 @@ export const tools: ToolDefinition[] = [
             const ext = program.path.toLowerCase().split(".").pop();
             if (ext === "prg") {
               const run = await (ctx.client as any).runPrgFile(program.path);
-              if (!run.success) throw new ToolExecutionError("PRG playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("PRG", run.details);
               clearViceSymbols(); // labels belong to one program
             } else if (ext === "crt") {
               const run = await (ctx.client as any).runCrtFile(program.path);
-              if (!run.success) throw new ToolExecutionError("CRT playback failed", { details: run.details });
+              if (!run.success) throw playbackFailure("CRT", run.details);
               clearViceSymbols(); // labels belong to one program
             }
 
@@ -905,11 +912,11 @@ export const tools: ToolDefinition[] = [
               } else if (assertion.type === "sid_silent") {
                 // SID control registers are write-only (an Ultimate 64 reads $D404 as $00
                 // whatever was written), so silence is measured from the Ultimate audio
-                // stream. Other backends would fall back to the host microphone, which
-                // measures the room rather than the C64, so they report an error instead.
+                // stream or from VICE's own output. The Ultimate II would fall back to the host
+                // microphone, which measures the room rather than the C64: an error instead.
                 const backend = ctx.platform?.id ?? await (ctx.client as any).getActiveBackendType?.();
-                if (backend !== undefined && backend !== "c64u") {
-                  throw new Error(`sid_silent needs the C64 Ultimate audio stream and is not available on ${backend}`);
+                if (backend !== undefined && backend !== "c64u" && backend !== "vice") {
+                  throw new Error(`sid_silent needs the C64 Ultimate audio stream or VICE and is not available on ${backend}`);
                 }
                 const silence = await measureSidSilence(ctx);
                 const isSilent = silence.silent;
@@ -966,6 +973,7 @@ export const tools: ToolDefinition[] = [
           passed: results.filter(r => r.status === "pass").length,
           failed: results.filter(r => r.status === "fail").length,
           errors: results.filter(r => r.status === "error").length,
+          ...(results.length < programs.length ? { notRun: programs.length - results.length } : {}),
         };
         await fs.writeFile(reportPath, JSON.stringify({ summary, results }, null, 2), "utf8");
 

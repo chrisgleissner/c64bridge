@@ -225,6 +225,13 @@ const api = {
   peek: (place) => byteAt(address(place, "peek")),
   word: (place) => { const at = address(place, "word"); load(at, 2); return byteAt(at) + 256 * byteAt(plus(at, 1)); },
   bytes: (place, count) => { const at = address(place, "bytes"); load(at, whole(count, 0, "bytes: the count")); const list = []; for (let index = 0; index < count; index += 1) list.push(memory[placeOf(plus(at, index))]); return list; },
+  disassemble(place, count) {
+    const at = address(place, "disassemble");
+    if (whole(count, 1, "disassemble: the count") > 4096) fail("disassemble: at most 4096 instructions", "RangeError");
+    // An instruction has at most 3 bytes.
+    const list = api.bytes(place, Math.min(3 * count, 0x10000 - (at & 0xffff)));
+    return request({ op: "disassemble", address: at & 0xffff, count, bytes: list }).listing;
+  },
   poke(place, value) {
     const at = written(place, "poke");
     const list = Array.isArray(value) || ArrayBuffer.isView(value) ? Array.from(value) : [value];

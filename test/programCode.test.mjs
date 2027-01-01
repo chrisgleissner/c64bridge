@@ -5,10 +5,11 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { programModule } from "../src/tools/registry/program.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { toolHelp } from "../src/tools/toolHelp.js";
-import { publishedToolDescription } from "../src/tools/types.js";
+import { publishedInputSchema, publishedToolDescription } from "../src/tools/types.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { reviewMonitor } from "./helpers/reviewMonitor.mjs";
 import { RIGHT, WRONG } from "./fixtures/judgeCorpus.mjs";
@@ -199,7 +200,12 @@ test("a program with code of its own below the BRK handler of the KERNAL loses n
 test("a mistake names the frame, the line and its text, and keeps the log until then", async () => {
   const { text, result } = await run("log('a');\nrun(3);\nlog('b', nothing);");
   assert.equal(result.isError, true);
-  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\. All functions: c64:\/\/help\/c64_program#run_js\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  assert.match(text, /^Ran 3 frames \(PAL\) in \d+\.\d s\.\nStopped in frame 3, line 3 of the code: ReferenceError: nothing is not defined\. Functions: run\(count, each\), .*, log\. Their arguments: c64:\/\/help\/c64_program#run_js\.\n {2}log\('b', nothing\);\nLog \(frame: text\):\n0: a$/);
+  const standard = Object.getOwnPropertyNames(vm.runInNewContext("globalThis"));
+  const { log: names } = await run("log(Object.getOwnPropertyNames(globalThis).join(' '))");
+  const offered = names[0].replace(/^\d+: /, "").split(" ").filter((name) => !standard.includes(name) && name !== "console");
+  assert.ok(offered.length > 15 && offered.includes("joy2"), names[0]);
+  for (const name of offered) assert.match(text, new RegExp(`[ ,]${name}\\b.*Their arguments`), `the text names ${name}`);
   const similar = await run("peek('cuont')");
   assert.match(similar.text, /line 1 of the code: Error: "cuont" is no label of the program; did you mean "count"\?\.\n/);
   const syntax = await run("run(;");
@@ -477,4 +483,61 @@ test("the first hidden BRK is named, also when the program reaches the handler o
     const { text } = await run(wait, { program: wild });
     assert.match(text, /\nStopped in frame 40: the program crashed: BRK at bad\+5 .*the interrupt handler irq/, text);
   }
+});
+
+test("disassemble gives the instructions from a label or an address as text, with labels, from the RAM or what the CPU sees", async () => {
+  const { text, result } = await run(`
+    const lines = disassemble("$c000", 3).split("\\n"); log(lines.length, lines.join(" | "));
+    log(disassemble("tick", 2));
+    poke(0x4000, [0xa7, 0x02, 0x4c, 0x00, 0xc0]); log(disassemble(0x4000, 2));
+    log(disassemble("cpu $4000", 1), disassemble(0xfffe, 5).split("\\n").length <= 2);`);
+  assert.equal(result.isError ?? false, false, text);
+  assert.match(text, /\n0: 3 C000 A900 LDA #\$00 \| C002 85C6 STA \$C6 \| C004 8D[0-9A-F]{2}C0 STA \$C0[0-9A-F]{2} ;count\n/, text);
+  assert.match(text, /\n0: tick:\nC0[0-9A-F]{2} EE[0-9A-F]{2}C0 INC \$C0[0-9A-F]{2} ;count\nC0[0-9A-F]{2} AD00DC LDA \$DC00( ;\w+)?\n/, text);
+  assert.match(text, /\n0: 4000 A702 LAX\* \$02\n4002 4C00C0 JMP \$C000( ;\w+)?\n0: 4000 A702 LAX\* \$02 true/, text);
+});
+
+test("disassemble says what is wrong with its arguments", async () => {
+  assert.match((await run('disassemble("main");')).text, /disassemble: the count must be a whole number from 1 on/);
+  assert.match((await run('disassemble("main", 5000);')).text, /disassemble: at most 4096 instructions/);
+  assert.match((await run('disassemble("mian", 1);')).text, /"mian" is no label of the program; did you mean "main"\?/);
+});
+
+test("a long disassembly in the log is whole in the file", async () => {
+  const { text } = await run('log(disassemble(0x2000, 600));');
+  const file = /all 600 lines in (\S+?):\n/.exec(text)?.[1];
+  assert.ok(file, text.slice(0, 400));
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+  assert.equal(lines.length, 600);
+  assert.match(lines[599], /^[0-9A-F]{4} /);
+  assert.ok(text.length < 4000, `${text.length}`);
+});
+
+test("an unknown label of a label file says that the source knows constants as well", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-code-labels-"));
+  try {
+    fs.writeFileSync(path.join(directory, "demo.prg"), assemblyToPrg(DEMO));
+    fs.writeFileSync(path.join(directory, "demo.lbl"), "al C:c000 .main\n");
+    const args = { path: path.join(directory, "demo.prg"), symbolsFile: path.join(directory, "demo.lbl"), program: undefined };
+    const { text } = await run('peek("lives");', args, { programs: [DEMO] });
+    assert.match(text, /"lives" is no label of the program\. A label file lacks constants: path with the source knows them\./, text);
+    const plain = await run('peek("lives");');
+    assert.doesNotMatch(plain.text, /constants/);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("the help and the listing name disassemble", () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
+  assert.match(toolHelp(tool, "run_js"), /disassemble\(a, n\)/);
+});
+
+test("the listing names every function of the code, so that a client need not read the help first", () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_program");
+  const listed = publishedInputSchema(tool.inputSchema, { tool: tool.name, verbose: false }).properties.code.description;
+  const sandbox = fs.readFileSync(new URL("../src/testing/code/sandbox.ts", import.meta.url), "utf8");
+  const api = sandbox.slice(sandbox.indexOf("const api = {"), sandbox.indexOf("for (const [name, value] of Object.entries(api))"));
+  // The functions are the entries at the first level of the object; console repeats log.
+  const names = [...api.matchAll(/^  (?:(\w+)(?:\(|:)|(joy1): )/gm)].map((match) => match[1] ?? match[2]).concat("joy2", "cpu", "log", "frame").filter((name) => name !== "console");
+  assert.ok(names.length >= 20, names.join());
+  for (const name of names) assert.match(listed, new RegExp(`\\b${name}\\b`), name);
 });

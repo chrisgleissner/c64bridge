@@ -2,8 +2,9 @@ import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
 import path from "node:path";
 import { createPetsciiArt, PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE, type Bitmap } from "../petsciiArt.js";
-import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
-import type { DitherMode } from "../assets/dither.js";
+import { displayedPixels, importImageAsVicBitmap, type PreparedVicBitmap, type PictureMode, type VicScreenPalette } from "../vicBitmap.js";
+import { buildViewerPrg } from "../assets/viewerPrg.js";
+import type { DitherMode } from "../vicConvert.js";
 import { shownClashes } from "../assets/clash.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
 import { checkOutputTargets, writeOutputFiles } from "../assets/output.js";
@@ -58,7 +59,7 @@ interface PetsciiImageArgs extends Record<string, unknown> {
 
 interface GenerateBitmapArgs extends Record<string, unknown> {
   imagePath: string;
-  format: VicBitmapMode;
+  format?: PictureMode | "auto";
   bitmapAddress?: number;
   screenAddress?: number;
   borderColor?: number;
@@ -69,6 +70,7 @@ interface GenerateBitmapArgs extends Record<string, unknown> {
   display: boolean;
   dither?: string;
   overwrite?: boolean;
+  palette?: string;
 }
 
 function toRecord(details: unknown): Record<string, unknown> | undefined {
@@ -381,53 +383,56 @@ const renderPetsciiScreenArgsSchema = objectSchema<{
   additionalProperties: false,
 });
 
-const vicBitmapModeSchema: Schema<VicBitmapMode> = {
+const vicBitmapModeSchema: Schema<PictureMode | "auto"> = {
   jsonSchema: {
-    description: "Bitmap encoding mode to generate for the VIC-II display.",
+    description: "auto (default): smallest error. fli/afli: colours per line, CPU busy.",
     type: "string",
-    enum: ["hires", "multicolor"],
+    enum: ["auto", "hires", "multicolor", "fli", "afli"],
+    default: "auto",
   },
-  parse(value: unknown, path?: string): VicBitmapMode {
-    if (value === "hires" || value === "multicolor") {
+  parse(value: unknown, path?: string): PictureMode | "auto" {
+    if (value === undefined) return "auto";
+    if (value === "auto" || value === "hires" || value === "multicolor" || value === "fli" || value === "afli") {
       return value;
     }
-    throw new ToolValidationError("Bitmap format must be either hires or multicolor", { path: path ?? "$" });
+    throw new ToolValidationError("Bitmap format must be auto, hires, multicolor, fli or afli", { path: path ?? "$" });
   },
 };
 
 const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
-  description: "Import an image file, convert it to a VIC-II bitmap, write it into RAM, and enable bitmap mode.",
+  description: "Convert any picture to a VIC-II bitmap with the best colours per 8x8 cell (smallest perceptual error) and show it.",
   properties: {
     imagePath: stringSchema({
       description: "Filesystem path of the source image (PNG, JPEG, BMP, GIF, TIFF, and other Jimp-supported formats).",
       minLength: 1,
     }),
-    format: vicBitmapModeSchema,
+    format: optionalSchema(vicBitmapModeSchema, "auto"),
     bitmapAddress: optionalSchema(addressSchema, 0x2000),
     screenAddress: optionalSchema(addressSchema, 0x0400),
     borderColor: optionalSchema(numberSchema({
-      description: "Border colour index (0-15).",
+      description: "Border colour index (0-15); default backgroundColor, else 0.",
       integer: true,
       minimum: 0,
       maximum: 15,
-    }), 0),
+    })),
     backgroundColor: optionalSchema(numberSchema({
-      description: "Background colour index (0-15). Used for multicolor mode and aspect-ratio padding.",
+      description: "Colour index of padding and transparency (default 0) and multicolor background (default: the best; 0 with format multicolor).",
       integer: true,
       minimum: 0,
       maximum: 15,
-    }), 0),
+    })),
     preserveAspect: booleanSchema({
       description: "Keep the image aspect ratio, padding with the background colour.",
       default: true,
     }),
-    outputPath: optionalSchema(stringSchema({ description: "Also write a .koa (multicolor) or .art (hires) file." })),
-    fileFormat: optionalSchema(stringSchema({ enum: ["koala", "artstudio"], description: "Default: from format." })),
+    outputPath: optionalSchema(stringSchema({ description: "Also write a .prg (runnable viewer), .koa (multicolor) or .art (hires) file." })),
+    fileFormat: optionalSchema(stringSchema({ enum: ["prg", "koala", "artstudio"], description: "Default: from outputPath, else format." })),
     display: booleanSchema({ description: "false: write the file only, no backend.", default: true }),
-    dither: optionalSchema(stringSchema({ enum: ["none", "ordered", "diffusion"] })),
+    dither: optionalSchema(stringSchema({ enum: ["none", "ordered", "diffusion"], description: "Default: diffusion above 16 colours, else none; none with format hires or multicolor." })),
+    palette: optionalSchema(stringSchema({ enum: ["vice", "ultimate64"], description: "Screen colours to match: x64sc default, or the Ultimate firmware default. Default: of the active backend." })),
     overwrite: optionalSchema(booleanSchema()),
   },
-  required: ["imagePath", "format"],
+  required: ["imagePath"],
   additionalProperties: false,
 });
 
@@ -624,6 +629,30 @@ async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext)
   }
 }
 
+const MAX_LISTED_CLASHES = 48;
+/** Time within which the screen has to show the picture; a frame takes 20 ms at normal speed. */
+const SCREEN_CHECK_MS = 600;
+const FLI_SCREEN_CHECK_MS = 8000;
+
+/** Whether the text window that VICE draws equals the converted picture; undefined when it cannot be read. */
+async function screenShows(ctx: ToolExecutionContext, picture: PreparedVicBitmap): Promise<boolean | undefined> {
+  const expected = displayedPixels(picture);
+  // An FLI picture appears once its program has been loaded and started.
+  const end = Date.now() + (picture.fli ? FLI_SCREEN_CHECK_MS : SCREEN_CHECK_MS);
+  try {
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const { frames } = await ctx.client.captureFrames({ count: 1, area: "inner", signal: ctx.signal });
+      const frame = frames[0];
+      if (!frame || frame.width !== 320 || frame.height !== 200) return undefined;
+      if (frame.pixels.every((value, i) => (value & 0x0f) === expected[i])) return true;
+      if (Date.now() >= end) return false;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = generateBitmapArgsSchema.parse(rawArgs ?? {});
@@ -635,9 +664,27 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       preserveAspect: parsed.preserveAspect,
     });
 
+    const extension = path.extname(parsed.outputPath ?? "").toLowerCase();
+    const named = parsed.fileFormat ?? (extension === ".prg" ? "prg" : undefined);
+    // With format auto, a Koala or Art Studio file decides the mode.
+    const fitting = named ?? (extension === ".koa" || extension === ".kla" ? "koala" : extension === ".art" || extension === ".aas" ? "artstudio" : undefined);
+    const format = parsed.format ?? "auto";
+    const mode = format !== "auto" ? format : undefined;
+    const fileModes = fitting === "koala" ? ["multicolor"] as const : fitting === "artstudio" ? ["hires"] as const : undefined;
+    const ownAddresses = parsed.bitmapAddress !== 0x2000 || parsed.screenAddress !== 0x0400;
+    if (ownAddresses && (format === "fli" || format === "afli")) {
+      throw new ToolValidationError(`format ${format} is shown by its own viewer program; leave out bitmapAddress and screenAddress.`, { path: "$.format" });
+    }
+    const platform = ctx.platform?.id;
+    const palette = (parsed.palette ?? (platform === "c64u" || platform === "u2" ? "ultimate64" : "vice")) as VicScreenPalette;
+
     const prepared = await importImageAsVicBitmap({
       imagePath: parsed.imagePath,
-      mode: parsed.format,
+      mode,
+      // Only a .prg or a mode that the caller names brings the FLI viewer: it takes the machine over, while a plain bitmap only
+      // goes into memory, where a running program or the caller's own code may use it.
+      ...(fileModes ? { modes: fileModes } : ownAddresses || named !== "prg" ? { modes: ["hires", "multicolor"] as const } : {}),
+      palette,
       preserveAspect: parsed.preserveAspect,
       backgroundColor: parsed.backgroundColor,
       borderColor: parsed.borderColor,
@@ -645,12 +692,13 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     });
 
     // Validate the format and encode before any display, but write the file only after the display succeeded.
-    let pendingFile: { fileFormat: BitmapFileFormat; data: Uint8Array; dir: string; name: string } | undefined;
+    let pendingFile: { fileFormat: BitmapFileFormat | "prg"; data: Uint8Array; dir: string; name: string } | undefined;
     const outputOptions = { overwrite: parsed.overwrite, inputs: [parsed.imagePath], argument: "$.outputPath" };
     if (parsed.outputPath !== undefined) {
-      const fileFormat: BitmapFileFormat = parsed.fileFormat === "koala" || parsed.fileFormat === "artstudio" ? parsed.fileFormat : parsed.format === "multicolor" ? "koala" : "artstudio";
+      const fileFormat = (named ?? (prepared.mode === "multicolor" ? "koala" : "artstudio")) as BitmapFileFormat | "prg";
       const target = resolveHostPath(parsed.outputPath, { purpose: "write" });
-      pendingFile = { fileFormat, data: encodeBitmapFile(prepared, fileFormat), dir: path.dirname(target), name: path.basename(target) };
+      const data = fileFormat === "prg" ? buildViewerPrg(prepared) : encodeBitmapFile(prepared, fileFormat);
+      pendingFile = { fileFormat, data, dir: path.dirname(target), name: path.basename(target) };
       checkOutputTargets(pendingFile.dir, [pendingFile.name], outputOptions);
     } else if (!parsed.display) {
       throw new ToolValidationError("display false needs outputPath; there would be nothing to do.", { path: "$.outputPath" });
@@ -669,7 +717,9 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
         });
       }
       details = toRecord(result.details) ?? {};
+      if (prepared.fli) clearViceSymbols(); // the viewer program replaced the caller's
     }
+    const screenMatches = parsed.display && platform === "vice" ? await screenShows(ctx, prepared) : undefined;
     const warnings = [...(prepared.warnings ?? []), ...(Array.isArray(details.warnings) ? details.warnings as string[] : [])];
     let file: { path: string; bytes: number; fileFormat: string } | undefined;
     if (pendingFile) {
@@ -678,6 +728,12 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     }
     const data = {
       mode: prepared.mode,
+      backgroundColor: prepared.backgroundColor,
+      meanError: prepared.meanError,
+      clashCells: clashes.length,
+      palette,
+      ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
+      ...(screenMatches !== undefined ? { screenMatches } : {}),
       imagePath: parsed.imagePath,
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
@@ -685,7 +741,6 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       logicalHeight: prepared.logicalHeight,
       displayWidth: prepared.displayWidth,
       displayHeight: prepared.displayHeight,
-      backgroundColor: prepared.backgroundColor,
       borderColor: prepared.borderColor,
       bitmapAddress: details.bitmapAddress ?? null,
       screenAddress: details.screenAddress ?? null,
@@ -699,7 +754,8 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       ...(prepared.sourcePalette !== undefined ? { sourcePalette: prepared.sourcePalette } : {}),
       ...(details.cursorHold !== undefined ? { cursorHold: details.cursorHold } : {}),
       ...(file ? { file } : {}),
-      clashes,
+      // A photograph has more colours than the mode allows in most cells, so the list is cut; clashCells counts all.
+      clashes: clashes.slice(0, MAX_LISTED_CLASHES),
       ...(warnings.length > 0 ? { warnings } : {}),
     };
 
@@ -858,8 +914,8 @@ export const graphicsModule = defineToolModule({
     },
     {
       name: "render_bitmap",
-      description: "Import an image file, convert it to a VIC-II bitmap, write it into RAM, and display it.",
-      summary: "Decodes a source image, quantizes it into C64 colours, writes bitmap/screen/color RAM, and displays it in hires or multicolor bitmap mode.",
+      description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line and display it.",
+      summary: "Decodes a source image, chooses the colours of every cell, and displays it as a hires or multicolor bitmap, or in FLI through a viewer program.",
       inputSchema: generateBitmapArgsSchema.jsonSchema,
       relatedResources: ["c64://graphics/vic/spec", "c64://guide/bootstrap"],
       relatedPrompts: ["graphics-demo"],

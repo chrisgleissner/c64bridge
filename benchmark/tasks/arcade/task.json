@@ -1,0 +1,16 @@
+{
+ "wall": 2700,
+ "turns": 200,
+ "quality": {
+  "kind": "a small complete game",
+  "weights": {
+   "task": 25,
+   "faults": 25,
+   "picture": 15,
+   "sound": 15,
+   "controls": 10,
+   "source": 10
+  }
+ },
+ "usd": 4
+}

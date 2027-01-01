@@ -1,0 +1,6 @@
+__pycache__/
+.slots/
+checkers/*/cases/
+docs-direct/
+results/
+docs-device/

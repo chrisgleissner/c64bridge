@@ -28,7 +28,7 @@ SWV-031	design	bridge	src:BRIDGE:src/tools/sidsourceOperations.ts:184-196	2026-1
 SWV-032	design	bridge	src:BRIDGE:src/tools/sidsourceOperations.ts:279-299	2026-12-03	
 SWV-033	design	bridge	src:BRIDGE:src/sidsourcePlaybackConfig.ts:19-21 ; src:BRIDGE:src/c64Client.ts:740-784	2026-12-03	
 SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:280-284	2026-12-03	
-SWV-035	design	bridge	src:BRIDGE:src/audio/record_and_analyze_audio.ts:68-106 ; src:BRIDGE:src/audio/record_and_analyze_audio.ts:170	2026-12-03	
+SWV-035	retired			2026-12-31	replaced by SWV-310: record_analyze on VICE records VICE itself
 SWV-036	physical	vice	ledger:2026-12-26T18:13:33.977Z ; hil:knowledge/vice-runtime ; src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-26 vice 3.11.0.0	VICE 3.10 x64sc: the text was wrong. -sounddev wav records; -soundrecdev wav alone, behind the -sounddev dummy that the server adds, writes only the 44-byte header; with -sounddev dump added it records; no audio is recorded while warp mode is on (sound.c:1573; with SoundWarpMode 0 at sound.c:1390), also while -autostart loads
 SWV-037	design	bridge	src:BRIDGE:src/tools/sidsourceOperations.ts:114-129	2026-12-03	
 SWV-038	test	bridge	src:BRIDGE:src/tools/sidsourcePlay.ts:24-40,140 ; src:BRIDGE:src/device.ts:2492-2510 ; test:test/sidsourcePlay.test.mjs	2026-12-03	the warning is given unless VICE_ARGS, or the args of the vice profile when VICE_ARGS is unset, contain -sounddev; managed launch passes -sounddev dummy first (src/vice/process.ts:330) so a later -sounddev wins (not tested against a real VICE)
@@ -198,3 +198,5 @@ SWV-306	test	bridge	test:test/sidsourceAudible.test.mjs	2026-12-23	the original 
 SWV-307	source	bridge	src:SIDSOURCE:data/sound/sidsource.md:1377-1391	2026-12-26	the display is off while the player runs
 SWV-308	source	bridge	src:SIDSOURCE:data/sound/sidsource.md:1328-1332	2026-12-26	volume_fast rate and playback requirements
 SWV-309	test	bridge	test:test/sidsourcePlaybackConfig.test.mjs	2026-12-23	in-memory device: both methods enter their interrupts through $FFFA and $FFFE with the KERNAL off, so $0314 and $0318 do not reach them
+SWV-310	test	bridge,vice	test:test/viceSoundRecordingReal.test.mjs ; test:test/viceSoundRecording.test.mjs ; src:BRIDGE:src/vice/soundRecording.ts:45-95	2026-12-31	measured on x64sc 3.10, PAL and NTSC: a sawtooth note within 10 cents from each voice; sound off, cancel, pause and two calls leave the resources as before
+SWV-311	test	bridge,vice	test:test/reviewMusic.test.mjs ; see:test/programJudgesVice.test.mjs ; src:BRIDGE:src/testing/review/music.ts:1-177	2026-12-31	measured on x64sc 3.10 with a compiled score of 125 BPM, A minor and 11.52 s length; a tune of 76 s took 34 s

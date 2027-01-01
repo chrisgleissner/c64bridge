@@ -181,7 +181,7 @@ test("R-06 the backend and C64Client's fallback HTTP client share one queue per 
     setTimeout(() => {
       active -= 1;
       res.setHeader("Content-Type", "application/json");
-      res.end("{}");
+      res.end(JSON.stringify({ errors: [] }));
     }, 40);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

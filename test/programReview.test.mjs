@@ -7,6 +7,7 @@ import { parseExpression } from "../src/testing/review/expression.js";
 import { isSeen } from "../src/testing/review/picture.js";
 import { parsePilot } from "../src/testing/review/pilot.js";
 import { runForReview } from "../src/testing/review/runVice.js";
+import { judge, otherStandard } from "../src/tools/programReview.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
 import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
 import { groups } from "../src/testing/review/measurement.js";
@@ -208,6 +209,61 @@ test("a program that returns to BASIC ends the run, but not when its interrupt g
   assert.match(reportRun({ ...ended.result, symbols: new Map() }).summary, /^The program returned to BASIC in frame \d \(PAL\)/);
   const goesOn = await run(`*=$c000\n sei\n lda #<irq\n sta $0314\n lda #>irq\n sta $0315\n ${DIRECT} cli\n rts\nirq: inc $0400\n jmp $ea31`, { frames: 40 });
   assert.ok(goesOn.result.replay.completed >= 40, `${goesOn.result.replay.completed} frames`);
+});
+
+/** Fills the screen with blanks, writes HELLO and READY. into two rows and goes to the wait of BASIC for a line. */
+const PROMPTED = `*=$c000
+ ldx #0
+ lda #32
+clr: sta $0400,x
+ sta $0500,x
+ sta $0600,x
+ sta $0700,x
+ inx
+ bne clr
+ ldx #5
+txt: lda hello,x
+ sta $0428,x
+ lda ready,x
+ sta $0478,x
+ dex
+ bpl txt
+ ${DIRECT} rts
+hello: !scr "hello "
+ready: !scr "ready."`;
+
+const answer = ({ result, player, monitor }) => reportText(judge(result, player, new Map([...monitor.machine.symbols].map(([label, address]) => [address, label])), new Map(), 2000));
+
+test("a program that ends at the prompt is reported with the text of the screen, and a step that waits for the prompt is done", async () => {
+  const ended = await run(PROMPTED, { frames: 2000, script: [{ waitFor: "READY.", after: 100, expect: { text: "HELLO" } }] });
+  assert.equal(ended.player.remaining, 0);
+  assert.deepEqual(ended.player.failures, []);
+  assert.equal(ended.player.expectations, 1);
+  const text = answer(ended);
+  assert.match(text, /^The program returned to BASIC in frame \d \(PAL\)/);
+  assert.match(text, /\nScreen at the end:\nHELLO\nREADY\.(\n|$)/);
+});
+
+test("a step that waits for a text that the ended program does not show, or that gives an input, has not run", async () => {
+  for (const step of [{ waitFor: "GOODBYE", after: 100 }, { waitFor: "READY.", after: 100, joy2: "fire" }]) {
+    const ended = await run(PROMPTED, { frames: 2000, script: [step] });
+    assert.equal(ended.player.remaining, 1, JSON.stringify(step));
+    assert.match(answer(ended), /; 1 script step did not run\./);
+  }
+});
+
+test("the screen of the other standard is shown only when it differs", () => {
+  const report = (screen) => ({ summary: "The program returned to BASIC in frame 1 (NTSC).", faults: [], seen: [], measured: "", ...(screen === undefined ? {} : { screen }) });
+  assert.doesNotMatch(otherStandard(report("A\nREADY."), report("A\nREADY."), "NTSC").join("\n"), /Screen/);
+  assert.match(otherStandard(report("PAL\nREADY."), report("NTSC\nREADY."), "NTSC").join("\n"), /\nScreen at the end on NTSC:\nNTSC\nREADY\./);
+});
+
+test("a long screen keeps its last rows", () => {
+  const screen = Array.from({ length: 25 }, (_, row) => `row ${row} `.padEnd(40, "x")).join("\n");
+  const text = reportText({ summary: "s", faults: [], seen: [], measured: "", screen });
+  assert.ok(text.length < 650, `${text.length}`);
+  assert.match(text, /\nScreen at the end \(the last \d+ rows\):\n/);
+  assert.match(text, /row 24 x+$/);
 });
 
 test("a cancelled run stops and puts the machine back", async () => {

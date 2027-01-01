@@ -36,6 +36,7 @@ import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from 
 import { isMissingCall, type WifiStreamOptions } from "./streamLink.js";
 import { ToolExecutionError } from "./tools/errors.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
+import { clearViceSymbols } from "./tools/translation/symbolRegistry.js";
 
 let signalDelegate = false;
 
@@ -129,10 +130,10 @@ export interface ExclusiveMonitorTools {
   /** Puts a disk image into drive 8, or takes the disk out (""); only in a second emulator that changes disks. */
   readonly attachDisk?: (file: string) => Promise<void>;
   /**
-   * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine. With `reuse` a
-   * machine that has just booted, because this operation has started VICE, is not reset; ask for it only before the first use.
+   * Always resets, also a machine that has just booted: how long that one has run depends on the load of the computer.
+   * `shortBoot` leaves the test of the RAM out; VICE then types no keys for about two seconds of the machine.
    */
-  readonly bootToBasic: (options?: { readonly shortBoot?: boolean; readonly reuse?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  readonly bootToBasic: (options?: { readonly shortBoot?: boolean; readonly cleanMemory?: boolean }) => Promise<{ promptOk: boolean; stopped?: boolean }>;
   readonly loadSnapshot: (file: string) => Promise<number>;
 }
 
@@ -296,6 +297,8 @@ export interface C64Facade {
   runCrtFile(path: string): Promise<RunResult>;
   /** Uploads cartridge image bytes (.crt) and starts them. Optional: only the Ultimate backends have it. */
   runCrt?(crt: Uint8Array | Buffer): Promise<RunResult>;
+  /** VICE only: see ViceBackend.takeRestartNotice. */
+  takeRestartNotice?(): Promise<string | undefined>;
   sidplayFile(path: string, songnr?: number): Promise<RunResult>;
   sidplayAttachment(sid: Uint8Array | Buffer, options?: { songnr?: number; songlengths?: Uint8Array | Buffer }): Promise<RunResult>;
   // Memory/register access
@@ -870,7 +873,7 @@ class C64uBackend implements C64Facade {
     }
   }
 
-  /** The firmware version that answered with the list of the streams. */
+  /** The firmware version that answered with the list of the streams; empty while the device has not told it. */
   private streamsListedBy: string | null = null;
 
   async streamsList(again = false): Promise<unknown> {
@@ -881,14 +884,15 @@ class C64uBackend implements C64Facade {
     };
     try {
       const { data } = await this.optionalCall("streams", () => this.api.v1.streamsList(), again);
-      this.streamsListedBy ??= this.requestQueue.firmwareVersion ?? await version();
+      this.streamsListedBy ||= this.requestQueue.firmwareVersion ?? await version();
       return data;
     } catch (error) {
       if (this.streamsListedBy === null || !isMissingCall(error)) throw error;
-      // Other firmware may run by now. The one that had the list has it still.
+      // Other firmware may run by now. The one that had the list has it still. A version that is not known does not show a change.
       const listedBy = this.streamsListedBy;
       this.requestQueue.missingCalls.delete("streams");
-      if (await version() === listedBy) {
+      const now = await version();
+      if (!now || !listedBy || now === listedBy) {
         throw new ToolExecutionError("The device answered that it has no list of its streams, but it gave the list before. Nothing was started. Try again, and restart C64 Bridge if the firmware was replaced.", { cause: error });
       }
       this.streamsListedBy = null;
@@ -1164,9 +1168,10 @@ export class ViceBackend implements C64Facade {
     const existing = ViceBackend.supervisors.get(key);
     if (existing) {
       if (this.runningSupervisor()) return;
+      const died = this.emulatorDied();
       try { await existing.stop(); } catch {}
       ViceBackend.supervisors.delete(key);
-      this.noteRestart("The VICE process had exited.");
+      if (died) this.noteRestart("The VICE process had exited.");
     }
     if (this.externalVerified) return;
     if (await this.tryPingExisting()) {
@@ -1198,9 +1203,6 @@ export class ViceBackend implements C64Facade {
       console.error("[vice-backend] VICE process started", { pid: handle.process.pid });
     }
     ViceBackend.supervisors.set(key, handle);
-    handle.process.once("exit", () => {
-      ViceBackend.supervisors.delete(key);
-    });
     await this.waitForBootedMachine(20_000);
     this.startedIn = this.operation;
   }
@@ -1323,7 +1325,7 @@ export class ViceBackend implements C64Facade {
    */
   private async explainBreak(client: ViceClient, error: unknown): Promise<unknown> {
     const reason = error instanceof Error ? error.message : String(error);
-    if (client.isOpen || !/ECONNRESET|EPIPE|connection closed/i.test(reason) || await this.portAnswers()) return error;
+    if (client.isOpen || !/ECONNRESET|EPIPE|connection closed|not connected/i.test(reason) || await this.portAnswers()) return error;
     this.lostNotice = null;
     this.externalVerified = false;
     this.noteRestart("VICE had ended during an earlier call.");
@@ -1345,7 +1347,34 @@ export class ViceBackend implements C64Facade {
     }
   }
 
+  /** The emulator this server started has ended on its own: an end the server causes removes its entry. */
+  private emulatorDied(): boolean {
+    if (!this.manageProcess) return false;
+    const key = this.supervisorKey();
+    return ViceBackend.supervisors.has(key) && !ViceBackend.supervisorStops.has(key) && !this.runningSupervisor();
+  }
+
+  /**
+   * For a call that starts its own program and so goes on after the emulator ended: the sentence to tell the caller,
+   * once. Without it the next operation fails with the restart notice.
+   */
+  async takeRestartNotice(): Promise<string | undefined> {
+    return this.exclusive(async () => {
+      this.liveSession();
+      if (this.emulatorDied()) {
+        const handle = ViceBackend.supervisors.get(this.supervisorKey())!;
+        await ViceBackend.stopSupervisor(this.supervisorKey(), handle, 0);
+        this.noteRestart("The VICE process had exited.");
+      }
+      if (!this.restartNotice) return undefined;
+      this.restartNotice = null;
+      return "VICE had ended and was started again: RAM, disks, checkpoints, a pause and labels from before are gone.";
+    });
+  }
+
   private takeLostNotice(): string | null {
+    // The restart notice of the next connection says it, once.
+    if (this.emulatorDied()) this.lostNotice = null;
     const notice = this.lostNotice;
     this.lostNotice = null;
     return notice;
@@ -1432,6 +1461,8 @@ export class ViceBackend implements C64Facade {
   private noteRestart(reason: string): void {
     this.steppedMemspace = 0;
     this.recoverStopping = false;
+    this.lostNotice = null;
+    clearViceSymbols(); // the labels name places in a program that is gone
     this.restartNotice = `${reason} VICE was started again: the machine was reset, and RAM, loaded programs, attached disk images, checkpoints and a pause are gone. The call was not run; repeat it.`;
   }
 
@@ -1743,6 +1774,8 @@ export class ViceBackend implements C64Facade {
     for (;;) {
       signal?.throwIfAborted();
       const s = this.liveSession();
+      // A wait depends on the machine as it was, so the end of the emulator is not the same as no session.
+      if (!s && this.emulatorDied()) await this.withClient(async () => {});
       if (!s) return { session: false, stopped: false };
       if (s.cpu === "stopped") {
         return {
@@ -1817,8 +1850,7 @@ export class ViceBackend implements C64Facade {
         bootToBasic: async (options = {}) => {
           await this.settleAttachedImage(client);
           await this.detachCartridge(client);
-          if (options.reuse && this.startedIn === this.operation) return this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs: 20_000 }));
-          return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs(), ...(options.shortBoot ? { shortBoot: true } : {}) }));
+          return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs(), ...(options.shortBoot ? { shortBoot: true } : {}), ...(options.cleanMemory ? { cleanMemory: true } : {}) }));
         },
       }));
     });
@@ -1906,8 +1938,8 @@ export class ViceBackend implements C64Facade {
       const readiness = await this.resetToBasicPrompt(client, resetTimeoutMs());
       if (readiness.stopped) {
         // A checkpoint stopped the CPU during the boot. Leave it there: no load, no RUN, no exit.
-        const pc = await readProgramCounter(client);
-        throw new Error(`A checkpoint stopped the CPU${pc === undefined ? "" : ` at $${pc.toString(16).toUpperCase().padStart(4, "0")}`} during the reset; the program was not loaded. Resume to continue.`);
+        throw new Error(`${await this.stoppingCheckpointText(client)} stopped the CPU during the reset; the program was not loaded. `
+          + `Delete or disable it (c64_debug delete_checkpoint or toggle_checkpoint, id ${[...this.session?.stopCheckpointIds ?? []].join(", ") || "from list_checkpoints"}), run the program, then set it again.`);
       }
       if (!readiness.promptOk) {
         try { await client.exitMonitor(); } catch {}
@@ -1917,6 +1949,15 @@ export class ViceBackend implements C64Facade {
       await finish(client, loadAddress, loadAddress + body.length);
       await client.exitMonitor();
     });
+  }
+
+  /** "Checkpoint 1 (store $0400)" for the checkpoint that holds the CPU. */
+  private async stoppingCheckpointText(client: ViceClient): Promise<string> {
+    const [id] = this.session?.stopCheckpointIds ?? [];
+    if (id === undefined) return "A checkpoint";
+    const { start, operations } = await client.checkpointGet(id);
+    const kinds = [operations.execute && "exec", operations.load && "load", operations.store && "store"].filter(Boolean).join("/");
+    return `Checkpoint ${id} (${kinds} ${formatViceAddress(start)})`;
   }
 
   /**
@@ -2272,7 +2313,7 @@ export class ViceBackend implements C64Facade {
   private async resumeCpu(): Promise<{ resumed: boolean; warning: string | null; stopped?: boolean }> {
     const existing = this.liveSession();
     const warning = this.takeLostNotice();
-    const s = existing ?? (!warning && this.recoverStopping ? await this.openSession() : null);
+    const s = existing ?? (!warning && (this.recoverStopping || this.emulatorDied()) ? await this.openSession() : null);
     if (!s) return { resumed: false, warning };
     const wasStopped = s.cpu === "stopped" || !s.client.cpuRunning;
     const hadExplicitPause = s.explicitPause;
@@ -2570,7 +2611,7 @@ export class ViceBackend implements C64Facade {
   }
 
   /** Whether VICE runs on this computer, so that it opens the same files. */
-  private sharesFileSystem(): boolean {
+  sharesFileSystem(): boolean {
     return /^(127\.|localhost$|::1$)/.test(this.host);
   }
 
