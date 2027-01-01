@@ -143,3 +143,18 @@ test("[A:TOOL-996s] a mirrored sequence keeps the rate, the walker walks and the
   assert.match(list.inc, /^x_diver = 0\nx_octopus = 1\nx_turtle = 2$/m);
   assert.match(list.data.use, /x_diver = 0/);
 });
+
+test("[A:TOOL-996s] background is the colour of the preview only, and the answer says that inexact names are drawn", async () => {
+  const draw = async (args) => {
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "paper-"));
+    const result = await toolRegistry.invoke("c64_graphics", { op: "convert_sprites", svg: "purple-spotted wolf, key", outputDir, name: "x", ...args }, {});
+    return { data: JSON.parse(result.content[0].text), bin: fs.readFileSync(path.join(outputDir, "x.bin")), png: await Jimp.read(path.join(outputDir, "x.png")) };
+  };
+  const plain = await draw({}), blue = await draw({ background: 6 });
+  assert.deepEqual(blue.bin, plain.bin);
+  const [r, g, b] = VIC_PALETTE[6], { width, height, data } = blue.png.bitmap;
+  let hits = 0;
+  for (let i = 0; i < width * height; i += 1) if (Math.abs(data[i * 4] - r) + Math.abs(data[i * 4 + 1] - g) + Math.abs(data[i * 4 + 2] - b) < 12) hits += 1;
+  assert.ok(hits > width * height * 0.3, String(hits));
+  assert.match(plain.data.versions, /^All of these are drawn\. /);
+});

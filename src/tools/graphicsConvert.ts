@@ -369,6 +369,7 @@ const convertSpritesArgs = objectSchema({
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: multicolor for several colours or rows of half the width, else hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
+    background: optionalSchema(paperSchema(false)),
     sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
     editor,
@@ -508,13 +509,13 @@ function framePictures(result: ConvertSpritesResult, cellWidth = SPRITE_WIDTH): 
 /** Steps in a row of the saved preview. */
 const FILE_COLUMNS = 8;
 /** The saved preview: every frame, or every step of each animation from the start of a row, enlarged and apart on a neutral colour. */
-async function savedPreview({ pictures, width, height }: ReturnType<typeof framePictures>, animations: readonly Animation[] = []): Promise<Buffer> {
+async function savedPreview({ pictures, width, height }: ReturnType<typeof framePictures>, animations: readonly Animation[] = [], papers: readonly number[] = SPRITE_PAPERS): Promise<Buffer> {
   const columns = Math.max(1, Math.min(FILE_COLUMNS, Math.floor(FILE_WIDTH / 2 / (width + 5)), Math.max(...(animations.length ? animations.map(({ frames }) => frames.length) : [pictures.length]))));
   const blank = new Int8Array(width * height).fill(TRANSPARENT);
   const cells = animations.length
     ? animations.flatMap(({ frames }) => Array.from({ length: Math.ceil(frames.length / columns) * columns }, (_, step) => (step < frames.length ? pictures[frames[step]!]! : blank)))
     : pictures;
-  return Buffer.from((await previewCells(cells, width, height, { columns, width: FILE_WIDTH, space: 2, papers: SPRITE_PAPERS })).data, "base64");
+  return Buffer.from((await previewCells(cells, width, height, { columns, width: FILE_WIDTH, space: 2, papers })).data, "base64");
 }
 
 function spriteFiles(name: string, result: ConvertSpritesResult, png: Buffer, editor?: string, animations: readonly Animation[] = [], tables = ""): OutputFile[] {
@@ -615,7 +616,9 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const figure = result.figure && figureOf(src.out?.name ?? "sprites", result, image.animations);
       const plan = result.figure?.plan;
       const shownFrames = framePictures(result, cellWidth);
-      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations), args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
+      // The colour behind the sprites in the game; the data does not depend on it.
+      const papers = args.background === undefined ? SPRITE_PAPERS : [Number(args.background)];
+      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations, papers), args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
@@ -653,7 +656,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       return converted("convert_sprites", src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
         { ...shown, ...(figure ? { colors: undefined } : (src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         // Many computed pictures wrap earlier, so that their pixels stay doubled.
-        () => previewCells(sheet, frameWidth, frameHeight, { papers: SPRITE_PAPERS, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
+        () => previewCells(sheet, frameWidth, frameHeight, { papers, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
     }),
   },
   {

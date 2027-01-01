@@ -573,7 +573,9 @@ export function pictureReport(items: readonly Named[]): { versions?: string; cre
   const flows = items.find((item) => item.material && moves(item.material.kind, item.material.version) && !(item as PictureItem).animated);
   if (flows) notes.push(`"animated ${flows.subject}" moves`);
   const credit = creditOf(items);
-  return { ...(notes.length ? { versions: notes.join(". ") } : {}), ...(credit ? { credit } : {}) };
+  // Without this, "no version" reads as if the picture were missing, and the whole list is drawn again by hand.
+  const inexact = items.some(({ unknown, without }) => unknown !== undefined || without !== undefined);
+  return { ...(notes.length ? { versions: `${inexact ? "All of these are drawn. " : ""}${notes.join(". ")}` } : {}), ...(credit ? { credit } : {}) };
 }
 
 /** What the answer says about names that nothing has: the nearest ones, and the call that adds them. */
