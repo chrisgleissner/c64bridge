@@ -6,7 +6,11 @@
     },
     "svg": {
       "type": "string",
-      "description": "Names first: egg, angry bear, brick wall, key #7. Else <svg> 24x21, fill #0-#f, <animate>"
+      "description": "<svg> 24x21, fill #0-#f, <animate>"
+    },
+    "draw": {
+      "type": "string",
+      "description": "Finished: egg, angry bear, brick wall, key #7"
     },
     "anim": {
       "type": "string",

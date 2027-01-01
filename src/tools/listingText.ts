@@ -165,14 +165,14 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     params: bare("backend"),
   },
   c64_graphics: {
-    description: "Finished art by name, or svg shapes: sprites, tiles, fonts, PETSCII, animations. Convert pictures. Screenshots",
+    description: "Draws by name, or svg: sprites, tiles, fonts, PETSCII, animations. Convert pictures. Screenshots",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
       record: "GIF",
       capture_frame: "format \"png\", outputPath",
-      render_petscii_art: "chars; or as convert_sprites.",
+      render_petscii_art: "chars or svg",
       render_bitmap: "svg, imagePath to screen, .prg, FLI.",
-      convert_sprites: "Named art; auto mode",
+      convert_sprites: "auto mode",
       convert_font: 'Charset: style, glyphs as pixels "A:\\n.1"; tiles, map as convert_sprites',
       import: "SpritePad, CharPad, Tiled",
       capture_sequence: "To PNGs.",
@@ -181,7 +181,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     params: {
       ...bare("count"),
-      svg: "Names first: egg, angry bear, brick wall, key #7. Else <svg> 24x21, fill #0-#f, <animate>",
+      draw: "Finished: egg, angry bear, brick wall, key #7",
+      svg: "<svg> 24x21, fill #0-#f, <animate>",
       anim: "go: walk @8fps; left: go flip",
       ...bare("inputPath", "name", "outputDir"),
     },

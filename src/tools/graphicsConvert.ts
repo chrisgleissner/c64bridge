@@ -67,6 +67,15 @@ function animSchema(description: string): Schema<string | undefined> {
 const anim = animSchema(ANIM_SVG);
 
 /** Without outputDir nothing is written, and the answer says so. */
+/** An argument that is called svg is filled with svg, whatever its description says about names: names have an argument of their own. */
+const draw = optionalSchema(stringSchema({ description: 'Names of finished pictures that the server has, one sprite or tile each: "snail, angry dragon, key #7 48x42" (a word before it picks a version, #0-#f a colour); tiles also "sand, animated water, mossy brick". A name that is missing can be SVG source in the list.', minLength: 1 }));
+/** The arguments with the names of draw in front of the shapes of svg. */
+function withDraw<T extends { readonly svg?: string; readonly draw?: string }>(schema: Schema<T>): Schema<T> {
+  return { jsonSchema: schema.jsonSchema, parse: (value, path) => {
+    const { draw: names, ...args } = schema.parse(value, path);
+    return (names === undefined ? args : { ...args, svg: args.svg === undefined ? names : `${names}, ${args.svg}` }) as T;
+  } };
+}
 const target = { outputDir: optionalSchema(outputDir), name: optionalSchema(assetName) };
 function outputTarget(args: { outputDir?: string; name?: string }, kind: string): { dir: string; name: string } | undefined {
   return args.outputDir === undefined ? undefined : { dir: args.outputDir, name: validateAssetName(args.name ?? kind) };
@@ -349,8 +358,9 @@ async function converted(
     data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared, background: data.background as number | undefined }) } : {}), ...pictureReport(pictures) };
   }
   // The next call would draw the same things again, for fewer lost colours.
-  const own = src.drawing && !pictures.length && shown.clashes ? (await import("../assets/pictures.js")).finishedNames(src.drawing, { tiles: op === "convert_tiles" }) : [];
-  if (own.length) data = { ...data, finished: `the server has these without lost colours: svg:"${own.join(", ")}"` };
+  const sprites = op === "convert_sprites";
+  const own = src.drawing && !pictures.length && (shown.clashes || (sprites && src.written)) ? (await import("../assets/pictures.js")).finishedNames(src.drawing, { tiles: op === "convert_tiles" }, sprites ? src.out?.name : undefined) : [];
+  if (own.length) data = { ...data, finished: `the server has these drawn: draw:"${own.join(", ")}", one call for a whole list` };
   if (shared && src.written) data = { ...data, more: `in the same colours: ${data.background === undefined ? "" : `background:"${data.background as number}", `}sharedColors:[${shared.join(",")}]` };
   const result = jsonResult(data, metadata, {
     shown: { ...shown, ...(src.out ? {} : { saved: "nothing was saved; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
@@ -360,11 +370,11 @@ async function converted(
 
 const overwrite = optionalSchema(booleanSchema());
 const editor = optionalSchema(stringSchema({ enum: ["spd", "spm", "ctm"] }));
-const convertSpritesArgs = objectSchema({
+const convertSpritesArgs = withDraw(objectSchema({
   description: "Sprite sheet to files.",
   properties: {
     op: literalSchema("convert_sprites"),
-    ...source, ...target, overwrite,
+    draw, ...source, ...target, overwrite,
     anim: animSchema(`${ANIM_SVG} For the figures of a picture: "1-8 @10fps pingpong".`),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: multicolor for several colours or rows of half the width, else hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
@@ -382,7 +392,7 @@ const convertSpritesArgs = objectSchema({
   },
   required: ["op"],
   additionalProperties: false,
-});
+}));
 
 const convertFontArgs = objectSchema({
   description: "8x8 glyphs to a charset, screen-code order. Offline.",
@@ -418,10 +428,10 @@ const convertLedArgs = objectSchema({
   additionalProperties: false,
 });
 
-const convertTilesArgs = objectSchema({
+const convertTilesArgs = withDraw(objectSchema({
   description: "Image to charset, tiles, map.",
   properties: {
-    op: literalSchema("convert_tiles"), ...source, ...target, overwrite, anim,
+    op: literalSchema("convert_tiles"), draw, ...source, ...target, overwrite, anim,
     colorMode: optionalSchema(stringSchema({ enum: ["char", "tile"], description: "Ink per char (default) or tile." })),
     animation: optionalSchema(stringSchema({ enum: ["chars", "sets"], description: "Animated chars are rewritten (default) or whole sets switched." })),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8. Default: as the pixels show, else 8." })),
@@ -436,7 +446,7 @@ const convertTilesArgs = objectSchema({
   },
   required: ["op"],
   additionalProperties: false,
-});
+}));
 
 const importArgs = objectSchema({
   description: "Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors.",

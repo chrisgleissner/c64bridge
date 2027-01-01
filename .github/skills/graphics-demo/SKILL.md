@@ -7,8 +7,8 @@ The server has finished pictures and tiles. In the first call, write the things 
 
 | You want | Call of `c64_graphics` |
 | --- | --- |
-| sprites | `{op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, key #7"}`: one each; a word before the name picks a version |
-| walks both ways | `svg:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open; your own `<svg>` too <!-- A:TOOL-997e --> |
+| sprites | `{op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, key #7"}`: one each; a word before the name picks a version |
+| walks both ways | `draw:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open; your own `<svg>` too <!-- A:TOOL-997e --> |
 | a picture in your scene | `<use href='owl' x='4' y='0' width='16' height='14'/>` among the shapes |
 | your own shapes | `svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"` |
 | a few poses | shapes side by side, each pose 24 wide: `viewBox='0 0 72 21'`, `anim:"1-3 @8fps"` |
@@ -16,7 +16,7 @@ The server has finished pictures and tiles. In the first call, write the things 
 | a figure of several sprites | `"dragon 48x42"` or a larger viewBox, to `0 0 192 210`; the `.inc` places and animates it |
 | a fine dark outline | `overlay:true`; your shapes with `stroke='#0' stroke-width='1.4'` |
 | a huge opponent in parts | `{op:"convert_tiles", outputDir:"art", name:"boss", svg:"<svg viewBox='0 0 96 80'><path d='M16 8h64v72H16z' fill='#5'/><g class='sprite' id='eye'>...</g></svg>"}`: groups become sprites with their `<animate>`, the rest characters |
-| tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", svg:"grass, gravel path, pond with moving water, mossy brick wall, tree"}` (16x16) |
+| tiles, moving water, fire or lights | `{op:"convert_tiles", outputDir:"art", name:"land", draw:"grass, gravel path, pond with moving water, mossy brick wall, tree"}` (16x16) |
 | a font | `{op:"convert_font", outputDir:"art", name:"font", style:"bold", pixels:"*:\n..11\n.1111"}`: the C64 font with `style` and your glyphs |
 | text characters | `{op:"render_petscii_art", outputPath:"art/x.prg", svg:"..."}` in large flat shapes; `chars` for lettering and animation |
 | a full picture, a photo | `{op:"render_bitmap", outputPath:"art/x.prg", svg:"<svg viewBox='0 0 320 200'>..."}` or `imagePath` |

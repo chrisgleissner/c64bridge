@@ -272,7 +272,7 @@ test("[A:TOOL-998r] a list draws what it knows and says how to add the rest; mar
   assert.equal(file(".bin").length, 2 * 64);
   const shared = `sharedColors:[${data.sharedColors.join(",")}]`;
   assert.match(data.missing, /no "scrol" \(nearest: scroll/);
-  assert.ok(data.missing.includes('op:"convert_sprites"') && data.missing.includes("svg:'scroll, <svg>") && data.missing.includes('name:"x2"') && data.missing.includes(shared), data.missing);
+  assert.ok(data.missing.includes('op:"convert_sprites"') && data.missing.includes("draw:'scroll, <svg>") && data.missing.includes('name:"x2"') && data.missing.includes(shared), data.missing);
   assert.ok(data.more.includes(shared));
   const circle = '<svg viewBox="0 0 24 21"><g><circle cx="12" cy="10" r="9" fill="#2"/></g></svg>';
   for (const svg of [`lantern, ${circle}, owl`, `${circle}, lantern, owl`, `lantern\nowl\n${circle}`, 'lantern, <circle cx="12" cy="10" r="9" fill="#2"/><circle cx="12" cy="10" r="4" fill="#7"/>, owl']) {

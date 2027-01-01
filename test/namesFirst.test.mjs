@@ -15,7 +15,7 @@ const busy = (name) => `${name}:\n${Array.from({ length: 16 }, (_, y) => Array.f
 
 test("[A:TOOL-997g] the first question about making sprites or tiles is answered with the calls by name, the next one with a search", async () => {
   const first = await call("c64_rag", { op: "docs", q: "C64 Bridge graphics convert_sprites svg output 64tass include PNG multicolor sprite animation" });
-  assert.match(first, /svg:"snail, angry dragon/);
+  assert.match(first, /draw:"snail, angry dragon/);
   assert.ok(first.length < 1900, `${first.length} characters`);
   assert.match(await call("c64_rag", { op: "docs", q: "draw a sprite with convert_sprites" }), /Nothing found/);
   assert.match(await call("c64_rag", { op: "docs", q: "sprite multiplexer raster" }), /Nothing found/);
@@ -23,11 +23,11 @@ test("[A:TOOL-997g] the first question about making sprites or tiles is answered
 
 test("[A:TOOL-997g] a drawing that lost colours, of things that the server has, is answered with the call by name", async () => {
   const text = await call("c64_graphics", { op: "convert_tiles", mode: "multicolor", tileWidth: 16, tileHeight: 16, pixels: `${busy("grass")}\n${busy("gravel_path")}\n${busy("zorblax")}`, ...files() });
-  assert.match(text, /finished": ?".*svg:"grass, gravel path"/);
+  assert.match(text, /finished": ?".*draw:"grass, gravel path"/);
   assert.doesNotMatch(text, /zorblax"/);
   const sprites = await call("c64_graphics", { op: "convert_sprites", mode: "multicolor", ...files(),
     svg: "<svg viewBox='0 0 24 21'><!-- carrot --><g id='egg'><rect width='8' height='21' fill='#2'/><rect x='8' width='4' height='21' fill='#5'/><rect x='12' width='4' height='21' fill='#6'/><rect x='16' width='4' height='21' fill='#7'/><rect x='20' width='4' height='21' fill='#8'/></g></svg>" });
-  assert.match(sprites, /finished": ?".*svg:"carrot, egg"/);
+  assert.match(sprites, /finished": ?".*draw:"carrot, egg"/);
   const clean = await call("c64_graphics", { op: "convert_tiles", tileWidth: 8, tileHeight: 8, pixels: "grass:\n55555555\n", ...files() });
   assert.doesNotMatch(clean, /finished"/);
 });
@@ -77,4 +77,20 @@ test("[A:TOOL-997g] the name of a sequence may name its picture, and a word for 
 
 test("[A:TOOL-997g] render_sprite with a name leads to the call that draws it", async () => {
   assert.match(await call("c64_graphics", { op: "render_sprite", name: "cow", outputPath: "/tmp/cow.png" }), /convert_sprites.*svg/);
+});
+
+test("[A:TOOL-997g] draw takes the names, also with shapes of svg behind them, and words after the subject name nothing", async () => {
+  const text = await call("c64_graphics", { op: "convert_sprites", draw: "multicolor viking walking, explosion animation", anim: "viking: walk @8fps; explosion: pulse @10fps", ...files() });
+  assert.match(text, /viking/);
+  assert.match(text, /explosion/);
+  assert.doesNotMatch(text, /missing/);
+  const both = await call("c64_graphics", { op: "convert_sprites", draw: "cow, owl", svg: "<svg viewBox='0 0 24 21'><rect width='24' height='21' fill='#2'/></svg>", ...files() });
+  assert.match(both, /"?sprites"?:\s*3/);
+  assert.match(await call("c64_graphics", { op: "convert_tiles", draw: "grass, brick wall", ...files() }), /"?tiles"?:\s*2/);
+});
+
+test("[A:TOOL-997g] a sprite that the caller drew under the name of a finished one is answered with the call for it", async () => {
+  const svg = "<svg viewBox='0 0 24 21'><rect width='20' height='15' fill='#2'/></svg>";
+  assert.match(await call("c64_graphics", { op: "convert_sprites", svg, ...files(), name: "elephant" }), /finished"?: ?"?.*draw:"elephant"/);
+  assert.doesNotMatch(await call("c64_graphics", { op: "convert_sprites", svg, ...files(), name: "zorblax" }), /finished/);
 });

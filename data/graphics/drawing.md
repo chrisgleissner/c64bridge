@@ -20,10 +20,10 @@ Cells with more colours than their mode allows are listed under `clashes`.
 
 Write the things of the request as a list of names in `svg`, in their own words, in the first call. The server has about 580 subjects and 37 materials finished, for sprites and tiles. `missing` in the answer names what it lacks; draw only that, as `<svg>` shapes. <!-- A:TOOL-997g -->
 
-- Sprites: `c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, key #7"}`
-- Moving both ways: `{op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: run @8fps; left: right flip"}`. Movements: walk, run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open (a claw), strike (an arm).
-- Background tiles, 16x16: `{op:"convert_tiles", outputDir:"art", name:"land", svg:"grass, gravel path, pond with moving water, mossy brick wall, tree"}`
-- Your own shapes, also between names and with the same movements: `svg:"carrot, <svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"`, colours `#0` to `#f`.
+- Sprites: `c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, key #7"}`
+- Moving both ways: `{op:"convert_sprites", outputDir:"art", name:"dog", draw:"dog", anim:"right: run @8fps; left: right flip"}`. Movements: walk, run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open (a claw), strike (an arm).
+- Background tiles, 16x16: `{op:"convert_tiles", outputDir:"art", name:"land", draw:"grass, gravel path, pond with moving water, mossy brick wall, tree"}`
+- Your own shapes, also between names and with the same movements: `draw:"carrot, <svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"`, colours `#0` to `#f`.
 
 One call writes the 64tass include file with the data and the routine of an animation, and a PNG preview, which the answer also shows. The files need no reading.
 
@@ -31,7 +31,7 @@ One call writes the 64tass include file with the data and the routine of an anim
 
 The server has pictures of about 580 subjects: animals, monsters, people, vehicles, weapons, items, food, plants, buildings, signs. In `svg` write a name instead of markup; `"teapot #6, owl, key"` gives one sprite for each name. They fill the cell, stand on its lower edge and look to the right. Names take plurals and common synonyms (`mage`, `wizards`), and markup may stand between them: `"lantern, <svg...>, scroll"`. A list draws what it knows; `missing` in the answer gives the nearest names for the rest and the call that adds them. <!-- A:TOOL-998r -->
 
-`c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, double axe #7"}`
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, double axe #7"}`
 
 - Version: a word before the name, `"angry dragon"`, `"spiral snail"`. The answer lists the other versions of a subject under `versions`; a word that no version has draws the usual picture and is reported there. <!-- A:TOOL-998s -->
 - Colour: a colour word before the name or `#0` to `#f` after it. A picture of one colour takes that ink, with a light and a dark tone in multicolor; a coloured one takes shades of it.
@@ -46,7 +46,7 @@ The server has pictures of about 580 subjects: animals, monsters, people, vehicl
 - Size: `"dragon 48x42"`, or `cellWidth` and `cellHeight`, up to 192x210 in sprites. `convert_tiles` draws 16x16 multicolor tiles, or the size given, up to 64x64; `convert_font` 8x8 glyphs; `render_bitmap` and `render_petscii_art` put the named pictures side by side on the screen. <!-- A:TOOL-998w -->
 - In markup: `<use href="owl" x="4" y="0" width="16" height="14" fill="#5"/>` places a picture among your shapes, also inside a group that an `<animate...>` element moves. <!-- A:TOOL-998u -->
 
-Materials for `convert_tiles`, which continue at all four sides, in the same list as pictures: `svg:"grass, animated water, mossy brick, tree"`. <!-- A:TOOL-998x -->
+Materials for `convert_tiles`, which continue at all four sides, in the same list as pictures: `draw:"grass, animated water, mossy brick, tree"`. <!-- A:TOOL-998x -->
 
 - Ground: `sand` (rippled, dark, wet), `grass` (tall, dry, flowery, dark), `earth` (cracked, muddy, stony), `path` (stone, grey, sandy), `gravel` (brown, sandy), `snow` (drifted), `ice` (cracked), `cobble` (brown, blue), `floor` (checkered, blue, large), `marble` (dark, green), `carpet` (blue), `hay`.
 - Walls: `brick` (large, grey, mossy, broken), `stone` (mossy, block, cracked, brown), `dungeon wall` (mossy, dark), `cave wall` (grey, blue), `wood` (upright, light, grey), `metal` (rusty, blue, studded), `grate` (rusty), `fence` (white, iron), `log wall` (dark), `palisade` (dark), `bamboo wall` (green), `sandstone`, `glass wall`, `machine wall` (blue), `crystal` (green, blue), `roof` (blue, brown, thatched), `scales` (red), `leaves` (autumn, dark).
@@ -58,7 +58,7 @@ Movement: `anim` names one, and the picture is bent before it becomes pixels, so
 
 Your own markup without named pictures takes the same movements, `svg:"<svg viewBox='0 0 24 21'>...</svg>", anim:"right: walk @8fps; left: right flip"`: draw the figure once, standing, its legs apart. It keeps its size and place unless a step would leave the cell, and all steps share their colours. <!-- A:TOOL-997e --> In a list it moves beside the names (`drawingWalk`); in a `viewBox` of several sprites each one moves by itself (`cell1Walk`, `cell2Walk`). In `convert_tiles` the `viewBox` is the tile. <!-- A:TOOL-997f -->
 
-`c64_graphics {op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: walk @8fps; left: right flip"}`
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"dog", draw:"dog", anim:"right: walk @8fps; left: right flip"}`
 
 A walk is best in a side view with separate legs; a front view lifts one side after the other. `walk`, `run` and `swim` take a version of the subject with a whole body, also for `"face bear"`; where the server has only a head the answer says so: take `hop` or `bob`. <!-- A:TOOL-996r -->
 

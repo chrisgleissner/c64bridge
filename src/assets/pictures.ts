@@ -201,7 +201,7 @@ const COLOR_WORDS: Readonly<Record<string, number>> = {
   black: 11, white: 1, red: 2, cyan: 3, turquoise: 3, purple: 4, violet: 4, magenta: 4, green: 5, blue: 6, yellow: 7, golden: 7, gold: 7, orange: 8,
   brown: 9, pink: 10, grey: 12, gray: 12, silver: 15,
 };
-const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval|walking|running|flying|flapping|swimming|hopping|jumping|striking|attacking|spinning|opening)$/;
+const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval|animation|animations|walking|running|flying|flapping|swimming|hopping|jumping|striking|attacking|spinning|opening)$/;
 /** What follows the subject in a phrase: "catapult with throwing arm", "gate that opens". */
 const CLAUSE = /\s+(?:with|that|which|whose|made of|made from|in|on|for)\s+.*$/i;
 
@@ -256,10 +256,15 @@ export interface Reading { readonly tiles?: boolean }
 function namedBy(text: string, { tiles = false }: Reading): Named | undefined {
   const words = plain(text).split(" ");
   let picture: (Named & { left: string[] }) | undefined;
-  for (let from = 0; from < words.length && !picture; from += 1) {
-    const subject = subjectOf(words.slice(from).join(" "));
-    if (subject) picture = pictureNamed(subject, words.slice(0, from));
-  }
+  const find = (): void => {
+    for (let from = 0; from < words.length && !picture; from += 1) {
+      const subject = subjectOf(words.slice(from).join(" "));
+      if (subject) picture = pictureNamed(subject, words.slice(0, from));
+    }
+  };
+  find();
+  // "knight walking", "explosion animation": the subject is before the words that name nothing.
+  while (!picture && words.length > 1 && FILLERS.test(words[words.length - 1]!) && !(tiles && materialNamed(words))) { words.pop(); find(); }
   // "dragon head": the version behind its subject.
   for (let to = words.length - 1; to > 0 && !picture; to -= 1) {
     const subject = subjectOf(words.slice(0, to).join(" "));
@@ -622,7 +627,7 @@ export function missingReport(missing: readonly Missing[], call: { readonly op: 
   const names = missing.map(({ name, nearest: near }) => `no "${name}" (nearest: ${near.slice(0, 4).join(", ")})`).join("; ");
   const typos = missing.filter(({ typo }) => typo), others = missing.filter(({ typo }) => !typo);
   const list = [...typos.map(({ name, nearest: near }) => [...near].sort((a, b) => edits(plain(name), a) - edits(plain(name), b))[0]!), ...others.map(({ name }) => `<svg>...${name}...</svg>`)].join(", ");
-  const more = [`op:"${call.op}"`, `svg:'${list}'`, ...(call.name ? [`name:"${call.name}2"`] : []), ...(call.background === undefined ? [] : [`background:"${call.background}"`]), ...(call.sharedColors ? [`sharedColors:[${call.sharedColors.join(",")}]`] : [])];
+  const more = [`op:"${call.op}"`, `draw:'${list}'`, ...(call.name ? [`name:"${call.name}2"`] : []), ...(call.background === undefined ? [] : [`background:"${call.background}"`]), ...(call.sharedColors ? [`sharedColors:[${call.sharedColors.join(",")}]`] : [])];
   return `${names}. The others are drawn; to add: {${more.join(", ")}}`;
 }
 
@@ -638,10 +643,12 @@ export function pictureComment(items: readonly Named[]): string {
 }
 
 /** What a drawing of the caller shows, by the names of its cells, its ids and its comments, as far as the server has pictures of it. */
-export function finishedNames(drawing: { readonly svg?: string; readonly pixels?: string }, reading: Reading = {}): string[] {
-  const labels = drawing.pixels !== undefined
+export function finishedNames(drawing: { readonly svg?: string; readonly pixels?: string }, reading: Reading = {}, asset?: string): string[] {
+  const inside = drawing.pixels !== undefined
     ? [...drawing.pixels.matchAll(/^([A-Za-z][\w -]*):\s*$/gm)].map((match) => match[1]!)
     : [...(drawing.svg ?? "").matchAll(/<!--\s*([A-Za-z][\w -]{1,30}?)\s*-->|\bid=["']([A-Za-z][\w-]{1,30})["']/g)].map((match) => match[1] ?? match[2]!);
+  // One drawing in one file has the name of the file.
+  const labels = inside.length || asset === undefined ? inside : [asset];
   const names = labels.map((label) => plain(label.replace(/_/g, " "))).filter((name) => { const found = name && namedBy(name, reading); return found && !isCompound(found.unknown ?? ""); });
   return [...new Set(names)];
 }

@@ -263,11 +263,11 @@ test("[A:TOOL-999x] the tool list alone says that graphics are drawn with svg, g
   try {
     const { tools } = await connection.client.listTools();
     const { description } = tools.find((tool) => tool.name === "c64_graphics");
-    assert.match(description.split("\n")[0], /^Finished art by name, or svg shapes: .*PETSCII, animations.*Convert pictures/);
+    assert.match(description.split("\n")[0], /^Draws by name, or svg: .*PETSCII, animations.*Convert pictures/);
     const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
-    assert.match(line("render_petscii_art"), /: chars; or as convert_sprites\./);
+    assert.match(line("render_petscii_art"), /: chars or svg/);
     assert.match(line("render_bitmap"), /svg, imagePath/);
-    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, outputDir\?, name\?, anim\?, \.\.\.\)/);
+    assert.match(line("convert_sprites"), /\(draw\?, inputPath\?, svg\?, outputDir\?, name\?, anim\?, \.\.\.\)/);
     // Rows of pixels are only offered for glyphs: sprites drawn with them were dearer and worse than without the server.
     assert.match(line("convert_font"), /glyphs as pixels .*; tiles.*as convert_sprites/);
   } finally {
