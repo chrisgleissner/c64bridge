@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { ToolDescriptor, ToolExecutionContext, ToolModule, ToolRunResult } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { assertAccess } from "../access.js";
@@ -110,8 +111,17 @@ function drawnSprite(raw: unknown): unknown {
   return { ...Object.fromEntries(Object.entries(args).filter(([name]) => !SPRITE_DISPLAY.has(name))), op: "convert_sprites" };
 }
 
+/** `outputPath: "art/camel.png"` of a converter is outputDir "art" and name "camel". With other values of these it stays, and is refused. */
+function pathAsName(raw: unknown): unknown {
+  const { outputPath, ...args } = (raw ?? {}) as Record<string, unknown>;
+  const file = typeof outputPath === "string" && /^convert_(?:sprites|tiles|font)$/.test(String(args.op)) ? path.parse(outputPath) : undefined;
+  if (!file?.name || !/^\.(?:png|inc|bin|asm|chr)$/i.test(file.ext)) return raw;
+  const outputDir = args.outputDir ?? (file.dir || "."), name = args.name ?? file.name;
+  return name === file.name && path.resolve(String(outputDir)) === path.resolve(file.dir) ? { ...args, outputDir, name } : raw;
+}
+
 async function dispatch(requestedName: string, givenArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
-  const rawArgs = requestedName === "c64_graphics" ? drawnSprite(givenArgs) : givenArgs;
+  const rawArgs = requestedName === "c64_graphics" ? pathAsName(drawnSprite(givenArgs)) : givenArgs;
   const op = getOperation(rawArgs);
   const name = currentToolName(requestedName, op);
   const args = normalizeScoreArguments(name, rawArgs);

@@ -39,6 +39,8 @@ Materials for `convert_tiles`, which continue at all four sides, in the same lis
 
 Movement: `anim` names one, and the picture is bent before it becomes pixels, so each step is drawn afresh. `walk`, `run` (legs), `swim` (a wave through the body), `wave` (flag), `flicker` (flame), `hop`, `bob`, `sway`, `flap`, `pulse`, `spin`, `turn` (coin). A round has 4 pictures, more at a higher rate. With several names each gets its own sequence (`dogWalk`), or name the one that moves: `"go: dog walk; up: bird flap"`. A named picture in markup moves the same way, while your own shapes stand still. <!-- A:TOOL-998v -->
 
+Your own markup without named pictures takes the same movements, `svg:"<svg viewBox='0 0 24 21'>...</svg>", anim:"right: walk @8fps; left: right flip"`: draw the figure once, standing, its legs apart. It keeps its size and place unless a step would leave the cell, and all steps share their colours. <!-- A:TOOL-997e --> In a list it moves beside the names (`drawingWalk`); in a `viewBox` of several sprites each one moves by itself (`cell1Walk`, `cell2Walk`). In `convert_tiles` the `viewBox` is the tile. <!-- A:TOOL-997f -->
+
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: walk @8fps; left: right flip"}`
 
 A walk is best in a side view with separate legs; a front view lifts one side after the other. A head or a bust has no legs: take `hop` or `bob`.
@@ -51,7 +53,7 @@ Write only the drawing; the answer has the C64 data and a preview. A subject wit
 Sources, one per call: `svg`, `pixels`, or a file (`inputPath` for the converters, `imagePath` for the render operations; `.svg` and `.txt` files are read as such). `pixels` is one character per pixel, `0`-`9` and `a`-`f` for the colours, `.` transparent; an empty line or a `name:` line starts the next sprite, glyph or tile; `mirror: "x"` takes each row as the left half; short rows and missing rows are transparent, and a multicolor pixel is one character. <!-- A:TOOL-999l -->
 `pixels` animate sprites, tiles and PETSCII, `chars` animate PETSCII, and an `svg` with `<animate>` elements animates sprites and tiles; the tool list names them. <!-- A:TOOL-999x -->
 
-`c64_graphics {op:"convert_sprites", mode:"multicolor", mirror:"x", pixels:"....11\n..1111\n.11221"}` is a sprite; `outputDir` and `name` write the files, without them the answer is a preview.
+`c64_graphics {op:"convert_sprites", mode:"multicolor", mirror:"x", pixels:"....11\n..1111\n.11221"}` is a sprite; `outputDir` and `name`, or `outputPath:"art/hero.png"` for both, write the files; without `outputDir` the answer is a preview. <!-- A:TOOL-997h -->
 `convert_font` changes single glyphs of the C64 font headed by their character (`pixels:"A:\n..11"`) and with `style` (`bold`, `italic`, `shadow`, `outline`, `double`) changes the whole font, which gives 256 glyphs with the reversed ones. <!-- A:TOOL-999m -->
 `convert_tiles` takes one cell of `pixels` for each tile, and `.` is paper, black unless the drawing uses black. <!-- A:TOOL-999n -->
 `render_petscii_art` turns a drawing into the closest 40x25 screen on one background colour, shows it, and `outputPath` writes a `.prg` or the 2000 bytes of screen and colours (`.bin`). <!-- A:TOOL-999o -->

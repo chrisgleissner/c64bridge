@@ -1,12 +1,13 @@
 // Named pictures as the cells of a sheet: svg:"snail, owl" or markup with <use href="snail"/>, still or in the steps of a
 // movement. The result has the form of a sheet of pixel text, so that files, sequences and previews are the same.
 import { ToolValidationError } from "../tools/errors.js";
-import { rasteriseSvgFrames } from "../svgPicture.js";
+import { TOKEN, parseTag, rasteriseSvgFrames, writeTag, type SvgRaster } from "../svgPicture.js";
+import { svgSize } from "./svgAnimation.js";
 import { MAX_CELLS, parseSheet, sheetOf, storedOnce, type Block } from "./drawing.js";
-import { MOTION_NAMES, motionOf, movementOf, stepsAt } from "./pictureMotion.js";
+import { MOTION_NAMES, motionOf, movedSamples, movementOf, stepsAt } from "./pictureMotion.js";
 import { reduceTogether, type ReduceOptions, type Samples } from "./pictureReduce.js";
 import { MATERIAL_STEPS, materialPicture, moves, paintMaterial } from "./materials.js";
-import { cellSvg, expandPictures, markupCell, usesPictures, warped, wholeOf, type PictureItem } from "./pictures.js";
+import { cellSvg, expandPictures, markupCell, markupItem, usesPictures, warped, wholeOf, type PictureItem } from "./pictures.js";
 import { toned } from "./pictureTone.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
 import type { Sequence } from "./playback.js";
@@ -27,21 +28,28 @@ const fail = (message: string): never => { throw new ToolValidationError(message
 /** Samples of a pixel in each direction: fewer for large figures, where a pixel is a small part of the picture. */
 const samplesFor = (width: number, height: number): number => (width * height <= 2304 ? 8 : width * height <= 9216 ? 6 : 4);
 
-/** The pictures of a `width` x `height` viewBox, sampled, and reduced together. */
-async function reduced(sources: readonly string[], options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric"> & { readonly tone?: (index: number) => number | undefined } & Pick<ReduceOptions, "exact">): Promise<{ pictures: Int8Array[]; tiles: Int8Array[]; paper?: number; shared?: readonly [number, number]; warnings: string[] }> {
+/** Drawings of a cell as `width` x `height` samples. */
+function sampled(sources: readonly string[], width: number, height: number): Promise<SvgRaster[]> {
+  const sized = sources.map((source) => {
+    const end = source.indexOf(">", source.search(/<svg[\s>]/));
+    const root = source.slice(0, end).replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')/g, "");
+    return `${root} width="${width}" height="${height}"${source.slice(end)}`;
+  });
+  return sized.length ? rasteriseSvgFrames(sized, { natural: Math.max(width, height), preserveAspect: true }) : Promise.resolve([]);
+}
+
+/** The pictures of a `width` x `height` viewBox, sampled unless they are already, and reduced together. */
+async function reduced(sources: ReadonlyArray<string | SvgRaster>, options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric"> & { readonly tone?: (index: number) => number | undefined } & Pick<ReduceOptions, "exact">): Promise<{ pictures: Int8Array[]; tiles: Int8Array[]; paper?: number; shared?: readonly [number, number]; warnings: string[] }> {
   const { width, height } = options;
   const samples = samplesFor(width, height);
   const unique = [...new Set(sources)];
-  const sized = unique.map((source) => {
-    const end = source.indexOf(">", source.search(/<svg[\s>]/));
-    const root = source.slice(0, end).replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')/g, "");
-    return `${root} width="${width * samples}" height="${height * samples}"${source.slice(end)}`;
-  });
-  const rasters = !sized.length ? [] : await rasteriseSvgFrames(sized, { natural: Math.max(width, height) * samples, preserveAspect: true });
+  const written = unique.filter((source) => typeof source === "string");
+  const drawings = await sampled(written, width * samples, height * samples);
+  const rasters = unique.map((source) => (typeof source === "string" ? drawings[written.indexOf(source)]! : source));
   const { groupOf } = options;
   const firstOf = unique.map((source) => sources.indexOf(source));
   const { pictures, tiles, paper, shared } = reduceTogether(rasters.map((raster, i): Samples => { const tone = options.kind === "hires" ? undefined : options.tone?.(firstOf[i]!); return tone === undefined ? raster : toned(raster, tone, samples); }), {
-    width, height, samples, kind: options.kind, shared: options.shared, ownColors: options.ownColors, paper: options.paper, symmetric: options.symmetric, exact: options.exact,
+    width, height, samples, kind: options.kind, shared: options.shared, ownColors: options.ownColors, paper: options.paper, symmetric: options.symmetric, moved: (index) => typeof unique[index] !== "string", exact: options.exact,
     ...(groupOf ? { groupOf: (index: number) => groupOf(firstOf[index]!) } : {}),
   });
   return { pictures: sources.map((source) => pictures[unique.indexOf(source)]!), tiles, ...(paper === undefined ? {} : { paper }), shared, warnings: [...new Set(rasters.flatMap((raster) => raster.warnings))] };
@@ -74,13 +82,13 @@ function rateOf(words: readonly string[]): number {
 
 const labelOf = (text: string): string => text.replace(/[^A-Za-z0-9]+(.)?/g, (_, next: string | undefined) => (next ?? "").toUpperCase()).replace(/^(\d)/, "p$1");
 
-interface Cell { readonly source: string; readonly group: string; /** One ink that a hires character can have. */ readonly single?: boolean; /** The colour of a picture of one ink. */ readonly tone?: number; /** A material, drawn in colours of the C64. */ readonly pixels?: Int8Array }
+interface Cell { readonly source: string | SvgRaster; readonly group: string; /** One ink that a hires character can have. */ readonly single?: boolean; /** The colour of a picture of one ink. */ readonly tone?: number; /** A material, drawn in colours of the C64. */ readonly pixels?: Int8Array }
 
 /** Cells and sequences before they are drawn: for each part a movement of every picture, or the words as they are. */
 class Plan {
   readonly cells: Cell[] = [];
   readonly lines: string[] = [];
-  add(sources: readonly string[], group: string, item?: PictureItem): number[] {
+  add(sources: ReadonlyArray<string | SvgRaster>, group: string, item?: PictureItem): number[] {
     const tone = item?.picture.mono ? item.color ?? item.picture.natural : undefined;
     return sources.map((source) => this.cells.push({ source, group, ...(tone === undefined ? {} : { tone, single: item!.color !== undefined && tone < 8 && !item!.picture.winged }) }));
   }
@@ -88,7 +96,7 @@ class Plan {
 }
 
 /** svg:"snail, owl": one cell for each name, or the steps of its movements. */
-function planNames(items: readonly PictureItem[], options: PictureSheetOptions): Plan {
+async function planNames(items: readonly PictureItem[], options: PictureSheetOptions): Promise<Plan> {
   const { width, height } = options;
   // "animated water" moves without a word in anim.
   const flowing = options.anim === undefined && items.some((item) => item.animated);
@@ -104,8 +112,8 @@ function planNames(items: readonly PictureItem[], options: PictureSheetOptions):
   const ofItem = (words: readonly string[], item: PictureItem): boolean => words.every((word) => item.subject.split(" ").includes(word.toLowerCase()));
   const chosen = parts.map(({ words }, i) => {
     const named = words.filter((word) => !isTiming(word) && word !== moving[i] && word !== "flip");
-    // What the caller drew, and a material that does not flow, stand still.
-    if (!moving[i] || !named.length) return items.flatMap((item, index) => (moving[i] && ((flowing && !item.animated) || item.markup !== undefined || (item.material && !flows(item))) ? [] : [index]));
+    // A material that does not flow stands still.
+    if (!moving[i] || !named.length) return items.flatMap((item, index) => (moving[i] && ((flowing && !item.animated) || (item.material && !flows(item))) ? [] : [index]));
     const found = items.flatMap((item, index) => (ofItem(named, item) ? [index] : []));
     return found.length ? found : fail(`anim "${words.join(" ")}": write "name: movement @rate", with a movement of ${MOTION_NAMES.join(", ")}.`);
   });
@@ -117,6 +125,10 @@ function planNames(items: readonly PictureItem[], options: PictureSheetOptions):
     const shapes = warped(item.picture, undefined, item.flip);
     return plan.add([cellSvg(item, shapes, wholeOf(item.picture), width, height)], `${index}`, item)[0]!;
   });
+  // What the caller drew is moved by its samples; markup that places named pictures stands still around them.
+  const own = items.filter(({ markup }, index) => markup !== undefined && !usesPictures(markup) && chosen.some((indexes, i) => moving[i] && indexes.includes(index)));
+  const samples = samplesFor(width, height), cell = { width: width * samples, height: height * samples, samples };
+  const rasters = await sampled(own.map(({ markup }) => markupCell(markup!, width, height)), cell.width * 2, cell.height * 2);
   const known = new Set<string>();
   parts.forEach(({ name, words }, i) => {
     const timing = words.filter(isTiming);
@@ -133,7 +145,10 @@ function planNames(items: readonly PictureItem[], options: PictureSheetOptions):
       for (const index of chosen[i]!) {
         const item = items[index]!;
         const pose = (): number[] => {
-          const { steps, box } = movementOf(item.picture, motion, stepsAt(rateOf(words)), item.flip !== words.includes("flip"));
+          const raster = rasters[own.indexOf(item)], count = stepsAt(rateOf(words)), { markup } = item;
+          if (raster) return plan.add(movedSamples(raster, motion, count, cell, words.includes("flip")).map((step) => ({ ...step, warnings: raster.warnings })), `${index}`);
+          if (markup !== undefined) return plan.add(Array.from({ length: count }, (_, step) => markupCell(expandPictures(markup, (named) => { const { steps, box } = movementOf(named.picture, motion, count, named.flip); return { shapes: steps[step]!, box }; }).svg, width, height)), `${index}`);
+          const { steps, box } = movementOf(item.picture, motion, count, item.flip !== words.includes("flip"));
           return plan.add(steps.map((shapes) => cellSvg(item, shapes, box, width, height)), `${index}`, item);
         };
         const times = Array.from({ length: MATERIAL_STEPS }, (_, step) => step / MATERIAL_STEPS);
@@ -148,36 +163,12 @@ function planNames(items: readonly PictureItem[], options: PictureSheetOptions):
     const refs = words.map((word) => {
       if (isTiming(word) || /^\d+(?:-\d+)?$/.test(word) || word === "flip") return word;
       const index = labels.findIndex((label) => label.toLowerCase() === word.toLowerCase());
-      return index >= 0 ? String(still[index]) : fail(`anim "${word}" is no movement and no picture of svg. Movements: ${MOTION_NAMES.join(", ")}.`);
+      return index >= 0 ? String(still[index]) : fail(`anim "${word}" is no movement and no picture of svg; write "${name ?? labelOf(word)}: walk @8fps". Movements: ${MOTION_NAMES.join(", ")}.`);
     });
     plan.lines.push(`anim ${given}: ${refs.every(isTiming) ? `1-${items.length} ` : ""}${refs.join(" ")}`);
     known.add(given);
   });
   return plan;
-}
-
-/** Markup with named pictures and a movement: they move and what the caller drew stands still. */
-function planMarkup(svg: string, { anim }: PictureSheetOptions): { plan: Plan; items: PictureItem[] } {
-  const plan = new Plan();
-  let items: PictureItem[] = [];
-  const known = new Set<string>();
-  partsOf(anim!).forEach(({ name, words }) => {
-    const word = words.find((text) => motionOf(text.toLowerCase()));
-    const motion = word && motionOf(word.toLowerCase())!;
-    const given = name ?? motion ?? "left";
-    if (words.includes("flip") && known.has(words[0]!)) { plan.lines.push(`anim ${given}: ${words[0]} flip`); return; }
-    if (!motion) return fail(`anim "${words.join(" ")}": a movement of the named pictures is one of ${MOTION_NAMES.join(", ")}.`);
-    const count = stepsAt(rateOf(words));
-    const sources = Array.from({ length: count }, (_, step) => {
-      const placed = expandPictures(svg, (item) => { const { steps, box } = movementOf(item.picture, motion, count, item.flip); return { shapes: steps[step]!, box }; });
-      items = placed.items;
-      return placed.svg;
-    });
-    const timing = words.filter(isTiming);
-    plan.lines.push(`anim ${given}: ${plan.add(sources, "0").join(" ")}${words.includes("flip") ? "" : ""} ${timing.some((text) => text.startsWith("@")) ? timing.join(" ") : [`@${RATE}fps`, ...timing].join(" ")}`);
-    known.add(given);
-  });
-  return { plan, items };
 }
 
 async function drawn(plan: Plan, options: PictureSheetOptions, symmetric: boolean): Promise<PictureSheet> {
@@ -206,20 +197,27 @@ async function drawn(plan: Plan, options: PictureSheetOptions, symmetric: boolea
 }
 
 /** The cells of named pictures. */
-export const nameSheet = (items: readonly PictureItem[], options: PictureSheetOptions): Promise<PictureSheet> => drawn(planNames(items, options), options, true);
+export const nameSheet = async (items: readonly PictureItem[], options: PictureSheetOptions): Promise<PictureSheet> => drawn(await planNames(items, options), options, true);
 
-/** The steps of a movement of the named pictures in markup. */
-export const markupSheet = (svg: string, options: PictureSheetOptions): Promise<PictureSheet> => {
-  if (!usesPictures(svg)) fail(`A movement such as "walk" bends a named picture: svg:"snail", or <use href="snail"/> in the markup.`);
-  return drawn(planMarkup(svg, options).plan, options, false);
-};
+/** Markup as its cells: one when the viewBox is no sheet of them. */
+export function cutCells(svg: string, { width, height }: { readonly width: number; readonly height: number }): string[] {
+  const size = svgSize(svg);
+  const root = [...svg.matchAll(TOKEN)].find((match) => parseTag(match[0]));
+  if (!size || !root || size.width % width || size.height % height || (size.width === width && size.height === height)) return [svg];
+  const { name, attributes } = parseTag(root[0])!;
+  const [left = 0, top = 0] = attributes.get("viewBox")?.trim().split(/[\s,]+/).map(Number) ?? [];
+  const columns = size.width / width;
+  return Array.from({ length: columns * (size.height / height) }, (_, i) =>
+    svg.slice(0, root.index) + writeTag(name, new Map([...attributes, ["viewBox", `${left + (i % columns) * width} ${top + Math.floor(i / columns) * height} ${width} ${height}`]]), false) + svg.slice(root.index + root[0].length));
+}
+
+/** The steps of a movement of markup: each cell moves, or only the named pictures in it. */
+export const markupSheet = async (svg: string, options: PictureSheetOptions): Promise<PictureSheet> =>
+  drawn(await planNames(cutCells(svg, options).map((markup, i) => markupItem(markup, `cell ${i + 1}`)), options), options, false);
 
 /** Still markup that holds named pictures, cut into cells. */
-export async function cellSheet(svg: string, size: { width: number; height: number }, options: PictureSheetOptions): Promise<PictureSheet> {
-  const columns = Math.max(1, Math.floor(size.width / options.width)), rows = Math.max(1, Math.floor(size.height / options.height));
+export function cellSheet(svg: string, options: PictureSheetOptions): Promise<PictureSheet> {
   const plan = new Plan();
-  for (let y = 0; y < rows; y += 1) for (let x = 0; x < columns; x += 1) {
-    plan.add([columns * rows === 1 ? svg : `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${options.width} ${options.height}"><svg x="${-x * options.width}" y="${-y * options.height}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">${svg.slice(svg.indexOf(">", svg.search(/<svg[\s>]/)) + 1)}</svg>`], `${y * columns + x}`);
-  }
+  cutCells(svg, options).forEach((cell, i) => plan.add([cell], `${i}`));
   return drawn(plan, options, false);
 }

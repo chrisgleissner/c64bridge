@@ -59,16 +59,17 @@ export const drawingProperties = {
 const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
 /** The rate of an svg that moves: convert_sprites and convert_tiles. */
 const ANIM_SVG = 'For named pictures a movement: "walk: walk @8fps; left: walk flip"; walk, run, swim, wave, flicker, hop, bob, sway, flap, pulse, spin, turn. For an svg with <animate> elements, one picture per viewBox, or one with poses side by side: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
-const anim = optionalSchema(stringSchema({ description: ANIM_SVG }));
+/** "walk@8fps" is read as "walk @8fps". */
+function animSchema(description: string): Schema<string | undefined> {
+  const text = stringSchema({ description });
+  return optionalSchema({ jsonSchema: text.jsonSchema, parse: (value, path) => text.parse(value, path).replace(/(?<=[^\s@])@/g, " @") });
+}
+const anim = animSchema(ANIM_SVG);
 
-/** outputDir and name belong together; without both nothing is written. */
+/** Without outputDir nothing is written, and the answer says so. */
 const target = { outputDir: optionalSchema(outputDir), name: optionalSchema(assetName) };
 function outputTarget(args: { outputDir?: string; name?: string }, kind: string): { dir: string; name: string } | undefined {
-  if (args.outputDir === undefined) {
-    if (args.name !== undefined) throw new ToolValidationError("name needs outputDir; without both there is a preview only.", { path: "$.outputDir" });
-    return undefined;
-  }
-  return { dir: args.outputDir, name: validateAssetName(args.name ?? kind) };
+  return args.outputDir === undefined ? undefined : { dir: args.outputDir, name: validateAssetName(args.name ?? kind) };
 }
 
 interface Source {
@@ -107,6 +108,8 @@ function drawnFigure(pixels: string, mirror: string | undefined, scaleX: number)
   const over = (size: number, sprite: number): number => (size % sprite <= 2 && size > sprite ? size - (size % sprite) : size);
   return { cellWidth: wholeSprites(over(wide, SPRITE_WIDTH / scaleX) * scaleX, SPRITE_WIDTH), cellHeight: wholeSprites(high, SPRITE_HEIGHT) };
 }
+
+const isColored = async (svg: string): Promise<boolean> => new Set((await svgSheet(svg)).pixels.filter((color) => color !== TRANSPARENT)).size > 1;
 
 /** An svg of several sprites is one figure when it moves, or when its shapes go on over the edges of the sprites; else it is a sheet. */
 async function svgFigure(svg: string, poses: boolean): Promise<CellSize> {
@@ -219,7 +222,7 @@ const namesMovement = async (anim: string | undefined): Promise<boolean> => anim
 
 /** Named pictures as cells, still or moving (assets/pictureSheet.ts); undefined when the svg is for the other ways. */
 async function pictureSheet(drawing: Drawing, moving: Moving, scaleX: number): Promise<Sheet | undefined> {
-  const { cellSheet, markupSheet, nameSheet, namesMotion, reduceMoments } = await import("../assets/pictureSheet.js");
+  const { cellSheet, cutCells, markupSheet, nameSheet, namesMotion, reduceMoments } = await import("../assets/pictureSheet.js");
   const options = { ...moving, kind: moving.outlined ? "outlined" as const : scaleX === 2 ? "multicolor" as const : "hires" as const };
   const sheet = ({ warnings, ...image }: Awaited<ReturnType<typeof nameSheet>>, sameColors: boolean): Sheet => ({ ...image, colors: { warnings }, moves: image.animations.length > 0 && moving.anim !== undefined, sameColors });
   const moves = namesMotion(moving.anim);
@@ -228,14 +231,14 @@ async function pictureSheet(drawing: Drawing, moving: Moving, scaleX: number): P
   const { isAnimatedSvg, svgAnimation, svgSize } = await import("../assets/svgAnimation.js");
   const animated = isAnimatedSvg(drawing.svg);
   if (animated && moves) throw new ToolValidationError('The svg moves by its <animate> elements; give anim only a rate, such as "@10fps", or take the elements out.', { path: "$.anim" });
-  if (moves) return sheet(await markupSheet(drawing.placed ?? drawing.svg, options), true);
+  if (moves) return sheet(await markupSheet(drawing.placed ?? drawing.svg, options), cutCells(drawing.svg, moving).length === 1);
   if (animated) {
     const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX, draw: reduceMoments(options.kind, moving.shared) });
     return { ...image, colors: { warnings }, moves: true, sameColors: true };
   }
   const size = svgSize(drawing.svg);
   if (moving.anim !== undefined || !size || size.width % moving.width || size.height % moving.height) return undefined;
-  return sheet(await cellSheet(drawing.svg, size, options), false);
+  return sheet(await cellSheet(drawing.svg, options), false);
 }
 
 /** Names drawn in the order of the call: several colours need multicolor, and a size stands beside a name. */
@@ -334,7 +337,7 @@ async function converted(
   }
   if (shared && src.written) data = { ...data, more: `in the same colours: sharedColors:[${shared.join(",")}]` };
   const result = jsonResult(data, metadata, {
-    shown: { ...shown, ...(src.out ? {} : { saved: "no; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
+    shown: { ...shown, ...(src.out ? {} : { saved: "nothing was saved; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
   });
   return src.preview ? { ...result, content: [...result.content, await preview()] } : result;
 }
@@ -346,7 +349,7 @@ const convertSpritesArgs = objectSchema({
   properties: {
     op: literalSchema("convert_sprites"),
     ...source, ...target, overwrite,
-    anim: optionalSchema(stringSchema({ description: `${ANIM_SVG} For the figures of a picture: "1-8 @10fps pingpong".` })),
+    anim: animSchema(`${ANIM_SVG} For the figures of a picture: "1-8 @10fps pingpong".`),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: multicolor for several colours or rows of half the width, else hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
@@ -528,9 +531,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (layout) {
         if (args.mode === undefined && !args.overlay) mode = layout.colored ? "multicolor" : "hires";
         args = { ...args, cellWidth: args.cellWidth ?? layout.width, cellHeight: args.cellHeight ?? layout.height };
-      } else if (src.drawing.placed !== undefined && args.mode === undefined && !args.overlay) {
-        const { pixels } = await svgSheet(src.drawing.svg!);
-        if (new Set(pixels).size - (pixels.includes(TRANSPARENT) ? 1 : 0) > 1) mode = "multicolor";
+      } else if ((src.drawing.placed !== undefined || movement) && args.mode === undefined && !args.overlay) {
+        if (await isColored(src.drawing.svg!)) mode = "multicolor";
       }
       // The outline needs single pixels, so the whole drawing has them.
       let scaleX = mode === "multicolor" && !args.overlay ? 2 : 1;
@@ -721,6 +723,13 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
       const layout = src.drawing.names && nameLayout(src.drawing.names, { width: 64, height: 64 });
       if (layout) args = { ...args, tileWidth: args.tileWidth ?? layout.width ?? 16, tileHeight: args.tileHeight ?? layout.height ?? args.tileWidth ?? 16, mode: args.mode ?? (layout.colored ? "multicolor" : "hires") };
+      else if (src.drawing.svg !== undefined && await namesMovement(args.anim)) {
+        // A drawing that moves is one tile.
+        const { svgSize } = await import("../assets/svgAnimation.js");
+        const { width = 0, height = 0 } = svgSize(src.drawing.svg) ?? {};
+        const whole = width <= 64 && height <= 64 && width % 8 === 0 && height % 8 === 0 && width > 0;
+        args = { ...args, tileWidth: args.tileWidth ?? (whole ? width : 16), tileHeight: args.tileHeight ?? (whole ? height : args.tileWidth ?? 16), mode: args.mode ?? (await isColored(src.drawing.svg) ? "multicolor" : "hires") };
+      }
       // Tiles of materials have no holes, so the background may be one of their colours.
       if (layout && !(args.mode === "multicolor" && src.drawing.names!.every((item) => item.material))) args = { ...args, background: args.background ?? "0" };
       const multicolor = args.mode === "multicolor";

@@ -200,7 +200,7 @@ test("[A:TOOL-998v] several names move in one call, each with its own sequence; 
   assert.equal(moving.data.animations.walk, 4);
   assert.match((await run("convert_sprites", { svg: "dog", anim: "x: jog" })).text, /walk, run, swim/);
   assert.match((await run("convert_sprites", { svg: "dog", anim: "@8fps" })).text, /needs a movement/);
-  assert.match((await run("convert_sprites", { svg: '<svg viewBox="0 0 24 21"><rect width="9" height="9"/></svg>', anim: "walk: walk" })).text, /named picture/);
+  assert.equal(ok(await run("convert_sprites", { svg: '<svg viewBox="0 0 24 21"><rect width="9" height="9"/></svg>', anim: "walk: walk" })).data.animations.walk, 4);
 });
 
 test("[A:TOOL-998v] every movement begins and ends in the same place and stays inside its box", () => {

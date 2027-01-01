@@ -1,6 +1,7 @@
 // Movements of a named picture: its outlines are bent before they become C64 pixels, so every step is drawn afresh and no
 // pixel is pushed around. A movement is a function of the place in the picture (0 to 1, the ground at 1) and of the time
-// (0 to 1, one round).
+// (0 to 1, one round). A drawing in markup is moved by its samples instead of its outlines.
+import type { Samples } from "./pictureReduce.js";
 import { WING_SHAPES, boxOf, warped, type Box, type Picture, type Shape, type Warp } from "./pictures.js";
 
 type Motion = (x: number, y: number, t: number, picture: Body) => readonly [number, number];
@@ -15,14 +16,16 @@ export interface Body {
   readonly hip: number;
   readonly legs: readonly number[];
   /** The part of a full turn after which the picture is itself again: 1/4 for a cross, 1 for most. */
-  readonly round: number; /** Its left half is its right half mirrored. */ readonly mirrored: boolean }
+  readonly round: number; /** Its left half is its right half mirrored. */ readonly mirrored: boolean;
+  /** Set for samples, which a border between two legs would tear: height by width, at least 1. A narrow figure takes longer steps. */
+  readonly stride?: number }
 
 const around = (x: number, y: number, sx: number, sy: number, angle: number, aspect: number): readonly [number, number] => {
   const dx = (x - 0.5) * sx * aspect, dy = (y - 0.5) * sy;
   return [0.5 + (dx * Math.cos(angle) - dy * Math.sin(angle)) / aspect, 0.5 + dx * Math.sin(angle) + dy * Math.cos(angle)];
 };
 
-const walk = (swing: number, lift: number): Motion => (x, y, t, { legs, hip }) => {
+const walk = (swing: number, lift: number): Motion => (x, y, t, { legs, hip, stride }) => {
   const deep = Math.max(0, (y - hip) / Math.max(0.05, 1 - hip));
   const bob = 0.03 * (0.5 + 0.5 * cos(2 * t)) * (1 - Math.min(1, deep));
   if (legs.length < 2) {
@@ -32,9 +35,11 @@ const walk = (swing: number, lift: number): Motion => (x, y, t, { legs, hip }) =
   }
   let near = 0;
   legs.forEach((leg, i) => { if (Math.abs(leg - x) < Math.abs(legs[near]! - x)) near = i; });
-  const sign = near % 2 ? -1 : 1;
+  let sign = near % 2 ? -1 : 1;
+  const right = legs.findIndex((leg) => leg > x);
+  if (stride && right > 0) sign = (right % 2 ? 1 : -1) * Math.max(-1, Math.min(1, 2 - (4 * (x - legs[right - 1]!)) / (legs[right]! - legs[right - 1]!)));
   const room = Math.min(...legs.slice(1).map((leg, i) => leg - legs[i]!));
-  const reach = Math.min(swing, Math.max(0.05, room * 0.55));
+  const reach = Math.min(swing * (stride ?? 1), Math.max(0.05, room * 0.55));
   return [x + sign * reach * sin(t) * deep, y + bob - lift * deep * Math.max(0, sign * cos(t))];
 };
 
@@ -131,8 +136,9 @@ function isMirrored(mask: readonly boolean[][]): boolean {
 }
 
 /** The legs are what stands apart in the lowest part of the picture; the hip is where they meet. */
-export function bodyOf(picture: Picture): Body {
-  const mask = maskOf(picture);
+export const bodyOf = (picture: Picture): Body => bodyIn(maskOf(picture), picture.width, picture.height);
+
+function bodyIn(mask: readonly boolean[][], width: number, height: number): Body {
   const pieces = (row: number): Array<readonly [number, number]> => {
     const found: Array<readonly [number, number]> = [];
     for (let x = 0; x < ROWS; x += 1) {
@@ -150,10 +156,12 @@ export function bodyOf(picture: Picture): Body {
   }
   let hip = low;
   while (legs.length > 1 && hip > ROWS * 0.45 && pieces(hip).length > 1) hip -= 1;
-  return { tall: picture.height > picture.width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68, round: roundOf(mask, picture.width / picture.height), mirrored: isMirrored(mask) };
+  return { tall: height > width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68, round: roundOf(mask, width / height), mirrored: isMirrored(mask) };
 }
 
 export interface Movement { readonly steps: ReadonlyArray<readonly Shape[]>; readonly box: Box }
+
+const warpOf = (name: string, t: number, body: Body, aspect: number): Warp => (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect, body.round) : MOTIONS[name]!(x, y, t, body));
 
 /** `count` steps of a movement, and the box that holds all of them. */
 export function movementOf(picture: Picture, name: string, count: number, flip = false): Movement {
@@ -161,7 +169,7 @@ export function movementOf(picture: Picture, name: string, count: number, flip =
   const aspect = picture.width / picture.height;
   const steps = Array.from({ length: count }, (_, i) => {
     const t = i / count;
-    const warp: Warp = (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect, body.round) : MOTIONS[name]!(x, y, t, body));
+    const warp = warpOf(name, t, body, aspect);
     // Wings that the server added move alone.
     if (name === "flap" && picture.winged) {
       const still = { ...body, mirrored: false };
@@ -174,3 +182,60 @@ export function movementOf(picture: Picture, name: string, count: number, flip =
 
 /** Pictures of one round: 4, and more at a higher rate, so that a round lasts about half a second. */
 export const stepsAt = (rate: number): number => Math.max(4, Math.min(30, Math.round(rate / 2)));
+
+/** How far a range moves to lie in 0 to `size`: whole pixels where they fit, so that edges stay sharp. */
+const shiftInto = (from: number, to: number, size: number, pixel: number): number =>
+  from < -0.01 ? Math.min(Math.ceil(-from / pixel) * pixel, size - to) : to > size + 0.01 ? Math.max(-Math.ceil((to - size) / pixel) * pixel, -from) : 0;
+
+/**
+ * `count` steps of a movement of a drawing that is sampled, more densely than the `to` cell so that no holes open. The
+ * figure keeps its size and place; when a step would leave the cell, all steps are moved, or made smaller, together.
+ */
+export function movedSamples(from: Samples, name: string, count: number, to: { readonly width: number; readonly height: number; readonly samples: number }, flip = false): Samples[] {
+  const { width, data } = from, { width: wide, height: high } = to;
+  const on = (p: number): boolean => data[p * 4 + 3]! >= 128;
+  const filled: number[] = [];
+  let left = width, right = 0, top = from.height, bottom = 0;
+  for (let p = 0; p < data.length / 4; p += 1) {
+    if (!on(p)) continue;
+    const x = p % width, y = (p - x) / width;
+    filled.push(p);
+    left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+  }
+  if (!filled.length) return new Array<Samples>(count).fill({ width: wide, height: high, data: new Uint8Array(wide * high * 4) });
+  const w = right - left, h = bottom - top, density = width / wide;
+  const mask = Array.from({ length: ROWS }, () => new Array<boolean>(ROWS).fill(false));
+  for (let row = 0; row < ROWS; row += 1) {
+    const line = (top + Math.floor(((row + 0.5) / ROWS) * h)) * width;
+    for (let x = 0; x < w; x += 1) if (on(line + left + x)) mask[row]![Math.floor((x / w) * ROWS)] = true;
+  }
+  const body: Body = { ...bodyIn(mask, w, h), stride: Math.max(1, h / w) };
+  const placed = (t: number): ((p: number) => readonly [number, number]) => {
+    const warp = warpOf(name, t, body, w / h);
+    return (p) => {
+      const x = p % width, [u, v] = warp((x + 0.5 - left) / w, ((p - x) / width + 0.5 - top) / h);
+      return [(left + u * w) / density, (top + v * h) / density];
+    };
+  };
+  const rim = filled.filter((p) => p % width === 0 || p % width === width - 1 || !on(p - 1) || !on(p + 1) || !on(p - width) || !on(p + width));
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const half = 0.5 / density;
+  for (let i = 0; i < count; i += 1) {
+    const at = placed(i / count);
+    for (const p of rim) { const [x, y] = at(p); x0 = Math.min(x0, x - half); x1 = Math.max(x1, x + half); y0 = Math.min(y0, y - half); y1 = Math.max(y1, y + half); }
+  }
+  const scale = Math.min(1, wide / (x1 - x0), high / (y1 - y0));
+  const dx = shiftInto(x0 * scale, x1 * scale, wide, to.samples * 2), dy = shiftInto(y0 * scale, y1 * scale, high, to.samples);
+  const colors = new Uint32Array(data.slice().buffer);
+  return Array.from({ length: count }, (_, i) => {
+    const at = placed(i / count), out = new Uint32Array(wide * high);
+    for (const p of filled) {
+      const [x, y] = at(p);
+      const across = Math.floor(x * scale + dx), column = flip ? wide - 1 - across : across, row = Math.floor(y * scale + dy);
+      if (column >= 0 && column < wide && row >= 0 && row < high) out[row * wide + column] = colors[p]!;
+    }
+    // A stretched part may leave single samples open.
+    for (const step of [1, wide]) for (let q = step; q < out.length - step; q += 1) if (!out[q] && out[q - step] && out[q + step]) out[q] = out[q - step]!;
+    return { width: wide, height: high, data: new Uint8Array(out.buffer) };
+  });
+}

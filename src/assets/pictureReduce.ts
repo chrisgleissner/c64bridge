@@ -26,6 +26,8 @@ export interface ReduceOptions {
   readonly exact?: ReadonlyArray<{ readonly pixels: Int8Array; readonly group: number }>;
   /** Centred pictures that are their own mirror image stay so; off where several things stand in one picture. */
   readonly symmetric?: boolean;
+  /** Drawings that are moved by their samples: parts of up to a whole pixel count as thin, or a leg between two columns is lost, and a hole is not mirrored, or it cuts a leg off. */
+  readonly moved?: (index: number) => boolean;
 }
 
 type Lab = readonly [number, number, number];
@@ -284,16 +286,17 @@ const isMirrored = (labels: Int8Array, width: number, samples: number): boolean 
 };
 
 /** One picture of colour labels as pixels of `scaleX` columns each. */
-function pixelsOf(labels: Int8Array, options: ReduceOptions, scaleX: number): Int8Array {
+function pixelsOf(labels: Int8Array, options: ReduceOptions, scaleX: number, moved = false): Int8Array {
   const { width, height, samples } = options;
   const wide = width * samples, high = height * samples;
   const columns = Math.floor(width / scaleX);
   const blockWidth = samples * scaleX, area = blockWidth * samples;
   const solid = Uint8Array.from(labels, (color) => (color === TRANSPARENT ? 0 : 1));
+  const thinnest = moved ? 0.5 : 0.36;
   // What a box of most of a pixel does not fit into is a thin part.
-  const rx = Math.max(1, Math.floor(blockWidth * 0.36)), ry = Math.max(1, Math.floor(samples * 0.36));
+  const rx = Math.max(1, Math.floor(blockWidth * thinnest)), ry = Math.max(1, Math.floor(samples * thinnest));
   const kept = spread(spread(solid, wide, high, rx, ry, false), wide, high, rx, ry, true);
-  const mirrored = options.symmetric !== false && isMirrored(labels, wide, samples);
+  const mirrored = !moved && options.symmetric !== false && isMirrored(labels, wide, samples);
   const regions = smallRegions(labels, wide, high, area * 5);
 
   const draw = (dx: number, dy: number): { out: Int8Array; error: number } => {
@@ -426,7 +429,7 @@ export function reduceTogether(pictures: readonly Samples[], options: ReduceOpti
   const reduced = pictures.map((picture, i) => {
     const group = numbers.indexOf(groupOf(i));
     const labels = labelled(picture, shares[group]!, colors[group]!, options);
-    const cells = pixelsOf(labels, options, scaleX);
+    const cells = pixelsOf(labels, options, scaleX, options.moved?.(i));
     const out = new Int8Array(options.width * options.height).fill(TRANSPARENT);
     const columns = Math.floor(options.width / scaleX);
     for (let p = 0; p < out.length; p += 1) {

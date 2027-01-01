@@ -261,6 +261,7 @@ function listParts(text: string): Array<{ text: string; markup: boolean }> {
 }
 
 const NO_PICTURE: Picture = { id: "x:", width: 24, height: 21, mono: false, natural: 1, evenOdd: false, author: "", shapes: [] };
+export const markupItem = (markup: string, subject = "drawing"): PictureItem => ({ subject, picture: NO_PICTURE, words: [], flip: false, markup });
 
 /** The entries of a list that are known, and the names that are not. */
 export function readPictureList(text: string, reading: Reading = {}): { items: PictureItem[]; missing: Missing[] } {
@@ -268,7 +269,7 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
   if (!parts.length) fail('svg is empty; write a name such as "snail", or markup.');
   const missing: Missing[] = [];
   const items = parts.flatMap((part): PictureItem[] => {
-    if (part.markup) return [{ subject: "drawing", picture: NO_PICTURE, words: [], flip: false, markup: part.text }];
+    if (part.markup) return [markupItem(part.text)];
     let color: number | undefined, flip = false, size: PictureItem["size"];
     const rest: string[] = [];
     for (const word of part.text.split(/\s+/)) {

@@ -430,9 +430,9 @@ export interface SvgMovement {
 export function svgMovement(svg: string, anim?: string): SvgMovement {
   const source = namedColours(svg.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, "").trimStart());
   if (CSS.test(source)) fail(`CSS animation (@keyframes, animation:) is not evaluated; write SMIL, for example ${EXAMPLE}.`);
-  const { name, timing, mode } = playOf(anim);
   const { animations, removed } = read(source);
-  if (!animations.length) fail(`The svg has no animation element; for example ${EXAMPLE}.`);
+  if (!animations.length) fail(`The svg has no animation element; write a movement in anim, "${/^\s*(?:anim\s+)?([A-Za-z]\w*)/.exec(anim ?? "")?.[1] ?? "go"}: walk @8fps" (also run, swim, wave, flicker, hop, bob, sway, flap, pulse, spin, turn), or for example ${EXAMPLE}.`);
+  const { name, timing, mode } = playOf(anim);
   const warnings: string[] = [];
 
   const forever = animations.filter((a) => a.repeat === Infinity && a.dur !== undefined);

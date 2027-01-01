@@ -8,7 +8,7 @@ The server has finished pictures; take one by name first: animals, monsters, peo
 | You want | Call of `c64_graphics` |
 | --- | --- |
 | sprites by name | `{op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, key #7"}`: one each; a word before the name picks a version |
-| one that walks both ways | `svg:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn |
+| one that walks both ways | `svg:"dog", anim:"right: walk @8fps; left: right flip"`; also run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn; your own `<svg>` too <!-- A:TOOL-997e --> |
 | a picture in your own scene | `<use href='owl' x='4' y='0' width='16' height='14'/>` among the shapes |
 | your own shapes | `svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"` |
 | a few poses | shapes side by side, each pose 24 wide: `viewBox='0 0 72 21'`, `anim:"1-3 @8fps"` |
