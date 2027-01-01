@@ -8,6 +8,7 @@ import { materialNames, materialOf, materialPicture, moves, type Material } from
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TOKEN, parseTag, writeTag } from "../svgPicture.js";
 import { labOf } from "./pictureReduce.js";
+import type { PixelSprite } from "./pixelSprites.js";
 
 export interface PictureSource {
   readonly name: string; readonly by: string; readonly source: string; readonly commit: string; readonly package: string;
@@ -262,7 +263,7 @@ function phraseNamed(text: string, reading: Reading): Named | undefined {
 export const findPicture = (text: string, reading: Reading = {}): Named => namedBy(text, reading) ?? unknownName(text);
 
 /** One entry of a list such as "angry dragon #6 flip 48x42", or a drawing in markup. */
-export interface PictureItem extends Named { readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number }; /** "animated water" */ readonly animated?: boolean }
+export interface PictureItem extends Named { readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number }; /** "animated water" */ readonly animated?: boolean; /** Drawn in the pixels of a sprite, instead of the picture. */ readonly sprite?: PixelSprite }
 /** A name of a list that nothing has, and the nearest names. */
 export interface Missing { readonly name: string; readonly nearest: readonly string[]; /** Differs from the nearest name by a typing error only. */ readonly typo: boolean }
 

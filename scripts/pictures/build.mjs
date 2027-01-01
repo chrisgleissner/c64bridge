@@ -6,7 +6,7 @@
 // and own/ hold the drawings of this project. The packages are read as data; none of their code runs.
 //
 // data/graphics/pictures.bin is one Brotli stream: a 32-bit length, a JSON header, and the outlines as byte columns (see
-// src/assets/pictures.ts, which reads it).
+// src/assets/pictures.ts, which reads it). The sprites that are drawn in C64 pixels go into a file of their own (sprites.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { flatten, grid } from "./svg-outline.mjs";
 import { simplify } from "./simplify.mjs";
 import { figures } from "./figures.mjs";
+import { packSprites } from "./sprites.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (name) => fs.readFileSync(path.join(here, name), "utf8");
@@ -163,3 +164,4 @@ const packed = brotliCompressSync(raw, options);
 fs.writeFileSync(path.join(here, "../../data/graphics/pictures.bin"), packed);
 const bySet = Object.fromEntries(Object.keys(sources).map((key) => [key, [...pictures.keys()].filter((id) => id.startsWith(key)).length]));
 console.log(JSON.stringify({ subjects: subjects.length, names: known.size, pictures: pictures.size, bySet, raw: raw.length, packed: packed.length, header: brotliCompressSync(header).length }));
+console.log(JSON.stringify(packSprites()));
