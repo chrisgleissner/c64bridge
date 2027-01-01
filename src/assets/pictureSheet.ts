@@ -74,13 +74,13 @@ async function reduced(sources: ReadonlyArray<string | SvgRaster>, options: Pict
 export const reduceMoments = (kind: ReduceOptions["kind"], shared?: readonly [number, number]) => (sources: readonly string[], { width, height }: { width: number; height: number }): Promise<{ pictures: Int8Array[]; warnings: string[] }> =>
   reduced(sources, { width, height, kind, shared, groupOf: () => 0, symmetric: false });
 
-interface Part { readonly name?: string; readonly words: string[] }
+interface Part { readonly name?: string; readonly words: string[]; /** The words of its name as they were written: "tiger left" is the sequence of the tiger. */ readonly about?: readonly string[] }
 const partsOf = (anim: string): Part[] => anim.split(/[;\n]/).map((part) => part.trim().replace(/^anim\s+/, "")).filter(Boolean).map((part) => {
-  const [, name, rest] = /^(?:([A-Za-z]\w*)\s*:)?(.*)$/s.exec(part)!;
+  const [, name, rest] = /^(?:([A-Za-z][\w -]*?)\s*:)?(.*)$/s.exec(part)!;
   const words = rest!.trim().split(/[\s,]+/).filter(Boolean);
   // "right walk @12fps" without the colon.
   if (name === undefined && /^(?:left|right|up|down)$/i.test(words[0] ?? "") && motionOf((words[1] ?? "").toLowerCase())) return { name: words[0]!, words: words.slice(1) };
-  return { ...(name !== undefined ? { name } : {}), words };
+  return { ...(name !== undefined ? { name: /^\w+$/.test(name) ? name : labelOf(name), about: name.toLowerCase().split(/[ _-]+/) } : {}), words };
 });
 
 /** Whether `anim` names a movement, such as "walk: walk @8fps". */
@@ -123,6 +123,13 @@ export function withBodies<T extends Drawing>(drawing: T, anim: string | undefin
   return { drawing: { ...drawing, ...(names ? { names } : {}), pictures }, notes: [...notes] };
 }
 
+/** "tiger left: right flip" after "tiger right: run" mirrors the run of the tiger. */
+const withBases = (parts: readonly Part[]): Part[] => parts.map((part, i) => {
+  const [base, ...rest] = part.words, earlier = parts.slice(0, i);
+  if (!rest.includes("flip") || !part.about || earlier.some(({ name }) => name === base)) return part;
+  const from = earlier.find(({ about }) => about?.includes(base!.toLowerCase()) && about.some((word) => word !== base!.toLowerCase() && part.about!.includes(word)));
+  return from ? { ...part, words: [from.name!, ...rest] } : part;
+});
 const isTiming = (word: string): boolean => /^@/.test(word) || word === "once" || word === "pingpong";
 /** Pictures per second when the call names no rate. */
 const RATE = 8;
@@ -179,7 +186,7 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
   const asTile = (item: PictureItem): boolean => item.material !== undefined && options.ownColors === 8;
   const flows = (item: PictureItem): boolean => item.material !== undefined && moves(item.material.kind, item.material.version);
   // "open: 1-4 @8fps" of one picture means the movement, in as many steps as its rate needs.
-  const parts = anim === undefined ? [] : partsOf(anim).map((part) => (items.length === 1 && part.name !== undefined && motionOf(part.name.toLowerCase()) && part.words.every((word) => isTiming(word) || /^\d+(?:-\d+)?$/.test(word)) ? { ...part, words: [part.name, ...part.words.filter(isTiming)] } : part));
+  const parts = anim === undefined ? [] : withBases(partsOf(anim)).map((part) => (items.length === 1 && part.name !== undefined && motionOf(part.name.toLowerCase()) && part.words.every((word) => isTiming(word) || /^\d+(?:-\d+)?$/.test(word)) ? { ...part, words: [part.name, ...part.words.filter(isTiming)] } : part));
   const labels = items.map((item, i) => { const label = labelOf(item.subject); return items.findIndex((other) => other.subject === item.subject) === i ? label : `${label}${i + 1}`; });
   const moving = parts.map(({ words }) => words.find((word) => motionOf(word.toLowerCase())));
   const chosen = parts.map(({ words }, i) => {
@@ -189,12 +196,19 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     const found = items.flatMap((item, index) => (ofItem(named, item) ? [index] : []));
     return found.length ? found : fail(`anim "${words.join(" ")}": write "name: movement @rate", with a movement of ${MOTION_NAMES.join(", ")}.`);
   });
+  // "tiger right: run; parrot: flap": the name of a sequence names its picture.
+  const byName = parts.map(({ about, words }, i) => {
+    if (!about || items.length < 2 || words.some((word) => !isTiming(word) && word !== moving[i] && word !== "flip" && !parts.some(({ name }) => name === word))) return false;
+    const meant = items.flatMap((item, index) => (item.subject.split(" ").every((word) => about.includes(word)) ? [index] : []));
+    if (meant.length) chosen[i] = meant;
+    return meant.length > 0;
+  });
   // "wolf, raven" with "right: walk; left: right flip; flap: flap": the wolf walks and the raven flaps.
   const motionsOf = (i: number): string | undefined => { const word = moving[i] ?? parts.find(({ name }) => name !== undefined && name === parts[i]!.words[0])?.words.find((other) => motionOf(other.toLowerCase())); return word && motionOf(word.toLowerCase()); };
   if (new Set(parts.map((_, i) => motionsOf(i))).size > 1) parts.forEach((part, i) => {
     const motion = motionsOf(i), fitting = motion ? chosen[i]!.filter((index) => fitsMotion(motion, items[index]!)) : [];
     const free = part.words.every((word) => isTiming(word) || word === "flip" || word === moving[i] || parts.some(({ name }) => name === word));
-    if (free && fitting.length) chosen[i] = fitting;
+    if (free && fitting.length && !byName[i]) chosen[i] = fitting;
   });
   const pass = parts.some(({ words }, i) => !moving[i] && !(words.includes("flip") && words.length <= 2));
   const still = items.map((item, index) => {

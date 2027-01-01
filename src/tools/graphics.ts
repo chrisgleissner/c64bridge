@@ -478,6 +478,9 @@ function stripOperationDiscriminator<T extends Record<string, unknown>>(
 
 async function executeGenerateSprite(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
+    // A model that gives a name here wants a drawing, which convert_sprites makes.
+    const given = (rawArgs ?? {}) as Record<string, unknown>, wanted = given.svg ?? given.name;
+    if (given.sprite === undefined && typeof wanted === "string") throw new ToolValidationError(`render_sprite shows 63 bytes that you have; a drawing by name or svg is {op:"convert_sprites", svg:${JSON.stringify(wanted.slice(0, 60))}, outputDir, name}`, { path: "$.sprite" });
     const parsed = spriteArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Rendering sprite", {
       index: parsed.index,

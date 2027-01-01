@@ -168,7 +168,7 @@ const COLOR_WORDS: Readonly<Record<string, number>> = {
   black: 11, white: 1, red: 2, cyan: 3, turquoise: 3, purple: 4, violet: 4, magenta: 4, green: 5, blue: 6, yellow: 7, golden: 7, gold: 7, orange: 8,
   brown: 9, pink: 10, grey: 12, gray: 12, silver: 15,
 };
-const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval)$/;
+const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval|walking|running|flying|flapping|swimming|hopping|jumping|striking|attacking|spinning|opening)$/;
 /** What follows the subject in a phrase: "catapult with throwing arm", "gate that opens". */
 const CLAUSE = /\s+(?:with|that|which|whose|made of|made from|in|on|for)\s+.*$/i;
 

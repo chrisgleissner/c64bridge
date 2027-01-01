@@ -62,3 +62,19 @@ test("[A:TOOL-997g] a phrase is read by its subject, words about the format name
 test("[A:TOOL-997g] a movement may stand as the name, without a colon after a direction, and an arm throws", async () => {
   for (const anim of ["throw @8fps", "throw: 1-4 @8fps", "right throw @8fps"]) assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "catapult", anim }), /"animations":\{"(?:throw|strike|right)":4\}/, anim);
 });
+
+test("[A:TOOL-997g] the name of a sequence may name its picture, and a word for its movement is no version", async () => {
+  const text = await call("c64_graphics", { op: "convert_sprites", svg: "running wolf, flapping raven", anim: "wolf right: run @10fps; wolf left: right flip; raven: flap @10fps", ...files() });
+  assert.match(text, /wolfRight/);
+  assert.match(text, /wolfLeft/);
+  assert.match(text, /raven/);
+  assert.doesNotMatch(text, /no version|ravenWolf|wolfRaven|wolfWolf/);
+  const wolf = await call("c64_graphics", { op: "convert_sprites", svg: "wolf", anim: "right: run @10fps; left: right flip", ...files() });
+  const raven = await call("c64_graphics", { op: "convert_sprites", svg: "raven", anim: "flap @10fps", ...files() });
+  const count = (answer) => Number(/"?sprites"?:\s*(\d+)/.exec(answer)[1]);
+  assert.equal(count(text), count(wolf) + count(raven));
+});
+
+test("[A:TOOL-997g] render_sprite with a name leads to the call that draws it", async () => {
+  assert.match(await call("c64_graphics", { op: "render_sprite", name: "cow", outputPath: "/tmp/cow.png" }), /convert_sprites.*svg/);
+});

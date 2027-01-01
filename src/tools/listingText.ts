@@ -172,7 +172,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       capture_frame: "format \"png\", outputPath",
       render_petscii_art: "chars; or as convert_sprites.",
       render_bitmap: "svg, imagePath to screen, .prg, FLI.",
-      convert_sprites: "To 192x210; auto mode",
+      convert_sprites: "Named art; auto mode",
       convert_font: 'Charset: style, glyphs as pixels "A:\\n.1"; tiles, map as convert_sprites',
       import: "SpritePad, CharPad, Tiled",
       capture_sequence: "To PNGs.",
