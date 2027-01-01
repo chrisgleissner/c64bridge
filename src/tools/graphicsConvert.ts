@@ -571,7 +571,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
       const generated = wantsGenerated(args) || await isLargePicture(args) ? await loadGenerated(args) : undefined;
       if (generated) args = { ...args, ...generated.args };
-      const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true, notes: [] } : await readSource(args, "sprites");
+      let src: Source = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true, notes: [] } : await readSource(args, "sprites");
       let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.overlay === true && args.mode === undefined) || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
       const { names } = src.drawing;
       const layout = names && nameLayout(names, MAX_FIGURE);
@@ -598,6 +598,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       }
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
+      if (names && mode === "multicolor" && !args.overlay && cellWidth === SPRITE_WIDTH && cellHeight === SPRITE_HEIGHT) src = { ...src, drawing: (await import("../assets/pixelSprites.js")).withPixelSprites(src.drawing) };
       const load = () => loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight, outlined: args.overlay, shared: args.sharedColors as [number, number] | undefined, sprites: true }, true);
       let image: Awaited<ReturnType<typeof loadSheet>> = generated?.image ?? await load();
       // A drawing or picture with several colours would lose all but one of them in a hires sprite.
