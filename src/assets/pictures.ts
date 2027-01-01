@@ -201,7 +201,11 @@ const COLOR_WORDS: Readonly<Record<string, number>> = {
   black: 11, white: 1, red: 2, cyan: 3, turquoise: 3, purple: 4, violet: 4, magenta: 4, green: 5, blue: 6, yellow: 7, golden: 7, gold: 7, orange: 8,
   brown: 9, pink: 10, grey: 12, gray: 12, silver: 15,
 };
-const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval|animation|animations|walking|running|flying|flapping|swimming|hopping|jumping|striking|attacking|spinning|opening)$/;
+const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval|animation|animations|walking|running|flying|flapping|swimming|hopping|jumping|striking|attacking|spinning|opening|waving|rolling|burning|glowing)$/;
+/** A sentence of a request that says what to do with the pictures: "Save the data as an include file". */
+const ORDER = /^(?:arrange|save|each|create|make|draw|use|keep|deliver|write|place|export|put|all|every)\s/i;
+/** What a request says about the look of all pictures, and not a picture. */
+const LOOK = /^no\s|\b(?:backgrounds?|palettes?|contrast|silhouettes?|outlines?|pixels?|labels?|style|readable|consistent)\b/i;
 /** What follows the subject in a phrase: "catapult with throwing arm", "gate that opens". */
 const CLAUSE = /\s+(?:with|that|which|whose|made of|made from|in|on|for)\s+.*$/i;
 
@@ -308,7 +312,12 @@ export interface Missing { readonly name: string; readonly nearest: readonly str
 function listParts(text: string): Array<{ text: string; markup: boolean }> {
   const parts: Array<{ text: string; markup: boolean }> = [];
   let depth = 0, start = 0, end = 0;
-  const words = (to: number): void => { for (const part of text.slice(end, to).split(/[,;\n]/)) if (part.trim()) parts.push({ text: part.trim(), markup: false }); };
+  const words = (to: number): void => { for (const sentence of text.slice(end, to).split(/\.(?=\s|$)/)) {
+    // "Create six sprites: a chef, a mouse": the names are behind the colon.
+    const names = sentence.replace(/^[^:,;\n]*:(?=\s)/, "");
+    if (names === sentence && parts.length && ORDER.test(sentence.trim())) continue;
+    for (const part of names.split(/[,;\n]/)) if (part.trim()) parts.push({ text: part.trim(), markup: false });
+  } };
   for (const match of text.matchAll(TOKEN)) {
     const tag = parseTag(match[0]);
     if (!tag) { if (!depth) { words(match.index); end = match.index + match[0].length; } continue; }
@@ -353,6 +362,7 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
     }
     const name = rest.join(" ");
     const found = /[a-z]/i.test(name) ? phraseNamed(name, reading) : undefined;
+    if (!found && parts.length > 1 && LOOK.test(name)) return [];
     if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => known[0] === plain(name)[0] && edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
     const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving|flowing|flows|moves)\b/i.test(name);
     return [{ ...found, flip: flip !== (found.flip ?? false), ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}), ...(animated ? { animated } : {}) }];

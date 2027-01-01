@@ -18,7 +18,7 @@ Cells with more colours than their mode allows are listed under `clashes`.
 
 ## Finished pictures
 
-Write the things of the request as a list of names in `svg`, in their own words, in the first call. The server has about 580 subjects and 37 materials finished, for sprites and tiles. `missing` in the answer names what it lacks; draw only that, as `<svg>` shapes. <!-- A:TOOL-997g -->
+Write the things of the request as a list of names in `draw`, in their own words, in the first call. The server has about 580 subjects and 37 materials finished, for sprites and tiles. `missing` in the answer names what it lacks; draw only that, as `<svg>` shapes. <!-- A:TOOL-997g -->
 
 - Sprites: `c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, key #7"}`
 - Moving both ways: `{op:"convert_sprites", outputDir:"art", name:"dog", draw:"dog", anim:"right: run @8fps; left: right flip"}`. Movements: walk, run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn, open (a claw), strike (an arm).

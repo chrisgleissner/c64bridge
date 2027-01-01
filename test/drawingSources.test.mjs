@@ -27,7 +27,8 @@ async function run(op, args, client = {}) {
   let png;
   if (image) {
     const { bitmap } = await Jimp.fromBuffer(Buffer.from(image.data, "base64"));
-    assert.ok(bitmap.width <= 400, `${bitmap.width} wide`);
+    // A picture of 400 pixels was enlarged and read again by the caller, which costs a request; one token is about 750 pixels.
+    assert.ok(bitmap.width <= 800 && bitmap.width * bitmap.height / 750 <= 1000, `${bitmap.width} x ${bitmap.height}`);
     png = { width: bitmap.width, height: bitmap.height, at: (x, y) => indexOf.get([...bitmap.data.subarray((y * bitmap.width + x) * 4, (y * bitmap.width + x) * 4 + 3)].join()) };
   }
   return { result, data: result.isError ? undefined : result.structuredContent.data, text: wire.content[0].text, png };

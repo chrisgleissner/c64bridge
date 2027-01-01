@@ -109,3 +109,42 @@ test("[A:TOOL-997g] the answer says that the written include file assembles to t
   assert.match(text, /x\.inc was assembled and gives the bytes of x\.bin/);
   assert.match(await call("c64_graphics", { op: "convert_tiles", draw: "grass, animated water, brick wall", ...files() }), /x\.inc was assembled and gives the bytes of x\.chr/);
 });
+
+test("[A:TOOL-997g] the sentences around the names of a request are not taken for pictures", async () => {
+  const sprites = await call("c64_graphics", { op: "convert_sprites", ...files(),
+    draw: "Draw a matching set of four C64 multicolor sprites: snail, owl, flag waving, traffic cone. Each sprite 24x21 pixels, transparent background, crisp pixel art, high contrast, no text. Save the data as an include file." });
+  assert.match(sprites, /"?sprites"?:\s*4/);
+  assert.doesNotMatch(sprites, /missing"?:/);
+  const tiles = await call("c64_graphics", { op: "convert_tiles", ...files(), draw: "Create three tiles: grass, rock, and a brick wall. Arrange them in one row. Limited palette." });
+  assert.match(tiles, /"?tiles"?:\s*3/);
+  assert.doesNotMatch(tiles, /missing"?:/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "snail, zorblax" }), /no "zorblax"/);
+});
+
+test("[A:TOOL-997h] a direction beside a movement, and a picture with only a rate, are understood", async () => {
+  const both = await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "skeleton, bat", anim: "skeleton: walk right @8fps; left: right flip; bat: flap @12fps" });
+  assert.match(both, /left"?[=:]/);
+  assert.doesNotMatch(both, /with a movement of/);
+  const flag = await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "trophy, flag", anim: "flag @8fps" });
+  assert.match(flag, /"flag":4\b/);
+});
+
+test("[A:TOOL-997h] the answer shows the saved sheet in its full size, with the pictures that stand still", async () => {
+  const to = files();
+  const shown = async (args) => (await toolRegistry.invoke("c64_graphics", { ...args, ...to, overwrite: true }, context)).content.find(({ type }) => type === "image").data;
+  const width = (data) => Buffer.from(data, "base64").readUInt32BE(16), height = (data) => Buffer.from(data, "base64").readUInt32BE(20);
+  const still = await shown({ op: "convert_sprites", draw: "trophy, snail, flag" });
+  assert.ok(width(still) >= 400, `${width(still)}`);
+  const moving = await shown({ op: "convert_sprites", draw: "trophy, snail, flag", anim: "flag: wave @8fps" });
+  assert.equal(moving, fs.readFileSync(path.join(to.outputDir, "x.png")).toString("base64"));
+  assert.ok(height(moving) / width(moving) > 0.4, "a row of the two that stand still, and one of the flag");
+  assert.ok(width(await shown({ op: "convert_tiles", draw: "grass, animated water, brick wall" })) >= 400);
+});
+
+test("[A:TOOL-997g] help without an operation is a short list that begins with the call by name", async () => {
+  const help = await call("c64_graphics", { op: "help" });
+  assert.ok(help.length < 3000, `${help.length}`);
+  assert.match(help.slice(0, 400), /draw:"snail, angry dragon/);
+  assert.match(help, /convert_tiles/);
+  assert.match((await call("c64_graphics", { op: "help", name: "convert_sprites" })).slice(0, 400), /draw:"snail, angry dragon/);
+});

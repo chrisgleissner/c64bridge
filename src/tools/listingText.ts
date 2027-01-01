@@ -25,6 +25,8 @@ export interface ListingText {
    * only what all of them require, and the schema has only the parameters of the other operations.
    */
   readonly rare?: ReadonlyArray<readonly string[]>;
+  /** The calls that do most jobs, at the start of the help of the operations that `start.ops` names and of the tool. */
+  readonly start?: { readonly ops: readonly string[]; readonly text: string };
   /** Texts of c64://help for parameters whose registry description is missing or too short. */
   readonly help?: Readonly<Record<string, string>>;
   /** A word for parameters that many operations take together; the description says what it stands for. */
@@ -191,6 +193,10 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       "interface", "mode",
       "format", "mirror", "preview", "editor", "overlay", "sharedColors", "cellWidth", "cellHeight", "fit", "convert_sprites.background", "convert_sprites.frames", "convert_sprites.count", "convert_sprites.pixels", "convert_tiles.pixels", "render_bitmap.pixels", "movement", "inputPaths",
     ],
+    start: {
+      ops: ["convert_sprites", "convert_tiles"],
+      text: 'The server has finished pictures; name them instead of drawing: {op:"convert_sprites", outputDir:"art", name:"foes", draw:"snail, angry dragon, bat", anim:"bat: flap @12fps"}, {op:"convert_tiles", outputDir:"art", name:"land", draw:"grass, animated water, brick wall"}. Only what `missing` in the answer names needs svg or pixels.',
+    },
     help: {
       cellWidth: "Pixels of one picture in the sheet, up to 192; default: the size of the drawing, or 24.",
       cellHeight: "Up to 210; default 21.",

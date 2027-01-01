@@ -529,12 +529,17 @@ function framePictures(result: ConvertSpritesResult, cellWidth = SPRITE_WIDTH): 
 
 /** Steps in a row of the saved preview. */
 const FILE_COLUMNS = 8;
+/** The most pictures of a sheet that the answer shows as it was saved. */
+const SHOWN_WHOLE = 40;
 /** The saved preview: every frame, or every step of each animation from the start of a row, enlarged and apart on a neutral colour. */
 async function savedPreview({ pictures, width, height }: ReturnType<typeof framePictures>, animations: readonly Animation[] = [], papers: readonly number[] = SPRITE_PAPERS): Promise<Buffer> {
   const columns = Math.max(1, Math.min(FILE_COLUMNS, Math.floor(FILE_WIDTH / 2 / (width + 5)), Math.max(...(animations.length ? animations.map(({ frames }) => frames.length) : [pictures.length]))));
   const blank = new Int8Array(width * height).fill(TRANSPARENT);
+  // The pictures that no animation shows stand in the first row.
+  const moving = new Set(animations.flatMap(({ frames }) => frames));
+  const still = pictures.flatMap((_, i) => (moving.has(i) ? [] : [i]));
   const cells = animations.length
-    ? animations.flatMap(({ frames }) => Array.from({ length: Math.ceil(frames.length / columns) * columns }, (_, step) => (step < frames.length ? pictures[frames[step]!]! : blank)))
+    ? [...(still.length ? [still] : []), ...animations.map(({ frames }) => frames)].flatMap((frames) => Array.from({ length: Math.ceil(frames.length / columns) * columns }, (_, step) => (step < frames.length ? pictures[frames[step]!]! : blank)))
     : pictures;
   return Buffer.from((await previewCells(cells, width, height, { columns, width: FILE_WIDTH, space: 2, papers })).data, "base64");
 }
@@ -640,7 +645,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const shownFrames = framePictures(result, cellWidth);
       // The colour behind the sprites in the game; the data does not depend on it.
       const papers = args.background === undefined ? SPRITE_PAPERS : [Number(args.background)];
-      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations, papers), args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
+      const saved = src.out || src.written ? await savedPreview(shownFrames, image.animations, papers) : Buffer.alloc(0);
+      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, saved, args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
@@ -678,7 +684,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       return converted("convert_sprites", src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
         { ...shown, ...(figure ? { colors: undefined } : (src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         // Many computed pictures wrap earlier, so that their pixels stay doubled.
-        () => previewCells(sheet, frameWidth, frameHeight, { papers, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
+        src.written && animations.every(({ frames }) => frames.length <= PREVIEW_PICTURES) && Math.max(pictures.length, animations.reduce((sum, { frames }) => sum + frames.length, 0)) <= SHOWN_WHOLE ? async () => ({ type: "image" as const, data: saved.toString("base64"), mimeType: "image/png" as const })
+        : () => previewCells(sheet, frameWidth, frameHeight, { papers, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
     }),
   },
   {
@@ -852,11 +859,11 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const faults = animationFaults(animations, (frame) => frames[frame]!, set.tileWidth, true);
       if (faults.length) (data as Record<string, unknown>).warnings = [...((data as { warnings?: string[] }).warnings ?? []), ...faults];
       const preview = () => {
-        if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)));
+        if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)), src.written ? FILE_WIDTH : undefined);
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.
         return image.blocks || sheet
-          ? previewCells(cellsOf(map, set.tileWidth, set.tileHeight), set.tileWidth, set.tileHeight)
+          ? previewCells(cellsOf(map, set.tileWidth, set.tileHeight), set.tileWidth, set.tileHeight, src.written ? { width: FILE_WIDTH } : {})
           : previewCells(cellsOf(map, map.width, map.height), map.width, map.height);
       };
       return converted("convert_tiles", src, data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, shown, files, preview);

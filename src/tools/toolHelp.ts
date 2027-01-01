@@ -70,7 +70,8 @@ export function toolHelp(tool: ToolDescriptor, names?: string): string {
   const operations = operationsOf(tool);
   const chosen = names?.split(",").map((name) => operations.find(({ op }) => op === name.trim()));
   if (chosen && chosen.every((operation) => operation !== undefined)) {
-    return [`# ${tool.name}`, ...chosen.map((operation) => operationHelp(tool, operation!))].join("\n\n");
+    const start = LISTING_TEXT[tool.name]?.start;
+    return [`# ${tool.name}`, ...(start && chosen.some((operation) => start.ops.includes(operation!.op)) ? [start.text] : []), ...chosen.map((operation) => operationHelp(tool, operation!))].join("\n\n");
   }
   return [
     `# ${tool.name}`,
@@ -89,6 +90,12 @@ function argumentHelp(tool: ToolDescriptor, op: unknown): string {
   return ` All arguments: ${HELP_URI_PREFIX}${tool.name}${known ? `#${String(op)}` : ""}`;
 }
 
+/** One line for each operation; the complete help of a large tool is cut off on its way to the model. */
+const overview = (tool: ToolDescriptor, start: string): string => [
+  `# ${tool.name}`, start, operationsOf(tool).map(({ op, description }) => `- ${op}: ${(description ?? "").split(/(?<=\.)\s/)[0]}`).join("\n"),
+  'The arguments of one: {op:"help", name:"convert_sprites"}',
+].join("\n\n");
+
 /** The help of one operation or of the whole tool, for a client that calls `{op: "help"}` instead of reading the resource. */
 export function helpCall(tool: ToolDescriptor, args: unknown): ToolRunResult | undefined {
   const operations = operationsOf(tool);
@@ -98,7 +105,8 @@ export function helpCall(tool: ToolDescriptor, args: unknown): ToolRunResult | u
   const rest = { named, ...others };
   if (op !== "help" || operations.length === 0 || operations.some((operation) => operation.op === "help")) return undefined;
   const topic = Object.values(rest).find((value) => typeof value === "string" && operations.some((operation) => operation.op === value));
-  return textResult(toolHelp(tool, topic as string | undefined));
+  const start = LISTING_TEXT[tool.name]?.start;
+  return textResult(topic || !start ? toolHelp(tool, topic as string | undefined) : overview(tool, start.text));
 }
 
 /** Names that the operations of one tool use for the same thing. A name that the operation lacks is read as its counterpart. */

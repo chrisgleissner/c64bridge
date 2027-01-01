@@ -129,8 +129,24 @@ const withBases = (parts: readonly Part[]): Part[] => parts.map((part, i) => {
   const [base, ...rest] = part.words, earlier = parts.slice(0, i);
   if (!rest.includes("flip") || !part.about || earlier.some(({ name }) => name === base)) return part;
   const from = earlier.find(({ about }) => about?.includes(base!.toLowerCase()) && about.some((word) => word !== base!.toLowerCase() && part.about!.includes(word)));
-  return from ? { ...part, words: [from.name!, ...rest] } : part;
+  if (from) return { ...part, words: [from.name!, ...rest] };
+  // "skeleton: walk right; left: right flip": the sequence that goes right has the name of its picture.
+  const going = /^(?:left|right)$/i.test(base!) ? earlier.find(({ name, words }) => name && words.some((word) => motionOf(word.toLowerCase()))) : undefined;
+  return going ? { ...part, words: [going.name!, ...rest] } : part;
 });
+/** "walk right" is "walk", and "walk left" the mirrored movement. */
+const withoutDirection = (part: Part): Part => {
+  if (!part.words.some((word) => motionOf(word.toLowerCase()))) return part;
+  const words = part.words.filter((word) => !/^(?:left|right)$/i.test(word));
+  return { ...part, words: part.words.some((word) => /^left$/i.test(word)) && !words.includes("flip") ? [...words, "flip"] : words };
+};
+/** "flag @8fps": a picture with nothing but a rate makes the movement that is drawn for it. */
+const withOwnMovement = (part: Part, items: readonly PictureItem[]): Part => {
+  const named = part.words.filter((word) => !isTiming(word));
+  const meant = named.length ? items.filter((item) => ofItem(named, item)) : [];
+  const motion = meant.length === 1 ? meant[0]!.sprite?.moves.keys().next().value : undefined;
+  return motion && named.every((word) => !motionOf(word.toLowerCase())) ? { name: part.name ?? labelOf(meant[0]!.subject), about: part.about ?? meant[0]!.subject.split(" "), words: [motion, ...part.words.filter(isTiming)] } : part;
+};
 const isTiming = (word: string): boolean => /^@/.test(word) || word === "once" || word === "pingpong";
 /** Pictures per second when the call names no rate. */
 const RATE = 8;
@@ -189,7 +205,7 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
   const asTile = (item: PictureItem): boolean => item.material !== undefined && options.ownColors === 8;
   const flows = (item: PictureItem): boolean => item.material !== undefined && moves(item.material.kind, item.material.version);
   // "open: 1-4 @8fps" of one picture means the movement, in as many steps as its rate needs.
-  const parts = anim === undefined ? [] : withBases(partsOf(anim)).map((part) => (items.length === 1 && part.name !== undefined && motionOf(part.name.toLowerCase()) && part.words.every((word) => isTiming(word) || /^\d+(?:-\d+)?$/.test(word)) ? { ...part, words: [part.name, ...part.words.filter(isTiming)] } : part));
+  const parts = anim === undefined ? [] : withBases(partsOf(anim).map((part) => withOwnMovement(withoutDirection(part), items))).map((part) => (items.length === 1 && part.name !== undefined && motionOf(part.name.toLowerCase()) && part.words.every((word) => isTiming(word) || /^\d+(?:-\d+)?$/.test(word)) ? { ...part, words: [part.name, ...part.words.filter(isTiming)] } : part));
   const labels = items.map((item, i) => { const label = labelOf(item.subject); return items.findIndex((other) => other.subject === item.subject) === i ? label : `${label}${i + 1}`; });
   const moving = parts.map(({ words }) => words.find((word) => motionOf(word.toLowerCase())));
   const chosen = parts.map(({ words }, i) => {
