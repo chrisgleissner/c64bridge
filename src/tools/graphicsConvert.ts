@@ -12,6 +12,7 @@ import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
 import { SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { SPRITE_FITS, loadGenerated, wantsGenerated } from "../assets/generatedImage.js";
 import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
@@ -143,6 +144,13 @@ const convertSpritesArgs = objectSchema({
     sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
     editor,
+    // Pictures of an image generator (assets/generatedImage.ts).
+    fit: optionalSchema(stringSchema({ enum: [...SPRITE_FITS], description: "For a picture from an image generator: finds figures on a plain background; sprites per figure." })),
+    frames: optionalSchema(numberSchema({ integer: true, description: "Figures expected." })),
+    count: optionalSchema(numberSchema({ integer: true, description: "Figures to keep, evenly." })),
+    movement: optionalSchema(stringSchema({ enum: ["keep", "table"] })),
+    anim: optionalSchema(stringSchema({ description: 'Sequence, e.g. "1-8 @10fps pingpong".' })),
+    inputPaths: optionalSchema(arraySchema(stringSchema({}), { description: "Pictures in order." })),
   },
   required: ["op"],
   additionalProperties: false,
@@ -208,10 +216,10 @@ const importArgs = objectSchema({
   additionalProperties: false,
 });
 
-function spriteFiles(name: string, result: ConvertSpritesResult, editor?: string, animations: readonly Animation[] = []): OutputFile[] {
+function spriteFiles(name: string, result: ConvertSpritesResult, editor?: string, animations: readonly Animation[] = [], tables = ""): OutputFile[] {
   return [
     { name: `${name}.bin`, data: spriteSetBin(result.set) },
-    { name: `${name}.inc`, data: spriteSetInclude(name, result, animations) },
+    { name: `${name}.inc`, data: spriteSetInclude(name, result, animations) + tables },
     { name: `${name}.png`, data: spriteSetPreview(result) },
     ...(editor === "spd" ? [{ name: `${name}.spd`, data: writeSpd(result.set) }] : []),
     ...(editor === "spm" ? [{ name: `${name}.spm`, data: writeSpm(result.set) }] : []),
@@ -254,34 +262,36 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     op: "convert_sprites",
     schema: convertSpritesArgs.jsonSchema,
     handler: (rawArgs) => guard(async () => {
-      const args = convertSpritesArgs.parse(rawArgs);
+      let args = convertSpritesArgs.parse(rawArgs);
       colorIndex(args.sharedColors);
       cellLimit(args.cellWidth, "cellWidth", 96);
       cellLimit(args.cellHeight, "cellHeight", 84);
       if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
-      const src = await readSource(args, "sprites");
+      const generated = wantsGenerated(args) ? await loadGenerated(args) : undefined;
+      if (generated) args = { ...args, ...generated.args };
+      const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true } : await readSource(args, "sprites");
       const mode = args.mode === "multicolor" || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
       const scaleX = mode === "multicolor" ? 2 : 1;
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
-      const image = await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX);
+      const image = generated?.image ?? await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX);
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
         overlay: args.overlay,
       });
-      const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor, image.animations), { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
+      const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor, image.animations, generated?.include(src.out.name)), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
-        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings),
+        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings), ...generated?.report,
       };
       const shown = src.written
         ? { clashes: lostColors(image, result.clashes, { label: "frame", width: SPRITE_WIDTH * (cellWidth > SPRITE_WIDTH ? Math.ceil(cellWidth / SPRITE_WIDTH) : 1), height: cellHeight, scaleX }), spritesPerFrame: result.spritesPerFrame > 1 ? result.spritesPerFrame : undefined, frames: undefined }
-        : shownClashes(result.clashes);
+        : { ...shownClashes(result.clashes), ...generated?.report };
       // One picture per frame, its sprites side by side.
       const parts = spriteCells(result);
       const across = Math.ceil(cellWidth / SPRITE_WIDTH);

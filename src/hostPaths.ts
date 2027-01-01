@@ -208,7 +208,7 @@ export function resolveHostPath(input: string, options: ResolveHostPathOptions):
     if (!roots.some((root) => isWithin(root, real))) {
       throw new ToolValidationError(
         `Host path is outside the allowed directories: ${resolved}. Allowed roots: ${roots.join(", ")}. `
-          + `Add directories with the ${ALLOWED_DIRS_ENV} environment variable (entries separated by "${path.delimiter}"; "*" disables confinement).`,
+          + `Copy the file into the working directory, or add directories with the ${ALLOWED_DIRS_ENV} environment variable (entries separated by "${path.delimiter}"; "*" disables confinement).`,
         { path: resolved, details: { allowedRoots: roots, env: ALLOWED_DIRS_ENV } },
       );
     }

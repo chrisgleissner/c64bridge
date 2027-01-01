@@ -646,7 +646,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyphs to a charset, screen-code order. Offline. | — | `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `style`, `background` | ✅ | ✅ | ✅ |
 | `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
-| `convert_sprites` | Sprite sheet to files. | — | `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `mode`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor` | ✅ | ✅ | ✅ |
+| `convert_sprites` | Sprite sheet to files. | — | `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `mode`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor`, `fit`, `frames`, `count`, `movement`, `anim`, `inputPaths` | ✅ | ✅ | ✅ |
 | `convert_tiles` | Image to charset, tiles, map. | — | `inputPath`, `svg`, `pixels`, `mirror`, `preview`, `outputDir`, `name`, `overwrite`, `colorMode`, `animation`, `tileWidth`, `tileHeight`, `mode`, `background`, `sharedColors`, `editor` | ✅ | ✅ | ✅ |
 | `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
