@@ -81,10 +81,12 @@ test("[A:TOOL-999l] a multicolor character is one pixel of double width, and .tx
   fs.rmSync(out, { recursive: true, force: true });
 });
 
-test("[A:TOOL-999l] two sources, no source and half an output are refused", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999l] two sources and no source are refused; a name without a folder gives a preview and says that nothing was saved", { timeout: 600_000 }, async () => {
   refused(await run("convert_sprites", { pixels: "1", svg: "<svg/>" }), /exactly one/);
   refused(await run("convert_sprites", {}), /exactly one/);
-  refused(await run("convert_sprites", { pixels: "1", name: "x" }), /outputDir/);
+  const unsaved = await run("convert_sprites", { pixels: "1", name: "x" });
+  assert.ok(!unsaved.error, unsaved.text);
+  assert.match(unsaved.text, /nothing was saved; outputDir and name save it/);
   refused(await run("convert_sprites", { pixels: "1", preview: false }), /preview/);
   refused(await run("convert_sprites", { pixels: "1".repeat(27) }), /27 characters/);
 });

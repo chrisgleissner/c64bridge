@@ -1,0 +1,41 @@
+// A model that draws what the server has finished spends far more than one that names it: each place that it reads leads to the names.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { unknownErrorResult } from "../src/tools/errors.js";
+
+const quiet = () => {};
+const context = { client: {}, rag: { retrieve: async () => [] }, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
+const call = async (tool, args) => (await toolRegistry.invoke(tool, args, context).catch((error) => unknownErrorResult(error))).content[0].text.replaceAll('\\"', '"');
+const files = () => ({ outputDir: fs.mkdtempSync(path.join(os.tmpdir(), "names-")), name: "x" });
+const busy = (name) => `${name}:\n${Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => ((x * 5 + y * 3) % 16).toString(16)).join("")).join("\n")}\n`;
+
+test("[A:TOOL-997g] the first question about making sprites or tiles is answered with the calls by name, the next one with a search", async () => {
+  const first = await call("c64_rag", { op: "docs", q: "C64 Bridge graphics convert_sprites svg output 64tass include PNG multicolor sprite animation" });
+  assert.match(first, /svg:"snail, angry dragon/);
+  assert.ok(first.length < 1900, `${first.length} characters`);
+  assert.match(await call("c64_rag", { op: "docs", q: "draw a sprite with convert_sprites" }), /Nothing found/);
+  assert.match(await call("c64_rag", { op: "docs", q: "sprite multiplexer raster" }), /Nothing found/);
+});
+
+test("[A:TOOL-997g] a drawing that lost colours, of things that the server has, is answered with the call by name", async () => {
+  const text = await call("c64_graphics", { op: "convert_tiles", mode: "multicolor", tileWidth: 16, tileHeight: 16, pixels: `${busy("grass")}\n${busy("gravel_path")}\n${busy("zorblax")}`, ...files() });
+  assert.match(text, /finished": ?".*svg:"grass, gravel path"/);
+  assert.doesNotMatch(text, /zorblax"/);
+  const sprites = await call("c64_graphics", { op: "convert_sprites", mode: "multicolor", ...files(),
+    svg: "<svg viewBox='0 0 24 21'><!-- carrot --><g id='egg'><rect width='8' height='21' fill='#2'/><rect x='8' width='4' height='21' fill='#5'/><rect x='12' width='4' height='21' fill='#6'/><rect x='16' width='4' height='21' fill='#7'/><rect x='20' width='4' height='21' fill='#8'/></g></svg>" });
+  assert.match(sprites, /finished": ?".*svg:"carrot, egg"/);
+  const clean = await call("c64_graphics", { op: "convert_tiles", tileWidth: 8, tileHeight: 8, pixels: "grass:\n55555555\n", ...files() });
+  assert.doesNotMatch(clean, /finished"/);
+});
+
+test("[A:TOOL-997g] the words of a request are names, and a picture that may be another thing is reported", async () => {
+  const tiles = await call("c64_graphics", { op: "convert_tiles", svg: "grass, a gravel path, hedge, pond with moving water, wooden fence, sunflower, brick wall", ...files() });
+  assert.match(tiles, /"?tiles"?:\s*7/);
+  assert.match(tiles, /animatedChars/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "carrot, pepper mill", ...files() }), /"pepper mill" is drawn as a plain mill/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "wheel", anim: "go: roll @8fps", ...files() }), /go_|anim_go/);
+});

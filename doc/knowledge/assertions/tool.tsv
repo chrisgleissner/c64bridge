@@ -679,6 +679,7 @@ TOOL-997c	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`pictureQualit
 TOOL-997d	test	bridge	test:test/pictureSearch.test.mjs	2027-01-01	`evenPixels` in src/vicRefine.ts; a red that no mode can show is converted in all four modes
 TOOL-997e	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`movedSamples` in src/assets/pictureMotion.ts; connected pieces, holes and the area of the steps are counted in the test
 TOOL-997f	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`planNames` and `cutCells` in src/assets/pictureSheet.ts
+TOOL-997g	test	bridge	test:test/namesFirst.test.mjs	2027-01-01	`RECIPES` in src/tools/rag.ts, `finishedNames` and `isCompound` in src/assets/pictures.ts
 TOOL-997h	test	bridge	test:test/ownMovements.test.mjs	2027-01-01	`pathAsName` in src/tools/registry/index.ts
 TOOL-998	test	bridge	test:test/knowledge/contextDocs.test.mjs ; see:test/viceBoot.test.mjs	2026-12-22	`usesConsole` and `shouldUseXvfb` in src/vice/process.ts: -console with visible=false and with no graphical session, unless DISABLE_XVFB=1 or FORCE_XVFB=1; FORCE_XVFB=1 accepts only the exact value 1 and wins over DISABLE_XVFB=1; VICE_VISIBLE overrides the profile key; VICE_HEADLESS=1 bypasses the choice; perf on x64sc 3.10 showed about 40 % of the samples on Xvfb in the threads of llvmpipe
 TOOL-107	test	bridge	test:test/programPilot.test.mjs ; test:test/programCheckOp.test.mjs	2026-12-22	the pilot plays test/fixtures/pilot/bee.asm in the model of the C64; the example of the help is played by the test

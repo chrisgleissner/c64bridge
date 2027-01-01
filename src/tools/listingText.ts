@@ -181,7 +181,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     params: {
       ...bare("count"),
-      svg: "Finished art: angry dragon, key #7. Or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>",
+      svg: "Names first: egg, angry bear, brick wall, key #7. Else <svg> 24x21, fill #0-#f, <animate>",
       anim: "go: walk @8fps; left: go flip",
       ...bare("inputPath", "name", "outputDir"),
     },

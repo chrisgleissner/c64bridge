@@ -335,6 +335,9 @@ async function converted(
     const { missingReport, pictureReport } = await import("../assets/pictures.js");
     data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared }) } : {}), ...pictureReport(pictures) };
   }
+  // The next call would draw the same things again, for fewer lost colours.
+  const own = src.drawing && !pictures.length && shown.clashes ? (await import("../assets/pictures.js")).finishedNames(src.drawing, { tiles: op === "convert_tiles" }) : [];
+  if (own.length) data = { ...data, finished: `the server has these without lost colours: svg:"${own.join(", ")}"` };
   if (shared && src.written) data = { ...data, more: `in the same colours: sharedColors:[${shared.join(",")}]` };
   const result = jsonResult(data, metadata, {
     shown: { ...shown, ...(src.out ? {} : { saved: "nothing was saved; outputDir and name save it" }), ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },

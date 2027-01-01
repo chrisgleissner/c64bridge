@@ -213,13 +213,13 @@ const M = (names: string, ...versions: ReadonlyArray<readonly [word: string, col
 /** Names, then versions: their word, the colours of the numbers that the rule gives, the rule. */
 export const MATERIALS: readonly Material[] = [
   M("sand, desert, beach", ["", "718", grain(0.07, 0.12, 2)], ["rippled", "718", ripples], ["dark", "879", grain(0.08, 0.12, 2)], ["wet", "989", grain(0.15, 0, 2)]),
-  M("water, sea, ocean, river", ["", "6e3", waves(8, -0.2), true], ["deep", "6e0", waves(8, 0.45), true], ["shallow", "e31", waves(8, -0.2), true], ["foamy", "613", waves(5.4, -0.3), true], ["still", "6ee", waves(8, 0.2)]),
+  M("water, sea, ocean, river, pond, lake, pool, stream, puddle", ["", "6e3", waves(8, -0.2), true], ["deep", "6e0", waves(8, 0.45), true], ["shallow", "e31", waves(8, -0.2), true], ["foamy", "613", waves(5.4, -0.3), true], ["still", "6ee", waves(8, 0.2)]),
   M("acid, poison, slime, toxic water", ["", "5d7", waves(8, -0.2), true], ["bubbling", "57d", glow, true]),
   M("lava, magma", ["", "278", glow, true], ["crusted", "978", veins, true]),
   M("waterfall", ["", "6e3", falling, true]),
   M("grass, meadow, lawn", ["", "5db", blades(0.3, 0.16, 2)], ["tall", "5d0", blades(0.5, 0.3, 4)], ["dry", "879", blades(0.35, 0.2, 2)], ["flowery", "5d71", flowers], ["dark", "b50", blades(0.4, 0.2, 2)]),
   M("earth, dirt, soil, ground", ["", "980", grain(0.13, 0.1, 5)], ["cracked", "890", cracks], ["muddy", "9b8", ripples], ["stony", "9f0c", pebbles(grain(0, 0.08, 5))]),
-  M("path, gravel", ["", "87bf", pebbles(grain(0, 0.06, 5))], ["grey", "b10f", pebbles(grain(0, 0.06, 5))], ["sandy", "719c", pebbles(grain(0, 0.06, 5))]),
+  M("path, gravel, gravel path, trail, footpath, pebbles", ["", "87bf", pebbles(grain(0, 0.06, 5))], ["grey", "b10f", pebbles(grain(0, 0.06, 5))], ["sandy", "719c", pebbles(grain(0, 0.06, 5))]),
   M("stone, stone wall, rock wall", ["", "cfb", rubble], ["mossy", "cfb5", over(rubble, 0.4, 6)], ["block", "cfb", blocks(16, 8)], ["cracked", "cfb", broken(blocks(16, 8))], ["brown", "980", rubble]),
   M("dungeon wall, castle wall", ["", "cfb", blocks(16, 8)], ["mossy", "cfb5", over(blocks(16, 8), 0.4, 6)], ["dark", "bc0", blocks(16, 8)]),
   M("brick, bricks, brick wall, wall", ["", "2a0", blocks(8, 4)], ["large", "2af", blocks(16, 8)], ["grey", "cf0", blocks(8, 4)], ["mossy", "2a05", over(blocks(8, 4), 0.4, 6)], ["broken", "2a0", broken(blocks(8, 4))]),
@@ -240,7 +240,7 @@ export const MATERIALS: readonly Material[] = [
   M("sky, clouds", ["", "e1f", clouds], ["pale", "31f", clouds]),
   M("crystal, crystals, gems", ["", "41e", facets], ["green", "5d3", facets], ["blue", "613", facets]),
   M("hay, straw, wheat, thatch", ["", "789", blades(0.35, 0.3, 4, 6)]),
-  M("conveyor, conveyor belt", ["", "bf0", belt, true]),
+  M("conveyor, conveyor belt, assembly line", ["", "bf0", belt, true]),
   M("machine wall, tech panel, circuit panel, control panel", ["", "cfb2", panel], ["blue", "6e03", panel]),
 ];
 

@@ -16,6 +16,17 @@ Without `background`, the paper colour is the one with which the fewest pixels c
 `mode: "multicolor"` writes multicolor characters for scrolling games: draw the image at full width with pixels two source pixels wide. `sharedColors` in the result are $D022 and $D023 (pass `sharedColors` to choose them), `<name>.col` holds colour RAM values, and a cell with only the paper and one colour from 0 to 7 may use single pixels, because it becomes a hires character. A character has one colour of its own from 0 to 7, so give colours 8 to 15 to the paper and the two shared colours. <!-- A:TOOL-987 -->
 Cells with more colours than their mode allows are listed under `clashes`.
 
+## Finished pictures
+
+Write the things of the request as a list of names in `svg`, in their own words, in the first call. The server has about 580 subjects and 30 materials finished, for sprites and tiles. `missing` in the answer names what it lacks; draw only that, as `<svg>` shapes. <!-- A:TOOL-997g -->
+
+- Sprites: `c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, key #7"}`
+- Moving both ways: `{op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: run @8fps; left: right flip"}`. Movements: walk, run, swim, flap, hop, bob, sway, wave, flicker, pulse, spin, turn.
+- Background tiles, 16x16: `{op:"convert_tiles", outputDir:"art", name:"land", svg:"grass, gravel path, pond with moving water, mossy brick wall, tree"}`
+- Your own shapes, also between names and with the same movements: `svg:"carrot, <svg viewBox='0 0 24 21'><ellipse cx='12' cy='12' rx='9' ry='8' fill='#5'/></svg>"`, colours `#0` to `#f`.
+
+One call writes the 64tass include file with the data and the routine of an animation, and a PNG preview, which the answer also shows. The files need no reading.
+
 ## Pictures by name
 
 The server has pictures of about 580 subjects: animals, monsters, people, vehicles, weapons, items, food, plants, buildings, signs. In `svg` write a name instead of markup; `"teapot #6, owl, key"` gives one sprite for each name. They fill the cell, stand on its lower edge and look to the right. Names take plurals and common synonyms (`mage`, `wizards`), and markup may stand between them: `"lantern, <svg...>, scroll"`. A list draws what it knows; `missing` in the answer gives the nearest names for the rest and the call that adds them. <!-- A:TOOL-998r -->

@@ -516,6 +516,8 @@ export function creditOf(items: readonly Named[]): string | undefined {
   return `Icons made by ${[...byAuthor].map(([author, subjects]) => `${author} (${[...subjects].join(", ")})`).join(", ")}, game-icons.net, CC BY 3.0, changed`;
 }
 
+const isCompound = (unknown: string): boolean => unknown.split(" ").some((word) => subjectOf(word) !== undefined);
+
 /** Subjects whose versions an answer lists, when several are drawn. */
 const LISTED = 3;
 
@@ -527,7 +529,9 @@ export function pictureReport(items: readonly Named[]): { versions?: string; cre
   for (const { subject, words, unknown } of items) {
     if (unknown === undefined) continue;
     seen.add(subject);
-    notes.push(`${subject}: no version "${unknown}"${words.length ? `; has ${known(words)}` : ""}`);
+    // A pepper mill is no mill with pepper: two things in one name are often a third one.
+    const compound = isCompound(unknown);
+    notes.push(compound ? `"${unknown} ${subject}" is drawn as a plain ${subject}; if it is another thing, draw it as <svg>` : `${subject}: no version "${unknown}"${words.length ? `; has ${known(words)}` : ""}`);
   }
   for (const { subject, words } of items) {
     if (seen.has(subject) || !words.length || seen.size >= LISTED) continue;
@@ -558,4 +562,13 @@ export function pictureComment(items: readonly Named[]): string {
   const sets = [...bySet].map(([key, subjects]) => `${[...subjects].join(", ")} (${sources[key]!.name} by ${sources[key]!.by}, ${sources[key]!.licence}, changed)`);
   const credit = creditOf(items);
   return `; Pictures: ${sets.join("; ")}.${credit ? ` ${credit}.` : ""}\n`;
+}
+
+/** What a drawing of the caller shows, by the names of its cells, its ids and its comments, as far as the server has pictures of it. */
+export function finishedNames(drawing: { readonly svg?: string; readonly pixels?: string }, reading: Reading = {}): string[] {
+  const labels = drawing.pixels !== undefined
+    ? [...drawing.pixels.matchAll(/^([A-Za-z][\w -]*):\s*$/gm)].map((match) => match[1]!)
+    : [...(drawing.svg ?? "").matchAll(/<!--\s*([A-Za-z][\w -]{1,30}?)\s*-->|\bid=["']([A-Za-z][\w-]{1,30})["']/g)].map((match) => match[1] ?? match[2]!);
+  const names = labels.map((label) => plain(label.replace(/_/g, " "))).filter((name) => { const found = name && namedBy(name, reading); return found && !isCompound(found.unknown ?? ""); });
+  return [...new Set(names)];
 }
