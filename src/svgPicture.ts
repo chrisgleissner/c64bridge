@@ -10,7 +10,8 @@ import { VIC_PALETTE, peekImageDimensions } from "./vicBitmap.js";
 const MAX_SOURCE_BYTES = 1024 * 1024;
 /** Pixels of all embedded images together: one picture of the largest size that render_bitmap accepts as a file. */
 const MAX_EMBEDDED_PIXELS = 4096 * 4096;
-const RENDER_TIMEOUT_MS = 10_000;
+// Generous, because it counts the waiting on a busy computer too.
+const RENDER_TIMEOUT_MS = 30_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Comments, CDATA, instructions, declarations and tags; what is between two of them is text. */
