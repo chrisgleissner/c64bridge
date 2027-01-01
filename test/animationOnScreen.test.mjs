@@ -9,6 +9,7 @@ import path from "node:path";
 import { Jimp } from "jimp";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
+import { screenOf, differing } from "./helpers/drawingVice.mjs";
 
 const indexOf = new Map(VIC_PALETTE.map((rgb, i) => [rgb.join(), i]));
 
@@ -187,6 +188,37 @@ line:
         assert.deepEqual(lasted.slice(1), Array(11).fill(frames), model);
       });
     }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+
+test("real VICE: free-running animations show only whole frames", { timeout: 600_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
+  try {
+    await realViceSession({ port: 6589, display: ":189" }, async (call) => {
+      // Solid frames that differ everywhere, changed every video frame: half of an old and half of a new one would show.
+      const solid = (colour, rows, width) => Array.from({ length: rows }, () => colour.repeat(width)).join("\n");
+      const sprite = await call("c64_graphics", { op: "convert_sprites", pixels: `a:\n${solid("1", 21, 24)}\n\nb:\n${solid("1.", 21, 12)}\n\nanim w: a b @1`, mode: "hires", outputDir: out, name: "hero", overwrite: true });
+      assert.equal(sprite.frames, 2);
+      const tile = await call("c64_graphics", { op: "convert_tiles", pixels: `a:\n${solid("1", 8, 8)}\n\nb:\n${solid("1.1.1.1.", 8, 1)}\n\nanim t: a b @1`, outputDir: out, name: "land", overwrite: true });
+      assert.equal(tile.animatedChars, 1);
+      const setup = "    ldx #0\nclear:\n    lda #$20\n    sta $0400,x\n    sta $0500,x\n    sta $0600,x\n    sta $06e8,x\n    inx\n    bne clear\n"
+        + "    lda #0\n    sta $d020\n    sta $d021\n    sta $d010\n    sta $d017\n    sta $d01d\n    sta $d01c\n    lda #124\n    sta $d000\n    lda #130\n    sta $d001\n    lda #1\n    sta $d015\n    sta $d027\n    sta $d800\n    lda #0\n    sta $0400\n    lda #$18\n    sta $d018";
+      const program = `*=$0801\n    .word $080b, 10\n    .byte $9e\n    .text "2061"\n    .byte 0, 0, 0\n    sei\n${setup}\nmain:\nleave:\n    lda $d012\n    cmp #251\n    beq leave\nwait:\n    lda $d012\n    cmp #251\n    bne wait\n    jsr land_animate\n    ldx #0\n    jsr hero_step\n    sta $07f8\n    jmp main\n*=$2000\n.include "land.inc"\n*=$3000\n.include "hero.inc"\n`;
+      fs.writeFileSync(path.join(out, "free.asm"), program);
+      await call("c64_program", { op: "upload_run_asm", path: path.join(out, "free.asm") });
+      const seen = new Set();
+      for (let i = 0; i < 40; i += 1) {
+        const screen = await screenOf(call);
+        // Every other column of the second frame is empty.
+        const shows = (left, top, width, height) => [0, 1].find((frame) => differing(screen, left, top, width, height, (x) => (frame && x % 2 ? 0 : 1)) === 0);
+        const both = [shows(0, 0, 8, 8), shows(100, 80, 24, 21)];
+        // Until the program has started, the screen is BASIC's.
+        if (!seen.size && both.includes(undefined)) continue;
+        assert.ok(both.every((frame) => frame !== undefined), `capture ${i} has a torn picture`);
+        seen.add(`${both}`);
+      }
+      assert.ok(seen.size > 1, [...seen].join(" "));
+    });
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }

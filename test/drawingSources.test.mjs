@@ -246,3 +246,20 @@ test("[A:TOOL-999w] a long animation shows 12 of its frames, and a file has all 
   assert.ok(tiles.data.files.some((f) => f.path.endsWith("land.frames.png")));
   fs.rmSync(out, { recursive: true, force: true });
 });
+
+test("[A:TOOL-999x] the tool list alone says that graphics can be drawn with pixels or svg and animated", { timeout: 600_000 }, async () => {
+  const { createConnectedClient } = await import("./helpers/mcpTestClient.mjs");
+  const connection = await createConnectedClient({ env: { C64_MODE: "vice" } });
+  try {
+    const { tools } = await connection.client.listTools();
+    const { description } = tools.find((tool) => tool.name === "c64_graphics");
+    assert.match(description.split("\n")[0], /^Draw .*\(pixels, svg\).*animate/);
+    const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
+    assert.match(line("render_petscii_art"), /Draw svg; animate chars\/pixels/);
+    assert.match(line("render_bitmap"), /Draw svg\/pixels/);
+    assert.match(line("convert_sprites"), /animated: pixels/);
+    assert.match(line("convert_font"), /Draw .*animated tiles.*pixels, svg/);
+  } finally {
+    await connection.close();
+  }
+});

@@ -414,7 +414,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_petscii_art",
       ensureDescriptor(graphicsDescriptorIndex, "render_petscii_art").inputSchema,
-      { description: "PETSCII art: from a drawing (svg, pixels or imagePath) as the closest 40x25 screen with preview and .prg, or from a prompt, text or bitmap." },
+      { description: "PETSCII art: draw or animate with chars or pixels, or from svg or imagePath as the closest 40x25 screen with preview and .prg; or from a prompt, text or bitmap." },
     ),
     handler: groupedGraphicsHandlers.render_petscii_art,
   },
