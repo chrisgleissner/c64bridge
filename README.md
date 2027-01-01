@@ -31,9 +31,9 @@ Your agent can:
 
 ## Measured benefit
 
-Each model got the same requests twice: with C64 Bridge, and with only a shell, VICE and an assembler. <!-- A:TOOL-996f -->
+Each pair of runs gave one request to the same model: once with C64 Bridge, and once with only a shell, VICE and an assembler. <!-- A:TOOL-996f -->
 
-| Work | Model | Requests | Token cost with C64 Bridge | Average time with | Average time without |
+| Work | Model | Pairs of runs | Token cost with C64 Bridge | Average time with | Average time without |
 | --- | --- | --- | --- | --- | --- |
 | Songs | Haiku 5.5 | 4 | 79% less | 61 s | 554 s |
 | Songs | Opus 5.6 | 4 | 70% less | 74 s | 764 s |

@@ -327,7 +327,7 @@ export function figureOf(name: string, result: ConvertSpritesResult, animations:
 /** What the include file of plain sprites gives a program, for the answer: without it a model opens the whole file to find the labels. */
 export function spriteUse(name: string, sprites: number, animations: readonly Animation[]): string {
   return `64tass: *= a multiple of 64, .include "${name}.inc"; has ${name}_sprite0${sprites > 1 ? ` to ${sprites - 1}` : ""}, ${name}_frame_table (sprite pointers), ${name}_color`
-    + (animations.length ? `. Each video frame: ldx #${name}_anim_${animations[0]!.name}, jsr ${name}_step gives A = index for ${name}_frame_table${animations.length > 1 ? `; several objects at once: ${name}_step_object, Y = object 0-7` : ""}` : "");
+    + (animations.length ? `. Each video frame: ldx #${name}_anim_${animations[0]!.name}, jsr ${name}_step gives A = the sprite pointer, for sta $07f8 (sprite 0, screen at $0400)${animations.length > 1 ? `; several objects at once: ${name}_step_object, Y = object 0-7` : ""}` : "");
 }
 
 /** How a program uses the routines of a figure, for the answer and the head of the include file. */

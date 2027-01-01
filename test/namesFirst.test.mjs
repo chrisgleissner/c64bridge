@@ -158,3 +158,21 @@ test("[A:TOOL-999r] sequences whose steps do not fit the table of one byte toget
   assert.throws(() => sequenceInclude("x_", [long("a", 100), long("b", 100), long("c", 100)], String), /300 steps together; the limit is 256/);
   assert.ok(sequenceInclude("x_", [long("a", 100), long("b", 100), long("c", 56)], String).length > 0);
 });
+
+test("[A:TOOL-999r] the answer says that the step routine returns the sprite pointer, which the include file writes in its table", async () => {
+  const to = files();
+  assert.match(await call("c64_graphics", { op: "convert_sprites", ...to, draw: "flag", anim: "wave @8fps" }), /jsr x_step gives A = the sprite pointer, for sta \$07f8/);
+  assert.match(fs.readFileSync(path.join(to.outputDir, "x.inc"), "utf8"), /x_seq:\n\s+\.byte \(x_sprite\d+ & \$3fff\) \/ 64/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "cat, multicolor sprite 24x21" }), /ignored.*multicolor sprite 24x21/);
+});
+
+test("[A:TOOL-999s] charsets of tracks that play once end on the last picture of each track", async () => {
+  const tile = (name, n) => `${name}:\n${Array.from({ length: 8 }, (_, y) => (y < n ? "55555555" : "........")).join("\n")}\n`;
+  const to = files();
+  const text = await call("c64_graphics", { op: "convert_tiles", ...to, tileWidth: 8, tileHeight: 8, animation: "sets", background: "0",
+    pixels: [tile("a", 1), tile("b", 2), tile("c", 3), tile("d", 4), tile("e", 5), tile("f", 6)].join("\n") + "\nanim short: a b @8fps once\nanim long: c d e f @8fps once\n" });
+  const sets = fs.readFileSync(path.join(to.outputDir, "x.sets"));
+  assert.equal(sets.length, 4 * 2048, text);
+  const lit = (step) => Array.from({ length: 256 }, (_, char) => sets.subarray(step * 2048 + char * 8, step * 2048 + char * 8 + 8).filter((row) => row !== 0).length);
+  assert.ok([1, 2, 3].every((step) => lit(step).includes(2) && !lit(step).includes(1)), "the short track stays on its second picture");
+});

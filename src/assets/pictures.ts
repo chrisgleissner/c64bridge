@@ -373,6 +373,7 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
   const said = (word: string): boolean => FILLERS.test(word) || /^(?:\d+x\d+|#[0-9a-f]|flip)$/i.test(word);
   // "catapult, multicolor sprite 24x21": the second entry names nothing.
   const naming = parts.filter((part) => part.markup || !plain(part.text).split(" ").every(said));
+  if (naming.length) ignored.push(...parts.filter((part) => !naming.includes(part)).map(({ text: words }) => words));
   const items = (naming.length ? naming : parts).flatMap((part): PictureItem[] => {
     if (part.markup) return [markupItem(part.text)];
     let color: number | undefined, flip = false, size: PictureItem["size"];

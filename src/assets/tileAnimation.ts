@@ -115,12 +115,14 @@ export function animateTiles(result: ConvertTilesResult, animations: readonly An
   });
   if (kind === "sets") {
     if (new Set(runs.map((run) => JSON.stringify([run.sequence.timing, run.sequence.mode]))).size > 1) fail('Animations that switch charsets share one rate; give them the same, or use animation "chars".');
-    const count = runs.reduce((all, run) => (all * run.steps) / gcd(all, run.steps), 1);
+    // Played once, each track ends on its last picture; repeated, all start again together.
+    const once = runs[0]?.sequence.mode === "once";
+    const count = once ? Math.max(...runs.map((run) => run.steps)) : runs.reduce((all, run) => (all * run.steps) / gcd(all, run.steps), 1);
     if (count > MAX_SETS) fail(`The animations need ${count} charsets of 2 KB; "sets" writes at most ${MAX_SETS}. Use animation "chars".`);
     sets = new Uint8Array(count * 2048);
     for (let step = 0; step < count; step += 1) {
       const runOf = (index: number) => runs.find((run) => index >= run.first && index < run.first + run.chars);
-      sets.set(charsAt((char, index) => char.frames[step % (runOf(index)?.steps ?? 1)]!), step * 2048);
+      sets.set(charsAt((char, index) => char.frames[once ? Math.min(step, (runOf(index)?.steps ?? 1) - 1) : step % (runOf(index)?.steps ?? 1)]!), step * 2048);
     }
   }
   return { result: { ...result, set: next, charsUsed: chars.length }, runs: runData.filter((run) => run.chars > 0), kind, ...(sets ? { sets } : {}), tileCells };
