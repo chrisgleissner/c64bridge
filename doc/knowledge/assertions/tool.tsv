@@ -744,3 +744,7 @@ TOOL-998y	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`withWings`, `
 TOOL-996a	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	a compiled program is replaced without overwrite while nobody changed it
 TOOL-996b	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	field `program` of compile; the statement itself is SWV-312, played in VICE by the same test file
 TOOL-996c	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	`understand` in src/tools/sidsourceShared.ts; the program is byte for byte the one of the complete form
+TOOL-996p	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`inked` in src/assets/pictureReduce.ts, `inks` in src/assets/pictureSheet.ts
+TOOL-996q	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`MEANINGS`, `chooseColors` in src/assets/pictureReduce.ts
+TOOL-996r	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`withBodies` in src/assets/pictureSheet.ts; scripts/pictures/heads.txt
+TOOL-996s	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`savedPreview` in src/tools/graphicsConvert.ts

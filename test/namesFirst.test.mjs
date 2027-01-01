@@ -36,6 +36,6 @@ test("[A:TOOL-997g] the words of a request are names, and a picture that may be 
   const tiles = await call("c64_graphics", { op: "convert_tiles", svg: "grass, a gravel path, hedge, pond with moving water, wooden fence, sunflower, brick wall", ...files() });
   assert.match(tiles, /"?tiles"?:\s*7/);
   assert.match(tiles, /animatedChars/);
-  assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "carrot, pepper mill", ...files() }), /"pepper mill" is drawn as a plain mill/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "carrot, water mill", ...files() }), /"water mill" is drawn as a plain mill/);
   assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "wheel", anim: "go: roll @8fps", ...files() }), /go_|anim_go/);
 });

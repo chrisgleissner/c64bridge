@@ -1,0 +1,128 @@
+// What named pictures look like as sprites: a black line around them, the colours that people expect, a whole body for a walk, and a saved preview that can be shown.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Jimp } from "jimp";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { unknownErrorResult } from "../src/tools/errors.js";
+import { VIC_PALETTE } from "../src/vicBitmap.js";
+import { findPicture, parsePictureList, pictureLibrary } from "../src/assets/pictures.js";
+import { withBodies } from "../src/assets/pictureSheet.js";
+import { reducePictures } from "../src/assets/pictureReduce.js";
+
+const quiet = () => {};
+/** The answer, the sprites as rows of 12 colours (-1 is transparent), and the saved preview. */
+async function sprites(svg, extra = {}, op = "convert_sprites") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quality-"));
+  const result = await toolRegistry.invoke("c64_graphics", { op, svg, ...extra, outputDir: dir, name: "x" }, {
+    client: {}, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {},
+  }).catch((error) => unknownErrorResult(error));
+  assert.notEqual(result.isError, true, result.content[0].text);
+  const { data } = result.structuredContent;
+  const file = (name) => fs.readFileSync(path.join(dir, name));
+  const png = (await Jimp.fromBuffer(file("x.png"))).bitmap;
+  const frames = fs.existsSync(path.join(dir, "x.frames.png")) ? (await Jimp.fromBuffer(file("x.frames.png"))).bitmap : undefined;
+  const bin = fs.existsSync(path.join(dir, "x.bin")) ? file("x.bin") : Buffer.alloc(0);
+  const inc = file("x.inc").toString("utf8");
+  fs.rmSync(dir, { recursive: true });
+  const cells = Array.from({ length: bin.length / 64 }, (_, i) => Array.from({ length: 21 * 12 }, (__, p) => [-1, data.sharedColors?.[0], data.colors[i], data.sharedColors?.[1]][(bin[i * 64 + Math.floor(p / 12) * 3 + ((p % 12) >> 2)] >> (6 - 2 * (p % 4))) & 3]));
+  return { data, text: result.content[0].text, cells, png, frames, bin, inc };
+}
+const mainColor = (cell) => {
+  const counts = new Map();
+  for (const color of cell) if (color > 0) counts.set(color, (counts.get(color) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+};
+/** Coloured pixels that touch the background. */
+const open = (cell) => cell.filter((color, p) => color > 0 && [p % 12 ? p - 1 : p, p % 12 < 11 ? p + 1 : p, p - 12, p + 12].some((q) => cell[q] === -1)).length;
+
+test("[A:TOOL-996p] a named sprite in multicolor has a black line around it, unless the shared colours are given without black", async () => {
+  const list = "bear, robot, egg, carrot, sword, tree, car, dragon, key, wizard";
+  const { cells, data } = await sprites(list);
+  assert.equal(data.sharedColors[0], 0);
+  cells.forEach((cell, i) => assert.equal(open(cell), 0, `picture ${i + 1}`));
+  assert.ok((await sprites(list, { sharedColors: [0, 8] })).cells.every((cell) => open(cell) === 0));
+  assert.ok((await sprites(list, { sharedColors: [8, 15] })).cells.every((cell) => open(cell) > 10));
+  // A picture of one ink is no silhouette.
+  const { cells: [sword], data: one } = await sprites("double axe");
+  assert.equal(one.mode, "multicolor");
+  assert.equal(open(sword), 0);
+  const walk = await sprites("dog", { anim: "walk @8fps" });
+  assert.ok(walk.cells.length === 4 && walk.cells.every((cell) => open(cell) === 0));
+});
+
+test("[A:TOOL-996q] things have the colour that people expect, alone and in a list", async () => {
+  const expected = { egg: [1], carrot: [8], cheese: [7], apple: [2], banana: [7], cherry: [2], tree: [5], "frying pan": [11, 12], "pepper mill": [8, 9], bear: [8, 9], lion: [7], pig: [10], frog: [5], ghost: [1], robot: [12, 15], coin: [7], crown: [7], heart: [2], rabbit: [1], elephant: [12, 15], "fire truck": [2], skeleton: [1] };
+  const names = Object.keys(expected);
+  for (const [name, colors] of Object.entries(expected)) assert.ok(colors.includes(mainColor((await sprites(name)).cells[0])), name);
+  for (let i = 0; i < names.length; i += 5) {
+    const list = names.slice(i, i + 5), { cells } = await sprites(list.join(", "));
+    list.forEach((name, k) => assert.ok(expected[name].includes(mainColor(cells[k])), `${name} is ${mainColor(cells[k])} among ${list.join(", ")}`));
+  }
+});
+
+test("[A:TOOL-996r] what walks, runs or swims has a body: a head is replaced by another version, or the answer says what fits", async () => {
+  const run = { anim: "right: run @10fps; left: right flip" };
+  const whole = await sprites("bear", run), face = await sprites("face bear", run);
+  assert.ok(whole.bin.equals(face.bin));
+  // The line between two legs, or the background, interrupts the lower rows.
+  assert.ok(whole.cells.some((cell) => /[1-9a-f]0+[1-9a-f]/.test(cell.slice(18 * 12, 19 * 12).map((c) => (c < 0 ? "0" : c.toString(16))).join(""))));
+  assert.ok(!(await sprites("face bear", { anim: "hop" })).bin.equals((await sprites("bear", { anim: "hop" })).bin), "a head can hop");
+  const moose = await sprites("moose", { anim: "walk @8fps" });
+  assert.match(moose.text, /only the head of .{1,2}moose.*hop or bob/);
+  const use = (name) => `<svg viewBox="0 0 24 21"><use href="${name}" width="24" height="21"/></svg>`;
+  assert.ok((await sprites(use("face bear"), run)).bin.equals((await sprites(use("bear"), run)).bin));
+  const both = withBodies({ names: parsePictureList("face bear, face fox"), pictures: parsePictureList("face bear, face fox") }, "go: bear walk").drawing.names;
+  assert.deepEqual(both.map(({ picture }) => picture.head === true), [false, true]);
+  // The credit names the picture that is drawn.
+  assert.doesNotMatch((await sprites("head bear", run)).inc, /Icons made by/);
+  for (const name of ["king", "wizard", "knight", "robot", "pirate", "ninja", "witch", "goblin", "lion", "wolf", "fox", "panda", "cow", "dog", "cat", "man", "woman", "warrior", "viking", "monk", "spy", "scarecrow", "boxer"]) assert.notEqual(findPicture(name).picture.head, true, name);
+});
+
+test("pictures of a head are marked as such in the pack", () => {
+  const { subjects, pictures } = pictureLibrary();
+  const heads = subjects.filter(({ versions }) => pictures[versions[0].picture].head).map(({ name }) => name);
+  assert.deepEqual(heads.sort(), ["baby", "medusa", "monster", "moose"]);
+});
+
+test("the common things of games that the pack lacked have pictures of their own", () => {
+  for (const name of ["frying pan", "pepper mill", "claw", "moth", "boxer"]) {
+    const found = findPicture(name);
+    assert.equal(found.unknown, undefined, name);
+    assert.equal(found.subject, name);
+  }
+});
+
+test("[A:TOOL-996s] the saved .png is the enlarged preview with gaps on a neutral colour", async () => {
+  const { png } = await sprites("egg, carrot, frying pan, cheese, pepper mill");
+  const at = (bitmap, x, y) => [...bitmap.data.subarray((y * bitmap.width + x) * 4, (y * bitmap.width + x) * 4 + 4)];
+  assert.ok(png.width >= 5 * 24 * 4 && png.width <= 800, `${png.width}`);
+  const paper = at(png, 0, 0);
+  assert.ok([11, 12, 14, 15].some((color) => VIC_PALETTE[color].join() === paper.slice(0, 3).join()), paper.join());
+  assert.equal(paper[3], 255);
+  const row = Array.from({ length: png.width }, (_, x) => at(png, x, 0).join());
+  const gap = row.find((color) => color !== paper.join());
+  assert.equal(row.filter((color, x) => color === gap && row[x - 1] !== gap).length, 4);
+  // An animation has every step, each sequence from the start of a row.
+  const long = await sprites("dog", { anim: "right: run @30fps; left: right flip" });
+  const scale = 800 / long.png.width;
+  assert.ok(scale >= 1 && long.png.height > 4 * 21 * 3, `${long.png.width} x ${long.png.height}`);
+  const tiles = await sprites("water, tree", { anim: "flow: water flow @6fps" }, "convert_tiles");
+  assert.ok(tiles.png.width >= 2 * 16 * 8, `${tiles.png.width}`);
+});
+
+test("parts that get the same colour are parted by a black line", () => {
+  const width = 24, height = 21, samples = 8, W = width * samples, data = new Uint8Array(W * height * samples * 4);
+  const fill = (x0, y0, x1, y1, rgb) => { for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) data.set([...rgb, 255], (y * W + x) * 4); };
+  // Two reds, with colours that take the other two places.
+  fill(32, 16, 160, 80, [255, 90, 90]);
+  fill(32, 80, 160, 152, [150, 10, 20]);
+  const options = { width, height, samples, kind: "multicolor", expected: true, shared: [0, 2], ownColors: 3 };
+  const [plain] = reducePictures([{ width: W, height: height * samples, data }], options);
+  const [lined] = reducePictures([{ width: W, height: height * samples, data }], { ...options, inked: () => true });
+  const column = (picture) => Array.from({ length: height }, (_, y) => picture[y * width + 12]);
+  assert.ok(!column(plain).slice(3, 18).includes(0));
+  assert.ok(column(lined).slice(5, 15).includes(0), column(lined).join());
+});

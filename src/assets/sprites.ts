@@ -9,7 +9,7 @@ import {
   TRANSPARENT, getPixel, luminance,
   type IndexedImage, type SpriteData, type SpriteMode, type SpriteSet,
 } from "./model.js";
-import { byteLines, hexByte, indexedToPng } from "./output.js";
+import { byteLines, hexByte } from "./output.js";
 import { sequenceInclude } from "./playback.js";
 import type { Animation } from "./drawing.js";
 import { canShare, figureInclude, planFigure, type FigureCode, type FigurePart, type FigurePlan, type Span } from "./figure.js";
@@ -405,21 +405,4 @@ export function spriteCells(result: ConvertSpritesResult): Int8Array[] {
     }
     return cell;
   });
-}
-
-/** Preview sheet: sprites in order, `columns` per row, multicolor pixels doubled; overlay pairs are drawn on top of each other. */
-export function spriteSetPreview(result: ConvertSpritesResult): Buffer {
-  const cells = spriteCells(result);
-  const perCell = cells.length / result.frames;
-  const columns = Math.min(cells.length, Math.max(1, result.columns * Math.ceil(perCell)));
-  const width = columns * SPRITE_WIDTH;
-  const height = Math.ceil(cells.length / columns) * SPRITE_HEIGHT;
-  const pixels = new Int8Array(width * height).fill(TRANSPARENT);
-  cells.forEach((cell, tile) => {
-    for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
-      const row = (Math.floor(tile / columns) * SPRITE_HEIGHT + y) * width + (tile % columns) * SPRITE_WIDTH;
-      pixels.set(cell.subarray(y * SPRITE_WIDTH, (y + 1) * SPRITE_WIDTH), row);
-    }
-  });
-  return indexedToPng({ width, height, pixels });
 }

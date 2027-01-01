@@ -37,7 +37,8 @@ The server has pictures of about 580 subjects: animals, monsters, people, vehicl
 - Colour: a colour word before the name or `#0` to `#f` after it. A picture of one colour takes that ink, with a light and a dark tone in multicolor; a coloured one takes shades of it.
 - Other words for every subject: `flying` adds wings, `left` turns the picture. <!-- A:TOOL-998y -->
 - More sprites with the same two shared colours: give the next call the `sharedColors` of the answer.
-- Mode: without `mode`, multicolor when one of the pictures has colours of its own, else hires. `overlay: true` adds the fine outline.
+- Mode: without `mode`, sprites are multicolor and have a black line around them, so black is the first of the two shared colours. `sharedColors` without black, such as `[8, 15]`, leaves the line out, for a black screen. `overlay: true` adds the fine outline instead. <!-- A:TOOL-996p -->
+- Each picture takes the colour that people expect of the thing; in a list it has black, one colour that all share and one of its own. <!-- A:TOOL-996q -->
 - Size: `"dragon 48x42"`, or `cellWidth` and `cellHeight`, up to 192x210 in sprites. `convert_tiles` draws 16x16 multicolor tiles, or the size given, up to 64x64; `convert_font` 8x8 glyphs; `render_bitmap` and `render_petscii_art` put the named pictures side by side on the screen. <!-- A:TOOL-998w -->
 - In markup: `<use href="owl" x="4" y="0" width="16" height="14" fill="#5"/>` places a picture among your shapes, also inside a group that an `<animate...>` element moves. <!-- A:TOOL-998u -->
 
@@ -54,7 +55,7 @@ Your own markup without named pictures takes the same movements, `svg:"<svg view
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: walk @8fps; left: right flip"}`
 
-A walk is best in a side view with separate legs; a front view lifts one side after the other. A head or a bust has no legs: take `hop` or `bob`.
+A walk is best in a side view with separate legs; a front view lifts one side after the other. `walk`, `run` and `swim` take a version of the subject with a whole body, also for `"face bear"`; where the server has only a head the answer says so: take `hop` or `bob`. <!-- A:TOOL-996r -->
 
 Origin and licence, which the first line of the `.inc` file states: Fluent Emoji (Microsoft, MIT) and Noto Emoji (Google, Apache 2.0) ask for no credit in a program; Game Icons (CC BY 3.0) do, so a program that shows one names its author, as `credit` in the answer says it. Licence texts: `data/graphics/picture-licences/`. <!-- A:TOOL-998t -->
 
@@ -80,7 +81,7 @@ With `pixels`: Multicolor is the default for rows of at most 12 characters: draw
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n...1111\n..11..11\n\nb = a:\n3: .11..11\n\nanim walk: a b @8"}` writes the frames, the tables `hero_len`, `hero_speed`, `hero_start`, `hero_seq` and the routine `hero_step` in `art/hero.inc`: `.include` it where the VIC bank allows sprite data, and once per video frame run `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. The routine takes at most 95 cycles (195 above 50 pictures per second) and keeps the state of one object. The answer shows each animation as one row of the preview and names steps that do not change, an outline that jumps at the loop and colours that flicker. <!-- A:TOOL-999r -->
 
-Frames drawn alike are stored once. The routine sets no sprite colour, so the answer names an animation whose frames differ in it. A preview has at most 12 pictures of an animation, spread evenly; with `outputDir` the `.png` files have all of them (for characters `name.frames.png`). <!-- A:TOOL-999w -->
+Frames drawn alike are stored once. The routine sets no sprite colour, so the answer names an animation whose frames differ in it. A preview has at most 12 pictures of an animation, spread evenly; with `outputDir` the `.png` files have all of them (for characters `name.frames.png`). <!-- A:TOOL-999w --> The `.png` of sprites is the preview in large, with gaps and on a neutral colour, ready to be shown. <!-- A:TOOL-996s -->
 
 A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@10fps` (1 to 60 pictures per second, the same time on PAL and NTSC; PAL shows 50 a second and skips the others) or `@6` (video frames per picture), and `once` or `pingpong`; without them it loops at 8 pictures per second. <!-- A:TOOL-999t -->
 
