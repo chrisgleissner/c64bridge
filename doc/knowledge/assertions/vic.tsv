@@ -159,3 +159,4 @@ VIC-157	retired	bridge		2026-12-03	moved to TOOL-892
 VIC-158	retired	bridge		2026-12-03	moved to TOOL-893
 VIC-159	retired	bridge		2026-12-03	moved to TOOL-894
 VIC-160	calc	c64	calc:BAS-040	2026-12-04	$2000 - $0801 = 6143 bytes: BASIC program text starts at $0801 and variables follow it (BAS-040); the sprite and charset blocks of this guide start at $2000; lowering MEMSIZ ($37/$38) and CLR as protection; recommendation
+VIC-161	test	c64,vice	test:test/viewerPrgVice.test.mjs ; test:test/vicConvert.test.mjs ; src:BRIDGE:src/assets/fliStripViewer.ts:1-212	2027-01-01	the afli viewer of the sunset picture runs in x64sc 3.10 (PAL, NTSC, old NTSC) and the screenshot equals the predicted picture; the converter test checks at most one colour change per line; not run on hardware
