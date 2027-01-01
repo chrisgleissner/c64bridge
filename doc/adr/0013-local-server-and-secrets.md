@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-The server can change files and devices, and it holds the network passwords of the devices. The check of Host and Origin protects against DNS rebinding and requests from other origins (`src/mcp-server.ts`). Why no option opens the port to the network is not documented.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+The server can change files and devices, and it holds the network passwords of the devices. The check of Host and Origin protects against DNS rebinding and requests from other origins (`src/mcp-server.ts`). A port that is open to the network would give every computer in it the rights of the user over files and devices, and the protocol in use here has no accounts that could limit them.
 
 ## Decision
 

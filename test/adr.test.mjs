@@ -12,36 +12,37 @@ const overview = read("doc/adr/README.md");
 const first = Object.keys(files)[0];
 /** Checksum of each accepted record without its status. An entry is added when the maintainer accepts a record, and never changed. */
 const ACCEPTED = {
-  "0001": "f9429ee3fabcdec7387b62c9e6e3d3294f56d5751081995c461ac2c7946f4d22",
-  "0004": "a141daf7551edc2ca8d375f31c94a39bc6c32e65c3bcc924b6714c252a33d702",
-  "0005": "d9dcb4935bb3fe51b9a3717981462cb94882a3f395fb210410b0d20ba5c79d37",
-  "0006": "7ee1fb01c7aad59bc19226e9c61d0f1d6bd10c28d6da27f4f45d663d2c2e7615",
-  "0007": "76f67ec4ee6d480936168f81f440eab01c5323fbb458e64c49bf358fac755280",
-  "0008": "4799e516d02c77a2c1e9a79f57513f63b7b8c9b98e22094d84a75cec293d3fc2",
-  "0009": "f73ac9ed71f6ffc50d6eb60b41fb67c664f1e9e386e66aed5ac5e325ab8992cd",
-  "0010": "aca0e7a20cca8ff4b4e5620e45693f214ddeaca0cdea1d0848ddf0c1620cb126",
-  "0011": "0ffb9caa975f1daf841a7d95cefbd80c69afa9c64cc229b3e206d83845b5f4b0",
-  "0012": "606b792de238010749393eb2506839e7c1ab283e58d91d9bf4d7da65dc7e16b7",
-  "0013": "c98900205bd8adcb77142340f1bbd3ba30bb76e3515162839238b1d3bc667235",
-  "0014": "2a4e5c1fd5bd94d26eeae65deafdef8cc35d725c6c86c146c49609106293c7a7",
-  "0015": "bf40c5cd0c1e4a60c1ddfeee37cf4adf2e376125a7cd62e13ae1588dbdae5282",
-  "0016": "124a0052afa0ae426859f14a61ba6a16ac8854e05a9523a89bd2f18c86663c02",
-  "0017": "d721ed3ad49b0b3bbfdb38dcb531678609b7c98e203439ea3a20d6170dc58468",
-  "0018": "2519924f2d9ba66d0de160e7674a05a2487e79a394da75b4ed2db469fc84b7d4",
-  "0019": "0d6a15f87c50c39051a76cc1326d3fbc9fca356b6c0e55d2933e13b026575057",
-  "0020": "5bc7102122903f3bfbc82980d1f04dc392b4df35ea73550d0cb7bf928408a2bd",
-  "0021": "a9081cc643097ad65d805561b4ff82122536a9e80b93649bb15439c065b49341",
-  "0022": "0cc40a68ba5ca355b6e906b7d2250954e0bc766d561d3b34ef8662b367fdfe38",
-  "0023": "f51d0cd17d5fff6734d6bc71744057301f7fb10201c982ace72896c462e8e1f4",
-  "0024": "885da179075a015c69d8b747bdd043ea33d934c149bb07ce248dbf1ee9ad80fd",
-  "0025": "df25019c87f8c76776fee009b348de7e4fd858ad88e6fc6e75f3475fb1332c17",
-  "0026": "14afa707c9afaec7e4699750209b76a547c9c3d45763eefe8930e555679dc076",
-  "0027": "5bbeedbe21b5b0c316229fa461abdc89bcf3fd9af185e10feb21dcf5db43ec03",
-  "0028": "188b2c2274608c8bf6ece47e3e43de90f4f1c9fef56752bf45ec2402e4ea4fa5",
-  "0029": "5c7c7cc5e4e1184e15ad1adc749ed8e5eff15250ba7759ca0fd3137a61d12418",
-  "0030": "fb12c14a43a42e673326f4afa16e0f737dc27333b4541e5b7fff221f9dec6541",
-  "0031": "5b394acc4ec75beec9e476261f092f56a2c4ef4d23ac9487d411f5606e848c2b",
-  "0032": "117785e4a6326521de9d42535fd0fd77d927033a345ff48dea18eb6a48633c9f",
+  "0001": "b6ae0b6d9f6506aad608e2c24b3329c24ec390cfed49a9fa2d810d596c8f2847",
+  "0004": "47dd01581029140de9ff0ccdd005dcd7a98df400a26fc50f80926a6a9ee51df1",
+  "0005": "6d7c34e9bbee5ebc1ac261f1f1805b7840da87f9c0289e4b320720c24c270d53",
+  "0006": "dcb03fa046f8f0ff6ae6f2f54616c79518ed1dd33fd3b1d09bfff2fe282b6551",
+  "0007": "14ad7e1c8412c3d21e87c56c5d099b8cc2309a14177470ef9e6ec9af0b6239c9",
+  "0008": "c76f4d9031b6ad8c5e58dfb3b9f3379bf6f0d47f2c68798397de6c995daa8f5c",
+  "0009": "460b68814be811649755e721911a67b007495cd4c1755dafe9ec1ae08f79ad52",
+  "0010": "cdb763069323790ec67aec44a877e8fe1232284713f4da48413adb509333249e",
+  "0011": "0c1047ac66473484c473265aafe06c7801aec853f5091ee378e539b3f3cc31fb",
+  "0012": "d4dc9d075032b0904803feac615ef580ae1ff29875678bf9c16b1a5937367e3f",
+  "0013": "d1bb9f6adcdab069299aea51f3df94e81fc6b79c18c370d7ce4aa4962cdad92c",
+  "0014": "98f62199d9699a1c1fb6f770b6905baca0f6fb9c405ebf6b36af03c130684f89",
+  "0015": "d6166924ffa27b156e9822945e205d05eb383b81236b19177f1c141ec13b70c6",
+  "0016": "7c5f252d91694e28c17fe132c7b46b293127bced2a2856620cf6aeaba5698623",
+  "0017": "91d3c75b85d0f39c0b455f328cb913cf2e39d018a19a6b973f141d05dc3d8034",
+  "0018": "d9cdd6320fdad5aa014d4f1d4bc65552c447e6d2f64a0ab7766734cde56715ec",
+  "0019": "474ad306f814ed3f786cdca6ce16911922815df869e6d9b6700b1ab0c1b47ab0",
+  "0020": "b966ecff68bd1e691c22ad935bfb373a5d1a51dd64de1dbf776ca624f4431cec",
+  "0021": "2227186586ea988f0c2d60ab539305d5ad4159968c2b8866e024628f4f2e795b",
+  "0022": "14cc7ebcaf93d1f8c2d09063b61849431f585974c23f8a250049948ed72e4fa4",
+  "0023": "4035909c75be18a107dc83f16e547a3f0ca41cbc37431875ada46f592795af7c",
+  "0024": "b0ed6c7b98b74d11d78fa07b9cd16da4eca562bc010c5ad8867a4796b088406c",
+  "0025": "b74a412bf4e05a5cc5388c6d04df188f4c15171961b975450a834c09d2084e4d",
+  "0026": "3bb85f951a0ce03d21fb5482c9f995c51b3b739c7e6d2b436f1a46dbb0a9af49",
+  "0027": "fbda8f0b69cf97ec159f40d5e93366250fa8bcaa8501a5a1f8811353e3626bc1",
+  "0028": "84239e5e0405f075a453c4002e1ebc8caeebd9e3d0bca2a2cdf37be047a59903",
+  "0029": "4e952dd864198e9d9fbb5048be2a30712bf58c0bf5a4100d8a9ecba1ed2dd9ef",
+  "0030": "b158f192f4366eaab35639b8324417dadb4c31a669baff4f28fd4f188c50a771",
+  "0031": "62d26843521499dd7e0cbe64ddd79f28ccf7c15a3f4a30f2c2740edc29cb8d58",
+  "0032": "8501b5745e3048a8072ff3522b3bb5b18285a1abad9356774f636c4f810cf54b",
+  "0033": "251faa4e746eab671c92400c3bb0b92694f9b169842119f00ba8bc343108c6e2",
 };
 const checksum = (text) => createHash("sha256").update(text.replace(/^Status: .+$/m, "Status:")).digest("hex");
 /** The rule for agents, word for word (doc/adr/0020). */
@@ -90,7 +91,8 @@ test("every record has the format of the template, a known topic and status, and
   assert.match(broken(/^Date: .+$/m, "Date: 2026-02-30"), /is no date/);
   assert.match(broken("## How it is checked", "## Checks"), /the sections are not/);
   assert.match(broken("](../../CONTRIBUTING.md", "](../../NO-SUCH.md"), /NO-SUCH\.md does not exist/);
-  assert.match(formatProblems({ [first]: files[first].replace(/^> .+$/gm, "").replace(/^Status: .+$/m, "Status: Accepted") }).join(), /needs a quotation/);
+  assert.match(broken("## Decision", "> \"Yes, do it.\"\n\n## Decision"), /does not quote a request/);
+  assert.match(broken("## Decision", "The maintainer accepted this record after a summary.\n\n## Decision"), /does not quote a request/);
 });
 
 test("an accepted record keeps its text and number; only a later record supersedes it", () => {

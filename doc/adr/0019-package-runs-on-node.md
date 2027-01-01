@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-Users start the server with `npx -y c64bridge@latest`. Bun is used for the build and the tests. The reason for this split is not documented.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+Users start the server with `npx -y c64bridge@latest`. An MCP client needs Node.js for that command anyway, while Bun would be one more program that each user has to install. Contributors use Bun for generators and tests, where this does not matter. A package that only ran on Bun, or that held sources and tests, would make the first start slower or let it fail.
 
 ## Decision
 

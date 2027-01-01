@@ -8,9 +8,7 @@ Status: Proposed
 
 ## Context
 
-The README describes C64 Bridge as an MCP server that connects coding agents to VICE or to Ultimate hardware. The maintainer named its purpose on 2026-12-31: "the MCP server for controlling Ultimate devices and VICE, and creating programs, songs or graphics".
-
-The rest of this record is a proposal that is derived from the project. The maintainer has not stated it.
+The README describes C64 Bridge as an MCP server that connects coding agents to VICE or to Ultimate hardware. Agents use it to control these machines and to create programs, music and graphics. Many related features would fit next to this, and each one adds to the tool listing and to the maintenance, so the limits of the product are written down. They are derived from the code and the documentation as they are.
 
 ## Decision
 

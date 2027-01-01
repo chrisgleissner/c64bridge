@@ -10,11 +10,7 @@ Status: Accepted
 
 The server controls three kinds of target: `c64u` (C64 Ultimate, Ultimate 64), `u2` (Ultimate II family) and `vice`. They differ in what they can do; for example, a U2 cartridge has no streams and VICE has no firmware file system.
 
-Reason in CONTRIBUTING.md: an operation that is not available on the active backend names the backends that support it, so that the error can be acted on.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+Separate tools for each device would multiply the listing that an agent reads, and a program that works on one target could not be tried on another with the same calls. With one interface an agent meets operations that its target lacks, so the refusal has to name the backends that support them; otherwise the agent can only guess.
 
 ## Decision
 

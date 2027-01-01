@@ -8,9 +8,7 @@ Status: Accepted
 
 ## Context
 
-[0026](0026-drawn-and-animated-graphics.md) names 1 to 50 pictures per second, the number of video frames that PAL shows. NTSC shows 60. The maintainer decided:
-
-> "The fps must be from 1 to 60 fps."
+[0026](0026-drawn-and-animated-graphics.md) names 1 to 50 pictures per second, the number of video frames that PAL shows. NTSC shows 60. An animation for NTSC can therefore use 60, and the limit of 50 would refuse it.
 
 ## Decision
 

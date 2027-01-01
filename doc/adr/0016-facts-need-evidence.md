@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-Agents act on the served facts without checking them (CONTRIBUTING.md).
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+Agents act on the served facts without checking them (CONTRIBUTING.md). A wrong address or cycle count becomes a fault in the program of a user, where its source is hard to find. Much of the C64 literature repeats errors, and a model can state a wrong fact as surely as a right one, so a statement without evidence is not enough.
 
 ## Decision
 

@@ -54,7 +54,8 @@ export function formatProblems(files) {
     if (sections.map(([name]) => name).join() !== SECTIONS.join()) problems.push(`the sections are not ${SECTIONS.join(", ")}`);
     for (const [name, body] of sections) if (!body) problems.push(`section ${name} is empty`);
     const section = Object.fromEntries(sections);
-    if (status === "Accepted" && !/^> ".+"$/m.test(section.Context ?? "")) problems.push("an accepted record needs a quotation of the maintainer in its context");
+    const text = files[file];
+    if (/^> /m.test(text) || /\bmaintainer (?:asked|wrote|said|decided|named|accepted this)\b/i.test(text)) problems.push("a record gives reasons of its own; it does not quote a request or tell who asked or approved");
     const links = [...(section.Links ?? "").matchAll(/\]\(([^)#]+)[^)]*\)/g)].map(([, target]) => target);
     if (new Set(links).size < 2) problems.push("fewer than two links");
     for (const [, target] of [...sections.map(([, body]) => body).join("\n").matchAll(/\]\(([^)#]+)[^)]*\)/g)]) {

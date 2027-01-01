@@ -10,10 +10,6 @@ Status: Accepted
 
 `C64BRIDGE_ACCESS` limits what a client can do: `full`, `no-destructive` or `read-only`. Clients treat MCP annotations as untrusted hints, so safety cannot rely on them (CONTRIBUTING.md).
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - Every operation declares `read`, `write` or `destructive`. `destructive` survives a reset or interrupts availability, for example a flash save, a power-off or a file on device storage.

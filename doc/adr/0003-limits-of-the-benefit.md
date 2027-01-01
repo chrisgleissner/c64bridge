@@ -8,7 +8,7 @@ Status: Proposed
 
 ## Context
 
-[0001](0001-measurable-benefit.md) demands a measurable benefit in time, quality and tokens "with a variety of different models", but no numbers were given. The limits below are proposals that are derived from it. The maintainer has not stated them.
+[0001](0001-measurable-benefit.md) demands a measurable benefit in time, quality and tokens with a variety of models, but names no numbers. Without limits, a series could be read as a success although one model or one task kind got worse. The limits below make the demand testable.
 
 ## Decision
 

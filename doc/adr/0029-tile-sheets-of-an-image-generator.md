@@ -8,9 +8,7 @@ Status: Accepted
 
 ## Context
 
-[0026](0026-drawn-and-animated-graphics.md) gives `convert_sprites` arguments for pictures of an image generator. `convert_tiles` has the same need: a generated sheet of tiles has no exact cells. In trials, models also sent calls whose meaning was clear but whose names or spelling the operation refused, and each refusal cost another call. The maintainer asked:
-
-> "ensure that an LLM, be it an OpenAI or an Anthropic-based LLM, or maybe an LLM from a third-party provider, fully understands how to use the new graphics-related tools."
+[0026](0026-drawn-and-animated-graphics.md) gives `convert_sprites` arguments for pictures of an image generator. `convert_tiles` has the same need: a generated sheet of tiles has no exact cells. In trials, models also sent calls whose meaning was clear but whose names or spelling the operation refused, and each refusal cost another call. The operations have to be usable by models of every provider, also by those that do not guess the exact names.
 
 The elements are on the branch `feat/graphics`; `main` does not have them.
 

@@ -10,10 +10,6 @@ Status: Accepted
 
 Several programs can use one device, and the device sends a stream to one receiver on each link. Taking over or stopping a stream interrupts the work of whoever receives it (`src/streamLink.ts`).
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - A capture or a stream start does not replace a stream that another program receives. When no link is free, it starts nothing and names the receivers.

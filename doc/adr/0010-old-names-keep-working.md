@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-Tools, arguments and resource addresses are written into prompts, scripts and client settings. The score operations moved from `c64_sound` to `c64_sidsource` in 1.9.0, and SIDWave was renamed to SIDSource; the old names still work. The reason is not documented. The maintainer has not stated a rule on compatibility; this rule is derived from the project.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+Tools, arguments and resource addresses are written into prompts, scripts and client settings. The score operations moved from `c64_sound` to `c64_sidsource` in 1.9.0, and SIDWave was renamed to SIDSource; the old names still work. A name that stops working breaks these silently, because the server cannot reach them. The rule is derived from what the project did in these two cases.
 
 ## Decision
 

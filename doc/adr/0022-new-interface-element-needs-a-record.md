@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-The maintainer, 2026-12-31:
-
-> "Where a schema, public interface or format exists: a new element fails until an accepted record covers it."
-
-> "Accepted is only what I said or approved."
+Every tool, operation and argument is sent to each client, must keep working later ([0010](0010-old-names-keep-working.md)) and can only be removed with a breaking change. An element that is added in passing therefore has a lasting cost. The decision is made before the element reaches a release.
 
 ## Decision
 

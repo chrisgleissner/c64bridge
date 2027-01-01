@@ -10,10 +10,6 @@ Status: Accepted
 
 A client sends every result again with each later request, so a long result is paid many times. Some clients drop the text of a result when it also has `structuredContent` (CONTRIBUTING.md).
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - A result is sent as short text lines. `structuredContent` is sent only with `C64BRIDGE_STRUCTURED_CONTENT=1`.

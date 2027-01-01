@@ -8,9 +8,11 @@ Status: Accepted
 
 ## Context
 
-[0026](0026-drawn-and-animated-graphics.md) makes sprites of 24x21 pixels. Games also have figures that are larger than one sprite, figures with a fine outline, and large opponents whose body is made of characters. The maintainer asked:
+[0026](0026-drawn-and-animated-graphics.md) makes sprites of 24x21 pixels. Games also have figures that are larger than one sprite, figures with a fine outline, and large opponents whose body is made of characters. Three techniques of C64 games cover them:
 
-> "PR 355 must be able to also design tiled sprites (a single sprite composed of multiple multiplexed sprites) as well as combination sprites [...] where a hires sprite overlays a multicolor sprite to give it much definition). It must also support a mixture of tile and sprite based creations where sprites are added for effects, e.g. a huge game opponent with some moving parts"
+- A figure of several sprites side by side and one below another, where a raster interrupt uses a hardware sprite again further down.
+- A hires sprite with the outline over a multicolor sprite with the fill.
+- A body of characters with sprites for the parts that move.
 
 The elements are on the branch `feat/graphics`; `main` does not have them.
 

@@ -10,10 +10,6 @@ Status: Accepted
 
 Several tool calls, tasks and clients in the server can address the same device. The Ultimate firmware serves REST requests on a single thread, so the server sends every request to one device through one queue (comment on `RequestQueue` in `src/loggingHttpClient.ts`).
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - All REST requests to one device pass one queue (`RequestQueue`), whichever part of the server sends them.

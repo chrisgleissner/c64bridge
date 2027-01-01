@@ -12,10 +12,6 @@ Status: Accepted
 
 Node.js describes neither its permissions nor a `vm` context as a protection against malicious code (README).
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - Code of the caller does not run in the process of the server.

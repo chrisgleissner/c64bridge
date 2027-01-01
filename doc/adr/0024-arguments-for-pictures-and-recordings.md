@@ -10,10 +10,6 @@ Status: Accepted
 
 [PR #353](https://github.com/chrisgleissner/c64bridge/pull/353) (branch `feat/measured-benefit`) adds arguments and permitted values to the public interface. [0022](0022-new-interface-element-needs-a-record.md) demands an accepted record for them. The elements arrive with that pull request; until it is merged, `main` does not have them.
 
-The maintainer accepted this record on 2026-12-31, after a summary of its elements and of the changed default:
-
-> "Yes accept it."
-
 ## Decision
 
 - The new arguments and values are optional. A call without them behaves as before, with one exception: `render_bitmap` without `palette` matches the colours of the screen of the active backend, where every backend matched one fixed colour table before. On `c64u` and `u2` the chosen colours can therefore differ.

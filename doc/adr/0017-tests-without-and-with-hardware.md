@@ -10,10 +10,6 @@ Status: Accepted
 
 Contributors and CI have no device. CONTRIBUTING.md gives the limit of the mocks: a mock is only as good as the knowledge of the firmware, so it cannot prove that a feature works on the machine.
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - The automated suite runs against mocks and, in CI, a real VICE. It passes on Bun and on Node.

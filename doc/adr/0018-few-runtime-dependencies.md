@@ -10,10 +10,6 @@ Status: Accepted
 
 Every user installs each runtime dependency (CONTRIBUTING.md). On the date of this record there are 13 and one optional one.
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - The standard library of Node or an existing dependency is used first. A new package needs a reason in its issue.

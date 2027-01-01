@@ -8,17 +8,11 @@ Status: Accepted
 
 ## Context
 
-A client that is asked for a sprite, a character set, tiles or a picture, without a source file, writes a drawing program first, because the operations take only pixel images. The maintainer asked:
+A client that is asked for a sprite, a character set, tiles or a picture, without a source file, writes a drawing program first, because the operations take only pixel images. Most of the tokens of such a task are this program and its corrections.
 
-> "Création of C64 images in all of their variations, hires, hires multicolour, petscii etc as well as sprites and charsets needs to become much cheaper token wise"
-
-> "an LLM should be able to create 50 small images for a 1-second animation, or also just 10 small images for a 1-second animation [...] both for LLMs that create images, such as the OpenAI models, or those that don't."
+The need covers all kinds of C64 graphics: hires and multicolor pictures, PETSCII, sprites, character sets and tiles, above all as assets for programs and games. Animations need a selectable number of pictures per second. Some models can create images themselves and others cannot, so both a generated image and a written drawing must lead to the result.
 
 [0022](0022-new-interface-element-needs-a-record.md) demands an accepted record for a new element of the interface. The elements are on the branch `feat/graphics`; `main` does not have them. Their effect on the tokens of a client is unmeasured.
-
-The maintainer accepted this record on 2027-01-01:
-
-> "yes to all records"
 
 ## Decision
 

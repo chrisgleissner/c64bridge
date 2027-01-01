@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-An agent acts on a result without looking at the machine. CONTRIBUTING.md states the rule ("Truthful results") without a reason. The reason is not documented.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+An agent acts on a result without looking at the machine. It takes a reported success as a fact, builds the next steps on it and tells its user so. An error that the server hides therefore appears later, in another place, and costs more calls to find than a refusal at the start. The same holds for an input that the server interprets by a guess.
 
 ## Decision
 

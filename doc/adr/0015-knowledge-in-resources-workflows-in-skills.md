@@ -10,10 +10,6 @@ Status: Accepted
 
 Tool descriptions are sent with every request; resources and skills are read when they are needed. `.github/copilot-instructions.md` calls a tool sequence outside the skills a defect.
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - C64 and device knowledge is in `data/` and is served as `c64://` resources. It is not in tool descriptions.

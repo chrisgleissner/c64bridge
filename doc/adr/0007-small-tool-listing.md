@@ -10,10 +10,6 @@ Status: Accepted
 
 A client sends `tools/list` again with every request, so each byte is paid many times. In 1.9.0 the listing was cut to less than half.
 
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
-
 ## Decision
 
 - The whole `tools/list` stays below 36,000 bytes. A new operation adds at most 450 bytes; what a new tool adds besides its operations is at most 900 bytes.

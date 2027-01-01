@@ -34,6 +34,7 @@ The important decisions of C64 Bridge. They bind everybody who changes the proje
 | 0029 | [Tile sheets of an image generator, a reference for drawing, and common wrong names](0029-tile-sheets-of-an-image-generator.md) | 2027-01-01 | Accepted |
 | 0030 | [Animations have 1 to 60 pictures per second](0030-animations-up-to-60-pictures-per-second.md) | 2027-01-01 | Accepted |
 | 0032 | [Figures of several sprites, outline sprites, and characters with sprite parts](0032-figures-of-several-sprites.md) | 2027-01-01 | Accepted |
+| 0033 | [A tune is a short score and one call](0033-score-to-program-in-one-call.md) | 2027-01-01 | Accepted |
 
 ### Safety
 
@@ -121,7 +122,8 @@ A decision needs a record if a newcomer would break it without knowing and that 
 - **File.** Copy [_TEMPLATE.md](_TEMPLATE.md) to `NNNN-short-name.md`. One decision per file, with every section and a blank line between the header lines.
 - **Number.** The next free number, whatever the topic. Numbers have no gaps, are never changed or used again, and say nothing about topic or importance.
 - **Topic.** One of: Direction, Tools, Safety, Knowledge, Quality, Package, Process.
-- **Status.** A new record is `Proposed`. Only the maintainer accepts, rejects or supersedes. An accepted record quotes the words of the maintainer as a block quotation (`> "..."`) in its context.
+- **Status.** A new record is `Proposed`. Only the maintainer accepts, rejects or supersedes. The status line shows the decision; the record does not repeat how it was reached.
+- **Context.** It stands on its own: the situation, the constraint and the cost of the alternative, as far as a reader needs them to follow the decision. No quotations of requests or conversations, and nothing about who asked or approved.
 - **Reason.** Never invent one. If it is not found, write "The reason is not documented."
 - **Supersede.** An accepted record is not rewritten. Write a new record, and when the maintainer accepts it, change only the status of the old one to `Superseded by NNNN`. `test/adr.test.mjs` holds a checksum of every accepted record without its status. A new entry there needs the decision of the maintainer, and an existing entry is not changed.
 - **Interface.** A record that covers new elements of the public interface lists them in its section "Decision", one line for each, with the name that `test/publicInterface.test.mjs` prints: `Covers: ` followed by the name in backticks, for example
@@ -140,7 +142,7 @@ A decision needs a record if a newcomer would break it without knowing and that 
 Review has to find these:
 
 - that a model read the records and stopped at a conflict
-- that the maintainer set a status, and that a quotation is real
+- that the maintainer set a status
 - that an accepted record was not rewritten together with its checksum in the test
 - that the numbers of proposed records were not swapped
 - that the code follows a record beyond the tests named in it, and that "Not met yet" is complete

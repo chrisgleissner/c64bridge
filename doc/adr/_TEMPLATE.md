@@ -8,9 +8,7 @@ Status: Proposed | Accepted | Rejected | Superseded by NNNN
 
 ## Context
 
-What makes a decision necessary, and the reason as far as it is known. If no reason is found, write "The reason is not documented." An accepted record quotes the words with which the maintainer decided:
-
-> "The words of the maintainer."
+What makes a decision necessary, and the reason as far as it is known. If no reason is found, write "The reason is not documented." Write what a reader needs to follow the decision: the situation, the constraint and the cost of the alternative. Do not quote requests or conversations, and do not tell who asked or when it was approved.
 
 ## Decision
 

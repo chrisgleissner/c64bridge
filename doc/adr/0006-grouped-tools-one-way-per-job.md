@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-An agent sees every tool definition in its context. CONTRIBUTING.md gives the reason: every extra tool costs context and adds a chance of a wrong choice. The server once had about 88 single-purpose tools and was consolidated.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+An agent sees every tool definition in its context. Every extra tool costs context and adds a chance of a wrong choice. The server once had about 88 single-purpose tools and was consolidated. Two ways to do one job have the same effect as an extra tool: the agent compares them, and sometimes takes the worse one.
 
 ## Decision
 

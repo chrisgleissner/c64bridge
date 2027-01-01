@@ -8,9 +8,9 @@ Status: Accepted
 
 ## Context
 
-[0012](0012-host-files.md) replaces an existing file only with `overwrite: true`. A drawing is often corrected after its first preview. The second call was then refused because of the files of the first one, and the refusal cost the whole drawing again. In six trials with GPT-6 Luna, five of eight refused calls had this cause. The question was whether the server may replace, without `overwrite`, a file that it created itself in the same session and that nobody changed since. The maintainer decided:
+[0012](0012-host-files.md) replaces an existing file only with `overwrite: true`. A drawing is often corrected after its first preview. The second call was then refused because of the files of the first one, and the refusal cost the whole drawing again. In six trials with GPT-6 Luna, five of eight refused calls had this cause. The question was whether the server may replace, without `overwrite`, a file that it created itself in the same session and that nobody changed since.
 
-> "Yes, of course, it can delete the file."
+Such a file holds nothing that is lost: the client has its source, and the next call computes the corrected version. A file that somebody else wrote or changed can hold work that cannot be computed again.
 
 ## Decision
 

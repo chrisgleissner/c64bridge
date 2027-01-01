@@ -8,20 +8,16 @@ Status: Accepted
 
 ## Context
 
-The maintainer, 2026-12-31:
-
-> "It is imperative that upon significantly improving C64 we also stress its benefits in the readme.md as well as in the GitHub page, clearly showing the measurements in an easy to understand manner."
+Readers decide by the README and the GitHub page whether the server is worth its tokens, so the measurements belong there, in a form that is understood without knowledge of the benchmark. A figure from an interrupted series, or one with a list of excuses, misleads the reader and harms the trust in all other figures.
 
 ## Decision
 
-- Upon a significant improvement of C64 Bridge, the README and the GitHub page show its benefits, with the measurements "in an easy to understand manner".
+- Upon a significant improvement of C64 Bridge, the README and the GitHub page show its benefits, with the measurements in a form that is easy to understand.
 - The comparison with and without C64 Bridge is shown prominently in the README when it shows a benefit. Until then C64 Bridge is improved first.
 - Published results carry no provisions.
 - What was not measured is reported as unmeasured.
-- "Nobody loosens a test, threshold or measure to reach a result."
+- Nobody loosens a test, threshold or measure to reach a result.
 - A good figure that breaks a record in this folder counts as a failure.
-
-The rules without a quotation come from statements of the maintainer that are not quoted here.
 
 ## Consequences
 

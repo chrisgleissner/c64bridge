@@ -8,11 +8,7 @@ Status: Accepted
 
 ## Context
 
-Tool arguments come from a model and can name any path of the computer. Since 1.9.0 existing files are kept.
-
-Accepted on 2026-12-31 on the delegation of the maintainer, who did not name this record. After the open questions on the records, the maintainer wrote:
-
-> "Answer any question like a principal engineer would"
+Tool arguments come from a model and can name any path of the computer. A wrong or misled call could read private files, or overwrite work that exists nowhere else. The agent often does not notice such a loss, and the server cannot undo it. Since 1.9.0 existing files are kept.
 
 ## Decision
 

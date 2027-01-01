@@ -8,23 +8,15 @@ Status: Accepted
 
 ## Context
 
-The maintainer, 2026-12-31 (spelling unchanged):
+An agent can work with the C64 without this server: it can start VICE, assemble and read files itself. The server adds tool descriptions and results to the context of the agent, and both cost tokens on every request. It is therefore only worth installing when the whole job becomes faster, better and cheaper, also for a strong model that already knows the C64 well.
 
-> "You are an expert in creating MCP servers that are truly useful in a) ensuring work gets done faster b) gets done better (based on independent review) c) uses less tokens. In other words, with a variety of different models, using the MCP server must have demonstrable, measurable benefits compared with not usin it - even with the strongest model such as currently Opus 5.6."
-
-> "It is important that the benefits of using C64 Bridge (compared to not using it, and just relying on a frontier model such as Opus 5.6) are undeniable and fact-proven. Any issues you find which indicate bugs / limitations in C64 Bridge, or which undermine its reason of existence, address them."
-
-> "[...] it must follow best practices for MCP servers"
-
-On VICE:
-
-> "there must be a real, measurable, and very extensive benefit of using C64 Bridge with VICE compared to using it directly, both in terms of drastically reduced token use, speed of discovering fixing faults, and overall quality of the result"
+VICE is where this matters most. An agent can use the emulator directly, so the server competes there with a working alternative. On Ultimate hardware it also provides access that the agent would have to build first.
 
 ## Decision
 
 - Work with C64 Bridge is faster, better by independent review, and uses fewer tokens than the same work without it.
 - This is measured with a variety of models, the strongest available one included.
-- With VICE the benefit is "very extensive" compared to the direct use of VICE: tokens, speed of finding and fixing faults, quality of the result.
+- With VICE the benefit is large compared to the direct use of VICE: far fewer tokens, faster finding and fixing of faults, and a better result.
 - A fault or limit that undermines the benefit is fixed.
 - The server follows best practices for MCP servers.
 

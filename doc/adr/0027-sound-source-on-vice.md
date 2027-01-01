@@ -10,10 +10,6 @@ Status: Accepted
 
 On VICE, `c64_sound` `record_analyze` and `analyze` recorded the microphone of the computer. They needed PortAudio and audible loudspeakers, and a room or another program could change the verdict. [0024](0024-arguments-for-pictures-and-recordings.md) covers the arguments of these operations and says that a call without them behaves as before. It does not name this change of the source, which the review of pull request #353 found.
 
-The maintainer accepted this record on 2027-01-01:
-
-> "yes to all records"
-
 ## Decision
 
 - With VICE as the backend, `record_analyze` and `analyze` record the samples that VICE computes.

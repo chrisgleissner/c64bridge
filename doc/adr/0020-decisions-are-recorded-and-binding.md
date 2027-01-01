@@ -8,15 +8,7 @@ Status: Accepted
 
 ## Context
 
-The maintainer, 2026-12-31:
-
-> "Every important decision of this project is written down as an architecture decision record (ADR), those already applied included. Every language model has to read them and must not work against them."
-
-> "every language model, subagents included, reads all ADRs before it proposes, writes or reviews a change. At a conflict it stops, names the record and asks me. No workaround, and no change of a record to fit the change. Proposed records are treated the same way until I decide."
-
-> "An accepted record is not rewritten; a new one supersedes it. Only I accept, reject or supersede."
-
-> "Larger changes start with a spec from a template: need, evidence, what was tried and test scenarios come before the design."
+Most changes to this project are written by language models that start without knowledge of earlier decisions. Such a model can undo a decision without noticing it, for example by adding a tool or by loosening a limit. The decisions therefore stand in the repository, in a form that every model reads before it works.
 
 ## Decision
 

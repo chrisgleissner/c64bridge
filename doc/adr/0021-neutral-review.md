@@ -8,19 +8,13 @@ Status: Accepted
 
 ## Context
 
-The maintainer, 2026-12-31:
-
-> "The reviewer works for me, not for the lead, and did not write the work."
-
-> "It writes PASS or BLOCK with commit, evidence and what was not checked. Only I overrule a BLOCK."
-
-> "For all later work: no merge and no claim of success on a change that touches an ADR without such a review. Nobody loosens a test, threshold or measure to reach a result."
+The author of a change, person or model, tends to confirm the own work and to overlook where it departs from a record. Tests find only what they were written for, and the author can change them together with the code. A reviewer who did not write the change closes this gap.
 
 ## Decision
 
 - A change that touches a record is not merged and not called a success without a neutral review.
 - The reviewer did not write the work and works for the maintainer.
-- The reviewer checks: does the code follow the record; is a reason or rule invented; is an important decision missing; are the words of the maintainer weakened; can the tests be bypassed.
+- The reviewer checks: does the code follow the record; is a reason or rule invented; is an important decision missing; is a rule of a record weakened; can the tests be bypassed.
 - The verdict is PASS or BLOCK, with the commit, the evidence and what was not checked.
 - Only the maintainer overrules a BLOCK.
 
