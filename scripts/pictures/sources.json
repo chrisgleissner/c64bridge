@@ -1,0 +1,20 @@
+{
+  "f": {
+    "name": "Fluent Emoji Flat", "by": "Microsoft", "source": "https://github.com/microsoft/fluentui-emoji",
+    "commit": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc", "package": "@iconify-json/fluent-emoji-flat@1.2.6",
+    "licence": "MIT", "licenceUrl": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/LICENSE",
+    "licenceFile": "fluent-emoji-flat.txt", "creditDuty": false
+  },
+  "n": {
+    "name": "Noto Emoji", "by": "Google", "source": "https://github.com/googlefonts/noto-emoji",
+    "commit": "9411589157168199e31fab898cb64ea633b6b81a", "package": "@iconify-json/noto@1.2.10",
+    "licence": "Apache-2.0", "licenceUrl": "https://github.com/googlefonts/noto-emoji/blob/9411589157168199e31fab898cb64ea633b6b81a/2D/svg/LICENSE",
+    "licenceFile": "noto-emoji.txt", "creditDuty": false
+  },
+  "g": {
+    "name": "Game Icons", "by": "game-icons.net", "source": "https://github.com/game-icons/icons",
+    "commit": "82d948812bfe3f269ef8f731dcdb07b08160edc4", "package": "@iconify-json/game-icons@1.2.4",
+    "licence": "CC-BY-3.0", "licenceUrl": "https://github.com/game-icons/icons/blob/82d948812bfe3f269ef8f731dcdb07b08160edc4/license.txt",
+    "licenceFile": "game-icons.txt", "creditDuty": true, "withoutDuty": ["Viscious Speed", "Zeromancer"]
+  }
+}
