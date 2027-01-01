@@ -14,7 +14,7 @@
 - a Codex client gets short server instructions, because it repeats them in the description of every tool
 - the server instructions name the first call for music and for pictures
 - `c64_program run_and_check` reports the music of a program: tempo, key, notes and range of each voice, long rests, and the time after which the tune starts again
-- `c64_graphics render_bitmap` has the modes `afli` (hires) and `fli` (multicolour), with new screen colours on every raster line, and takes one when it is measurably closer to the picture; a viewer program shows it on PAL and NTSC and keeps the CPU busy
+- `c64_graphics render_bitmap` has the modes `afli` (hires) and `fli` (multicolour), with new screen colours on every raster line, and takes one when it is measurably closer to the picture; a viewer program shows it on PAL and NTSC and keeps the CPU busy. In `afli` two sprites with pixels of their own draw the three left columns, where the VIC-II cannot read screen colours
 - `c64_graphics render_bitmap` converts any picture with the colours that fit each cell best, chooses hires or multicolor and the background itself, and writes a runnable PRG with `outputPath: "name.prg"`
 - `c64_graphics capture_frame` writes the picture to a file with `outputPath`, and `area: "screen"` gives exactly the 320x200 pixels of the screen (VICE)
 - `c64_sound record_analyze` and `analyze` work on VICE: they record the sound that VICE computes, without audio hardware or PortAudio, up to 120 s, and `outputPath` keeps the WAV file. `sid_silent` checks run on VICE too.

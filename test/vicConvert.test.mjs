@@ -9,7 +9,8 @@ import { Jimp } from "jimp";
 import { buildViewerPrg } from "../src/assets/viewerPrg.js";
 import { graphicsModuleGroup } from "../src/tools/registry/graphics.js";
 import { displayedPixels, importImageAsVicBitmap, VIC_PALETTE } from "../src/vicBitmap.js";
-import { convertCells, targetPicture, VICE_DEFAULT_PALETTE } from "../src/vicConvert.js";
+import { stripColorMayChange } from "../src/vicFliStrip.js";
+import { convertCells, perceptualError, targetPicture, VICE_DEFAULT_PALETTE } from "../src/vicConvert.js";
 import { SYNTHETIC, writeSynthetic } from "./helpers/syntheticPictures.mjs";
 
 // Converting a picture in all modes takes seconds, and more on a busy machine.
@@ -65,11 +66,69 @@ test("without a mode a plain bitmap is taken unless FLI is measurably better", {
   assert.equal(auto.mode, auto.meanError === hires.meanError ? "hires" : "multicolor");
 });
 
-test("[A:TOOL-999h] in FLI the three left character columns show one colour per line", { timeout: 600_000 }, async () => {
-  for (const mode of ["afli", "fli"]) {
-    const pixels = displayedPixels(await convert("sunset", mode));
-    for (let y = 0; y < 200; y += 1) assert.equal(new Set(pixels.subarray(y * 320, y * 320 + 24)).size, 1, `${mode} line ${y}`);
+test("[A:TOOL-999h] in multicolour FLI the three left character columns show one colour per line", { timeout: 600_000 }, async () => {
+  const pixels = displayedPixels(await convert("sunset", "fli"));
+  for (let y = 0; y < 200; y += 1) assert.equal(new Set(pixels.subarray(y * 320, y * 320 + 24)).size, 1, `line ${y}`);
+});
+
+/** perceptualError of the left 24 columns alone, and of the others. */
+async function errorsOf(name, pixels) {
+  const { bitmap } = await Jimp.read(await synthetic(name));
+  const target = targetPicture(320, 200, bitmap.data, VICE_DEFAULT_PALETTE, VIC_PALETTE, 0);
+  return [[0, 24], [24, 320]].map(([from, to]) => {
+    const width = to - from;
+    const cut = (source, size) => {
+      const out = new source.constructor(width * 200 * size);
+      for (let y = 0; y < 200; y += 1) out.set(source.subarray((y * 320 + from) * size, (y * 320 + to) * size), y * width * size);
+      return out;
+    };
+    return perceptualError({ width, height: 200, linear: cut(target.linear, 3), lab: cut(target.lab, 3), exact: cut(target.exact, 1) }, cut(pixels, 1), VICE_DEFAULT_PALETTE);
+  });
+}
+
+for (const name of ["sunset", "plasma", "photo"]) {
+  test(`[A:TOOL-999h] the left columns of the ${name} picture in hires FLI are as close to the source as the rest`, { timeout: 600_000 }, async () => {
+    const picture = await convert(name, "afli");
+    const pixels = displayedPixels(picture);
+    const [left, rest] = await errorsOf(name, pixels);
+    const single = Uint8Array.from(pixels, (color, p) => (p % 320 < 24 ? picture.fli.lineColors[Math.floor(p / 320)] : color));
+    const [before] = await errorsOf(name, single);
+    assert.ok(left < before * 0.5, `left ${left}, with one colour per line ${before}`);
+    assert.ok(left < rest * 1.25, `left ${left}, rest ${rest}`);
+  });
+}
+
+test("[A:VIC-161] the sprites over the left columns change at most one colour per line, and none where the viewer has no time", { timeout: 600_000 }, async () => {
+  const { strip } = (await convert("sunset", "afli")).fli;
+  for (let y = 0; y < 200; y += 1) {
+    const colors = strip.colors.subarray(y * 4, y * 4 + 4);
+    if (y > 0) {
+      const changed = colors.filter((color, r) => color !== strip.colors[y * 4 - 4 + r]).length;
+      assert.ok(changed <= (stripColorMayChange(y) ? 1 : 0), `line ${y}: ${changed} changes`);
+    }
+    // Two pixels share one colour of the multicolour sprite; each of them may show the hires sprite instead.
+    for (let x = 0; x < 24; x += 2) {
+      const pair = [...strip.pixels.subarray(y * 24 + x, y * 24 + x + 2)];
+      assert.ok([15, ...colors.subarray(1)].some((behind) => pair.every((pixel) => pixel === behind || pixel === colors[0])), `line ${y}, pixel ${x}`);
+    }
   }
+});
+
+test("the viewer has room for a colour change on every line that allows one", () => {
+  const colors = new Uint8Array(800);
+  for (let y = 1; y < 200; y += 1) for (let r = 0; r < 4; r += 1) colors[y * 4 + r] = colors[y * 4 - 4 + r] ^ (r === y % 4 && stripColorMayChange(y) ? 7 : 0);
+  const pixels = Uint8Array.from({ length: 24 * 200 }, (_, p) => colors[Math.floor(p / 24) * 4]);
+  const fli = { screens: new Uint8Array(8000), lineColors: new Uint8Array(200), sprite: true, strip: { pixels, colors } };
+  const prg = buildViewerPrg({ mode: "afli", borderColor: 0, bitmapData: new Uint8Array(8000), colorRam: new Uint8Array(1000), fli });
+  assert.equal(0x0801 + prg.length - 2, 0x7f80);
+});
+
+test("[A:TOOL-999h] left columns that are exact with one colour per line keep the single sprite; few colours are met exactly with two", { timeout: 600_000 }, async () => {
+  const banded = await convert("banded", "afli");
+  assert.equal(banded.fli.strip, undefined);
+  const blocks = await convert("blocks", "afli");
+  assert.equal(blocks.meanError, 0);
+  assert.ok(blocks.fli.strip);
 });
 
 test("a cell takes the colours with the smallest error, not the most frequent ones", { timeout: 600_000 }, () => {

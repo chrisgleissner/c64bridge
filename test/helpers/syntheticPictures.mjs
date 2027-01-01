@@ -22,10 +22,17 @@ const sunset = (x, y) => ((x - 200) ** 2 + (y - 90) ** 2 < 1600
     : [20 + noise(x, y, 6, 7) * 60, 40 + noise(x, y, 3, 9) * 90, 30 + (y - 130)]);
 const plasma = (x, y) => [0, 2, 4].map((phase) => 128 + 120 * Math.sin(x / 23 + phase) * Math.cos(y / 17 + phase / 2));
 
+// The left 24 pixels have one palette colour per line (black, white and the palette's yellow), the rest changes as in sunset.
+const banded = (x, y) => (x >= 24 ? sunset(x, y) : [[0, 0, 0], [255, 255, 255], [255, 255, 70]][Math.floor(y / 7) % 3]);
+// Few colours, two of them in the left 24 pixels.
+const blocks = (x, y) => (x < 12 ? [175, 60, 88] : y < 60 ? [44, 61, 236] : x < 200 ? [255, 255, 70] : [98, 212, 50]);
+
 /** name -> [width, height, pixel(x, y) -> [r, g, b] or [r, g, b, a]] */
 export const SYNTHETIC = {
   sunset: [320, 200, sunset],
   plasma: [320, 200, plasma],
+  banded: [320, 200, banded],
+  blocks: [320, 200, blocks],
   gradient: [320, 200, (x, y) => [(x * 255) / 319, (y * 255) / 199, 255 - (x * 255) / 319]],
   photo: [320, 200, photo],
   flat: [320, 200, (x, y) => (x < 107 ? [200, 120, 40] : x < 213 ? (y < 100 ? [40, 140, 160] : [120, 200, 230]) : y < 60 ? [90, 30, 90] : [60, 100, 40])],
