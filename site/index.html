@@ -128,60 +128,14 @@
 <!-- AUTO-GENERATED:BENCHMARK-START -->
 <!-- AUTO-GENERATED:BENCHMARK-END -->
 
-<!-- ============ Measured benefit: the figures of the README, checked by test/developmentResults.test.mjs ============ -->
+<!-- ============ Measured benefit: the numbers of the README, checked by test/developmentResults.test.mjs ============ -->
 <section id="benefit" aria-labelledby="benefit-title">
   <div class="wrap">
     <div class="section-head">
       <p class="kicker">Measured benefit</p>
-      <h2 id="benefit-title">Less waiting, lower token cost.</h2>
-      <p>Each pair of runs gave one request to the same model: once with C64 Bridge, and once with only a shell, VICE and an assembler.</p>
+      <h2 id="benefit-title">Your agent gets there sooner.</h2>
+      <p>In 32 of 35 test series, agents finished music, graphics and programming tasks faster with C64 Bridge than the same models did with only a shell, VICE and an assembler. Many tasks also cost fewer tokens, depending on the model. <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/benchmark/development-results.md">Results and method</a></p>
     </div>
-    <ul class="bench">
-      <li class="bench-card">
-        <h3>Songs</h3>
-        <p class="bench-sub">4 pairs of runs for each model, average time</p>
-        <p class="bench-label">Haiku 5.5 <b>79% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:11.0%"></i></span><span class="bench-value">61 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">554 s</span></dd></div>
-        </dl>
-        <p class="bench-label">Opus 5.6 <b>70% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:9.7%"></i></span><span class="bench-value">74 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">764 s</span></dd></div>
-        </dl>
-        <p class="bench-label">GPT-6 Luna <b>26% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:44.4%"></i></span><span class="bench-value">52 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">117 s</span></dd></div>
-        </dl>
-      </li>
-      <li class="bench-card">
-        <h3>Sprites and tiles</h3>
-        <p class="bench-sub">8 pairs of runs for each model, average time</p>
-        <p class="bench-label">Haiku 5.5 <b>59% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:32.8%"></i></span><span class="bench-value">45 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">137 s</span></dd></div>
-        </dl>
-        <p class="bench-label">GPT-6 Luna <b>14% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:54.7%"></i></span><span class="bench-value">47 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">86 s</span></dd></div>
-        </dl>
-      </li>
-      <li class="bench-card">
-        <h3>Programming and debugging</h3>
-        <p class="bench-sub">5 pairs of runs, average time</p>
-        <p class="bench-label">Sonnet 5.6 <b>26% lower token cost</b></p>
-        <dl>
-          <div class="bench-bridge"><dt>With C64 Bridge</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:22.6%"></i></span><span class="bench-value">217 s</span></dd></div>
-          <div class="bench-direct"><dt>Without</dt><dd><span class="bench-bar" aria-hidden="true"><i style="width:100.0%"></i></span><span class="bench-value">961 s</span></dd></div>
-        </dl>
-        <p class="bench-solved">Hidden tests accepted <b>5 of 5</b> programs made with C64 Bridge, and 4 of 5 made without it.</p>
-      </li>
-    </ul>
-    <p class="fine">These are six of 35 measured series. C64 Bridge was faster in 32 of the 35 and had a lower token cost in 22. How much you save depends on the model and the task. <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/benchmark/development-results.md">All results and the method</a></p>
   </div>
 </section>
 

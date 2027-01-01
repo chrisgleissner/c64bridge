@@ -159,7 +159,7 @@ section { position: relative; padding-block: clamp(48px, 7vw, 88px); }
 .bench-card h3 { font-size: 1.35rem; }
 .bench-sub { font-size: .85rem; color: var(--faint); }
 .bench-label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; margin: 20px 0 8px; font-weight: 600; }
-.bench-label b { font: 700 1.15rem/1.3 var(--display); color: var(--brand); }
+.bench-label b { font: 700 1.5rem/1.2 var(--display); color: var(--brand); }
 .bench dl div + div { margin-top: 8px; }
 .bench dt { font-size: .85rem; line-height: 1.4; color: var(--muted); }
 .bench dd { display: flex; align-items: center; gap: 10px; }

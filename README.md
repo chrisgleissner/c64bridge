@@ -19,8 +19,11 @@ Your agent can:
 
 - **Run and debug.** Start a program, read the screen or RAM, set breakpoints in VICE, and use the results to fix the program.
 - **Drive real hardware.** Upload programs, mount disks and change settings on a C64 Ultimate, Ultimate 64 or U2 cartridge.
+- **Draw and animate.** Get sprites and background tiles by name, such as "snail" or "palm tree", animate them, and turn images into C64 graphics.
 - **Make SID music.** Compose, convert, analyse and play C64 music with [SIDSource](https://chrisgleissner.github.io/sidsource/), a standalone music toolkit for composers and game developers, and integrate music and sound effects into games.
 - **Look things up.** Search a built-in knowledge base on C64 programming and hardware.
+
+It also gets there sooner. In 32 of 35 test series, agents finished music, graphics and programming tasks faster with C64 Bridge than the same models did with only a shell, VICE and an assembler. Many tasks also cost fewer tokens, depending on the model. See the [results and method](doc/benchmark/development-results.md). <!-- A:TOOL-996f -->
 
 **Watch the showcase video (9 minutes):** see what an AI coding agent can do with a C64 through C64 Bridge, how a request reaches VICE or Ultimate hardware, and how to install it.
 
@@ -29,28 +32,10 @@ Your agent can:
 <!-- AUTO-GENERATED:BENCHMARK-START -->
 <!-- AUTO-GENERATED:BENCHMARK-END -->
 
-## Measured benefit
-
-Each pair of runs gave one request to the same model: once with C64 Bridge, and once with only a shell, VICE and an assembler. <!-- A:TOOL-996f -->
-
-| Work | Model | Pairs of runs | Token cost with C64 Bridge | Average time with | Average time without |
-| --- | --- | --- | --- | --- | --- |
-| Songs | Haiku 5.5 | 4 | 79% less | 61 s | 554 s |
-| Songs | Opus 5.6 | 4 | 70% less | 74 s | 764 s |
-| Songs | GPT-6 Luna | 4 | 26% less | 52 s | 117 s |
-| Sprites and tiles | Haiku 5.5 | 8 | 59% less | 45 s | 137 s |
-| Sprites and tiles | GPT-6 Luna | 8 | 14% less | 47 s | 86 s |
-| Programming and debugging | Sonnet 5.6 | 5 | 26% less | 217 s | 961 s |
-
-In the programming and debugging tasks, hidden tests accepted all 5 programs that were made with C64 Bridge and 4 of the 5 made without it. <!-- A:TOOL-996f -->
-
-These are six of 35 measured series. C64 Bridge was faster in 32 of the 35 and had a lower token cost in 22. How much you save depends on the model and the task: see [all results and the method](doc/benchmark/development-results.md). <!-- A:TOOL-996f -->
-
 ## Contents
 
 <!-- AUTO-GENERATED:TOC-START -->
 
-- [Measured benefit](#measured-benefit)
 - [Quick start](#quick-start)
 - [Project showcases](#project-showcases)
 - [Configuration](#configuration)

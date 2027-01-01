@@ -29,42 +29,17 @@ test("[A:TOOL-996f] every series and every checked task is in the document with 
   }
 });
 
-test("[A:TOOL-996f] the README shows the last series of its models and links to all results", () => {
-  const section = /## Measured benefit\n[^]*?\n## /.exec(read("README.md"))[0];
-  const last = { Songs: ["song", "s7"], "Programming and debugging": ["checked task", "base-1.11"] };
-  const graphics = { "Haiku 5.5": "n5", "GPT-6 Luna": "n6" };
-  const rows = rowsOf(section).filter(([, , count]) => /^\d+$/.test(count));
-  assert.equal(rows.length, 6);
-  for (const [work, model, count, cost, ...times] of rows) {
-    const [kind, series] = last[work] ?? ["sprites and tiles", graphics[model]];
-    const list = runs.filter((run) => run.kind === kind && run.series === series && run.model === model);
-    const expected = figures(list);
-    assert.deepEqual([count, cost, ...times], [`${list.length}`, `${Math.round(100 * (1 - expected.ratio))}% less`, ...expected.times], `${work}, ${model}`);
-  }
-  assert.match(section, /\(doc\/benchmark\/development-results\.md\)/);
-});
-
-test("[A:TOOL-996f] the project page shows the same figures as the README", () => {
-  const rows = rowsOf(/## Measured benefit\n[^]*?\n## /.exec(read("README.md"))[0]).filter(([, , count]) => /^\d+$/.test(count));
-  const page = /<section id="benefit"[^]*?<\/section>/.exec(read("site/index.html"))[0];
-  const shown = page.split('<li class="bench-card">').slice(1).flatMap((card) => {
-    const work = /<h3>(.*?)<\/h3>/.exec(card)[1], count = /(\d+) pairs of runs/.exec(card)[1];
-    return [...card.matchAll(/<p class="bench-label">(.*?) <b>(\d+)% lower token cost<\/b><\/p>\s*<dl>([^]*?)<\/dl>/g)].map(([, model, cost, bars]) =>
-      [work, model, count, `${cost}% less`, ...[...bars.matchAll(/bench-value">(.*?)</g)].map((match) => match[1])].join());
-  });
-  assert.deepEqual(shown, rows.map((row) => row.join()));
-  assert.match(page, /doc\/benchmark\/development-results\.md/);
-});
-
-test("[A:TOOL-996f] the README, the page and the results give the number of series that were faster and cheaper", () => {
+test("[A:TOOL-996f] the README, the page and the results give the number of series that were faster", () => {
   const series = new Map();
   for (const run of runs) {
     const key = [run.kind, run.series, run.model].join();
     series.set(key, [...(series.get(key) ?? []), run]);
   }
   const less = (key) => [...series.values()].filter((list) => sum(list, `${key}With`) < sum(list, `${key}Without`)).length;
-  const text = `faster in ${less("seconds")} of the ${series.size}`, cost = `lower token cost in ${less("cost")}.`;
-  for (const file of ["README.md", "site/index.html", "doc/benchmark/development-results.md"]) {
-    assert.ok(read(file).includes(text) && read(file).includes(cost), `${file}: ${text}, ${cost}`);
+  const faster = less("seconds"), all = series.size;
+  assert.ok(read("doc/benchmark/development-results.md").includes(`faster in ${faster} of the ${all} series and had a lower token cost in ${less("cost")}.`));
+  for (const file of ["README.md", "site/index.html"]) {
+    assert.ok(read(file).includes(`In ${faster} of ${all} test series`), file);
+    assert.match(read(file), /doc\/benchmark\/development-results\.md/, file);
   }
 });
