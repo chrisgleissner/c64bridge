@@ -114,6 +114,15 @@ test("[A:VIC-161] the sprites over the left columns change at most one colour pe
   }
 });
 
+test("the viewer has room for a colour change on every line that allows one", () => {
+  const colors = new Uint8Array(800);
+  for (let y = 1; y < 200; y += 1) for (let r = 0; r < 4; r += 1) colors[y * 4 + r] = colors[y * 4 - 4 + r] ^ (r === y % 4 && stripColorMayChange(y) ? 7 : 0);
+  const pixels = Uint8Array.from({ length: 24 * 200 }, (_, p) => colors[Math.floor(p / 24) * 4]);
+  const fli = { screens: new Uint8Array(8000), lineColors: new Uint8Array(200), sprite: true, strip: { pixels, colors } };
+  const prg = buildViewerPrg({ mode: "afli", borderColor: 0, bitmapData: new Uint8Array(8000), colorRam: new Uint8Array(1000), fli });
+  assert.equal(0x0801 + prg.length - 2, 0x7f80);
+});
+
 test("[A:TOOL-999h] left columns that are exact with one colour per line keep the single sprite; few colours are met exactly with two", { timeout: 600_000 }, async () => {
   const banded = await convert("banded", "afli");
   assert.equal(banded.fli.strip, undefined);

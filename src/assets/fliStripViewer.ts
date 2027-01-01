@@ -27,9 +27,9 @@ const LOWER_SPRITES = 0x2000;
 const UPPER_CELLS = STRIP_BANK_LINE * 5;
 const UPPER_BITMAP = UPPER_CELLS * 8;
 const LOWER_CELLS = 1000 - UPPER_CELLS;
-/** Where the lower part of the bitmap and its sprites are loaded; that of the screen RAMs lies behind their upper part. */
-const LOWER_BITMAP_SOURCE = 0x2d00;
-const LOWER_SPRITES_SOURCE = 0x3c00;
+/** Where the lower part of the bitmap is loaded and, in the unused screen RAM 5, its sprites; that of the screen RAMs lies behind their upper part. */
+const LOWER_BITMAP_SOURCE = 0x3100;
+const LOWER_SPRITES_SOURCE = 0x5400;
 const PRG_END = 0x7f80;
 /** Screen RAM 15 reaches past PRG_END: the unused number 4 carries its lower part, and the code sets its pointers. */
 const LOWER_CELLS_SOURCES = UPPER_SCREENS.map((screen) => UPPER_BANK + (screen === 15 ? 4 : screen) * 0x400 + UPPER_CELLS);
