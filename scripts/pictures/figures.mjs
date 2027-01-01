@@ -480,7 +480,7 @@ const things = {
   streetLamp: [box(GREY, 4, 7, 2, 12), box(GREY, 2, 17, 6, 2), poly(GREY, 4, 0, 6, 0, 8, 3, 2, 3), poly(GOLD, 2, 3, 8, 3, 7, 8, 3, 8)].join(""),
   crow: [two(GOLD, 3, 15, 1, 4), box(GOLD, 5, 15, 1, 4), poly(GREY, 5, 2, 7, 1, 8, 2, 8, 6, 8, 11, 6, 15, 3, 16, 0, 17, 0, 13, 2, 9, 5, 6), poly(GOLD, 8, 3, 10, 4, 10, 5, 8, 6), box(WHITE, 6, 3, 1, 1.4)].join(""),
   ore: [poly(MID, 0, 13, 2, 5, 5, 3, 8, 5, 10, 11, 10, 17, 1, 17), box(GOLD, 3, 6, 2, 2), box(GOLD, 6, 8, 2, 2), box(GOLD, 2, 11, 2, 2), box(GOLD, 5, 13, 2, 2), box(WHITE, 3, 6, 1, 1), box(WHITE, 6, 8, 1, 1)].join(""),
-  spikes: [...[0, 4, 8].map((x) => poly(STEEL, x + 1, 2, x + 2, 15, x, 15)), box(GREY, 0, 14, 10, 5)].join(""),
+  spikes: [...[0, 4, 8].map((x) => box(STEEL, x, 8, 2, 7) + box(STEEL, x, 2, 1, 6)), box(GREY, 0, 15, 10, 4)].join(""),
   treeTrunk: [poly(BROWN, 2, 2, 8, 2, 8, 14, 10, 18, 10, 19, 0, 19, 0, 18, 2, 14), poly(TAN, 2, 2, 4, 0, 6, 0, 8, 2, 6, 4, 4, 4), bar(BLACK, 4, 7, 3, 15, 0.8), bar(BLACK, 6, 6, 6, 13, 0.8)].join(""),
   rails: [...[2, 7, 12].map((y) => box(BROWN, 0, y, 10, 2.4)), two(STEEL, 2, 0, 1, 17)].join(""),
   woodenBridge: [two(BROWN, 0, 2, 1, 15), two(BROWN, 3, 3, 1, 6), box(BROWN, 0, 4, 10, 1.4), box(BROWN, 0, 9, 10, 3), ...[2, 4, 6, 8].map((x) => box(BLACK, x, 9, 0.5, 3)), two(BROWN, 2, 12, 1, 5)].join(""),
