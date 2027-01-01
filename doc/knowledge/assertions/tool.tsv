@@ -725,3 +725,9 @@ TOOL-998i	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPixels` in src/
 TOOL-998j	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPicture` in src/assets/composite.ts
 TOOL-998p	test	bridge	test:test/svgPoses.test.mjs	2027-01-01	`cellsAsPixels`, `inPairs` in src/tools/graphicsConvert.ts
 TOOL-998q	test	bridge	test:test/ownOutputFiles.test.mjs	2027-01-01	`isOwnUnchanged` in src/assets/output.ts
+TOOL-998r	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`nameSheet` in src/assets/pictureSheet.ts
+TOOL-998s	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`findPicture` in src/assets/pictures.ts
+TOOL-998t	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`creditOf`, `pictureComment` in src/assets/pictures.ts; scripts/pictures/sources.json
+TOOL-998u	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`expandPictures` in src/assets/pictures.ts
+TOOL-998v	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`movementOf` in src/assets/pictureMotion.ts
+TOOL-998w	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`pictureSheet`, `nameLayout` in src/tools/graphicsConvert.ts

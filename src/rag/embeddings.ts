@@ -9,6 +9,8 @@ export type EmbeddingVector = Float32Array;
 
 export interface EmbeddingModel {
   embed(text: string): Promise<EmbeddingVector>;
+  /** The same direction in whole numbers, which an index stores in a fraction of the space. */
+  whole?(text: string): number[];
   dim: number;
 }
 
@@ -27,6 +29,20 @@ export class LocalMiniHashEmbedding implements EmbeddingModel {
   }
 
   async embed(text: string): Promise<EmbeddingVector> {
+    const vector = this.sums(text);
+    const norm = Math.hypot(...Array.from(vector));
+    if (norm > 0) {
+      for (let i = 0; i < vector.length; i++) vector[i] /= norm;
+    }
+    return vector;
+  }
+
+  /** Every sum is a multiple of a quarter. */
+  whole(text: string): number[] {
+    return Array.from(this.sums(text), (value) => value * 4 + 0);
+  }
+
+  private sums(text: string): EmbeddingVector {
     const vector = new Float32Array(this.dim);
     if (!text) return vector;
 
@@ -44,10 +60,6 @@ export class LocalMiniHashEmbedding implements EmbeddingModel {
       vector[(base + 211) % this.dim] += sign * 0.25;
     }
 
-    const norm = Math.hypot(...Array.from(vector));
-    if (norm > 0) {
-      for (let i = 0; i < vector.length; i++) vector[i] /= norm;
-    }
     return vector;
   }
 

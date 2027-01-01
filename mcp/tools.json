@@ -472,7 +472,7 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites and shows bitmaps.",
-      "description": "Draw with svg shapes: sprites, tiles, fonts, PETSCII, pictures, animations; preview. Convert pictures. Screenshots op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF.\n- capture_frame(count?, outputPath?, ...) [c64u, vice]: Screenshot: format \"png\" or outputPath.\n- render_petscii_art(...): chars; or as convert_sprites.\n- render_bitmap(...): svg, imagePath to screen, .prg, FLI.\n- convert_sprites(inputPath?, svg?, outputDir?, name?, anim?, ...): Sprites, figures to 192x210; mode follows the colours.\n- convert_font, convert_tiles, convert_upic(...): Charset: style, glyphs as pixels \"A:\\n..11\"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them. Upic.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: To PNGs.\n- analyze_motion(sequenceDir, ...): Flicker.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
+      "description": "Draw by name or svg: sprites, tiles, fonts, PETSCII, pictures, animations; preview. Convert pictures. Screenshots op:\n- record(durationMs?, outputPath?, ...) [c64u]: GIF.\n- capture_frame(count?, outputPath?, ...) [c64u, vice]: Screenshot: format \"png\" or outputPath.\n- render_petscii_art(...): chars; or as convert_sprites.\n- render_bitmap(...): svg, imagePath to screen, .prg, FLI.\n- convert_sprites(inputPath?, svg?, outputDir?, name?, anim?, ...): Sprites, figures to 192x210; mode.\n- convert_font, convert_tiles, convert_upic(...): Charset: style, glyphs as pixels \"A:\\n..11\"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them. Upic.\n- import(inputPath, outputDir, name, ...): SpritePad, CharPad, Tiled, Petmate\n- capture_sequence(frames, outputDir, ...) [c64u, vice]: To PNGs.\n- analyze_motion(sequenceDir, ...): Flicker.\n- render_petscii_text(text, ...); render_sprite(sprite, ...); get_display_state; convert_led(outputDir, name, target, effect, ...); compare_frames(goldenPath, ...)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -481,7 +481,11 @@
           },
           "svg": {
             "type": "string",
-            "description": "Draw in full 24x21 a sprite, fill #0-#f; poses side by side or <animate>, anim \"@10fps\"."
+            "description": "snail, angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>."
+          },
+          "anim": {
+            "type": "string",
+            "description": "go: walk @8fps; left: go flip"
           }
         },
         "required": [

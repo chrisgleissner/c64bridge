@@ -557,7 +557,7 @@ function chunkPlainTextSections(text: string, filePath: string): Array<{ text: s
   return results;
 }
 
-/** Four decimals keep the ranking and take half the space of a float32 written out in full. Adding 0 turns -0 into 0. */
+/** For a model without whole numbers: four decimals keep the ranking and take half the space of a float32 written out in full. Adding 0 turns -0 into 0. */
 export function storedComponent(value: number): number {
   return Math.round(value * 10_000) / 10_000 + 0;
 }
@@ -570,7 +570,7 @@ async function buildIndexForCategory(
   const records: EmbeddingRecord[] = [];
   const sorted = [...files].sort((a, b) => nameRelativeTo(a.root, a.file).localeCompare(nameRelativeTo(b.root, b.file)));
   for (const entry of sorted) {
-    const vector = Array.from(await model.embed(entry.text), storedComponent);
+    const vector = model.whole?.(entry.text) ?? Array.from(await model.embed(entry.text), storedComponent);
     records.push({
       name: nameRelativeTo(entry.root, entry.file),
       language: category,

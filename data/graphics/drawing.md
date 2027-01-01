@@ -16,9 +16,29 @@ Without `background`, the paper colour is the one with which the fewest pixels c
 `mode: "multicolor"` writes multicolor characters for scrolling games: draw the image at full width with pixels two source pixels wide. `sharedColors` in the result are $D022 and $D023 (pass `sharedColors` to choose them), `<name>.col` holds colour RAM values, and a cell with only the paper and one colour from 0 to 7 may use single pixels, because it becomes a hires character. A character has one colour of its own from 0 to 7, so give colours 8 to 15 to the paper and the two shared colours. <!-- A:TOOL-987 -->
 Cells with more colours than their mode allows are listed under `clashes`.
 
+## Pictures by name
+
+The server has pictures of about 580 subjects: animals, monsters, people, vehicles, weapons, items, food, plants, buildings, signs. In `svg` write a name instead of markup; `"teapot #6, owl, key"` gives one sprite for each name. They fill the cell, stand on its lower edge and look to the right. Names take plurals and common synonyms (`mage`, `wizards`), and a name that is not there is refused with the nearest ones. <!-- A:TOOL-998r -->
+
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"foes", svg:"snail, angry dragon, double axe #7"}`
+
+- Version: a word before the name, `"angry dragon"`, `"spiral snail"`. The answer lists the other versions of a subject under `versions`; a word that no version has draws the usual picture and is reported there. <!-- A:TOOL-998s -->
+- Colour: `#0` to `#f` after the name. A picture of one colour takes that ink; a coloured one takes shades of it.
+- Mode: without `mode`, multicolor when one of the pictures has colours of its own, else hires. `overlay: true` adds the fine outline.
+- Size: `"dragon 48x42"`, or `cellWidth` and `cellHeight`, up to 192x210 in sprites. `convert_tiles` draws 16x16 multicolor tiles, or the size given, up to 64x64; `convert_font` 8x8 glyphs; `render_bitmap` and `render_petscii_art` put the named pictures side by side on the screen. <!-- A:TOOL-998w -->
+- In markup: `<use href="owl" x="4" y="0" width="16" height="14" fill="#5"/>` places a picture among your shapes, also inside a group that an `<animate...>` element moves. <!-- A:TOOL-998u -->
+
+Movement: `anim` names one, and the picture is bent before it becomes pixels, so each step is drawn afresh. `walk`, `run` (legs), `swim` (a wave through the body), `wave` (flag), `flicker` (flame), `hop`, `bob`, `sway`, `flap`, `pulse`, `spin`, `turn` (coin). A round has 4 pictures, more at a higher rate. With several names each gets its own sequence (`dogWalk`), or name the one that moves: `"go: dog walk; up: bird flap"`. A named picture in markup moves the same way, while your own shapes stand still. <!-- A:TOOL-998v -->
+
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"dog", svg:"dog", anim:"right: walk @8fps; left: right flip"}`
+
+A walk is best in a side view with separate legs; a front view lifts one side after the other. A head or a bust has no legs: take `hop` or `bob`.
+
+Origin and licence, which the first line of the `.inc` file states: Fluent Emoji (Microsoft, MIT) and Noto Emoji (Google, Apache 2.0) ask for no credit in a program; Game Icons (CC BY 3.0) do, so a program that shows one names its author, as `credit` in the answer says it. Licence texts: `data/graphics/picture-licences/`. <!-- A:TOOL-998t -->
+
 ## Drawings
 
-Write only the drawing; the answer has the C64 data and a preview. Take `svg` for everything that has a shape, and write it straight into the call: nothing has to be counted, and the preview is the draft. Take `pixels` for letters, for patterns of a few pixels and to set exact single pixels. A second call replaces the files of the first one; files that somebody else wrote or changed need `overwrite: true`. <!-- A:TOOL-998q -->
+Write only the drawing; the answer has the C64 data and a preview. A subject with a name needs no drawing: `#pictures-by-name`. Take `svg` for everything else that has a shape, and write it straight into the call: nothing has to be counted, and the preview is the draft. Take `pixels` for letters, for patterns of a few pixels and to set exact single pixels. A second call replaces the files of the first one; files that somebody else wrote or changed need `overwrite: true`. <!-- A:TOOL-998q -->
 Sources, one per call: `svg`, `pixels`, or a file (`inputPath` for the converters, `imagePath` for the render operations; `.svg` and `.txt` files are read as such). `pixels` is one character per pixel, `0`-`9` and `a`-`f` for the colours, `.` transparent; an empty line or a `name:` line starts the next sprite, glyph or tile; `mirror: "x"` takes each row as the left half; short rows and missing rows are transparent, and a multicolor pixel is one character. <!-- A:TOOL-999l -->
 `pixels` animate sprites, tiles and PETSCII, `chars` animate PETSCII, and an `svg` with `<animate>` elements animates sprites and tiles; the tool list names them. <!-- A:TOOL-999x -->
 

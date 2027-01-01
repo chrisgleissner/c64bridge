@@ -6,7 +6,11 @@
     },
     "svg": {
       "type": "string",
-      "description": "Draw in full 24x21 a sprite, fill #0-#f; poses side by side or <animate>, anim \"@10fps\"."
+      "description": "snail, angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>."
+    },
+    "anim": {
+      "type": "string",
+      "description": "go: walk @8fps; left: go flip"
     }
   },
   "required": [

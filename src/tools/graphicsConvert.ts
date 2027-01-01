@@ -51,14 +51,14 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
 
 /** The arguments of a drawing that the caller writes, and of its preview; shared with the render operations. */
 export const drawingProperties = {
-  svg: optionalSchema(stringSchema({ description: "SVG source of the drawing, instead of a file. A sheet is drawn at its viewBox size." })),
+  svg: optionalSchema(stringSchema({ description: 'Names of ready pictures, one sprite or tile each: "snail, angry dragon, key #7 48x42" (a word before the name picks a version, #0-#f a colour). Or SVG source; <use href="owl" x y width height fill> places a picture in it. A sheet is drawn at its viewBox size.' })),
   pixels: optionalSchema(stringSchema({ description: 'Rows of text, one character per pixel: 0-9, a-f are the C64 colours, "." is transparent; a multicolor pixel is one character. An empty line or a line "name:" starts the next cell; short rows are filled with ".".' })),
   mirror: optionalSchema(stringSchema({ enum: ["x"], description: "Each row of pixels is the left half; the right half mirrors it." })),
   preview: optionalSchema(booleanSchema({ description: "Return a small PNG. Default: true for svg and pixels, and without outputDir." })),
 };
 const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
 /** The rate of an svg that moves: convert_sprites and convert_tiles. */
-const ANIM_SVG = 'For an svg with <animate> elements, one picture per viewBox, or one with poses side by side: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
+const ANIM_SVG = 'For named pictures a movement: "walk: walk @8fps; left: walk flip"; walk, run, swim, wave, flicker, hop, bob, sway, flap, pulse, spin, turn. For an svg with <animate> elements, one picture per viewBox, or one with poses side by side: "@10fps", or as a pixels anim line "walk: @60fps pingpong".';
 const anim = optionalSchema(stringSchema({ description: ANIM_SVG }));
 
 /** outputDir and name belong together; without both nothing is written. */
