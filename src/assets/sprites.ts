@@ -31,8 +31,8 @@ export interface ConvertSpritesOptions {
   readonly overlay?: boolean;
   /** The drawing has single pixels on purpose, so a pair of two colours is not worth a warning. */
   readonly singlePixels?: boolean;
-  /** One colour of its own for each sprite of the frame, the same in all frames, as an animation needs it. */
-  readonly sameColors?: boolean;
+  /** One colour of its own for each sprite of the frame, the same in all frames, as an animation needs it; or in all frames with one number. */
+  readonly sameColors?: boolean | readonly number[];
 }
 
 export interface ConvertSpritesResult {
@@ -288,7 +288,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
   const figure = spritesPerFrame > 1 ? figurePlan(grids, spritesPerFrame, subRows, cellHeight) : undefined;
   const slides = figure?.plan.kind === "sliding";
   const groupOf = !options.sameColors && !slides ? undefined
-    : (index: number): number => (slides ? index % perRow : index % spritesPerFrame) + (options.sameColors ? 0 : Math.floor(index / spritesPerFrame) * spritesPerFrame);
+    : (index: number): number => (slides ? index % perRow : index % spritesPerFrame) + (options.sameColors === true ? 0 : options.sameColors ? options.sameColors[Math.floor(index / spritesPerFrame)]! * spritesPerFrame : Math.floor(index / spritesPerFrame) * spritesPerFrame);
   const { set, clashes } = colorGrids(grids, options.sharedColors, groupOf);
 
   return {

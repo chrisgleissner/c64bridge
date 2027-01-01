@@ -9,7 +9,9 @@ import { VIC_PALETTE } from "../vicBitmap.js";
 import { TOKEN, parseTag, writeTag } from "../svgPicture.js";
 import { labOf } from "./pictureReduce.js";
 import { SPRITE_COLUMNS, spritePack } from "./spritePack.js";
+import { TILE_COLUMNS, tilePack } from "./tilePack.js";
 import type { PixelSprite } from "./pixelSprites.js";
+import type { PixelTile } from "./pixelTiles.js";
 
 export interface PictureSource {
   readonly name: string; readonly by: string; readonly source: string; readonly commit: string; readonly package: string;
@@ -44,7 +46,9 @@ export interface Picture {
 interface Subject { readonly name: string; readonly versions: ReadonlyArray<{ readonly word: string; readonly picture: number }> }
 interface Library { readonly sources: Readonly<Record<string, PictureSource>>; readonly pictures: readonly Picture[]; readonly subjects: readonly Subject[]; readonly byName: ReadonlyMap<string, Subject>;
   /** The names without their spaces: "hotdog", "space ship". */
-  readonly squeezed: ReadonlyMap<string, Subject> }
+  readonly squeezed: ReadonlyMap<string, Subject>;
+  /** What is drawn as a tile, by its names, with the words that are true of it. */
+  readonly tiles: ReadonlyMap<string, { readonly name: string; readonly facts: readonly string[] }> }
 
 const WHITE = 0xffffff;
 const fail = (message: string): never => { throw new ToolValidationError(message, { path: "$.svg" }); };
@@ -88,31 +92,38 @@ export function pictureLibrary(): Library {
     return subject;
   });
   // The names that only the sprites drawn in pixels have, and their synonyms.
-  for (const [name, color, still, , also = []] of spritePack()) {
+  const addDrawn = (name: string, also: readonly string[], draw: () => Picture): void => {
     let subject = byName.get(name);
     if (!subject) {
-      pictures.push(pictureOfPixels(name, color, still));
+      pictures.push(draw());
       subject = { name, versions: [{ word: "", picture: pictures.length - 1 }] };
       subjects.push(subject);
       byName.set(name, subject);
     }
     for (const word of also) if (!byName.has(word)) byName.set(word, subject);
+  };
+  for (const [name, color, still, , also = []] of spritePack()) addDrawn(name, also, () => pictureOfPixels(name, color, still, SPRITE_COLUMNS, [["0", 0], ["c", color], ["1", 1]]));
+  const tiles = new Map<string, { name: string; facts: readonly string[] }>();
+  for (const [name, still, , also, facts] of tilePack().things) {
+    const signs = [...new Set(still)].filter((sign) => sign !== ".").sort();
+    addDrawn(name, also, () => pictureOfPixels(name, 1, still, TILE_COLUMNS, signs.map((sign) => [sign, parseInt(sign, 16)])));
+    for (const word of [name, ...also]) tiles.set(word, { name, facts });
   }
-  return (library = { sources: header.sources, pictures, subjects, byName, squeezed: new Map([...byName].map(([name, subject]) => [name.replace(/ /g, ""), subject])) });
+  return (library = { sources: header.sources, pictures, subjects, byName, squeezed: new Map([...byName].map(([name, subject]) => [name.replace(/ /g, ""), subject])), tiles });
 }
 
-/** A sprite as outlines, for the sizes and modes that its pixels do not fit: a shape for each colour, a box for each run of pixels. */
-function pictureOfPixels(name: string, color: number, still: string): Picture {
-  const at = (p: number): readonly [number, number] => [p % SPRITE_COLUMNS, Math.floor(p / SPRITE_COLUMNS)];
+/** A sprite or a tile as outlines, for the sizes and modes that its pixels do not fit: a shape for each colour, a box for each run of pixels. */
+function pictureOfPixels(name: string, color: number, still: string, columns: number, inks: ReadonlyArray<readonly [sign: string, ink: number]>): Picture {
+  const at = (p: number): readonly [number, number] => [p % columns, Math.floor(p / columns)];
   const drawn = [...still].flatMap((one, p) => (one === "." ? [] : [at(p)]));
   const left = Math.min(...drawn.map(([x]) => x)), top = Math.min(...drawn.map(([, y]) => y));
   const width = 2 * (Math.max(...drawn.map(([x]) => x)) + 1 - left), height = Math.max(...drawn.map(([, y]) => y)) + 1 - top;
-  const shapes = ([["0", 0], ["c", color], ["1", 1]] as const).flatMap(([role, ink]): Shape[] => {
+  const shapes = inks.flatMap(([role, ink]): Shape[] => {
     const commands = [...still.matchAll(new RegExp(role, "g"))].flatMap((match): Command[] => {
       const [column, row] = at(match.index);
       if (column && still[match.index - 1] === role) return [];
       let end = column + 1;
-      while (end < SPRITE_COLUMNS && still[match.index + end - column] === role) end += 1;
+      while (end < columns && still[match.index + end - column] === role) end += 1;
       const [x0, x1, y] = [2 * (column - left), 2 * (end - left), row - top];
       return [["M", x0, y], ["L", x1, y], ["L", x1, y + 1], ["L", x0, y + 1], ["Z"]];
     });
@@ -179,6 +190,8 @@ export interface Named {
   readonly without?: string;
   /** A terrain or building material instead of a picture of the pack. */
   readonly material?: { readonly kind: Material; readonly version: number };
+  /** The tile that is drawn in C64 pixels for it, when the name is read as a tile. */
+  readonly tile?: string;
   /** Set by a word of the name, such as "red" or "left". */
   readonly color?: number;
   readonly flip?: boolean;
@@ -222,6 +235,15 @@ const pictureNamed = (subject: Subject, adjectives: readonly string[]): Named & 
   return { subject: subject.name, picture: pictureLibrary().pictures[version.picture]!, words: wordsOf(subject).filter((word) => word !== version.word), left };
 };
 
+/** What is drawn as a tile; "dead tree" is a version of the subject and another picture. */
+function tileNamed(name: string, adjectives: readonly string[]): (Named & { left: string[] }) | undefined {
+  const tile = singulars(name).map((form) => pictureLibrary().tiles.get(form)).find(Boolean);
+  if (!tile) return undefined;
+  const usual = pictureNamed(subjectOf(tile.name)!, []), other = pictureNamed(subjectOf(name) ?? subjectOf(tile.name)!, adjectives);
+  const left = adjectives.filter((word) => !tile.facts.includes(word));
+  return other.left.length < left.length ? undefined : { ...usual, subject: tile.name, tile: tile.name, left };
+}
+
 function materialNamed(words: readonly string[]): (Named & { left: string[] }) | undefined {
   for (let from = 0; from < words.length; from += 1) {
     const name = words.slice(from).join(" ");
@@ -262,7 +284,9 @@ function namedBy(text: string, { tiles = false }: Reading): Named | undefined {
   let picture: (Named & { left: string[] }) | undefined;
   const find = (): void => {
     for (let from = 0; from < words.length && !picture; from += 1) {
-      const subject = subjectOf(words.slice(from).join(" "));
+      const name = words.slice(from).join(" ");
+      picture = tiles ? tileNamed(name, words.slice(0, from)) : undefined;
+      const subject = picture ? undefined : subjectOf(name);
       if (subject) picture = pictureNamed(subject, words.slice(0, from));
     }
   };
@@ -304,7 +328,7 @@ function phraseNamed(text: string, reading: Reading): Named | undefined {
 export const findPicture = (text: string, reading: Reading = {}): Named => namedBy(text, reading) ?? unknownName(text);
 
 /** One entry of a list such as "angry dragon #6 flip 48x42", or a drawing in markup. */
-export interface PictureItem extends Named { readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number }; /** "animated water" */ readonly animated?: boolean; /** Drawn in the pixels of a sprite, instead of the picture. */ readonly sprite?: PixelSprite }
+export interface PictureItem extends Named { readonly flip: boolean; readonly size?: { readonly width: number; readonly height: number }; /** "animated water" */ readonly animated?: boolean; /** Drawn in the pixels of a sprite, instead of the picture. */ readonly sprite?: PixelSprite; /** The same as a tile. */ readonly drawnTile?: PixelTile }
 /** A name of a list that nothing has, and the nearest names. */
 export interface Missing { readonly name: string; readonly nearest: readonly string[]; /** Differs from the nearest name by a typing error only. */ readonly typo: boolean }
 

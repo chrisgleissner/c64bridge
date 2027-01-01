@@ -232,29 +232,29 @@ function cellsAsPixels(image: IndexedImage, width: number, height: number): stri
 }
 
 interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number; sprites?: boolean; whole?: boolean }
-type Sheet = LoadedImage & { paper?: number; blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours. */ sameColors?: boolean; shared?: readonly [number, number] };
+type Sheet = LoadedImage & { paper?: number; blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours, or those with one number. */ sameColors?: boolean | readonly number[]; shared?: readonly [number, number] };
 
 const namesMovement = async (anim: string | undefined): Promise<boolean> => anim !== undefined && (await import("../assets/pictureSheet.js")).namesMotion(anim);
 
 /** Named pictures as cells, still or moving (assets/pictureSheet.ts); undefined when the svg is for the other ways. */
 async function pictureSheet(drawing: Drawing, moving: Moving, scaleX: number): Promise<Sheet | undefined> {
-  const { cellSheet, cutCells, markupSheet, nameSheet, namesMotion, reduceMoments } = await import("../assets/pictureSheet.js");
+  const { cellSheet, markupSheet, nameSheet, namesMotion, reduceMoments } = await import("../assets/pictureSheet.js");
   const options = { ...moving, kind: moving.outlined ? "outlined" as const : scaleX === 2 ? "multicolor" as const : "hires" as const };
-  const sheet = ({ warnings, ...image }: Awaited<ReturnType<typeof nameSheet>>, sameColors: boolean): Sheet => ({ ...image, colors: { warnings }, moves: image.animations.length > 0 && moving.anim !== undefined, sameColors });
+  const sheet = ({ warnings, groups, ...image }: Awaited<ReturnType<typeof nameSheet>>): Sheet => ({ ...image, colors: { warnings }, moves: image.animations.length > 0 && moving.anim !== undefined, sameColors: image.animations.length > 0 && groups });
   const moves = namesMotion(moving.anim);
-  if (drawing.names) return sheet(await nameSheet(drawing.names, options), moves && drawing.names.length === 1);
+  if (drawing.names) return sheet(await nameSheet(drawing.names, options));
   if (drawing.svg === undefined) return undefined;
   const { isAnimatedSvg, svgAnimation, svgSize } = await import("../assets/svgAnimation.js");
   const animated = isAnimatedSvg(drawing.svg);
   if (animated && moves) throw new ToolValidationError('The svg moves by its <animate> elements; give anim only a rate, such as "@10fps", or take the elements out.', { path: "$.anim" });
-  if (moves) return sheet(await markupSheet(drawing.placed ?? drawing.svg, options), cutCells(drawing.svg, moving).length === 1);
+  if (moves) return sheet(await markupSheet(drawing.placed ?? drawing.svg, options));
   if (animated) {
     const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX, draw: reduceMoments(options.kind, moving.shared) });
     return { ...image, colors: { warnings }, moves: true, sameColors: true };
   }
   const size = svgSize(drawing.svg);
   if (moving.anim !== undefined || !size || size.width % moving.width || size.height % moving.height) return undefined;
-  return sheet(await cellSheet(drawing.svg, options), false);
+  return sheet(await cellSheet(drawing.svg, options));
 }
 
 /** Names drawn in the order of the call: several colours need multicolor, and a size stands beside a name. */
@@ -262,7 +262,7 @@ function nameLayout(names: NonNullable<Drawing["names"]>, limit: { width: number
   const sizes = names.flatMap((item) => (item.size ? [item.size] : []));
   const [width, height] = [Math.max(0, ...sizes.map((size) => size.width)), Math.max(0, ...sizes.map((size) => size.height))];
   if (sizes.length && (width > limit.width || height > limit.height || !width || !height)) throw new ToolValidationError(`${width}x${height}: the largest size is ${limit.width}x${limit.height}.`, { path: "$.svg" });
-  return { colored: names.some((item) => !item.picture.mono || item.picture.winged), ...(sizes.length ? { width, height } : {}) };
+  return { colored: names.some((item) => !item.picture.mono || item.picture.winged || item.tile !== undefined), ...(sizes.length ? { width, height } : {}) };
 }
 
 /** A name for the number of each picture of a list, so that a program need not count: "sea_octopus = 1". */
@@ -807,6 +807,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
+      if (layout && multicolor && tileWidth === 16 && tileHeight === 16) src.drawing = (await import("../assets/pixelTiles.js")).withPixelTiles(src.drawing);
       const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, whole: args.colorMode === "tile", paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
       let background = args.background === undefined ? image.paper : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.

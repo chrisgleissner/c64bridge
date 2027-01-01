@@ -23,6 +23,9 @@ function turned(a: number, b: number, least = 0.75): boolean {
   return (LAB[a]![1] * LAB[b]![1] + LAB[a]![2] * LAB[b]![2]) / (chroma(a) * chroma(b)) < least;
 }
 
+/** Whether two colours are shades of one hue, or both grey. */
+export const sameHue = (a: number, b: number): boolean => (chroma(a) > GREY) === (chroma(b) > GREY) && !turned(a, b);
+
 /** How wrong a colour is for a part of a picture that should have another. */
 export function colorError(wanted: number, got: number): number {
   if (wanted === got) return 0;
