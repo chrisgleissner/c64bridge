@@ -749,6 +749,14 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   return { ...result, content: [...result.content, { type: "image", data: png.toString("base64"), mimeType: "image/png" }] };
 }
 
+/** One line on how close the picture is and whether another call gets closer, so that the caller knows when to stop. */
+function pictureQuality(picture: PreparedVicBitmap, choice: { readonly auto: boolean; readonly prg: boolean }): string {
+  if (picture.meanError === 0) return "exact";
+  if (picture.dither !== "diffusion") return `flat colours; dither "diffusion" is closer to ${picture.fewColors ? "colours outside the palette" : "a picture with many colours"}`;
+  if (!choice.auto) return "colours searched for this mode; format auto takes the closest mode";
+  return choice.prg ? "closest mode; further calls do not get closer" : "closest plain bitmap; further calls without .prg do not get closer";
+}
+
 async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = generateBitmapArgsSchema.parse(rawArgs ?? {});
@@ -835,6 +843,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       mode: prepared.mode,
       backgroundColor: prepared.backgroundColor,
       meanError: prepared.meanError,
+      quality: pictureQuality(prepared, { auto: mode === undefined && !fileModes, prg: named === "prg" && !ownAddresses }),
       clashCells: clashes.length,
       ...(better ? { hint: 'outputPath "*.prg" also tries FLI (new colours in every line)' } : {}),
       palette,

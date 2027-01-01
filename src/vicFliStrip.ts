@@ -6,7 +6,7 @@ import { CellCosts, PAIR, PAIRS, segments, spaces, toOklab, type DitherMode, typ
 
 export const STRIP_WIDTH = 24;
 /** Light grey: the VIC-II reads $FF instead of screen RAM. */
-const UNCOVERED = 15;
+export const STRIP_UNCOVERED = 15;
 /** Register 0 is the colour of the hires sprite ($D027); 1 to 3 are $D025, $D028 and $D026, the bit pairs 1 to 3. */
 export const STRIP_REGISTERS = 4;
 const SPRITE_ROWS = 21;
@@ -46,7 +46,7 @@ export const stripColorMayChange = (line: number): boolean => line > 0 && !isStr
 /** Partial solutions that the search for the first colours keeps on each line. */
 const BEAM = 64;
 /** Sweeps of the search that follows, and lines after which it gives up a colour that has not lowered the error. */
-const PASSES = 2;
+const PASSES = 1;
 const PATIENCE = 12;
 
 /** The costs of one line for any four colours, each combination computed once. */
@@ -59,7 +59,7 @@ function lineCosts(picture: TargetPicture, lab: Float64Array, segment: Float64Ar
     let sum = 0;
     if (costs.pair) {
       // Dithered: what the best two of the five colours can mix.
-      let mask = 1 << UNCOVERED;
+      let mask = 1 << STRIP_UNCOVERED;
       for (let r = 0; r < STRIP_REGISTERS; r += 1) mask |= 1 << ((state >> (4 * r)) & 15);
       set.length = 0;
       for (let a = 0; a < 16; a += 1) {
@@ -77,7 +77,7 @@ function lineCosts(picture: TargetPicture, lab: Float64Array, segment: Float64Ar
       const front = state & 15;
       let least = Infinity;
       for (let r = 0; r < STRIP_REGISTERS; r += 1) {
-        const color = r === 0 ? UNCOVERED : (state >> (4 * r)) & 15;
+        const color = r === 0 ? STRIP_UNCOVERED : (state >> (4 * r)) & 15;
         const value = Math.min(costs.single[at + color]!, costs.single[at + front]!) + Math.min(costs.single[at + 16 + color]!, costs.single[at + 16 + front]!);
         if (value < least) least = value;
       }
@@ -147,7 +147,7 @@ function nearestPixels(picture: TargetPicture, lab: Float64Array, colors: Uint8A
     for (let x = 0; x < STRIP_WIDTH; x += 2) {
       let least = Infinity;
       for (let r = 0; r < STRIP_REGISTERS; r += 1) {
-        const color = r === 0 ? UNCOVERED : colors[y * STRIP_REGISTERS + r]!;
+        const color = r === 0 ? STRIP_UNCOVERED : colors[y * STRIP_REGISTERS + r]!;
         const pick = [0, 1].map((i) => (single[(x + i) * 16 + front]! < single[(x + i) * 16 + color]! ? front : color));
         const value = single[x * 16 + pick[0]!]! + single[(x + 1) * 16 + pick[1]!]!;
         if (value < least) { least = value; out.set(pick, y * STRIP_WIDTH + x); }
@@ -238,7 +238,7 @@ function searchStrip(picture: TargetPicture, palette: readonly Rgb[], full: Uint
       const self1 = down * alongX[x]![4]!, self2 = down * alongX[x + 1]![4]!, both = down * alongX[x]![5]!;
       let least = Infinity, best1 = 0, best2 = 0;
       for (let r = 0; r < STRIP_REGISTERS; r += 1) {
-        const color = r === 0 ? UNCOVERED : colors[colorsAt + r]!;
+        const color = r === 0 ? STRIP_UNCOVERED : colors[colorsAt + r]!;
         let cost1 = Infinity, pick1 = 0, cost2 = Infinity, pick2 = 0;
         for (let i = 0; i < 2; i += 1) {
           const c = i === 0 ? color : front;

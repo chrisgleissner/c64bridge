@@ -205,6 +205,8 @@ test("outputPath ending in .prg writes the viewer program without a backend and 
   assert.ok(data.clashes.length <= 48);
   assert.equal(data.palette, "vice");
   assert.equal(data.screenMatches, undefined);
+  // The server replaces its own file while it is unchanged; this one is changed.
+  fs.appendFileSync(data.file.path, "x");
   const again = await render({ imagePath, outputPath: data.file.path, display: false });
   assert.match(again.text, /already exist/);
   assert.ok(!(await render({ imagePath, outputPath: data.file.path, display: false, overwrite: true })).result.isError);
