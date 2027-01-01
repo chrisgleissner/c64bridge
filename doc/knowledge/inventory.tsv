@@ -12,6 +12,7 @@ path	category	served	disposition	note
 .github/prompts/pr-converge.prompt.md	prompt	no	audited	
 .github/prompts/sid-music-session.prompt.md	prompt	packaged	audited	
 .github/prompts/steer.prompt.md	prompt	no	audited	
+.github/pull_request_template.md	contributor-doc	no	rules	process text; no device facts
 .github/skills/assembly-program/SKILL.md	skill	skill-resource	audited	
 .github/skills/basic-program/SKILL.md	skill	skill-resource	audited	
 .github/skills/cross-platform-demo/SKILL.md	skill	skill-resource	audited	
@@ -30,6 +31,7 @@ AGENTS.md	agent-instructions	packaged	audited
 CHANGELOG.md	changelog	no	historical	
 CLAUDE.md	agent-instructions	no	audited	
 CONTRIBUTING.md	contributor-doc	no	audited	
+GEMINI.md	agent-instructions	no	rules	imports AGENTS.md and decision records
 README.md	user-doc	packaged	audited	AUTO-GENERATED regions come from src/tools registry and are checked at their source
 SECURITY.md	user-doc	no	audited	
 benchmark/README.md	contributor-doc	no	rules	process text; no device facts
@@ -46,9 +48,9 @@ data/README.md	knowledge	packaged	audited
 data/api/basic-api-spec.md	knowledge	resource	audited	
 data/api/kernal-api-spec.md	knowledge	resource	audited	
 data/assembly/assembly-spec.md	knowledge	resource	audited	
-data/assembly/recipes.md	knowledge	resource	audited	
 data/assembly/examples/sid-file-structure.md	knowledge	packaged	audited	
 data/assembly/examples/sid-overview.md	knowledge	packaged	audited	
+data/assembly/recipes.md	knowledge	resource	audited	
 data/basic/basic-pitfalls.md	knowledge	resource	audited	
 data/basic/basic-spec.md	knowledge	resource	audited	
 data/basic/rom-routines.md	knowledge	resource	audited	
@@ -100,10 +102,49 @@ data/ultimate/testserver.md	knowledge	resource	audited
 data/ultimate/uci.md	knowledge	resource	audited	
 data/ultimate/upic.md	knowledge	resource	audited	
 data/vice/vice-binary-monitor-spec.md	knowledge	resource	audited	
+doc/adr/0001-measurable-benefit.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0002-scope-of-the-product.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0003-limits-of-the-benefit.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0004-publish-complete-measurements.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0005-one-interface-for-three-backends.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0006-grouped-tools-one-way-per-job.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0007-small-tool-listing.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0008-short-text-results.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0009-results-state-what-happened.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0010-old-names-keep-working.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0011-declared-effects-and-one-access-check.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0012-host-files.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0013-local-server-and-secrets.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0014-one-request-at-a-time.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0015-knowledge-in-resources-workflows-in-skills.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0016-facts-need-evidence.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0017-tests-without-and-with-hardware.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0018-few-runtime-dependencies.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0019-package-runs-on-node.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0020-decisions-are-recorded-and-binding.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0021-neutral-review.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0022-new-interface-element-needs-a-record.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0023-caller-code-without-rights.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0024-arguments-for-pictures-and-recordings.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0025-streams-of-other-programs.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0026-drawn-and-animated-graphics.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0027-sound-source-on-vice.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0028-colours-matched-by-perception.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0029-tile-sheets-of-an-image-generator.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0030-animations-up-to-60-pictures-per-second.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0031-own-unchanged-files-are-replaced.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0032-figures-of-several-sprites.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0033-score-to-program-in-one-call.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0034-pictures-by-name.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0035-lists-of-names-draw-what-they-know.md	contributor-doc	no	rules	decision record; process text
+doc/adr/README.md	contributor-doc	no	rules	decision record; process text
+doc/adr/_SPEC_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
+doc/adr/_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
 doc/agent-state-spec.md	other	no	audited	
 doc/audit/secret-handling.md	review-history	no	historical	
 doc/benchmark/README.md	contributor-doc	no	audited	AUTO-GENERATED regions come from doc/benchmark/results.json
 doc/c64u/c64-rest-api.md	user-doc	packaged	audited	
+doc/c64u/served/README.md	user-doc	packaged	audited	Snapshot provenance and comparison.
 doc/developer.md	contributor-doc	packaged	audited	
 doc/hardening-behavior.md	user-doc	packaged	audited	
 doc/knowledge/README.md	knowledge-rules	no	rules	process rules; no device facts
@@ -176,4 +217,3 @@ video/README.md	video	no	rules	overview of the active showcase video generator; 
 video/SCRIPT.md	video	no	rules	tool calls of the active showcase video shots; no device facts asserted
 video/SPEC.md	video	no	rules	specification of the showcase video generator (active); no device facts asserted
 video/web/components/README.md	video	no	rules	renderer components of the active showcase video generator; no device facts asserted
-doc/c64u/served/README.md	user-doc	packaged	audited	Snapshot provenance and comparison.

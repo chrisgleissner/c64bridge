@@ -4,6 +4,10 @@ This repository contains a Model Context Protocol (MCP) server that drives Commo
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, opening an issue or opening a pull request. It is the authoritative contribution guide: where it differs from this file, CONTRIBUTING.md applies.
 
+## Decision Records
+
+Read all records in [doc/adr/](../doc/adr/README.md) before you propose, write or review a change. If a change conflicts with a record, accepted or proposed, stop, name the record and ask the maintainer. Do not work around the record, and do not change a record to fit the change. Answer "Check a change" in [doc/adr/README.md](../doc/adr/README.md#check-a-change) for every change.
+
 ## Project Snapshot
 
 - Language & runtime: TypeScript (ESM) targeting Node.js 24+ <!-- A:TOOL-082 -->, with Bun 1.3+ for build and test tooling. <!-- A:TOOL-086 -->
