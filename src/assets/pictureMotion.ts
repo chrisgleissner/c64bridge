@@ -80,7 +80,7 @@ const TURNS: Readonly<Record<string, (x: number, y: number, t: number, aspect: n
   // A coin: narrow, then its back, which is the front mirrored.
   turn: (x, y, t, aspect) => { const c = cos(t); return around(x, y, Math.abs(c) < 0.16 ? 0.16 : c, 1, 0, aspect); },
 };
-const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", roll: "spin", gallop: "run", burn: "flicker", swing: "sway", throw: "strike", hit: "strike", attack: "strike", punch: "strike", chop: "strike", close: "open", grab: "open", snap: "open", clamp: "open", beat: "pulse", flow: "swim", slither: "swim", crawl: "walk" };
+const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", roll: "spin", gallop: "run", burn: "flicker", swing: "sway", throw: "strike", hit: "strike", attack: "strike", punch: "strike", chop: "strike", close: "open", grab: "open", snap: "open", clamp: "open", beat: "pulse", explode: "pulse", burst: "pulse", blast: "pulse", flow: "swim", slither: "swim", crawl: "walk" };
 
 export const MOTION_NAMES: readonly string[] = [...Object.keys(MOTIONS), ...Object.keys(TURNS)];
 /** The movement of water, lava and other materials; a picture that flows swims. */

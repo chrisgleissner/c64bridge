@@ -35,6 +35,8 @@ export const skipsOnPal = (timing: Timing): boolean => "fps" in timing && timing
 /** Most cycles of one call of `<p>step`, with the jsr. */
 export const STEP_CYCLES = 95;
 const SKIPPING_STEP_CYCLES = 195;
+/** What `<p>step_object` adds. */
+export const OBJECT_CYCLES = 62;
 export const stepCycles = (sequences: readonly Sequence[]): number => (sequences.some(({ timing }) => skipsOnPal(timing)) ? SKIPPING_STEP_CYCLES : STEP_CYCLES);
 
 /** Throws a plain Error that names the word; the caller adds where it stands. */
@@ -96,6 +98,15 @@ export function distinctPictures<T extends ArrayLike<number>>(pictures: readonly
 const bytes = (values: readonly (number | string)[]): string[] =>
   Array.from({ length: Math.ceil(values.length / 16) }, (_, i) => `    .byte ${values.slice(i * 16, i * 16 + 16).join(", ")}`);
 
+/** An enemy and a fire run at the same time: `<p>step` with the state of one of eight objects. */
+const severalObjects = (p: string, cycles: number): string[] => [
+  `; Several objects at once: jsr ${p}step_object with X as above and Y = object 0-7, once per video frame each; at most ${cycles + OBJECT_CYCLES} cycles.`,
+  `${p}objects:`, "    .byte $ff, $ff, $ff, $ff, $ff, $ff, $ff, $ff", `${p}object_acc:`, "    .byte 0, 0, 0, 0, 0, 0, 0, 0", `${p}object:`, "    .byte 0",
+  `${p}step_object:`,
+  `    sty ${p}object`, `    lda ${p}objects,y`, `    sta ${p}pos`, `    lda ${p}object_acc,y`, `    sta ${p}acc`, `    jsr ${p}step`, "    pha",
+  `    ldy ${p}object`, `    lda ${p}pos`, `    sta ${p}objects,y`, `    lda ${p}acc`, `    sta ${p}object_acc,y`, "    pla", "    rts",
+];
+
 /**
  * Constants `<p>anim_<name>`, tables and `<p>step`: call it once per video frame with X = a sequence; A returns
  * `entry(picture)` of the step that shows. The state is one object's; $02A6 (KERNAL) tells PAL from NTSC.
@@ -137,5 +148,6 @@ export function sequenceInclude(p: string, sequences: readonly Sequence[], entry
     `    sta ${p}acc`, "    iny", "    tya", `    cmp ${p}len,x`, `    bcc ${again}`, `    ldy ${p}end,x`, ...(again.endsWith("due") ? [`    jmp ${again}`] : []),
     `${p}show:`,
     `    sty ${p}pos`, "    tya", "    clc", `    adc ${p}start,x`, "    tay", `    lda ${p}seq,y`, "    rts",
+    ...(sequences.length > 1 ? severalObjects(p, stepCycles(sequences)) : []),
   ];
 }

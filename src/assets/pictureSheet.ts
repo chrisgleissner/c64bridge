@@ -206,6 +206,9 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     if (meant.length) chosen[i] = meant;
     return meant.length > 0;
   });
+  // "right: walk; campfire: flicker" of a viking and a campfire: the fire does not walk.
+  const taken = new Set(byName.flatMap((named, i) => (named ? chosen[i]! : [])));
+  if (taken.size < items.length) parts.forEach(({ words }, i) => { if (!byName[i] && chosen[i]!.length === items.length && words.every((word) => isTiming(word) || word === "flip" || word === moving[i] || parts.some(({ name }) => name === word))) chosen[i] = chosen[i]!.filter((index) => !taken.has(index)); });
   // "wolf, raven" with "right: walk; left: right flip; flap: flap": the wolf walks and the raven flaps.
   const motionsOf = (i: number): string | undefined => { const word = moving[i] ?? parts.find(({ name }) => name !== undefined && name === parts[i]!.words[0])?.words.find((other) => motionOf(other.toLowerCase())); return word && motionOf(word.toLowerCase()); };
   if (new Set(parts.map((_, i) => motionsOf(i))).size > 1) parts.forEach((part, i) => {

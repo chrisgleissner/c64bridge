@@ -94,3 +94,18 @@ test("[A:TOOL-997g] a sprite that the caller drew under the name of a finished o
   assert.match(await call("c64_graphics", { op: "convert_sprites", svg, ...files(), name: "elephant" }), /finished"?: ?"?.*draw:"elephant"/);
   assert.doesNotMatch(await call("c64_graphics", { op: "convert_sprites", svg, ...files(), name: "zorblax" }), /finished/);
 });
+
+test("[A:TOOL-997g] a movement for one picture of a list leaves the others alone, and unlike names are no typing errors", async () => {
+  const text = await call("c64_graphics", { op: "convert_sprites", draw: "viking, campfire", anim: "right: walk @8fps; left: right flip; campfire: flicker @12fps", ...files() });
+  assert.match(text, /"animations":\{"right":4,"left":4,"campfire":\d\}/);
+  assert.match(text, /x_step_object, Y = object 0-7/);
+  const unlike = await call("c64_graphics", { op: "convert_sprites", draw: "elephant, unicycle", ...files() });
+  assert.match(unlike, /draw:'<svg>\.\.\.unicycle/);
+  assert.doesNotMatch(await call("c64_graphics", { op: "convert_sprites", draw: "explosion", anim: "explode: @10fps once", ...files() }), /needs a movement/);
+});
+
+test("[A:TOOL-997g] the answer says that the written include file assembles to the written bytes", async () => {
+  const text = await call("c64_graphics", { op: "convert_sprites", draw: "viking, campfire", anim: "viking: walk; campfire: flicker", ...files() });
+  assert.match(text, /x\.inc was assembled and gives the bytes of x\.bin/);
+  assert.match(await call("c64_graphics", { op: "convert_tiles", draw: "grass, animated water, brick wall", ...files() }), /x\.inc was assembled and gives the bytes of x\.chr/);
+});

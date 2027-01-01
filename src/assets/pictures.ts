@@ -353,7 +353,7 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
     }
     const name = rest.join(" ");
     const found = /[a-z]/i.test(name) ? phraseNamed(name, reading) : undefined;
-    if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
+    if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => known[0] === plain(name)[0] && edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
     const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving|flowing|flows|moves)\b/i.test(name);
     return [{ ...found, flip: flip !== (found.flip ?? false), ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}), ...(animated ? { animated } : {}) }];
   });

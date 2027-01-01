@@ -3,7 +3,7 @@ name: graphics-demo
 description: Use when a C64 sprite, tile, font, PETSCII or picture, still or animated, is to be made, also as mere assembler data; by name, as SVG or text, with a preview. Also for screenshots of the C64 or VICE.
 ---
 
-The server has finished pictures and tiles. In the first call, write the things of the request as a list of names in `svg`, in their own words; `missing` in the answer names what it lacks, and only that you draw, as `<svg>` shapes. Look at the preview; then it is finished.
+The server has finished pictures and tiles. First call: all things of the request as names in `draw`, movements in `anim`. The `.inc` is assembled and its rates are exact on PAL and NTSC: with the preview the job is done, no test program. To add what `missing` names: the same call, `<svg>` shapes in its place, `overwrite:true`.
 
 | You want | Call of `c64_graphics` |
 | --- | --- |
@@ -29,8 +29,8 @@ What makes a drawing good:
 
 - As a stranger, can you name the subject?
 - The outline carries a small figure. Enlarge what tells it from others, and separate limbs, tools and body by gaps of a pixel.
-- Three colours: body, shading, eyes; the outer one clearly unlike the background.
-- In an animation the shape changes, not only the size; cloth, hair and legs move against the body.
+- Three colours: body, shading, eyes.
+- In an animation the shape changes; cloth, hair and legs move against the body.
 
 ## Other work
 

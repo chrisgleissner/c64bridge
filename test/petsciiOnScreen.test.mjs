@@ -166,3 +166,27 @@ here:
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("[A:TOOL-999r] real VICE: two objects with sequences of their own rates run at the same time", { timeout: 300_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "objects-"));
+  try {
+    await realViceSession({ port: 6590, display: ":190" }, async (_call, request) => {
+      await request("c64_graphics", { op: "convert_sprites", pixels: "a:\n1\n\nb:\n11\n\nc:\n111\n\nanim slow: a b @5fps\nanim fast: b c @10fps", outputDir: out, name: "two" });
+      fs.writeFileSync(path.join(out, "main.asm"), "*=$0801\n    .word $080b, 10\n    .byte $9e\n    .text \"2061\"\n    .byte 0, 0, 0\n    sei\nhere:\n    jmp here\n*=$3000\n.include \"two.inc\"\n");
+      const code = `
+        poke(0xd011, 0x0b); run(5); poke(0x2a6, 1); // without the cycles that the VIC-II takes on visible lines
+        const changes = [0, 0], last = [-1, -1]; let most = 0;
+        for (let i = 0; i < 100; i += 1) [[0, 0], [1, 7]].forEach(([x, y], k) => {
+          const { a, cycles } = call("two_step_object", { x, y }); most = Math.max(most, cycles);
+          if (last[k] !== -1 && a !== last[k]) changes[k] += 1;
+          last[k] = a;
+        });
+        log(JSON.stringify({ changes, most }));`;
+      const text = (await request("c64_program", { op: "run_js", path: path.join(out, "main.asm"), code })).content[0].text;
+      const { changes, most } = JSON.parse(/\{"changes".*\}/.exec(text)?.[0] ?? assert.fail(text));
+      assert.deepEqual(changes, [9, 19]);
+      const stated = Number(/object 0-7[^\n]*at most (\d+) cycles/.exec(fs.readFileSync(path.join(out, "two.inc"), "utf8"))[1]);
+      assert.ok(most <= stated, `${most} cycles, stated ${stated}`);
+    });
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});

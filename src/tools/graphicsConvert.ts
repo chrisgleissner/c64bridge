@@ -1,4 +1,6 @@
 // c64_graphics asset converters (roadmap T3): offline operations that read an image and write game data files.
+import * as fs from "node:fs";
+import path from "node:path";
 import { Buffer } from "node:buffer";
 import { arraySchema, literalSchema, numberSchema, objectSchema, optionalSchema, booleanSchema, stringSchema, type Schema } from "./schema.js";
 import { jsonResult } from "./responses.js";
@@ -346,6 +348,15 @@ function lostColors(image: IndexedImage, clashes: readonly ClashEntry[], cell: {
 const fileNames = (out: { dir: string; name: string }, files: ReadonlyArray<{ path: string }>): string =>
   `${files[0]!.path.slice(0, files[0]!.path.lastIndexOf(out.name))}${out.name}.{${files.map((f) => f.path.slice(f.path.lastIndexOf(".") + 1)).join(",")}}`;
 
+/** Assembles the written include file, which a careful caller would do next with a program of its own. */
+async function assembledAs({ dir, name }: { dir: string; name: string }, data: "bin" | "chr" = "bin"): Promise<string | undefined> {
+  const { assembleSource } = await import("./sourceAssembly.js");
+  const include = fs.readFileSync(path.join(dir, `${name}.inc`), "utf8"), bytes = fs.readFileSync(path.join(dir, `${name}.${data}`));
+  const result = await assembleSource(`*= $2000\n${include}`);
+  if (!result.ok || !result.prg || !Buffer.from(result.prg.subarray(2)).includes(bytes)) return undefined;
+  return `${name}.inc was assembled and gives the bytes of ${name}.${data}; ${name}.png is the picture below`;
+}
+
 /** The result of a converter, with its preview picture. */
 async function converted(
   op: string, src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
@@ -640,7 +651,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
-        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, src.notes), ...generated?.report,
+        ...(files ? { files } : {}), ...(files && src.out && src.written && !figure ? { checked: await assembledAs(src.out) } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, src.notes), ...generated?.report,
       };
       const shown = src.written
         ? { clashes: lostColors(image, result.clashes, { label: "frame", width: SPRITE_WIDTH * (cellWidth > SPRITE_WIDTH ? Math.ceil(cellWidth / SPRITE_WIDTH) : 1), height: cellHeight, scaleX }), spritesPerFrame: undefined, frames: figure && result.frames > 1 ? result.frames : undefined, sprites: figure ? undefined : result.set.sprites.length }
@@ -829,7 +840,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         ...(animated ? { animatedChars: animated.runs.reduce((sum, run) => sum + run.chars, 0), ...(animated.kind === "chars" ? { cycles: rewriteCycles(animated.runs) } : { charsets: animated.sets!.length / 2048 }) } : {}),
         ...(files && src.written ? { use: tilesUse(src.out!.name, String(built.files.find((file) => file.name.endsWith(".inc"))!.data)) } : {}),
-        ...(files ? { files } : {}), clashes: result.clashes,
+        ...(files ? { files } : {}), ...(files && src.out && src.written ? { checked: await assembledAs(src.out, "chr") } : {}), clashes: result.clashes,
         ...("ground" in image && image.ground && set.background ? { ground: `pictures stand on ${String(image.ground)}, background ${set.background}; background:"0" puts them on black` } : {}),
         // The colours of named things are chosen with the background, so one of them may have its colour.
         ...colorReport(image, layout ? result.warnings.filter((text) => !/^(?:Transparent pixels became paper in colour|With background)/.test(text)) : result.warnings, built.warnings, src.notes), ...sheet?.report,
