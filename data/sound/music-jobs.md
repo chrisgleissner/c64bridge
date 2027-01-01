@@ -30,6 +30,51 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
 5. Use `c64_sound` with `op: "generate"`, `op: "compile_play"`, or `op: "pipeline"` as appropriate. <!-- A:SWV-018 -->
 6. Use `.github/skills/basic-program/SKILL.md` only when the user explicitly wants BASIC-driven playback.
 
+## Metre
+
+Choose the metre and the feel before the notes; straight eighths in 4/4 are one choice among many.
+
+| Music | Setting |
+| --- | --- |
+| jig, shanty, lullaby, 6/8 march | `meter: "6/8"`; a bar is 3 quarter notes, and `tempo` counts quarter notes: 120 felt beats per minute are `tempo: 180` | <!-- A:TOOL-996e -->
+| waltz, minuet | `meter: "3/4"` |
+| blues, swing, shuffle | `swing: 0.62` to `0.67` with `swing_unit: 0.5` for eighths |
+| driving action, techno | 4/4 with sixteenths in the bass |
+
+What keeps a tune of a minute interesting: another sound for the melody in the second part; a second melody, in thirds or sixths or an answer in the gaps, on the chord voice in one part; grace notes `{B4 C5}D5` and an ornament when a phrase comes back; a fill of the drums at the end of a part.
+
+```yaml
+sidsource: 1.8
+title: The Crooked Mast
+tempo: 188
+meter: "6/8"
+kit: { k: lib:kick, s: lib:snare, h: lib:hat }
+instruments:
+  fiddle: { waveform: saw, adsr: [0, 8, 9, 3], vibrato: { depth: 0.12, rate: 5, delay: 14 } }
+  whistle: { waveform: triangle, adsr: [1, 5, 12, 5], vibrato: { depth: 0.15, rate: 5, delay: 12 } }
+  strum: { waveform: pulse, adsr: [0, 5, 4, 2], wavetable: [{ note: chord, frames: 2 }] }
+  bass: { waveform: pulse, adsr: [0, 7, 8, 2] }
+voices:
+  - id: 1
+    instrument: fiddle
+    patterns:
+      a: { length: 0.5, groove: "D5 ~ F5 {G5}A5 ~ F5 | G5 E5 C5 E5 ~ C5 | D5 E5 F5 A5 G5 F5 | E5 ~ C#5 D5 ~ -" }
+      b: { length: 0.5, groove: "A5@whistle ~ ~ F5@whistle ~ G5@whistle | A5@whistle ~ C6@whistle G5@whistle ~ ~ | F5@whistle ~ G5@whistle F5@whistle E5@whistle D5@whistle | E5@whistle ~ ~ A4@whistle ~ -" }
+  - id: 2
+    instrument: strum
+    patterns:
+      c: { length: 0.5, groove: "- D4:m D4:m - D4:m D4:m | - C4:M C4:M - C4:M C4:M | - D4:m D4:m - D4:m D4:m | - A3:M A3:M - D4:m D4:m" }
+      second: { length: 0.5, groove: "F5@fiddle ~ ~ D5@fiddle ~ E5@fiddle | F5@fiddle ~ A5@fiddle E5@fiddle ~ ~ | D5@fiddle ~ E5@fiddle D5@fiddle C5@fiddle A4@fiddle | C#5@fiddle ~ ~ E4@fiddle ~ -" }
+  - id: 3
+    instrument: bass
+    patterns:
+      d: { length: 0.5, groove: "k&D2 ~ h s&A2 ~ h | k&C2 ~ h s&G2 ~ h | k&D2 ~ h s&A2 ~ h | k&A1 ~ h s&D2 s s" }
+sections:
+  tune: { bars: 8, level: mf, layers: { v1: a, v2: c, v3: d } }
+  answer: { bars: 8, layers: { v1: b, v2: second, v3: d } }
+timeline: [tune, answer, tune]
+```
+
 ## Sound design
 
 Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.

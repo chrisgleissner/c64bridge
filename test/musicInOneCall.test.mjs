@@ -27,6 +27,17 @@ test("the score in the skill compiles without a warning, and the answer has its 
   assert.ok(answer.durationSeconds > 30 && answer.arrangement.length === 5, JSON.stringify(answer));
 });
 
+test("[A:TOOL-996e] the 6/8 example compiles without a warning, and its bar lasts three quarter notes of the tempo", async () => {
+  const jobs = fs.readFileSync("data/sound/music-jobs.md", "utf8");
+  const jig = /## Metre\n[\s\S]*?```yaml\n([\s\S]*?)```/.exec(jobs)[1];
+  const answer = await compile(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tune-")), "jig.prg"), jig);
+  assert.deepEqual([...answer.warnings ?? [], ...answer.lint], []);
+  const tempo = Number(/^tempo: (\d+)$/m.exec(jig)[1]);
+  assert.ok(Math.abs(answer.durationSeconds - (24 * 3 * 60) / tempo) < 0.1, String(answer.durationSeconds));
+  // Two beats are felt in a bar, so their rate is two thirds of the tempo.
+  assert.match(jobs, /120 felt beats per minute are `tempo: 180`/);
+});
+
 test("the small score that every client sees in the listing compiles without a warning", async () => {
   const tool = toolRegistry.list().find(({ name }) => name === "c64_sidsource");
   const text = publishedInputSchema(tool.inputSchema, { tool: tool.name, verbose: false }).properties.sidsource.description;
