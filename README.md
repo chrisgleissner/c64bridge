@@ -143,6 +143,14 @@ The agent should report seeing `HELLO VICE` on the emulated screen. The bridge r
 
 If the tools are missing, check that your client has enabled `c64bridge` and can find Node.js 24 or later. If a call fails, check the active backend in `c64://platform/status`. [Troubleshooting](doc/troubleshooting-mcp.md)
 
+### 4. Name C64 Bridge in your requests
+
+Write "Use C64 Bridge" in a request, or put this line into the `CLAUDE.md` or `AGENTS.md` of your project, so that the model chooses these tools before it writes its own scripts:
+
+```text
+Use C64 Bridge for everything on the C64: graphics, sprites, fonts, tiles, music, building, running and debugging.
+```
+
 ## Project showcases
 
 Try one of these after your Hello World run. Each example gives the agent a concrete task and a way to inspect the result.

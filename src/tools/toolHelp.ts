@@ -128,7 +128,9 @@ export async function withArgumentHelp(tool: ToolDescriptor, op: unknown, call: 
   let result: ToolRunResult;
   try { result = await call(); }
   catch (error) {
-    if (!(error instanceof ToolValidationError) || !(asked || ARGUMENT_ERROR.test(error.message))) throw error;
+    // An error about a known op itself says that it does not run here; its arguments do not matter then.
+    const refused = error instanceof ToolValidationError && error.path === "$.op";
+    if (!(error instanceof ToolValidationError) || !((asked && !refused) || ARGUMENT_ERROR.test(error.message))) throw error;
     result = toolErrorResult(error);
   }
   const [first, ...rest] = result.content;
