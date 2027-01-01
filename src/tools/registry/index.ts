@@ -100,7 +100,18 @@ function normalizeScoreArguments(name: string, raw: unknown): unknown {
   };
 }
 
-async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+/** What `render_sprite` needs to show finished bytes, and a converter does not. */
+const SPRITE_DISPLAY = new Set(["sprite", "index", "x", "y", "color", "dataAddress"]);
+
+/** `render_sprite` with a drawing is meant as `convert_sprites`: refused, a model wrote a converter of its own. */
+function drawnSprite(raw: unknown): unknown {
+  const args = raw as Record<string, unknown> | null | undefined;
+  if (args?.op !== "render_sprite" || args.sprite || !(args.svg || args.pixels || args.inputPath)) return raw;
+  return { ...Object.fromEntries(Object.entries(args).filter(([name]) => !SPRITE_DISPLAY.has(name))), op: "convert_sprites" };
+}
+
+async function dispatch(requestedName: string, givenArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const rawArgs = requestedName === "c64_graphics" ? drawnSprite(givenArgs) : givenArgs;
   const op = getOperation(rawArgs);
   const name = currentToolName(requestedName, op);
   const args = normalizeScoreArguments(name, rawArgs);

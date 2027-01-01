@@ -32,3 +32,11 @@ test("the short instructions are one line, and a search of Codex for a subject f
     assert.ok(found.includes(tool) && found.length <= 8, `${subject}: ${found}`);
   }
 });
+
+test("the short instructions show a filter that loads one tool, and name only tools that exist", () => {
+  const text = instructionsFor("codex-mcp-client", "", "vice");
+  const filter = /ALL_TOOLS\.filter\((t=>\/\w+\/\.test\(t\.name\))\)/.exec(text);
+  const ALL_TOOLS = toolRegistry.list().map(({ name }) => ({ name: `mcp__c64bridge__${name}`, description: text }));
+  assert.deepEqual(ALL_TOOLS.filter(new Function(`return ${filter[1]}`)()).map(({ name }) => name), ["mcp__c64bridge__c64_graphics"]);
+  for (const [, name] of text.matchAll(/ (_\w+)/g)) assert.ok(ALL_TOOLS.some((tool) => tool.name === `mcp__c64bridge__c64${name}`), name);
+});

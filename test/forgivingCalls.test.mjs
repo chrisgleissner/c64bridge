@@ -208,3 +208,9 @@ test("empty rows below the last row of a copied cell do no harm", async () => {
   await ok("c64_graphics", { op: "convert_sprites", pixels: `${pixels}......` });
   assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${pixels}..1` })), /no row 22/);
 });
+
+test("render_sprite with a drawing draws it, and with bytes it still shows them", async () => {
+  const svg = "<svg viewBox='0 0 24 21'><circle cx='12' cy='10' r='8' fill='#5'/></svg>";
+  await ok("c64_graphics", { op: "render_sprite", svg, mode: "hires", x: 100, y: 100, color: 1 });
+  assert.match(textOf(await call("c64_graphics", { op: "render_sprite", svg, sprite: "AAAA" })), /svg/);
+});
