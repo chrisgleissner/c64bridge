@@ -168,7 +168,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Draw (pixels, svg), convert sprites, tiles, fonts, PETSCII, pictures, animations; preview. Screenshots",
     searchHint: "take screenshot, capture video frame png gif, draw sprite, charset character set font, tilemap, bitmap picture, petscii art, convert image",
     ops: {
-      record: "GIF, to 30 s.",
+      record: "GIF.",
       capture_frame: "Screenshot: format \"png\" or outputPath.",
       render_petscii_art: "chars; or as convert_sprites.",
       render_bitmap: "imagePath, svg, pixels to screen, .prg, FLI.",
@@ -176,7 +176,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       convert_font: "Charset (style), tiles, map: as convert_sprites; Upic.",
       import: "SpritePad, CharPad, Tiled, Petmate.",
       capture_sequence: "To PNGs.",
-      analyze_motion: "Flicker, judder, tears.",
+      analyze_motion: "Flicker, judder.",
       ...bare("render_petscii_text", "render_sprite", "get_display_state", "convert_led", "compare_frames"),
     },
     params: {
@@ -184,7 +184,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       pixels: '1 character a pixel: 0-f, . clear; "a:" heads each; "anim go: a b @10fps" last.',
       svg: 'Cheapest, no draft. Fill #0-#f; <animate>, anim "@10fps".',
       ...bare("anim", "inputPath", "name", "outputDir"),
-      mode: { type: "string" },
+      mode: { enum: ["hires", "multicolor"] },
     },
     unlisted: [
       "encoding", "contactSheet", "area", "detail", "fps", "overwrite", "includePixels", "borderColor", "backgroundColor", "gif", "sprites", "scroll", "region",
