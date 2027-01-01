@@ -1,0 +1,72 @@
+// Calls whose meaning is clear are run, not refused: each refusal costs a client one more turn with its whole context.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Jimp } from "jimp";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { unknownErrorResult } from "../src/tools/errors.js";
+
+const quiet = () => {};
+const call = (tool, args) => toolRegistry.invoke(tool, args, {
+  client: {}, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {},
+}).catch((error) => unknownErrorResult(error));
+const textOf = (result) => result.content[0].text;
+const ok = async (tool, args) => { const result = await call(tool, args); assert.notEqual(result.isError, true, textOf(result)); return result; };
+const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), "forgiving-"));
+const SHIP = "a:\n..11..\n.1111.\nb:\n.1111.\n..11..";
+
+test("op help returns the help of the tool, or of the operation that any argument names", async () => {
+  const one = textOf(await ok("c64_graphics", { op: "help", topic: "convert_sprites" }));
+  assert.match(one, /^# c64_graphics\n\n## convert_sprites/);
+  assert.doesNotMatch(one, /## render_bitmap/);
+  assert.match(textOf(await ok("c64_memory", { op: "help" })), /## read_screen/);
+  assert.match(textOf(await call("c64_graphics", { op: "draw" })), /does not support op "draw"/);
+});
+
+test("a batch command may have op and the arguments beside tool", async () => {
+  for (const command of [
+    { tool: "c64_graphics", op: "help", topic: "convert_font" },
+    { tool: "c64_graphics", op: "help", args: { topic: "convert_font" } },
+    { tool: "c64_graphics", op: "help", arguments: { topic: "convert_font" } },
+  ]) assert.match(textOf(await ok("c64_batch", { commands: [command] })), /## convert_font/);
+  assert.equal((await call("c64_batch", { commands: [{ tool: "c64_graphics" }] })).isError, true);
+  assert.match(textOf(await call("c64_batch", { commands: [{ tool: "c64_graphics", args: { op: "help" }, extra: 1 }] })), /extra/);
+});
+
+test("imagePath and inputPath, mode and format are read as the one that the operation has", async () => {
+  const dir = folder();
+  const file = path.join(dir, "in.png");
+  await new Jimp({ width: 24, height: 21, color: 0xffffffff }).write(file);
+  await ok("c64_graphics", { op: "convert_sprites", imagePath: file, format: "hires", outputDir: path.join(dir, "art"), name: "x" });
+  const picture = await ok("c64_graphics", { op: "render_bitmap", inputPath: file, mode: "hires", outputPath: path.join(dir, "x.prg"), display: false });
+  assert.match(JSON.stringify(picture.structuredContent.data), /"hires"/);
+  assert.match(textOf(await call("c64_graphics", { op: "render_bitmap", imagePath: file, inputPath: file })), /Unexpected property "inputPath"/);
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", inputPath: file, format: "fli" })), /Unexpected property "format"/);
+});
+
+test("anim plays pixels: with the names of the pictures, or all of them in their order", async () => {
+  for (const [anim, name] of [["walk: a b @10fps", "walk"], ["walk @10fps", "walk"], ["@10fps", "anim1"]]) {
+    const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", pixels: SHIP, anim });
+    assert.deepEqual(data.animations, { [name]: 2 }, anim);
+  }
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\nanim walk: a b`, anim: "@10fps" })), /once/);
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: SHIP, anim: "walk" })), /anim takes/);
+});
+
+test("anim of an animated svg takes a name without a colon", async () => {
+  const svg = '<svg viewBox="0 0 24 21"><rect width="6" height="6" fill="#fff"><animate attributeName="x" values="0;18;0" dur="1s" repeatCount="indefinite"/></rect></svg>';
+  const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", svg, anim: "twinkle @10fps" });
+  assert.deepEqual(data.animations, { twinkle: 10 });
+});
+
+test("a large painted picture without fit is read as a picture of an image generator", async () => {
+  const dir = folder();
+  const file = path.join(dir, "painted.png");
+  const image = new Jimp({ width: 800, height: 420, color: 0xffffffff });
+  for (const left of [60, 460]) for (let y = 60; y < 360; y += 1) for (let x = left; x < left + 260; x += 1) image.setPixelColor(0x884422ff, x, y);
+  await image.write(file);
+  const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", inputPath: file, outputDir: path.join(dir, "art"), name: "x" });
+  assert.equal(data.frames, 2);
+});

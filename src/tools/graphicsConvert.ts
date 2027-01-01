@@ -11,9 +11,9 @@ import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
-import { SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { MAX_SPRITES, SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
 import { loadTileSheet } from "../assets/generatedTiles.js";
-import { SPRITE_FITS, loadGenerated, wantsGenerated } from "../assets/generatedImage.js";
+import { SPRITE_FITS, loadGenerated, readPictures, wantsGenerated } from "../assets/generatedImage.js";
 import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
@@ -86,9 +86,27 @@ async function readSource(args: { inputPath?: string; svg?: string; pixels?: str
   return { drawing: drawing!, out, written, preview };
 }
 
+/** A picture that would give more sprites than there are is not a sheet of cells; it is read as the picture of an image generator. */
+async function isLargePicture(args: { inputPath?: string; cellWidth?: number; cellHeight?: number; overlay?: boolean }): Promise<boolean> {
+  if (args.inputPath === undefined || args.cellWidth !== undefined || args.cellHeight !== undefined || args.overlay || /\.(svg|txt)$/i.test(args.inputPath)) return false;
+  const { images } = await readPictures([args.inputPath]);
+  return Math.floor(images[0]!.width / SPRITE_WIDTH) * Math.floor(images[0]!.height / SPRITE_HEIGHT) > MAX_SPRITES;
+}
+
 /** Rows of at most half the cell are drawn in the double-width pixels of multicolor. */
 const halfWidthRows = (pixels: string, half: number): boolean =>
   pixels.split("\n").every((line) => { const row = /^\s*(?:\d+\s*:)?\s*([0-9a-f. ]*)$/i.exec(line)?.[1]; return row === undefined || row.replace(/[. ]+$/, "").trim().length <= half; });
+
+/** The argument `anim` as the last line of the pixels: "walk: a b @10fps" as it is, "@10fps" or "walk @10fps" for all pictures in their order. */
+function withAnimation(pixels: string, anim: string): string {
+  const text = anim.trim().replace(/^anim\s+/, "");
+  if (/^\s*anim\s/m.test(pixels)) throw new ToolValidationError("Give the animation once: in the anim line of pixels or in anim.", { path: "$.anim" });
+  if (/^[A-Za-z]\w*\s*:\s*[^@\s]/.test(text)) return `${pixels}\nanim ${text}`;
+  const [, name = "anim1", timing = ""] = /^([A-Za-z]\w*)?\s*:?\s*(@.*)?$/s.exec(text) ?? [];
+  const headings = [...pixels.matchAll(/^\s*([A-Za-z]\w*)\s*:/gm)].map((match) => match[1]!);
+  if (!timing || headings.length === 0) throw new ToolValidationError('anim takes "walk: a b c @10fps" with the names of pictures, or "@10fps" for all named pictures of pixels.', { path: "$.anim" });
+  return `${pixels}\nanim ${name}: ${headings.join(" ")} ${timing}`;
+}
 
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
 async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean }> {
@@ -99,11 +117,11 @@ async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, movi
       const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX });
       return { ...image, colors: { warnings }, moves: true };
     }
-  } else if (moving?.anim !== undefined) {
-    throw new ToolValidationError("anim goes with an animated svg; in pixels write an \"anim name: ...\" line.", { path: "$.anim" });
+  } else if (moving?.anim !== undefined && drawing.pixels === undefined) {
+    throw new ToolValidationError("anim goes with an animated svg or with pixels.", { path: "$.anim" });
   }
   if (drawing.pixels !== undefined) {
-    const parsed = parseSheet(drawing.pixels, layout);
+    const parsed = parseSheet(moving?.anim === undefined ? drawing.pixels : withAnimation(drawing.pixels, moving.anim), layout);
     const { blocks, animations } = once ? storedOnce(parsed) : parsed;
     return { ...sheetOf(blocks, scaleX), colors: none, blocks, animations };
   }
@@ -283,7 +301,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.cellWidth, "cellWidth", 96);
       cellLimit(args.cellHeight, "cellHeight", 84);
       if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
-      const generated = wantsGenerated(args) ? await loadGenerated(args) : undefined;
+      const generated = wantsGenerated(args) || await isLargePicture(args) ? await loadGenerated(args) : undefined;
       if (generated) args = { ...args, ...generated.args };
       const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true } : await readSource(args, "sprites");
       let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";

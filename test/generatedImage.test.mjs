@@ -233,7 +233,7 @@ test("convert_sprites: a folder or a list of pictures is one animation; errors s
     [{ inputPaths: files, anim: "@99fps" }, /anim: @99fps/],
     [{ inputPaths: files, cellWidth: 24 }, /use fit instead/],
     [{ fit: "auto", pixels: "11" }, /inputPath \(a file or a folder\)/],
-    [{ inputPath: path.join(FIXTURES, "explosion.png") }, /pass fit "auto"/],
+    [{ inputPath: path.join(FIXTURES, "explosion.png"), cellWidth: 24 }, /pass fit "auto"/],
     [{ inputPath: path.join(path.parse(FIXTURES).root, "etc", "sheet.png"), fit: "auto" }, /Copy the file into the working directory/],
   ]) {
     const answer = await run(args);

@@ -137,12 +137,12 @@ const programOperations = operationsOf(toolRegistry.list().find(({ name }) => na
 
 /** The first lines: what saves the client work, and the first call of the usual jobs. */
 const FIRST_CALLS = [
-  "c64bridge controls a Commodore 64. One call builds the source, plays it with your inputs and returns crashes, hangs and measurements by source line and an image, so you need no driver for VICE of your own. First call by job:",
+  "c64bridge controls a Commodore 64. One call builds the source, plays it with inputs and returns crashes, hangs and measurements by source line and an image, so you need no driver for VICE of your own. First call by job:",
   "- Check a program that you wrote: c64_program run_and_check (vice) with `path` and `script` (inputs), `pilot` (rules per frame) or `cases` (typing, disk faults).",
-  "- Sprites, tiles, font, PETSCII, pictures, animation: c64_graphics convert_sprites, render_bitmap, no own bytes or converter. `pixels`, `svg` or image in, data and preview out.",
+  "- Draw a sprite, tile, font, PETSCII, picture, animation without own bytes or Python: c64_graphics convert_sprites, convert_tiles, convert_font, render_petscii_art, render_bitmap make data and a preview of `pixels` text, `svg` or an image.",
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),
-  "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
+  "- On hardware, or kept running: c64_program upload_run_asm, upload_run_basic.",
   "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
 ];
 
@@ -151,10 +151,10 @@ export const SERVER_INSTRUCTIONS = [
   "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
   "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>. Switch, also in read-only mode: c64_select_backend {op:\"select\", backend}.",
   "A fact you lack: c64_rag {op:\"docs\", q}; q may be c64://...#section.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, graphics-demo, sid-music, ...).",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; ...).",
   "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile. Wait: c64_memory wait_until; background: c64_system start_task.",
-  "Host files: only the working or temp directory or ~/.c64bridge (or C64BRIDGE_ALLOWED_DIRS).",
-  "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads.",
+  "Host files: only in the working or temp directory, ~/.c64bridge, C64BRIDGE_ALLOWED_DIRS.",
+  "Ultimate hardware reads run_prg/load_prg paths from own storage; location: \"host\" uploads.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {

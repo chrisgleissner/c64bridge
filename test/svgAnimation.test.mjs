@@ -174,9 +174,9 @@ test("[A:TOOL-999y] convert_tiles animates characters, also when a picture leave
   assembleSource(`*=$2000\n${fs.readFileSync(path.join(dir, "dot.inc"), "utf8")}`);
 });
 
-test("[A:TOOL-999y] anim needs an animated svg, and a still picture says that it does not play one", { timeout: 600_000 }, async () => {
+test("[A:TOOL-999y] anim needs an animated svg or named pictures, and a still picture says that it does not play one", { timeout: 600_000 }, async () => {
   for (const [args, pattern] of [
-    [{ pixels: "1", anim: "@5fps" }, /anim goes with an animated svg/],
+    [{ pixels: "1", anim: "@5fps" }, /anim takes "walk: a b c @10fps" with the names of pictures/],
     [{ svg: svg('<rect width="1" height="1"/>'), anim: "@5fps" }, /no animation element/],
     [{ svg: '<svg><rect><animate attributeName="x" to="1" dur="1s"/></rect></svg>' }, /needs viewBox/],
   ]) {

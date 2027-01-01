@@ -409,13 +409,13 @@ const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
 /** The words of "anim name: @10fps once" without the pictures. */
 function playOf(anim: string | undefined): { name: string; timing: Timing; mode: PlayMode } {
-  const match = /^\s*(?:anim\s+)?(?:([A-Za-z]\w*)\s*:)?(.*)$/s.exec(anim ?? "")!;
-  const words = match[2]!.trim().split(/[\s,]+/).filter(Boolean);
+  const match = /^\s*(?:anim\s+)?(?:([A-Za-z]\w*)\s*:|(?!(?:once|pingpong)\b)([A-Za-z]\w*)(?=\s+@))?(.*)$/s.exec(anim ?? "")!;
+  const words = match[3]!.trim().split(/[\s,]+/).filter(Boolean);
   let parsed: ReturnType<typeof parseSequence>;
   try { parsed = parseSequence(words); }
   catch (error) { throw new ToolValidationError(`anim: ${(error as Error).message}.`, { path: "$.anim" }); }
   if (parsed.refs.length) throw new ToolValidationError(`anim "${anim}": the pictures of an animated svg are computed; write only a name, @10fps or @6, once or pingpong.`, { path: "$.anim" });
-  return { name: match[1] ?? "move", timing: parsed.timing, mode: parsed.mode };
+  return { name: match[1] ?? match[2] ?? "move", timing: parsed.timing, mode: parsed.mode };
 }
 
 export interface SvgMovement {

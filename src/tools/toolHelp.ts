@@ -4,6 +4,7 @@
  * as the type that the operation expects.
  */
 import { completeSchema } from "./schema.js";
+import { textResult } from "./responses.js";
 import type { JsonSchema, OperationInputMetadata, ToolDescriptor, ToolRunResult } from "./types.js";
 import { LISTING_TEXT } from "./listingText.js";
 import { ToolValidationError, toolErrorResult } from "./errors.js";
@@ -86,6 +87,33 @@ const ARGUMENT_ERROR = /^(Missing required|Unexpected) property /;
 function argumentHelp(tool: ToolDescriptor, op: unknown): string {
   const known = operationsOf(tool).some((operation) => operation.op === op);
   return ` All arguments: ${HELP_URI_PREFIX}${tool.name}${known ? `#${String(op)}` : ""}`;
+}
+
+/** The help of one operation or of the whole tool, for a client that calls `{op: "help"}` instead of reading the resource. */
+export function helpCall(tool: ToolDescriptor, args: unknown): ToolRunResult | undefined {
+  const operations = operationsOf(tool);
+  const { [OPERATION_DISCRIMINATOR]: op, ...rest } = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+  if (op !== "help" || operations.length === 0 || operations.some((operation) => operation.op === "help")) return undefined;
+  const topic = Object.values(rest).find((value) => typeof value === "string" && operations.some((operation) => operation.op === value));
+  return textResult(toolHelp(tool, topic as string | undefined));
+}
+
+/** Names that the operations of one tool use for the same thing. A name that the operation lacks is read as its counterpart. */
+const COUNTERPARTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  c64_graphics: { inputPath: "imagePath", imagePath: "inputPath", mode: "format", format: "mode" },
+};
+
+export function readCounterparts(tool: ToolDescriptor, args: unknown): unknown {
+  const names = COUNTERPARTS[tool.name];
+  if (!names || typeof args !== "object" || args === null || Array.isArray(args)) return args;
+  const properties = operationsOf(tool).find((operation) => operation.op === (args as Record<string, unknown>)[OPERATION_DISCRIMINATOR])?.inputSchema.properties;
+  if (!properties) return args;
+  return Object.fromEntries(Object.entries(args).map(([name, value]) => {
+    const other = names[name];
+    if (other === undefined || name in properties || !(other in properties) || other in args) return [name, value];
+    const allowed = properties[other]!.enum;
+    return [allowed === undefined || allowed.includes(value as never) ? other : name, value];
+  }));
 }
 
 /** Runs a call and adds the address of the help to an error about its arguments. */

@@ -1,7 +1,7 @@
 import type { ToolDescriptor, ToolExecutionContext, ToolModule, ToolRunResult } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { assertAccess } from "../access.js";
-import { readUnlistedArguments, withArgumentHelp } from "../toolHelp.js";
+import { helpCall, readCounterparts, readUnlistedArguments, withArgumentHelp } from "../toolHelp.js";
 import { assertForegroundAllowed, holdBackend, noLeasesHeld } from "../../tasks/resources.js";
 import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
@@ -119,6 +119,9 @@ async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecut
     });
   }
 
+  const help = helpCall(entry.descriptor, args);
+  if (help) return help;
+
   // Single enforcement point for C64BRIDGE_ACCESS. Batch commands and background task starts
   // also arrive here (the batch tool and c64_system start_task declare their effect per call).
   const effect = entry.module.effectOf ? entry.module.effectOf(name, args) : "destructive";
@@ -138,7 +141,7 @@ async function dispatch(requestedName: string, rawArgs: unknown, ctx: ToolExecut
     ? holdBackend(enrichedCtx.foregroundCall, { tool: name, op, ...(effect ? { effect } : {}) }, enrichedCtx.signal)
     : undefined;
   try {
-    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, args), enrichedCtx));
+    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, readCounterparts(entry.descriptor, args)), enrichedCtx));
   } finally {
     release?.();
   }
