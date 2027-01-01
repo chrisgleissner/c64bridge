@@ -8,6 +8,7 @@ import { MOTION_NAMES, motionOf, movedSamples, movementOf, stepsAt } from "./pic
 import { reduceTogether, type ReduceOptions, type Samples } from "./pictureReduce.js";
 import { HOLE, MATERIAL_STEPS, colorsOf, materialParts, materialPicture, moves } from "./materials.js";
 import { tileColoring } from "./tileColors.js";
+import { chooseTileSet } from "./tileSet.js";
 import { cellSvg, expandPictures, markupCell, markupItem, usesPictures, warped, wholeOf, withBody, type PictureItem } from "./pictures.js";
 import { toned } from "./pictureTone.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
@@ -23,6 +24,8 @@ export interface PictureSheetOptions {
   readonly paper?: number;
   /** For sprites: named pictures in the colours that people expect, and in multicolor with a black line around them. */
   readonly sprites?: boolean;
+  /** Tiles with one own colour for the whole tile. */
+  readonly whole?: boolean;
 }
 export interface PictureSheet extends IndexedImage { readonly blocks: Block[]; readonly animations: Sequence[]; readonly shared?: readonly [number, number]; /** The background that was chosen. */ readonly paper?: number; /** The ground in the list whose colour it is. */ readonly ground?: string; readonly warnings: string[] }
 
@@ -31,8 +34,10 @@ const fail = (message: string): never => { throw new ToolValidationError(message
 /** Samples of a pixel in each direction: fewer for large figures, where a pixel is a small part of the picture. */
 const samplesFor = (width: number, height: number): number => (width * height <= 2304 ? 8 : width * height <= 9216 ? 6 : 4);
 
-/** Whether named pictures get a black line around them: in multicolor sprites, unless the two shared colours are given without black. */
-const inks = ({ sprites, kind, shared }: PictureSheetOptions): boolean => sprites === true && kind === "multicolor" && (shared === undefined || shared.includes(0));
+/** Whether the cells are a set of multicolor tiles, where each character has an own colour. */
+const isTileSet = ({ kind, ownColors }: PictureSheetOptions): boolean => kind === "multicolor" && ownColors === 8;
+/** Whether named pictures get a black line around them: in multicolor tiles, and in sprites unless the two shared colours are given without black. */
+const inks = (options: PictureSheetOptions): boolean => isTileSet(options) || (options.sprites === true && options.kind === "multicolor" && (options.shared === undefined || options.shared.includes(0)));
 /** The pixels that the line takes: one of double width at each side, one above and below. */
 const RIM = { x: 2, y: 1 };
 
@@ -47,7 +52,7 @@ function sampled(sources: readonly string[], width: number, height: number): Pro
 }
 
 /** The pictures of a `width` x `height` viewBox, sampled unless they are already, and reduced together. */
-async function reduced(sources: ReadonlyArray<string | SvgRaster>, options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric"> & { readonly tone?: (index: number) => number | undefined; readonly rim?: (index: number) => boolean } & Pick<ReduceOptions, "tiles" | "papers">): Promise<{ pictures: Int8Array[]; tileColors: number[][]; paper?: number; shared?: readonly [number, number]; warnings: string[] }> {
+async function reduced(sources: ReadonlyArray<string | SvgRaster>, options: PictureSheetOptions & Pick<ReduceOptions, "groupOf" | "symmetric"> & { readonly tone?: (index: number) => number | undefined; readonly rim?: (index: number) => boolean }): Promise<{ pictures: Int8Array[]; shared?: readonly [number, number]; warnings: string[] }> {
   const { width, height } = options;
   const samples = samplesFor(width, height);
   const unique = [...new Set(sources)];
@@ -57,12 +62,12 @@ async function reduced(sources: ReadonlyArray<string | SvgRaster>, options: Pict
   const { groupOf } = options;
   const firstOf = unique.map((source) => sources.indexOf(source));
   const inked = inks(options) && options.rim;
-  const { pictures, tileColors, paper, shared } = reduceTogether(rasters.map((raster, i): Samples => { const tone = options.kind === "hires" ? undefined : options.tone?.(firstOf[i]!); return tone === undefined ? raster : toned(raster, tone, samples, 2, inked ? 0 : undefined); }), {
-    width, height, samples, kind: options.kind, shared: options.shared, ownColors: options.ownColors, paper: options.paper, symmetric: options.symmetric, moved: (index) => typeof unique[index] !== "string", tiles: options.tiles, papers: options.papers, expected: options.sprites,
+  const { pictures, shared } = reduceTogether(rasters.map((raster, i): Samples => { const tone = options.kind === "hires" ? undefined : options.tone?.(firstOf[i]!); return tone === undefined ? raster : toned(raster, tone, samples, 2, inked ? 0 : undefined); }), {
+    width, height, samples, kind: options.kind, shared: options.shared, ownColors: options.ownColors, paper: options.paper, symmetric: options.symmetric, moved: (index) => typeof unique[index] !== "string", free: isTileSet(options), expected: options.sprites || isTileSet(options),
     ...(inked ? { inked: (index: number) => inked(firstOf[index]!), flat: (index: number) => options.tone?.(firstOf[index]!) !== undefined } : {}),
     ...(groupOf ? { groupOf: (index: number) => groupOf(firstOf[index]!) } : {}),
   });
-  return { pictures: sources.map((source) => pictures[unique.indexOf(source)]!), tileColors, ...(paper === undefined ? {} : { paper }), shared, warnings: [...new Set(rasters.flatMap((raster) => raster.warnings))] };
+  return { pictures: sources.map((source) => pictures[unique.indexOf(source)]!), shared, warnings: [...new Set(rasters.flatMap((raster) => raster.warnings))] };
 }
 
 /** The drawing function for an animated svg that holds named pictures: its steps keep their colours. */
@@ -87,6 +92,10 @@ export const namesMotion = (anim: string | undefined): boolean => anim !== undef
 
 /** Movements that bend legs or a body, which a head does not have. */
 const WITH_BODY = new Set(["walk", "run", "swim"]);
+/** Who flaps and who swims, when one call moves several pictures in several ways. */
+const FLIERS = /\b(?:bird|raven|crow|owl|eagle|hawk|falcon|parrot|duck|goose|swan|seagull|pigeon|dove|bat|butterfly|moth|bee|wasp|fly|dragonfly|mosquito|phoenix|fairy|angel|vulture|toucan|stork|flamingo)\b/;
+const SWIMMERS = /\b(?:fish|shark|whale|dolphin|eel|ray|seahorse|squid|octopus|jellyfish|mermaid|tadpole|salmon|piranha)\b/;
+const fitsMotion = (motion: string, { subject }: PictureItem): boolean => (motion === "flap" ? FLIERS.test(subject) : motion === "swim" ? SWIMMERS.test(subject) : motion === "walk" || motion === "run" ? !FLIERS.test(subject) && !SWIMMERS.test(subject) : true);
 const ofItem = (words: readonly string[], item: PictureItem): boolean => words.every((word) => item.subject.split(" ").includes(word.toLowerCase()));
 /** The movement with legs that `anim` gives to a picture; without an item, to any. */
 const stepOf = (anim: string | undefined, item?: PictureItem): string | undefined => {
@@ -158,7 +167,9 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
   const flowing = options.anim === undefined && items.some((item) => item.animated);
   const anim = options.anim ?? (flowing ? "flow: flow @6fps" : undefined);
   const plan = new Plan();
-  const rim = inks(options) ? RIM : undefined;
+  /** On black no line is seen. */
+  const onBlack = isTileSet(options) && (options.paper === 0 || (options.paper === undefined && !items.some((item) => item.material?.kind.ground && colorsOf(item.material.kind.versions[item.material.version]!, item.color)[0] !== 0)));
+  const rim = inks(options) && !onBlack ? RIM : undefined;
   /** A tile of a material; `t` is the time of its movement. */
   const versionOf = ({ material }: PictureItem) => material!.kind.versions[material!.version]!;
   const painted = (item: PictureItem, t: number): Look[] => {
@@ -177,6 +188,13 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     if (!moving[i] || !named.length) return items.flatMap((item, index) => (moving[i] && ((flowing && !item.animated) || (item.material && !flows(item))) ? [] : [index]));
     const found = items.flatMap((item, index) => (ofItem(named, item) ? [index] : []));
     return found.length ? found : fail(`anim "${words.join(" ")}": write "name: movement @rate", with a movement of ${MOTION_NAMES.join(", ")}.`);
+  });
+  // "wolf, raven" with "right: walk; left: right flip; flap: flap": the wolf walks and the raven flaps.
+  const motionsOf = (i: number): string | undefined => { const word = moving[i] ?? parts.find(({ name }) => name !== undefined && name === parts[i]!.words[0])?.words.find((other) => motionOf(other.toLowerCase())); return word && motionOf(word.toLowerCase()); };
+  if (new Set(parts.map((_, i) => motionsOf(i))).size > 1) parts.forEach((part, i) => {
+    const motion = motionsOf(i), fitting = motion ? chosen[i]!.filter((index) => fitsMotion(motion, items[index]!)) : [];
+    const free = part.words.every((word) => isTiming(word) || word === "flip" || word === moving[i] || parts.some(({ name }) => name === word));
+    if (free && fitting.length) chosen[i] = fitting;
   });
   const pass = parts.some(({ words }, i) => !moving[i] && !(words.includes("flip") && words.length <= 2));
   const still = items.map((item, index) => {
@@ -198,8 +216,9 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     const full = (index: number): string => (chosen[i]!.length > 1 ? `${labels[index]}${given[0]!.toUpperCase()}${given.slice(1)}` : given);
     // "left: walk flip" mirrors the sequence walk; its pictures are the same ones, mirrored.
     const base = words[0]!;
-    if (words.includes("flip") && known.has(base) && words.length <= 2) {
-      for (const index of chosen[i]!) plan.lines.push(`anim ${full(index)}: ${items.length > 1 ? `${labels[index]}${base[0]!.toUpperCase()}${base.slice(1)}` : base} flip`);
+    if (words.includes("flip") && known.has(base) && words.length - timing.length <= 2) {
+      const from = parts.findIndex((part, k) => (part.name ?? (moving[k] && motionOf(moving[k]!.toLowerCase()))) === base);
+      for (const index of chosen[i]!) plan.lines.push(`anim ${full(index)}: ${(chosen[from] ?? items).length > 1 ? `${labels[index]}${base[0]!.toUpperCase()}${base.slice(1)}` : base} flip${timing.length ? ` ${timing.join(" ")}` : ""}`);
       return;
     }
     if (motion) {
@@ -241,7 +260,7 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
 }
 
 /** How much better the colours must be with the next ground of the list. */
-const GROUND_ORDER = 0.4;
+const GROUND_ORDER = 3;
 /** How much better the other look of a material must be. */
 const OTHER_LOOK = 0.1;
 
@@ -250,7 +269,7 @@ async function drawn(plan: Plan, options: PictureSheetOptions, symmetric: boolea
   if (plan.cells.length > MAX_CELLS) fail(`The movements give ${plan.cells.length} pictures; the limit is ${MAX_CELLS}. Use a lower rate or fewer names.`);
   const groups = [...new Set(plan.cells.map((cell) => cell.group))];
   const moving = plan.lines.length > 0 && plan.cells.length > groups.length;
-  const draw = (cells: readonly Cell[], more: Partial<PictureSheetOptions & Pick<ReduceOptions, "tiles" | "papers">> = {}) => reduced(cells.map((cell) => cell.source), {
+  const draw = (cells: readonly Cell[], more: Partial<PictureSheetOptions> = {}) => reduced(cells.map((cell) => cell.source), {
     ...options, ...more, symmetric, tone: (index: number) => cells[index]!.tone, rim: (index: number) => cells[index]!.rim === true, ...(moving ? { groupOf: (index: number) => groups.indexOf(cells[index]!.group) } : {}),
   });
   // Beside multicolor characters, a picture of one colour keeps its single pixels: its characters are hires.
@@ -264,18 +283,23 @@ async function drawn(plan: Plan, options: PictureSheetOptions, symmetric: boolea
     return { group, coloring: (colors: readonly number[]) => looks.map((coloring, look) => { const found = coloring(colors); return { ...found, look, cost: found.cost + look * OTHER_LOOK }; }).reduce((best, one) => (one.cost < best.cost ? one : best)) };
   });
   // Without a ground the pictures stand on black, as on most screens.
-  const papers = options.paper !== undefined ? undefined : plan.papers.length ? plan.papers.map((color, i) => ({ color, cost: i * GROUND_ORDER })) : painted.length || sharp.length ? [{ color: 0, cost: 0 }] : undefined;
-  const main = coarse.length || (painted.length && kind !== "hires") ? await draw(coarse, { ...(papers ? { papers } : {}), tiles: surfaces.map(({ coloring }) => (colors) => coloring(colors).cost) }) : undefined;
-  const paper = main?.paper ?? options.paper;
+  const papers = options.paper !== undefined || !isTileSet(options) ? undefined : plan.papers.length ? plan.papers.map((color, i) => ({ color, cost: i * GROUND_ORDER })) : [{ color: 0, cost: 0 }];
+  const main = coarse.length ? await draw(coarse, isTileSet(options) ? { paper: undefined } : {}) : undefined;
+  const coarseGroups = [...new Set(coarse.map((cell) => cell.group))];
+  const set = isTileSet(options) && (coarse.length || painted.length)
+    ? chooseTileSet(surfaces, coarseGroups.map((group) => main!.pictures.filter((_, i) => coarse[i]!.group === group)), { width, height, papers: papers ?? [{ color: options.paper!, cost: 0 }], shared: options.shared, whole: options.whole })
+    : undefined;
+  const inSet = coarseGroups.flatMap((group) => coarse.filter((cell) => cell.group === group));
+  const paper = set?.paper ?? options.paper;
   const other = sharp.length ? await draw(sharp, { kind: "hires", paper: paper ?? 0 }) : undefined;
   /** A hires character has one ink on the background. */
   const inkOf = (coloring: (colors: readonly number[]) => { cost: number }): number[] => Array.from({ length: 16 }, (_, ink) => [paper ?? 0, ink]).reduce((best, one) => (coloring(one).cost < coloring(best).cost ? one : best));
   const pictures = plan.cells.map((cell) => {
-    if (!cell.looks) return sharp.includes(cell) ? other!.pictures[sharp.indexOf(cell)]! : main!.pictures[coarse.indexOf(cell)]!;
-    const at = surfaces.findIndex(({ group }) => group === cell.group), { colors, look } = surfaces[at]!.coloring(kind === "hires" ? inkOf(surfaces[at]!.coloring) : main!.tileColors[at]!);
+    if (!cell.looks) return sharp.includes(cell) ? other!.pictures[sharp.indexOf(cell)]! : set ? set.pictures[inSet.indexOf(cell)]! : main!.pictures[coarse.indexOf(cell)]!;
+    const at = surfaces.findIndex(({ group }) => group === cell.group), { colors, look } = surfaces[at]!.coloring(kind === "hires" ? inkOf(surfaces[at]!.coloring) : set!.surfaces[at]!);
     return cell.looks[look]!.parts.map((part) => (part === HOLE ? TRANSPARENT : colors[part]!));
   });
-  const shared = main?.shared, warnings = [...new Set([...(main?.warnings ?? []), ...(other?.warnings ?? [])])];
+  const shared = set?.shared ?? main?.shared, warnings = [...new Set([...(main?.warnings ?? []), ...(other?.warnings ?? [])])];
   const scaleX = kind === "multicolor" && !fine ? 2 : 1;
   const text = pictures.map((picture, i) => `p${i + 1}:\n${Array.from({ length: height }, (_, y) => Array.from({ length: Math.ceil(width / scaleX) }, (__, x) => {
     const color = picture[y * width + x * scaleX]!;

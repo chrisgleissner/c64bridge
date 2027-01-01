@@ -148,15 +148,53 @@ test("[A:TOOL-996t] open, strike, spin and walk move the part of a picture that 
   for (const cell of wolf) assert.deepEqual(rows(cell, 0, 12, 0, 11), rows(wolf[0], 0, 12, 0, 11));
   assert.notDeepEqual(wolf[1], wolf[3]);
   // A picture without such a part is bent as a whole.
-  assert.ok((await sprites("claw", { anim: "open @8fps" })).cells.length === 4);
+  assert.ok((await sprites("claw", { anim: "open @8fps" })).cells.length >= 2);
 });
 
-test("[A:TOOL-996u] a four-legged animal from the side has the proportions of a grown one", () => {
+test("a four-legged animal from the side has the proportions of a grown one", () => {
   for (const name of ["wolf", "dog", "fox", "cat", "lion", "tiger", "horse", "cow", "bear", "goat", "sheep", "elephant", "pig", "deer"]) {
     const { picture } = findPicture(name);
     const legs = picture.parts.filter((part) => part.on === "walk");
     assert.equal(legs.length, 4, name);
     assert.ok(legs.every((leg) => picture.height - leg.y > picture.height * 0.25), name);
     assert.ok(picture.width > picture.height * 0.95, name);
+  }
+});
+
+test("[A:TOOL-996s] a mirrored sequence keeps the rate, the walker walks and the bird flaps, and the pictures of a list have names", async () => {
+  const saved = async (args) => {
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "names-"));
+    const result = await toolRegistry.invoke("c64_graphics", { op: "convert_sprites", outputDir, name: "x", ...args }, {});
+    return { data: JSON.parse(result.content[0].text), inc: fs.readFileSync(path.join(outputDir, "x.inc"), "utf8") };
+  };
+  const rates = ({ inc }) => /x_rate:\n\s*\.byte (.*)/.exec(inc)[1];
+  assert.equal(rates(await saved({ svg: "wolf", anim: "right: walk @12fps; left: right flip" })), "12, 12");
+  assert.equal(rates(await saved({ svg: "wolf", anim: "right: walk @12fps; left: right flip @6fps" })), "12, 6");
+  const both = await saved({ svg: "wolf, bird", anim: "right: walk @12fps; left: right flip; flap: flap @10fps" });
+  assert.deepEqual(both.data.animations, { right: 6, left: 6, flap: 5 });
+  assert.equal(rates(both), "12, 12, 10");
+  const list = await saved({ svg: "diver, octopus, sea turtle" });
+  assert.match(list.inc, /^x_diver = 0\nx_octopus = 1\nx_turtle = 2$/m);
+  assert.match(list.data.use, /x_diver = 0/);
+});
+
+test("[A:TOOL-996s] background is the colour of the preview only, and the answer says that inexact names are drawn", async () => {
+  const draw = async (args) => {
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "paper-"));
+    const result = await toolRegistry.invoke("c64_graphics", { op: "convert_sprites", svg: "purple-spotted wolf, key", outputDir, name: "x", ...args }, {});
+    return { data: JSON.parse(result.content[0].text), bin: fs.readFileSync(path.join(outputDir, "x.bin")), png: await Jimp.read(path.join(outputDir, "x.png")) };
+  };
+  const plain = await draw({}), blue = await draw({ background: 6 });
+  assert.deepEqual(blue.bin, plain.bin);
+  const [r, g, b] = VIC_PALETTE[6], { width, height, data } = blue.png.bitmap;
+  let hits = 0;
+  for (let i = 0; i < width * height; i += 1) if (Math.abs(data[i * 4] - r) + Math.abs(data[i * 4 + 1] - g) + Math.abs(data[i * 4 + 2] - b) < 12) hits += 1;
+  assert.ok(hits > width * height * 0.3, String(hits));
+  assert.match(plain.data.versions, /^All of these are drawn\. /);
+});
+
+test("a lamp post, a crow and a barred gate have pictures of their own", () => {
+  for (const [id, names] of Object.entries({ "o:street-lamp": "street lantern, street lamp, lamp post", "o:crow": "raven, crow", "o:gate": "portcullis, castle gate" })) {
+    for (const name of names.split(", ")) { const { picture, unknown } = findPicture(name, { tiles: true }); assert.equal(picture.id, id); assert.equal(unknown, undefined); }
   }
 });

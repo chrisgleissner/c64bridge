@@ -740,7 +740,7 @@ TOOL-998u	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`expandPicture
 TOOL-998v	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`movementOf` in src/assets/pictureMotion.ts
 TOOL-998w	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`pictureSheet`, `nameLayout` in src/tools/graphicsConvert.ts
 TOOL-998x	test	bridge	test:test/materials.test.mjs	2027-01-01	`MATERIALS` in src/assets/materials.ts
-TOOL-997t	test	bridge	test:test/materials.test.mjs	2027-01-01	`tileColoring` in src/assets/tileColors.ts; `papers` in src/assets/pictureReduce.ts; `GROUND_ORDER` in src/assets/pictureSheet.ts
+TOOL-997t	test	bridge	test:test/materials.test.mjs	2027-01-01	`tileColoring` in src/assets/tileColors.ts; `chooseTileSet` in src/assets/tileSet.ts; `GROUND_ORDER` in src/assets/pictureSheet.ts
 TOOL-997u	test	bridge	test:test/materials.test.mjs	2027-01-01	`sort` of `Plan` in src/assets/pictureSheet.ts
 TOOL-998y	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`withWings`, `COLOR_WORDS` in src/assets/pictures.ts
 TOOL-996a	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	a compiled program is replaced without overwrite while nobody changed it
@@ -750,5 +750,6 @@ TOOL-996p	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`inked` in src
 TOOL-996q	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`MEANINGS`, `chooseColors` in src/assets/pictureReduce.ts
 TOOL-996r	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`withBodies` in src/assets/pictureSheet.ts; scripts/pictures/heads.txt
 TOOL-996s	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`savedPreview` in src/tools/graphicsConvert.ts
+TOOL-996t	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`partWarp` in src/assets/pictureMotion.ts
 TOOL-996d	test	bridge	test:test/looseScores.test.mjs	2027-01-01	`readLoosely` in src/tools/sidsourceReading.ts
 TOOL-996e	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	the length of the compiled example is 24 bars of 3 quarter notes at its tempo

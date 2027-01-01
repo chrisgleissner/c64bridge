@@ -84,8 +84,14 @@ function asSource({ result, note }: TassOutcome, lineOf: (file: string, line: nu
  */
 function isMistaken({ diagnostics }: AssembledSource, { listing }: TassSuccess): boolean {
   const writes = new Set(listing.filter(({ byteCount }) => byteCount > 0).map(({ file, line }) => `${path.resolve(file)}:${line}`));
-  return diagnostics.some(({ severity, message, file, line }) => severity === "error"
-    && (/^Overlapping output|^Output passes \$FFFF/.test(message) || (/^Unknown instruction|alone in column 0/.test(message) && !writes.has(`${path.resolve(file)}:${line}`))));
+  return diagnostics.some(({ severity, message, file, line }) => {
+    if (severity !== "error") return false;
+    if (/^Overlapping output|^Output passes \$FFFF/.test(message)) return true;
+    if (!/^Unknown instruction|alone in column 0/.test(message) || writes.has(`${path.resolve(file)}:${line}`)) return false;
+    // In column 0 a name of more than four characters is a label, as 64tass takes it; a mistyped instruction is shorter.
+    const label = /^Unknown instruction "(\w+)".*alone in column 0/.exec(message)?.[1];
+    return label === undefined || (label.length <= 4 && !label.includes("_"));
+  });
 }
 
 /** Warnings that can mean another program than the author wants: all of 64tass, and of the built-in assembler those about the order of operators. */

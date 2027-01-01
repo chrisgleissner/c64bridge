@@ -220,7 +220,7 @@ function cellsAsPixels(image: IndexedImage, width: number, height: number): stri
   return cells;
 }
 
-interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number; sprites?: boolean }
+interface Moving { anim?: string; width: number; height: number; outlined?: boolean; shared?: readonly [number, number]; ownColors?: number; paper?: number; sprites?: boolean; whole?: boolean }
 type Sheet = LoadedImage & { paper?: number; blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean; /** All pictures have the same colours. */ sameColors?: boolean; shared?: readonly [number, number] };
 
 const namesMovement = async (anim: string | undefined): Promise<boolean> => anim !== undefined && (await import("../assets/pictureSheet.js")).namesMotion(anim);
@@ -252,6 +252,14 @@ function nameLayout(names: NonNullable<Drawing["names"]>, limit: { width: number
   const [width, height] = [Math.max(0, ...sizes.map((size) => size.width)), Math.max(0, ...sizes.map((size) => size.height))];
   if (sizes.length && (width > limit.width || height > limit.height || !width || !height)) throw new ToolValidationError(`${width}x${height}: the largest size is ${limit.width}x${limit.height}.`, { path: "$.svg" });
   return { colored: names.some((item) => !item.picture.mono || item.picture.winged), ...(sizes.length ? { width, height } : {}) };
+}
+
+/** A name for the number of each picture of a list, so that a program need not count: "sea_octopus = 1". */
+function namedIndexes(name: string, result: ConvertSpritesResult, { names }: Drawing, animations: readonly Animation[] = []): string {
+  if (!names || names.length < 2 || animations.length || result.spritesPerFrame !== 1 || result.frames !== names.length) return "";
+  const labels = names.map(({ subject }, i) => `${name}_${subject.toLowerCase().replace(/[^a-z0-9]+/g, "_")}${names.findIndex((other) => other.subject === subject) === i ? "" : i + 1}`);
+  const taken = /_(?:sprites|sprite\d+|per_frame|frames|mc1|mc2|data|frame_table|color|multicolor)$/;
+  return ["; Numbers in the tables above.", ...labels.map((label, i) => `${taken.test(label) ? `${label}_picture` : label} = ${i}`), ""].join("\n");
 }
 
 /** The files with the origin of the named pictures at the top of the include file. */
@@ -361,6 +369,7 @@ const convertSpritesArgs = objectSchema({
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: multicolor for several colours or rows of half the width, else hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
+    background: optionalSchema(paperSchema(false)),
     sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
     editor,
@@ -500,13 +509,13 @@ function framePictures(result: ConvertSpritesResult, cellWidth = SPRITE_WIDTH): 
 /** Steps in a row of the saved preview. */
 const FILE_COLUMNS = 8;
 /** The saved preview: every frame, or every step of each animation from the start of a row, enlarged and apart on a neutral colour. */
-async function savedPreview({ pictures, width, height }: ReturnType<typeof framePictures>, animations: readonly Animation[] = []): Promise<Buffer> {
+async function savedPreview({ pictures, width, height }: ReturnType<typeof framePictures>, animations: readonly Animation[] = [], papers: readonly number[] = SPRITE_PAPERS): Promise<Buffer> {
   const columns = Math.max(1, Math.min(FILE_COLUMNS, Math.floor(FILE_WIDTH / 2 / (width + 5)), Math.max(...(animations.length ? animations.map(({ frames }) => frames.length) : [pictures.length]))));
   const blank = new Int8Array(width * height).fill(TRANSPARENT);
   const cells = animations.length
     ? animations.flatMap(({ frames }) => Array.from({ length: Math.ceil(frames.length / columns) * columns }, (_, step) => (step < frames.length ? pictures[frames[step]!]! : blank)))
     : pictures;
-  return Buffer.from((await previewCells(cells, width, height, { columns, width: FILE_WIDTH, space: 2, papers: SPRITE_PAPERS })).data, "base64");
+  return Buffer.from((await previewCells(cells, width, height, { columns, width: FILE_WIDTH, space: 2, papers })).data, "base64");
 }
 
 function spriteFiles(name: string, result: ConvertSpritesResult, png: Buffer, editor?: string, animations: readonly Animation[] = [], tables = ""): OutputFile[] {
@@ -607,14 +616,16 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const figure = result.figure && figureOf(src.out?.name ?? "sprites", result, image.animations);
       const plan = result.figure?.plan;
       const shownFrames = framePictures(result, cellWidth);
-      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations), args.editor, image.animations, generated?.include(src.out.name)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
+      // The colour behind the sprites in the game; the data does not depend on it.
+      const papers = args.background === undefined ? SPRITE_PAPERS : [Number(args.background)];
+      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations, papers), args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
         ...(figure && plan ? {
           figure: figureText(plan, cellWidth, cellHeight), bytes: figure.blocks * SPRITE_STRIDE, cycles: figure.cycles, ...(plan.events.length ? { interruptCycles: figure.interruptCycles } : {}),
           ...(src.out ? { use: figureUse(src.out.name, result.frames, image.animations ?? []) } : {}),
-        } : src.out && src.written && result.spritesPerFrame === 1 ? { use: spriteUse(src.out.name, result.set.sprites.length, image.animations ?? []) } : {}),
+        } : src.out && src.written && result.spritesPerFrame === 1 ? { use: spriteUse(src.out.name, result.set.sprites.length, image.animations ?? []) + (namedIndexes(src.out.name, result, src.drawing, image.animations).match(/^(\w+ = 0)$/m)?.[1]?.replace(/^(.*)$/, "; $1 and so on are the numbers in both tables") ?? "") } : {}),
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
@@ -645,7 +656,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       return converted("convert_sprites", src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
         { ...shown, ...(figure ? { colors: undefined } : (src.written || generated) && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
         // Many computed pictures wrap earlier, so that their pixels stay doubled.
-        () => previewCells(sheet, frameWidth, frameHeight, { papers: SPRITE_PAPERS, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
+        () => previewCells(sheet, frameWidth, frameHeight, { papers, ...(animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}) }));
     }),
   },
   {
@@ -767,7 +778,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (src.drawing.pixels !== undefined) args = { ...args, ...drawnTileSize(src.drawing.pixels, args, scaleX) };
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
-      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
+      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight, shared: sharedColors as [number, number] | undefined, ownColors: 8, whole: args.colorMode === "tile", paper: layout && args.background === undefined ? undefined : Number(args.background ?? 0) });
       let background = args.background === undefined ? image.paper : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;

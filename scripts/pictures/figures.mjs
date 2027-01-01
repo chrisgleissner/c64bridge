@@ -316,7 +316,7 @@ const things = {
   coral: [box(SKIN, 4, 4, 2, 15), box(SKIN, 1, 8, 2, 5), box(SKIN, 1, 11, 4, 2), box(SKIN, 7, 5, 2, 6), box(SKIN, 5, 9, 4, 2), box(SKIN, 0, 5, 1.4, 4), box(SKIN, 2.6, 6, 1, 3), box(SKIN, 3.4, 1, 1.4, 4), box(SKIN, 5.4, 0, 1.4, 5), box(SKIN, 8.6, 2, 1.4, 4), box(MID, 1, 17, 8, 2)].join(""),
   seal: [poly(MID, 0, 12, 1, 15, 4, 12, 5, 7, 6, 3, 8, 3, 10, 5, 10, 7, 9, 8, 9, 13, 10, 17, 10, 19, 7, 19, 7, 17, 3, 19, 0, 19, 0, 17, 1, 17), poly(STEEL, 8, 8, 9, 9, 8, 16, 6, 16, 6, 12), box(BLACK, 8, 4, 0.9, 1.4), box(BLACK, 9.2, 5, 0.8, 1)].join(""),
   // Weapons
-  sword: [poly(STEEL, 4, 1, 4.6, 0, 5.4, 0, 6, 1, 6, 12, 4, 12), box(GOLD, 1, 12, 8, 2), two(GOLD, 1, 11, 1, 1), box(BROWN, 4, 14, 2, 3), box(GOLD, 4, 17, 2, 2)].join(""),
+  sword: [poly(STEEL, 4, 1, 4.6, 0, 5.4, 0, 6, 1, 6, 12, 4, 12), box(GOLD, 1, 12, 8, 2), two(GOLD, 1, 11, 1, 1), box(GOLD, 4, 14, 2, 3), box(BLACK, 4, 15, 2, 0.9), box(GOLD, 4, 17, 2, 2)].join(""),
   dagger: [poly(STEEL, 4, 0, 5, 0, 7, 4, 7, 9, 6, 11, 4, 11), box(GOLD, 2, 11, 6, 2), box(BROWN, 4, 13, 2, 4), box(GOLD, 4, 17, 2, 2)].join(""),
   arrow: [box(BROWN, 1, 5, 6, 2), poly(STEEL, 6, 0, 10, 6, 6, 12), poly(WHITE, 0, 1, 2, 1, 3, 5, 1, 5), poly(WHITE, 0, 11, 2, 11, 3, 7, 1, 7)].join(""),
   spear: [bar(BROWN, 0, 19, 6, 6, 1.4), poly(STEEL, 10, 0, 9, 7, 7, 8, 5, 5, 6, 3), poly(WHITE, 9, 1, 7, 6, 6, 5)].join(""),

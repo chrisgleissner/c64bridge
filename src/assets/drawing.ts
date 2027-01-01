@@ -262,11 +262,14 @@ export function parseSheet(text: string, layout: PixelLayout = {}): Sheet {
     let parsed: ReturnType<typeof parseSequence>;
     try { parsed = parseSequence(written); }
     catch (error) { return fail(`pixels line ${line}: ${(error as Error).message}.`); }
-    const { refs: words, timing, mode } = parsed;
+    const { refs: words } = parsed;
+    let { timing, mode } = parsed;
     const other = animations.find((animation) => animation.name === words[0]);
     let frames: number[];
     if (words.length === 2 && words[1] === "flip" && other) {
       frames = other.frames.map((index) => frameOf(blocks[index]!, derive(blocks[index]!, ["flip"], line)));
+      // The mirrored sequence runs as the one that it mirrors, unless it says otherwise.
+      if (written.length === words.length) ({ timing, mode } = other);
     } else if (words.length === 3 && ROLLS[words[1]!]) {
       const base = blocks[byName(words[0]!, line)]!;
       const by = Number(words[2]);
