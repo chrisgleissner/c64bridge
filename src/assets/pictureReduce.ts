@@ -22,8 +22,10 @@ export interface ReduceOptions {
   readonly ownColors?: number;
   /** The background, when it is known: the picture then avoids it at its edge. */
   readonly paper?: number;
-  /** Tiles that are drawn pixel by pixel in colours of the C64: they only take part in the choice of the colours. */
-  readonly exact?: ReadonlyArray<{ readonly pixels: Int8Array; readonly group: number }>;
+  /** Tiles that are drawn by rule (tileColors.ts): what each costs with the colours that it can have. */
+  readonly tiles?: ReadonlyArray<(colors: readonly number[]) => number>;
+  /** Backgrounds to choose from, and what each costs by itself. */
+  readonly papers?: ReadonlyArray<{ readonly color: number; readonly cost: number }>;
   /** Centred pictures that are their own mirror image stay so; off where several things stand in one picture. */
   readonly symmetric?: boolean;
   /** Drawings that are moved by their samples: parts of up to a whole pixel count as thin, or a leg between two columns is lost, and a hole is not mirrored, or it cuts a leg off. */
@@ -111,24 +113,14 @@ function nearest(areas: readonly Area[], lab: Lab): number {
 /** What each area costs in each of the 16 colours, and the pairs of areas that touch. */
 interface Costs { readonly areas: readonly Area[]; readonly wrong: Float64Array; readonly pairs: ReadonlyArray<{ a: number; b: number; cost: number }> }
 
-/** What a detail of a tile costs in a colour of another hue, in a grey, and a grey detail in a hue. */
-function strangeness(one: Lab, other: Lab): number {
-  const a = Math.hypot(one[1], one[2]), b = Math.hypot(other[1], other[2]);
-  if (a <= 0.05) return b <= 0.05 ? 0 : 0.12;
-  if (b <= 0.05) return 0.05;
-  return (one[1] * other[1] + one[2] * other[2]) / (a * b) < 0.6 ? 0.25 : 0;
-}
-
 function costsOf({ areas, touch }: Shares, paper: number | undefined): Costs {
   const wrong = new Float64Array(areas.length * 16);
   areas.forEach((area, i) => {
     const weight = area.weight ** 0.7 + area.edge * 0.2;
     for (let color = 0; color < 16; color += 1) {
       let d = mismatchOf(area, color);
-      // A tile repeats over the whole screen: a pink crest on blue water is worse than a grey one or none.
-      if (paper === -1 && area.rgb !== PALETTE_RGB[color]) d += strangeness(area.lab, PALETTE_LAB[color]!);
-      // Most programs have a black or dark screen: a black edge needs a known other background.
-      if (area.edge > 0.02 && color === (paper ?? 0)) d += 0.05 + area.edge * 0.4;
+      // Most programs have a black or dark screen: a black edge needs a known other background. On a ground the edge gets a line (edged).
+      if (area.edge > 0.02 && color === (paper ?? 0)) d += paper ? 0.02 + area.edge * 0.04 : 0.05 + area.edge * 0.4;
       wrong[i * 16 + color] = d * weight;
     }
   });
@@ -180,7 +172,7 @@ function costOf({ areas, wrong, pairs }: Costs, colors: readonly number[], map: 
 }
 
 /** The colours of every group, with two that all of them share. */
-function chooseColors(groups: readonly Shares[], options: ReduceOptions, tiles: readonly Shares[] = []): { colors: number[][]; cost: number } {
+function chooseColors(groups: readonly Shares[], options: ReduceOptions, most = Infinity): { colors: number[][]; cost: number } {
   const map = new Int8Array(MAX_AREAS);
   const all = Array.from({ length: 16 }, (_, color) => color).filter((color) => options.kind !== "outlined" || color !== 0);
   const own = all.filter((color) => color < (options.ownColors ?? 16));
@@ -197,19 +189,22 @@ function chooseColors(groups: readonly Shares[], options: ReduceOptions, tiles: 
     }) };
   }
   // A tile without holes may use the background as its fourth colour.
-  const costs = [...groups.map((shares) => costsOf(shares, options.paper)), ...tiles.map((shares) => costsOf(shares, -1))];
-  const paper = (index: number): number[] => (index >= groups.length && options.paper !== undefined ? [options.paper] : []);
-  let best: number[][] = [], least = Infinity;
+  const paper = options.paper === undefined ? [] : [options.paper];
+  const costs = [
+    ...(options.tiles ?? []).map((cost) => ({ cost, paper })),
+    ...groups.map((shares) => { const costs = costsOf(shares, options.paper); return { cost: (colors: readonly number[]) => costOf(costs, colors, map), paper: [] }; }),
+  ];
+  let best: number[][] = [], least = most;
   for (let a = 0; a < 16; a += 1) {
     for (let b = a + 1; b < 16; b += 1) {
       if (options.shared ? a !== Math.min(...options.shared) || b !== Math.max(...options.shared) : !all.includes(a) || !all.includes(b)) continue;
       let sum = 0;
       const chosen: number[][] = [];
-      for (const [index, shares] of costs.entries()) {
+      for (const { cost: costWith, paper } of costs) {
         let one: number[] = [a, b], cost = Infinity;
         for (const c of own) {
-          const with3 = costOf(shares, [a, b, c, ...paper(index)], map);
-          if (with3 < cost) { cost = with3; one = [a, b, c, ...paper(index)]; }
+          const with3 = costWith([a, b, c, ...paper]);
+          if (with3 < cost) { cost = with3; one = [a, b, c, ...paper]; }
         }
         sum += cost;
         chosen.push(one);
@@ -394,37 +389,21 @@ function despeckle(out: Int8Array, columns: number, height: number, votes: Float
   }
 }
 
-const samplesOf = (pixels: Int8Array, width: number, height: number): Samples => {
-  const data = new Uint8Array(pixels.length * 4);
-  pixels.forEach((color, p) => data.set([...VIC_PALETTE[color]!, 255], p * 4));
-  return { width, height, data };
-};
-
 /** The pictures as colour indexes, `width` x `height` each; double-width pixels are written twice. */
 export const reducePictures = (pictures: readonly Samples[], options: ReduceOptions): Int8Array[] => reduceTogether(pictures, options).pictures;
 
-/** The same with the two colours that all pictures share. */
-export function reduceTogether(pictures: readonly Samples[], options: ReduceOptions): { pictures: Int8Array[]; tiles: Int8Array[]; paper?: number; shared?: readonly [number, number] } {
-  const groupOf = options.groupOf ?? ((index: number): number => index);
+/** The same with the two colours that all pictures share, the background, and the colours that each tile has. */
+export function reduceTogether(pictures: readonly Samples[], given: ReduceOptions): { pictures: Int8Array[]; tileColors: number[][]; paper?: number; shared?: readonly [number, number] } {
+  const groupOf = given.groupOf ?? ((index: number): number => index);
   const numbers = [...new Set(pictures.map((_, i) => groupOf(i)))];
   const shares = numbers.map((group) => sharesOf(pictures.filter((_, i) => groupOf(i) === group)));
-  const exact = options.exact ?? [];
-  const tileGroups = [...new Set(exact.map((tile) => tile.group))];
-  const tileShares = tileGroups.map((group) => sharesOf(exact.filter((tile) => tile.group === group).map(({ pixels }) => samplesOf(pixels, options.width, options.height))));
-  // Without a picture that lets the background through, the background is a free colour too.
-  const papers = options.paper !== undefined || pictures.length || !exact.length ? [options.paper] : [...new Set(exact.flatMap(({ pixels }) => [...new Set(pixels)]))];
-  let chosen = { colors: [] as number[][], cost: Infinity }, paper = options.paper;
-  for (const candidate of papers) {
-    const next = chooseColors(shares, { ...options, paper: candidate }, tileShares);
-    if (next.cost < chosen.cost) { chosen = next; paper = candidate; }
+  let options = given, chosen = { colors: [] as number[][], cost: Infinity };
+  for (const { color, cost } of given.papers ?? [{ color: given.paper, cost: 0 }]) {
+    const next = chooseColors(shares, { ...given, paper: color }, chosen.cost - cost);
+    if (next.colors.length && next.cost + cost < chosen.cost) { chosen = { colors: next.colors, cost: next.cost + cost }; options = { ...given, paper: color }; }
   }
-  const { colors } = chosen;
-  const tiles = exact.map(({ pixels, group }) => {
-    const index = tileGroups.indexOf(group), map = new Int8Array(MAX_AREAS);
-    const { areas } = tileShares[index]!;
-    costOf(costsOf(tileShares[index]!, -1), colors[shares.length + index]!, map);
-    return Int8Array.from(pixels, (color) => map[areas.findIndex((area) => area.rgb === PALETTE_RGB[color])]!);
-  });
+  const { paper } = options, count = options.kind === "hires" ? 0 : options.tiles?.length ?? 0;
+  const tileColors = chosen.colors.slice(0, count), colors = chosen.colors.slice(count), first = chosen.colors[0];
   const scaleX = options.kind === "multicolor" ? 2 : 1;
   const reduced = pictures.map((picture, i) => {
     const group = numbers.indexOf(groupOf(i));
@@ -436,9 +415,9 @@ export function reduceTogether(pictures: readonly Samples[], options: ReduceOpti
       const x = Math.floor((p % options.width) / scaleX);
       if (x < columns) out[p] = cells[Math.floor(p / options.width) * columns + x]!;
     }
-    return options.kind === "outlined" ? outlined(out, options.width, options.height) : out;
+    return options.kind === "outlined" ? outlined(out, options.width, options.height) : given.ownColors !== undefined && paper ? edged(out, options, colors[group]!) : out;
   });
-  return { pictures: reduced, tiles, ...(paper === undefined ? {} : { paper }), ...(options.kind === "hires" ? {} : { shared: options.shared ?? ([colors[0]![0]!, colors[0]![1]!] as const) }) };
+  return { pictures: reduced, tileColors, ...(paper === undefined ? {} : { paper }), ...(options.kind === "hires" || !first ? {} : { shared: options.shared ?? ([first[0]!, first[1]!] as const) }) };
 }
 
 function labelled({ data }: Samples, shares: Shares, colors: readonly number[], options: ReduceOptions): Int8Array {
@@ -464,6 +443,18 @@ function inkMap({ areas }: Shares, ink: number, map: Int8Array): void {
     const hole = gap > 0.2 && area.edge < 0.08 && cut + area.weight < 0.35 && (area.lab[0] < main || cut === 0);
     if (hole) cut += area.weight;
     map[i] = hole ? TRANSPARENT : ink;
+  });
+}
+
+/** An edge where the picture has the colour of the ground behind it, as a tree on grass: the colour that stands out most, black when the third colour is free. */
+function edged(picture: Int8Array, { paper, width, height }: ReduceOptions, [a, b, c]: readonly number[]): Int8Array {
+  const gap = (color: number): number => Math.abs(luminance(color) - luminance(paper!));
+  const free = c === paper || !picture.includes(c!);
+  const line = [a!, b!, free ? 0 : c!].filter((color) => color !== paper).sort((one, other) => gap(other) - gap(one))[0]!;
+  const open = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < width && y < height && picture[y * width + x] === TRANSPARENT;
+  return picture.map((color, p) => {
+    const y = Math.floor(p / width), x = (p % width) & ~1;
+    return color === paper && (open(x - 1, y) || open(x + 2, y) || open(x, y - 1) || open(x, y + 1)) ? line : color;
   });
 }
 

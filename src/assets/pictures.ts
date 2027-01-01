@@ -545,11 +545,11 @@ export function pictureReport(items: readonly Named[]): { versions?: string; cre
 }
 
 /** What the answer says about names that nothing has: the nearest ones, and the call that adds them. */
-export function missingReport(missing: readonly Missing[], call: { readonly op: string; readonly name?: string; readonly sharedColors?: readonly number[] }): string {
+export function missingReport(missing: readonly Missing[], call: { readonly op: string; readonly name?: string; readonly sharedColors?: readonly number[]; readonly background?: number }): string {
   const names = missing.map(({ name, nearest: near }) => `no "${name}" (nearest: ${near.slice(0, 4).join(", ")})`).join("; ");
   const typos = missing.filter(({ typo }) => typo), others = missing.filter(({ typo }) => !typo);
   const list = [...typos.map(({ name, nearest: near }) => [...near].sort((a, b) => edits(plain(name), a) - edits(plain(name), b))[0]!), ...others.map(({ name }) => `<svg>...${name}...</svg>`)].join(", ");
-  const more = [`op:"${call.op}"`, `svg:'${list}'`, ...(call.name ? [`name:"${call.name}2"`] : []), ...(call.sharedColors ? [`sharedColors:[${call.sharedColors.join(",")}]`] : [])];
+  const more = [`op:"${call.op}"`, `svg:'${list}'`, ...(call.name ? [`name:"${call.name}2"`] : []), ...(call.background === undefined ? [] : [`background:"${call.background}"`]), ...(call.sharedColors ? [`sharedColors:[${call.sharedColors.join(",")}]`] : [])];
   return `${names}. The others are drawn; to add: {${more.join(", ")}}`;
 }
 
