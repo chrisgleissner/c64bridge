@@ -42,6 +42,7 @@ Keep filter ownership and all three voices in mind.
 
 These `c64_sidsource` operations work on host files and do not play anything; `c64_sound` plays. <!-- A:SWV-020 -->
 Give the score as `inputPath` or inline as `sidsource`.
+A `key` at the top of a score is ignored with a warning, and an entry of `sids` may leave out `id` and, for the first SID, `address`; `model` may be a number. <!-- A:TOOL-996c -->
 Without `outputPath` an operation writes a new file below `artifacts/sidsource/` (a score with `imports`: next to its input file) and returns its path; an existing file is replaced only with `overwrite: true`. <!-- A:SWV-021 -->
 `includeScore: true` also returns the written score.
 
