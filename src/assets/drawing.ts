@@ -28,6 +28,8 @@ export interface Drawing {
   readonly pictures?: readonly Named[];
   /** Names of the list that nothing has. */
   readonly missing?: readonly Missing[];
+  /** Text of the list that was read as a description or an order, not as a name. */
+  readonly ignored?: readonly string[];
   /** The file that was read, whatever it holds. */
   readonly path?: string;
 }
@@ -38,9 +40,9 @@ async function named(svg: string, argument: "inputPath" | "imagePath", tiles: bo
   if (!/[a-z]/i.test(outside) && !/<(?:\w+:)?use\b/.test(svg) && !/<\/svg\s*>[\s,;]*<svg\b/i.test(svg)) return { svg };
   const { expandPictures, isPictureList, readPictureList, screenSvg, usesPictures } = await import("./pictures.js");
   if (isPictureList(svg)) {
-    const { items: names, missing } = readPictureList(svg, { tiles });
+    const { items: names, missing, ignored } = readPictureList(svg, { tiles });
     const pictures = names.flatMap((item): Named[] => (item.markup === undefined ? [item] : expandPictures(item.markup).items));
-    return { names, pictures, ...(missing.length ? { missing } : {}), ...(argument === "imagePath" ? { svg: screenSvg(names) } : {}) };
+    return { names, pictures, ...(missing.length ? { missing } : {}), ...(ignored.length ? { ignored } : {}), ...(argument === "imagePath" ? { svg: screenSvg(names) } : {}) };
   }
   if (!usesPictures(svg)) return { svg };
   const { svg: drawn, items } = expandPictures(svg);

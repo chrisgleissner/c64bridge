@@ -118,7 +118,10 @@ test("[A:TOOL-997g] the sentences around the names of a request are not taken fo
   const tiles = await call("c64_graphics", { op: "convert_tiles", ...files(), draw: "Create three tiles: grass, rock, and a brick wall. Arrange them in one row. Limited palette." });
   assert.match(tiles, /"?tiles"?:\s*3/);
   assert.doesNotMatch(tiles, /missing"?:/);
+  // What was not read as a name is said, and a single unknown word counts as a name.
+  for (const text of ["Draw a matching set", "transparent background", "no text", "Save the data as an include file"]) assert.match(sprites, new RegExp(`ignored.*${text}`), text);
   assert.match(await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "snail, zorblax" }), /no "zorblax"/);
+  assert.match(await call("c64_graphics", { op: "convert_sprites", ...files(), draw: "cat, background" }), /no "background"/);
 });
 
 test("[A:TOOL-997h] a direction beside a movement, and a picture with only a rate, are understood", async () => {
@@ -147,4 +150,11 @@ test("[A:TOOL-997g] help without an operation is a short list that begins with t
   assert.match(help.slice(0, 400), /draw:"snail, angry dragon/);
   assert.match(help, /convert_tiles/);
   assert.match((await call("c64_graphics", { op: "help", name: "convert_sprites" })).slice(0, 400), /draw:"snail, angry dragon/);
+});
+
+test("[A:TOOL-999r] sequences whose steps do not fit the table of one byte together are refused", async () => {
+  const { sequenceInclude } = await import("../src/assets/playback.ts");
+  const long = (name, steps) => ({ name, frames: Array.from({ length: steps }, (_, i) => i), timing: { fps: 10 }, mode: "loop" });
+  assert.throws(() => sequenceInclude("x_", [long("a", 100), long("b", 100), long("c", 100)], String), /300 steps together; the limit is 256/);
+  assert.ok(sequenceInclude("x_", [long("a", 100), long("b", 100), long("c", 56)], String).length > 0);
 });

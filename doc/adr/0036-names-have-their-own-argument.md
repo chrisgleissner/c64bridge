@@ -18,6 +18,7 @@ The colour behind a sprite in the preview was fixed. A sprite with a dark outlin
 
 - `convert_sprites` and `convert_tiles` take names in `draw`. A list in `draw` can also hold `<svg>` markup, as in 0035.
 - `svg` still accepts names, so that existing calls work. The listing, the skill and the examples show names in `draw` only.
+- A model often writes the whole request into the list. Sentences that give an order and phrases of several words about the look, such as "transparent background", are not names. The answer field `ignored` repeats them, so that nothing is dropped without notice. A single unknown word stays in `missing`.
 - `background` of `convert_sprites` sets the colour behind the sprites in the preview. It does not change the data.
 
 Covers: `argument c64_graphics.convert_sprites(draw)`

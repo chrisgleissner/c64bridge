@@ -362,12 +362,13 @@ async function converted(
   op: string, src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
   files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
 ): Promise<ToolRunResult> {
-  const { pictures = [], missing } = src.drawing ?? {};
+  const { pictures = [], missing, ignored } = src.drawing ?? {};
   const shared = data.sharedColors as readonly number[] | undefined;
   if (pictures.length || missing) {
     const { missingReport, pictureReport } = await import("../assets/pictures.js");
     data = { ...data, ...(missing ? { missing: missingReport(missing, { op, name: src.out?.name, sharedColors: shared, background: data.background as number | undefined }) } : {}), ...pictureReport(pictures) };
   }
+  if (ignored) data = { ...data, ignored: `not read as names of pictures: ${ignored.map((text) => `"${text}"`).join(", ")}` };
   // The next call would draw the same things again, for fewer lost colours.
   const sprites = op === "convert_sprites";
   const own = src.drawing && !pictures.length && (shown.clashes || (sprites && src.written)) ? (await import("../assets/pictures.js")).finishedNames(src.drawing, { tiles: op === "convert_tiles" }, sprites ? src.out?.name : undefined) : [];

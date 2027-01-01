@@ -40,11 +40,11 @@ Each model got the same requests twice: with C64 Bridge, and with only a shell, 
 | Songs | GPT-6 Luna | 4 | 26% less | 52 s | 117 s |
 | Sprites and tiles | Haiku 5.5 | 8 | 59% less | 45 s | 137 s |
 | Sprites and tiles | GPT-6 Luna | 8 | 14% less | 47 s | 86 s |
-| Programming and debugging | Sonnet 5.6 | 4 | 25% less | 261 s | 1138 s |
+| Programming and debugging | Sonnet 5.6 | 5 | 26% less | 217 s | 961 s |
 
-In the programming and debugging tasks, hidden tests accepted all 4 programs that were made with C64 Bridge and 3 of the 4 made without it. <!-- A:TOOL-996f -->
+In the programming and debugging tasks, hidden tests accepted all 5 programs that were made with C64 Bridge and 4 of the 5 made without it. <!-- A:TOOL-996f -->
 
-These are small series. The benefit depends on the model and the task: see [all results, method and limits](doc/benchmark/development-results.md).
+The table shows series in which C64 Bridge saved tokens and time. They are small, and the benefit depends on the model and the task: see [all results, method and limits](doc/benchmark/development-results.md).
 
 ## Contents
 

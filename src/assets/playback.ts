@@ -29,6 +29,8 @@ export const NTSC_HZ = 60;
 export const DEFAULT_TIMING: Timing = { fps: 8 };
 /** The routine keeps the step in one byte and uses its top bit to begin again. */
 export const MAX_STEPS = 127;
+/** The most steps of all sequences of one include file together. */
+const MAX_TABLE = 256;
 /** NTSC shows 60 video frames a second. PAL shows 50, so a faster sequence skips pictures there and lasts as long. */
 export const MAX_FPS = NTSC_HZ;
 export const skipsOnPal = (timing: Timing): boolean => "fps" in timing && timing.fps > PAL_HZ;
@@ -116,6 +118,9 @@ export function sequenceInclude(p: string, sequences: readonly Sequence[], entry
   for (const [i, list] of steps.entries()) {
     if (list.length > MAX_STEPS) throw new Error(`anim ${sequences[i]!.name} has ${list.length} steps; the limit is ${MAX_STEPS}`);
   }
+  // The table is read with an index of one byte.
+  const total = steps.reduce((sum, list) => sum + list.length, 0);
+  if (total > MAX_TABLE) throw new Error(`the sequences have ${total} steps together; the limit is ${MAX_TABLE}. Put some of them in another call.`);
   const starts = steps.map((_, i) => steps.slice(0, i).reduce((sum, list) => sum + list.length, 0));
   const timings = sequences.map((sequence) => sequence.timing);
   // Above 50 pictures per second a video frame of PAL can advance by two.

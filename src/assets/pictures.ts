@@ -333,13 +333,14 @@ export interface PictureItem extends Named { readonly flip: boolean; readonly si
 export interface Missing { readonly name: string; readonly nearest: readonly string[]; /** Differs from the nearest name by a typing error only. */ readonly typo: boolean }
 
 /** The text of a list and the markup in it: each run of elements is one drawing. */
-function listParts(text: string): Array<{ text: string; markup: boolean }> {
+function listParts(text: string, ignored: string[] = []): Array<{ text: string; markup: boolean }> {
   const parts: Array<{ text: string; markup: boolean }> = [];
   let depth = 0, start = 0, end = 0;
   const words = (to: number): void => { for (const sentence of text.slice(end, to).split(/\.(?=\s|$)/)) {
     // "Create six sprites: a chef, a mouse": the names are behind the colon.
     const names = sentence.replace(/^[^:,;\n]*:(?=\s)/, "");
-    if (names === sentence && parts.length && ORDER.test(sentence.trim())) continue;
+    if (names !== sentence) ignored.push(sentence.slice(0, sentence.length - names.length).replace(/:$/, "").trim());
+    if (names === sentence && parts.length && ORDER.test(sentence.trim())) { ignored.push(sentence.trim()); continue; }
     for (const part of names.split(/[,;\n]/)) if (part.trim()) parts.push({ text: part.trim(), markup: false });
   } };
   for (const match of text.matchAll(TOKEN)) {
@@ -364,8 +365,9 @@ const NO_PICTURE: Picture = { id: "x:", width: 24, height: 21, mono: false, natu
 export const markupItem = (markup: string, subject = "drawing"): PictureItem => ({ subject, picture: NO_PICTURE, words: [], flip: false, markup });
 
 /** The entries of a list that are known, and the names that are not. */
-export function readPictureList(text: string, reading: Reading = {}): { items: PictureItem[]; missing: Missing[] } {
-  const parts = listParts(text);
+export function readPictureList(text: string, reading: Reading = {}): { items: PictureItem[]; missing: Missing[]; /** Text that was read as a description or an order, not as a name. */ ignored: string[] } {
+  const ignored: string[] = [];
+  const parts = listParts(text, ignored);
   if (!parts.length) fail('svg is empty; write a name such as "snail", or markup.');
   const missing: Missing[] = [];
   const said = (word: string): boolean => FILLERS.test(word) || /^(?:\d+x\d+|#[0-9a-f]|flip)$/i.test(word);
@@ -386,13 +388,13 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
     }
     const name = rest.join(" ");
     const found = /[a-z]/i.test(name) ? phraseNamed(name, reading) : undefined;
-    if (!found && parts.length > 1 && LOOK.test(name)) return [];
+    if (!found && parts.length > 1 && /\s/.test(name) && LOOK.test(name)) { ignored.push(name); return []; }
     if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => known[0] === plain(name)[0] && edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
     const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving|flowing|flows|moves)\b/i.test(name);
     return [{ ...found, flip: flip !== (found.flip ?? false), ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}), ...(animated ? { animated } : {}) }];
   });
   if (!items.length) fail(missing.map(({ name, nearest: near }) => `There is no picture "${name}". Nearest names: ${near.join(", ")}.`).join(" ") + " Or draw it as SVG markup.");
-  return { items, missing };
+  return { items, missing, ignored };
 }
 
 export function parsePictureList(text: string, reading: Reading = {}): PictureItem[] {

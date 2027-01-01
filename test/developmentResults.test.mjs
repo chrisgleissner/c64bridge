@@ -37,7 +37,7 @@ test("[A:TOOL-996f] the README shows the last series of its models and links to 
   assert.equal(rows.length, 6);
   for (const [work, model, count, cost, ...times] of rows) {
     const [kind, series] = last[work] ?? ["sprites and tiles", graphics[model]];
-    const list = runs.filter((run) => run.kind === kind && run.series === series && run.model === model && run.request !== "greeting");
+    const list = runs.filter((run) => run.kind === kind && run.series === series && run.model === model);
     const expected = figures(list);
     assert.deepEqual([count, cost, ...times], [`${list.length}`, `${Math.round(100 * (1 - expected.ratio))}% less`, ...expected.times], `${work}, ${model}`);
   }
