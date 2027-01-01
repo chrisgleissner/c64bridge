@@ -72,7 +72,10 @@ export const reduceMoments = (kind: ReduceOptions["kind"], shared?: readonly [nu
 interface Part { readonly name?: string; readonly words: string[] }
 const partsOf = (anim: string): Part[] => anim.split(/[;\n]/).map((part) => part.trim().replace(/^anim\s+/, "")).filter(Boolean).map((part) => {
   const [, name, rest] = /^(?:([A-Za-z]\w*)\s*:)?(.*)$/s.exec(part)!;
-  return { ...(name !== undefined ? { name } : {}), words: rest!.trim().split(/[\s,]+/).filter(Boolean) };
+  const words = rest!.trim().split(/[\s,]+/).filter(Boolean);
+  // "right walk @12fps" without the colon.
+  if (name === undefined && /^(?:left|right|up|down)$/i.test(words[0] ?? "") && motionOf((words[1] ?? "").toLowerCase())) return { name: words[0]!, words: words.slice(1) };
+  return { ...(name !== undefined ? { name } : {}), words };
 });
 
 /** Whether `anim` names a movement, such as "walk: walk @8fps". */
@@ -164,7 +167,8 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
   };
   const asTile = (item: PictureItem): boolean => item.material !== undefined && options.ownColors === 8;
   const flows = (item: PictureItem): boolean => item.material !== undefined && moves(item.material.kind, item.material.version);
-  const parts = anim === undefined ? [] : partsOf(anim);
+  // "open: 1-4 @8fps" of one picture means the movement, in as many steps as its rate needs.
+  const parts = anim === undefined ? [] : partsOf(anim).map((part) => (items.length === 1 && part.name !== undefined && motionOf(part.name.toLowerCase()) && part.words.every((word) => isTiming(word) || /^\d+(?:-\d+)?$/.test(word)) ? { ...part, words: [part.name, ...part.words.filter(isTiming)] } : part));
   const labels = items.map((item, i) => { const label = labelOf(item.subject); return items.findIndex((other) => other.subject === item.subject) === i ? label : `${label}${i + 1}`; });
   const moving = parts.map(({ words }) => words.find((word) => motionOf(word.toLowerCase())));
   const chosen = parts.map(({ words }, i) => {

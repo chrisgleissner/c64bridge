@@ -31,8 +31,8 @@ timeline: [intro, verse, chorus, "verse+2", chorus]
 
 - `tempo` in beats per minute; `length` in beats for each entry of `groove`; `|` ends a bar; `-` rest, `~` holds the note, `/G4` glides, `k s h` are drums of the `kit`. Chords on one voice: `Am@arp E7@arp`, `@arp` as it stands. `C5@bell`: one note with another instrument. Drums can share a voice with the bass.
 - Your own melody, two or more patterns a voice; `sections` name what sounds together, `timeline` their order. `"m*2 n"`: m twice, then n; `"m+12"`: an octave higher.
-- Fit the metre: jig `meter: "6/8"`, `tempo` 1.5 times the felt beat; waltz `"3/4"`; blues `swing: 0.62`. Second part: another lead sound, a second melody instead of chords; grace notes `{B4 C5}D5`. Example: `c64://sound/jobs#metre`.
-- The answer has length, sections, loudness, faults and behaviour. <!-- A:TOOL-996b --> Correct faults in one more call, same `outputPath`. <!-- A:TOOL-996a --> Then it is finished: no check, trace or render.
+- Fit the metre: jig `meter: "6/8"`, `tempo` 1.5 times the felt beat; waltz `"3/4"`; blues `swing: 0.62`. Grace notes `{B4}A4` on accented notes. One part: two melodies in harmony, voice 2 a third or sixth below the lead instead of chords; another lead sound. Example: `c64://sound/jobs#metre`.
+- The answer has length, sections, loudness, faults and behaviour. <!-- A:TOOL-996b --> Correct faults in one more call. <!-- A:TOOL-996a --> Then it is finished: no check, trace or render.
 - Other formats: `output:"sid"`, or `output:"game"` with `origin:"$1000"` and `assembler:"64tass"` for a player and include file for your program.
 - More (slides, filter, wave tables, echo; `sids: [{ model: 8580 }]`): `c64_rag {op:"docs", q:"c64://sound/sidsource/quick"}`. Start and hear it: `c64_sound {op:"play", inputPath:"song.prg"}`.
 
@@ -43,15 +43,15 @@ Read a section: `c64_rag {op:"docs", q:"c64://sound/jobs#play-any-music-file"}`.
 | Job | Section |
 | --- | --- |
 | play a file (SID, MIDI, MOD, tracker, notation) | `#play-any-music-file` |
-| presets, styles, generated tunes | `#execution` |
+| presets, styles | `#execution` |
 | vibrato, sync, ring modulation, filter | `#sound-design` |
 | convert, render, extend, compare, recover | `#offline-operations` |
 | compose, deploy, capture, verify | `#workflow-compose-compile-deploy-capture-verify` |
 | for a musician | `#walkthrough-musician-bring-a-song-hear-it-on-the-sid` |
-| for a game: effects, cycles, include file | `#walkthrough-game-developer-music-effects-cycle-budget-assembler-include` |
+| for a game: effects, cycles | `#walkthrough-game-developer-music-effects-cycle-budget-assembler-include` |
 | for an archivist | `#walkthrough-archivist-identify-preserve-listen-to-a-sid-file` |
 | check a recording | `#validation` |
 | volume, rights | `#safety` |
-| when a step fails | `#escalation` |
+| on failure | `#escalation` |
 
 Your own player, if the user wants one: `c64_program` `run_and_check` with `path` and `frames` measures tempo, key, notes, repeat and CPU time. <!-- A:SWV-311 -->

@@ -35,7 +35,7 @@ export interface Drawing {
 /** svg as the caller wrote it: names, markup that places named pictures, or markup. The pack is read only for names. */
 async function named(svg: string, argument: "inputPath" | "imagePath", tiles: boolean): Promise<Drawing> {
   const outside = svg.replace(/<!--[\s\S]*?-->/g, "").replace(/<([a-z][\w:-]*)\b[\s\S]*<\/\1\s*>|<[^>]*>/gi, "");
-  if (!/[a-z]/i.test(outside) && !/<(?:\w+:)?use\b/.test(svg)) return { svg };
+  if (!/[a-z]/i.test(outside) && !/<(?:\w+:)?use\b/.test(svg) && !/<\/svg\s*>[\s,;]*<svg\b/i.test(svg)) return { svg };
   const { expandPictures, isPictureList, readPictureList, screenSvg, usesPictures } = await import("./pictures.js");
   if (isPictureList(svg)) {
     const { items: names, missing } = readPictureList(svg, { tiles });

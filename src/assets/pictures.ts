@@ -138,6 +138,8 @@ export interface Named {
   readonly words: readonly string[];
   /** Words that no version has. */
   readonly unknown?: string;
+  /** The end of a phrase that the picture does not show, such as "with a throwing arm". */
+  readonly without?: string;
   /** A terrain or building material instead of a picture of the pack. */
   readonly material?: { readonly kind: Material; readonly version: number };
   /** Set by a word of the name, such as "red" or "left". */
@@ -162,7 +164,9 @@ const COLOR_WORDS: Readonly<Record<string, number>> = {
   black: 11, white: 1, red: 2, cyan: 3, turquoise: 3, purple: 4, violet: 4, magenta: 4, green: 5, blue: 6, yellow: 7, golden: 7, gold: 7, orange: 8,
   brown: 9, pink: 10, grey: 12, gray: 12, silver: 15,
 };
-const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing)$/;
+const FILLERS = /^(?:a|an|the|animated|moving|seamless|tileable|texture|pattern|terrain|tile|right|facing|multicolou?r|hires|sprites?|pixel|art|c64|image|picture|icon|simple|cute|typical|medieval)$/;
+/** What follows the subject in a phrase: "catapult with throwing arm", "gate that opens". */
+const CLAUSE = /\s+(?:with|that|which|whose|made of|made from|in|on|for)\s+.*$/i;
 
 const splitWords = (word: string): string[] => word.split(/[ -]/);
 /** The version whose words are all among the adjectives, the longest first. */
@@ -242,6 +246,15 @@ function namedBy(text: string, { tiles = false }: Reading): Named | undefined {
 }
 
 const unknownName = (text: string): never => fail(`There is no picture "${text.trim()}". Nearest names: ${nearest(plain(text)).join(", ")}. Or draw it as SVG markup.`);
+/** As `namedBy`, for phrases: in "stream with moving water" the subject stands in front. */
+function phraseNamed(text: string, reading: Reading): Named | undefined {
+  const head = text.replace(CLAUSE, ""), whole = namedBy(text, reading);
+  if (head === text || (whole && whole.unknown === undefined)) return whole;
+  const short = namedBy(head, reading);
+  if (!short) return whole;
+  const without = plain(text.slice(head.length));
+  return /^(?:with|that|which) (?:moves|moving|animated|flows|flowing)\b/.test(without) ? short : { ...short, without };
+}
 export const findPicture = (text: string, reading: Reading = {}): Named => namedBy(text, reading) ?? unknownName(text);
 
 /** One entry of a list such as "angry dragon #6 flip 48x42", or a drawing in markup. */
@@ -280,7 +293,10 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
   const parts = listParts(text);
   if (!parts.length) fail('svg is empty; write a name such as "snail", or markup.');
   const missing: Missing[] = [];
-  const items = parts.flatMap((part): PictureItem[] => {
+  const said = (word: string): boolean => FILLERS.test(word) || /^(?:\d+x\d+|#[0-9a-f]|flip)$/i.test(word);
+  // "catapult, multicolor sprite 24x21": the second entry names nothing.
+  const naming = parts.filter((part) => part.markup || !plain(part.text).split(" ").every(said));
+  const items = (naming.length ? naming : parts).flatMap((part): PictureItem[] => {
     if (part.markup) return [markupItem(part.text)];
     let color: number | undefined, flip = false, size: PictureItem["size"];
     const rest: string[] = [];
@@ -294,9 +310,9 @@ export function readPictureList(text: string, reading: Reading = {}): { items: P
       else rest.push(word);
     }
     const name = rest.join(" ");
-    const found = /[a-z]/i.test(name) ? namedBy(name, reading) : undefined;
+    const found = /[a-z]/i.test(name) ? phraseNamed(name, reading) : undefined;
     if (!found) { const near = nearest(plain(name)); missing.push({ name, nearest: near, typo: near.some((known) => edits(plain(name), known) <= Math.min(2, name.length / 4)) }); return []; }
-    const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving)\b/i.test(name);
+    const animated = found.material !== undefined && moves(found.material.kind, found.material.version) && /\b(?:animated|moving|flowing|flows|moves)\b/i.test(name);
     return [{ ...found, flip: flip !== (found.flip ?? false), ...(color !== undefined ? { color } : {}), ...(size ? { size } : {}), ...(animated ? { animated } : {}) }];
   });
   if (!items.length) fail(missing.map(({ name, nearest: near }) => `There is no picture "${name}". Nearest names: ${near.join(", ")}.`).join(" ") + " Or draw it as SVG markup.");
@@ -314,6 +330,7 @@ export function isPictureList(svg: string): boolean {
   if (!svg.includes("<")) return /[a-z]/i.test(svg);
   const parts = listParts(svg);
   // Words outside of every element are names.
+  if (parts.filter((part) => part.markup && /^\s*<svg\b/.test(part.text)).length > 1) return true;
   return parts.some((part) => part.markup) && parts.some((part) => !part.markup && /[a-z]{2}/i.test(part.text));
 }
 
@@ -538,6 +555,7 @@ const LISTED = 3;
 /** What the answer says about the pictures: unknown words first, then which versions exist. */
 export function pictureReport(items: readonly Named[]): { versions?: string; credit?: string } {
   const notes: string[] = [];
+  for (const { subject, without } of items) if (without) notes.push(`${subject} is drawn without "${without}"`);
   const seen = new Set<string>();
   const known = (words: readonly string[]): string => words.slice(0, 5).join(", ");
   for (const { subject, words, unknown } of items) {

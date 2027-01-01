@@ -41,7 +41,11 @@ Choose the metre and the feel before the notes; straight eighths in 4/4 are one 
 | blues, swing, shuffle | `swing: 0.62` to `0.67` with `swing_unit: 0.5` for eighths |
 | driving action, techno | 4/4 with sixteenths in the bass |
 
-What keeps a tune of a minute interesting: another sound for the melody in the second part; a second melody, in thirds or sixths or an answer in the gaps, on the chord voice in one part; grace notes `{B4 C5}D5` and an ornament when a phrase comes back; a fill of the drums at the end of a part.
+What keeps a tune of a minute interesting:
+
+- Grace notes: a neighbour note, one or two semitones above or below, just before a long or accented note: `{B4}A4`, `{B4 C5}D5`. One or two a bar in folk, baroque and lead melodies; none in calm pads.
+- Two melodies in harmony: in one part, often the middle, the chord voice leaves its chords and plays the rhythm of the melody a third or a sixth lower, with notes of the chord. Or it answers in the gaps.
+- Another sound for the melody in the second part, and a fill of the drums at its end.
 
 ```yaml
 sidsource: 1.8
@@ -58,7 +62,7 @@ voices:
   - id: 1
     instrument: fiddle
     patterns:
-      a: { length: 0.5, groove: "D5 ~ F5 {G5}A5 ~ F5 | G5 E5 C5 E5 ~ C5 | D5 E5 F5 A5 G5 F5 | E5 ~ C#5 D5 ~ -" }
+      a: { length: 0.5, groove: "D5 ~ F5 {Bb5}A5 ~ F5 | {A5}G5 E5 C5 {F5}E5 ~ C5 | D5 E5 F5 {Bb5}A5 G5 F5 | {F5}E5 ~ C#5 {E5}D5 ~ -" }
       b: { length: 0.5, groove: "A5@whistle ~ ~ F5@whistle ~ G5@whistle | A5@whistle ~ C6@whistle G5@whistle ~ ~ | F5@whistle ~ G5@whistle F5@whistle E5@whistle D5@whistle | E5@whistle ~ ~ A4@whistle ~ -" }
   - id: 2
     instrument: strum

@@ -60,6 +60,8 @@ const MOTIONS: Readonly<Record<string, Motion>> = {
     const high = 1 + 0.1 * up - 0.24 * flat, wide = 1 - 0.07 * up + 0.14 * flat;
     return [0.5 + (x - 0.5) * wide, 1 - (1 - y) * high - 0.24 * (0.5 - 0.5 * cos(t))];
   },
+  /** An arm, a hammer, a catapult: the upper part draws back slowly and comes forward fast. */
+  strike: (x, y, t) => { const swing = t < 0.5 ? -t / 0.5 : t < 0.75 ? -1 + (t - 0.5) / 0.125 : 1 - (t - 0.75) / 0.25, up = Math.max(0, 0.7 - y) / 0.7; return [x + 0.24 * swing * up, y + 0.1 * Math.abs(swing) * up * up]; },
   bob: (x, y, t) => [x, y - 0.06 * sin(t)],
   sway: (x, y, t) => [x + 0.13 * Math.max(0, 1 - y) ** 1.3 * sin(t), y],
   // Seen from the front or above, wings fold towards the body; from the side they swing up and down.
@@ -75,7 +77,7 @@ const TURNS: Readonly<Record<string, (x: number, y: number, t: number, aspect: n
   // A coin: narrow, then its back, which is the front mirrored.
   turn: (x, y, t, aspect) => { const c = cos(t); return around(x, y, Math.abs(c) < 0.16 ? 0.16 : c, 1, 0, aspect); },
 };
-const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", roll: "spin", gallop: "run", burn: "flicker", swing: "sway", close: "open", grab: "open", snap: "open", clamp: "open", beat: "pulse", flow: "swim", slither: "swim", crawl: "walk" };
+const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", roll: "spin", gallop: "run", burn: "flicker", swing: "sway", throw: "strike", hit: "strike", attack: "strike", punch: "strike", chop: "strike", close: "open", grab: "open", snap: "open", clamp: "open", beat: "pulse", flow: "swim", slither: "swim", crawl: "walk" };
 
 export const MOTION_NAMES: readonly string[] = [...Object.keys(MOTIONS), ...Object.keys(TURNS)];
 /** The movement of water, lava and other materials; a picture that flows swims. */

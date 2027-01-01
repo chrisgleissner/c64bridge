@@ -47,3 +47,18 @@ test("[A:TOOL-997g] a claw opens and closes by name, and a name with a hyphen na
   assert.match(text, /"go":4/);
   assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "claw", ...out, name: "../claw" }), /name must start with a letter/);
 });
+
+test("[A:TOOL-997g] a phrase is read by its subject, words about the format name nothing, and several drawings make one list", async () => {
+  const phrase = await call("c64_graphics", { op: "convert_sprites", svg: "catapult with throwing arm, multicolor sprite 24x21, gate that opens" });
+  assert.match(phrase, /"sprites":2/);
+  assert.match(phrase, /catapult is drawn without \\?"with throwing arm/);
+  assert.doesNotMatch(phrase, /"missing"/);
+  const stream = await call("c64_graphics", { op: "convert_tiles", svg: "grass, stream with moving water" });
+  assert.match(stream, /"animatedChars":[1-9]/);
+  const square = (color) => `<svg viewBox="0 0 16 16"><rect width="16" height="16" fill="#${color}"/></svg>`;
+  assert.match(await call("c64_graphics", { op: "convert_tiles", svg: `${square(2)}, ${square(5)}, grass`, sharedColors: [2, 5] }), /"tiles":3/);
+});
+
+test("[A:TOOL-997g] a movement may stand as the name, without a colon after a direction, and an arm throws", async () => {
+  for (const anim of ["throw @8fps", "throw: 1-4 @8fps", "right throw @8fps"]) assert.match(await call("c64_graphics", { op: "convert_sprites", svg: "catapult", anim }), /"animations":\{"(?:throw|strike|right)":4\}/, anim);
+});

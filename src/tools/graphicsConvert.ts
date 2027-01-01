@@ -739,6 +739,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.tileHeight, "tileHeight", 64);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
       colorIndex(args.sharedColors);
+      // A drawing takes the mode that its colours need; the mode of an image file is the caller's choice.
+      if (args.sharedColors && args.mode === undefined && (args.svg !== undefined || args.pixels !== undefined)) args = { ...args, mode: "multicolor" };
       // A tile sheet of an image generator (assets/generatedTiles.ts); its tiles are 16 x 16 and multicolor unless asked.
       const sheet = args.fit !== undefined || args.frames !== undefined
         ? await loadTileSheet({ ...args, mode: args.mode as "hires" | "multicolor" | undefined, colorMode: args.colorMode as "char" | "tile" | undefined, background: args.background === undefined ? undefined : Number(args.background), sharedColors: args.sharedColors as [number, number] | undefined })
