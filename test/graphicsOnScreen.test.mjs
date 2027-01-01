@@ -160,3 +160,36 @@ test("[A:TOOL-999h] real VICE: render_bitmap runs the viewer of an FLI picture a
     assert.equal(shown.screenMatches, true);
   });
 });
+
+// Drawings of different kinds: a gradient, flat shapes, shading with thin lines, lettering.
+const NS = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"';
+const DRAWINGS = {
+  sunset: `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a5e"/><stop offset="1" stop-color="#ff9a3c"/></linearGradient></defs><rect width="320" height="140" fill="url(#s)"/><circle cx="160" cy="120" r="36" fill="#ffe27a"/><rect y="140" width="320" height="60" fill="#14102a"/>`,
+  fish: '<rect width="320" height="200" fill="#2e2c9b"/><ellipse cx="150" cy="100" rx="90" ry="50" fill="#edf171"/><path d="M230 100L290 60V140Z" fill="#8e5029"/><circle cx="105" cy="85" r="10" fill="#fff"/><path d="M130 55q20 45 0 90" stroke="#8e5029" stroke-width="8" fill="none"/>',
+  planet: '<defs><radialGradient id="p" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#9fe8ff"/><stop offset="1" stop-color="#0a1440"/></radialGradient></defs><rect width="320" height="200"/><circle cx="160" cy="100" r="70" fill="url(#p)"/><ellipse cx="160" cy="100" rx="125" ry="28" fill="none" stroke="#c9a66b" stroke-width="7" transform="rotate(-15 160 100)"/>',
+  title: '<rect width="320" height="200"/><rect y="40" width="320" height="6" fill="#813338"/><text x="160" y="120" font-size="32" text-anchor="middle" fill="#75cec8">STARFALL</text><text x="160" y="160" font-size="8" text-anchor="middle" fill="#fff">PRESS FIRE</text>',
+};
+
+test("[A:TOOL-999i] real VICE: the screen shows what the preview of an SVG drawing shows, plain and as a .prg", { skip: !realVice, timeout: 900_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "svg-screen-"));
+  await realViceSession({ port: 6579, display: ":179" }, async (call, request) => {
+    await pause(3000);
+    for (const [name, body] of Object.entries(DRAWINGS)) {
+      for (const output of [{}, { outputPath: path.join(dir, `${name}.prg`) }]) {
+        const result = await request("c64_graphics", { op: "render_bitmap", svg: `<svg ${NS}>${body}</svg>`, ...output });
+        const data = result.structuredContent.data;
+        const png = await Jimp.fromBuffer(Buffer.from(result.content.find((entry) => entry.type === "image").data, "base64"));
+        await pause(1000);
+        const screen = await call("c64_graphics", { op: "capture_frame", area: "screen", includePixels: true });
+        const seen = Buffer.from(screen.frames[0].pixels.data, "base64");
+        const wrong = seen.reduce((sum, color, p) => sum + (VIC_PALETTE[color].some((value, c) => value !== png.bitmap.data[p * 4 + c]) ? 1 : 0), 0);
+        assert.equal(wrong, 0, `${name} ${data.mode}: ${wrong} pixels differ`);
+        assert.equal(data.screenMatches, true, `${name} ${data.mode}`);
+        console.log(`${name} ${data.mode} meanError ${data.meanError}`);
+        if (data.cursorHold === undefined) await call("c64_system", { op: "reset" });
+        await pause(1500);
+      }
+    }
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+});

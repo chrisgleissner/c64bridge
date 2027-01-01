@@ -31,7 +31,7 @@ export async function realViceSession({ port, display, vice, viceArgs = "", env 
   };
   const call = async (name, args) => (await request(name, args)).structuredContent.data;
   try {
-    await fn(call);
+    await fn(call, request);
   } finally {
     await connection.close();
     fs.rmSync(directory, { recursive: true, force: true });
