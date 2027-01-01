@@ -1,11 +1,15 @@
 // A picture made by an image model, turned into a sprite sheet that convert_sprites can read: the size of the drawn
 // pixel is found, the background removed, the figures located, and all of them brought to one scale, one anchor and one
 // set of C64 colours. loadFigures (background, drawn pixel, figures) and drawnColors also serve tiles and full pictures.
+import fs from "node:fs";
+import path from "node:path";
+import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { toOklab } from "../vicConvert.js";
-import { TRANSPARENT, type IndexedImage, type SpriteMode } from "./model.js";
+import { MAX_ASSET_FILE_BYTES, TRANSPARENT, loadRgbaImage, type IndexedImage, type SpriteMode } from "./model.js";
 import { byteLines } from "./output.js";
+import { DEFAULT_TIMING, PAL_HZ, durations, parseSequence, stepsOf, type Sequence } from "./playback.js";
 
 export const SPRITE_FITS = ["auto", "1x1", "2x1", "1x2", "2x2"] as const;
 export type SpriteFit = (typeof SPRITE_FITS)[number];
@@ -277,7 +281,7 @@ export function findPixelSize(image: RgbaImage, solid: Uint8Array, boxes: readon
     scores.push({ pitch, score: weight ? sum / weight : 0 });
   }
   const best = Math.max(0, ...scores.map((entry) => entry.score));
-  if (best < 0.3) return undefined; // edges of a smooth picture fall at any place
+  if (best < 0.27) return undefined; // smooth pictures measured up to 0.22, drawn pixels from 0.3
   // A pixel of size p also repeats at p/2 and p/3: the largest strong period is the pixel.
   let chosen = scores.length - 1;
   while (chosen >= 0 && scores[chosen]!.score < best * 0.75) chosen -= 1;
@@ -471,6 +475,8 @@ function splitTouching(groups: Group[], expected: number, solid: Uint8Array, wid
   return groups;
 }
 
+const overlap = (a: readonly Group[], b: readonly Group[]): boolean => a.some((p) => b.some((q) => p.x0 < q.x1 && q.x0 < p.x1));
+
 /** Rows of the sheet from top to bottom, each from left to right. */
 function readingOrder(groups: Group[]): Group[][] {
   const rows: Group[][] = [];
@@ -480,6 +486,10 @@ function readingOrder(groups: Group[]): Group[][] {
     // A jumping figure is high above the others of its row and still overlaps them.
     if (row && (middle < Math.max(...row.map((g) => g.y1)) || group.y0 < Math.max(...row.map((g) => (g.y0 + g.y1) / 2)))) row.push(group);
     else rows.push([group]);
+  }
+  // Rows of a sheet have figures above one another; a figure that only stands higher (a jump) is in the same row.
+  for (let i = rows.length - 1; i > 0; i -= 1) {
+    if (!overlap(rows[i - 1]!, rows[i]!)) rows[i - 1]!.push(...rows.splice(i, 1)[0]!);
   }
   for (const row of rows) row.sort((a, b) => a.x0 - b.x0);
   return rows;
@@ -795,7 +805,7 @@ export function generatedSheet(sources: RgbaImage | readonly RgbaImage[], option
   if (!multicolor) {
     const used = count((entry) => entry.outline!);
     const ink = used.map((n, color) => ({ n, color })).filter((entry) => entry.color !== 0).sort((a, b) => b.n - a.n)[0];
-    const color = ink?.n ? ink.color : 1;
+    const color = ink?.n ? ink.color : used[0] ? 0 : 1;
     // One colour: dark lines inside the figure become gaps, which keeps eyes and limbs apart.
     const gaps = used[0]! < used.reduce((a, b) => a + b, 0) * 0.35;
     image = reduced.map(({ outline }) => outline!.map((pixel, p) => {
@@ -876,4 +886,140 @@ export async function gifPictures(bytes: Uint8Array): Promise<RgbaImage[]> {
     if (before) canvas = before;
     return shown;
   });
+}
+
+// ---- the arguments of convert_sprites ----
+
+export interface GeneratedArgs {
+  readonly inputPath?: string;
+  readonly inputPaths?: readonly string[];
+  readonly fit?: string;
+  readonly frames?: number;
+  readonly count?: number;
+  readonly movement?: string;
+  /** The words of a sequence, as after "anim name:" in pixel text: "1-8 @10fps pingpong". */
+  readonly anim?: string;
+  readonly mode?: string;
+  readonly overlay?: boolean;
+  readonly cellWidth?: number;
+  readonly cellHeight?: number;
+  readonly svg?: string;
+  readonly pixels?: string;
+}
+
+const PICTURE_FILE = /\.(png|gif|bmp|jpe?g)$/i;
+
+/** The folder check does not read, so it resolves as a target: a read accepts regular files only. */
+const folderPath = (input: string): string => resolveHostPath(input, { purpose: "write" });
+
+function isFolder(input: string): boolean {
+  try {
+    return fs.statSync(folderPath(input)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** True when convert_sprites is to read pictures of an image generator and not a sheet of cells. */
+export function wantsGenerated(args: GeneratedArgs): boolean {
+  return [args.fit, args.frames, args.count, args.movement, args.anim, args.inputPaths].some((value) => value !== undefined)
+    || (args.inputPath !== undefined && isFolder(args.inputPath));
+}
+
+async function readPictures(paths: readonly string[]): Promise<{ images: RgbaImage[]; files: string[] }> {
+  const images: RgbaImage[] = [];
+  const files: string[] = [];
+  for (const input of paths) {
+    let names = [input];
+    if (isFolder(input)) {
+      const folder = folderPath(input);
+      names = fs.readdirSync(folder).filter((name) => PICTURE_FILE.test(name))
+        .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).map((name) => path.join(folder, name));
+      if (!names.length) fail(`${folder} has no PNG, GIF, BMP or JPEG files.`);
+    }
+    for (const file of names) {
+      if (files.push(file) > MAX_FRAMES) fail(`More than ${MAX_FRAMES} picture files.`);
+      const bytes = await readHostFile(file, { maxBytes: MAX_ASSET_FILE_BYTES });
+      if (bytes.subarray(0, 4).toString("latin1") === "GIF8") {
+        images.push(...await gifPictures(bytes));
+      } else {
+        if (bytes.subarray(1, 4).toString("latin1") === "PNG" && bytes.includes("acTL")) {
+          fail(`${path.basename(file)} is an animated PNG; only GIF animations are read. Give the pictures as files or as a GIF.`);
+        }
+        images.push(await loadRgbaImage(file));
+      }
+    }
+  }
+  return { images, files };
+}
+
+export interface GeneratedInput {
+  /** The sheet for convertSprites, with its sequences. */
+  readonly image: IndexedImage & { readonly colors: { readonly warnings: readonly string[] }; readonly animations: readonly Sequence[] };
+  readonly args: { readonly mode: SpriteMode; readonly overlay: boolean; readonly cellWidth: number; readonly cellHeight: number };
+  /** The files read, which the output must not replace. */
+  readonly inputs: readonly string[];
+  readonly report: Record<string, unknown>;
+  /** Tables of heights to append to the assembler include. */
+  include(name: string): string;
+}
+
+export async function loadGenerated(args: GeneratedArgs): Promise<GeneratedInput> {
+  const given = args.inputPaths ?? (args.inputPath !== undefined ? [args.inputPath] : []);
+  if (!given.length || args.svg !== undefined || args.pixels !== undefined || (args.inputPaths && args.inputPath !== undefined)) {
+    throw new ToolValidationError("Give the picture as inputPath (a file or a folder) or as inputPaths (files in order), not as svg or pixels.", { path: "$.inputPath" });
+  }
+  if (args.cellWidth !== undefined || args.cellHeight !== undefined) {
+    throw new ToolValidationError("Pictures of an image generator have no cells: use fit instead of cellWidth and cellHeight.", { path: "$.fit" });
+  }
+  let sequence: ReturnType<typeof parseSequence> | undefined;
+  if (args.anim !== undefined) {
+    try {
+      sequence = parseSequence(args.anim.trim().split(/[\s,]+/).filter(Boolean));
+    } catch (error) {
+      throw new ToolValidationError(`anim: ${(error as Error).message}`, { path: "$.anim" });
+    }
+  }
+  const { images, files } = await readPictures(given);
+  const animated = sequence !== undefined || args.count !== undefined;
+  const sheet = generatedSheet(images, {
+    fit: args.fit as SpriteFit | undefined, frames: args.frames, count: args.count, once: animated,
+    movement: args.movement as GeneratedSheetOptions["movement"], mode: args.mode as SpriteMode | undefined, overlay: args.overlay,
+  });
+  const pictures = sheet.order.length;
+  let animations: Sequence[] = [];
+  let shownPictures: number[] = [];
+  if (animated) {
+    shownPictures = (sequence?.refs.length ? sequence.refs : sheet.order.map((_, i) => String(i + 1))).map((ref) => {
+      const number = Number(ref);
+      if (!(Number.isInteger(number) && number >= 1 && number <= pictures)) {
+        throw new ToolValidationError(`anim: "${ref}" is not a picture number from 1 to ${pictures}.`, { path: "$.anim" });
+      }
+      return number - 1;
+    });
+    animations = [{ name: "all", frames: shownPictures.map((i) => sheet.order[i]!), timing: sequence?.timing ?? DEFAULT_TIMING, mode: sequence?.mode ?? "loop" }];
+  }
+  const stored = sheet.image.width / sheet.cellWidth;
+  return {
+    image: { ...sheet.image, colors: { warnings: [] }, animations },
+    args: { mode: sheet.mode, overlay: sheet.overlay, cellWidth: sheet.cellWidth, cellHeight: sheet.cellHeight },
+    inputs: files,
+    report: {
+      layout: sheet.choice,
+      ...(sheet.pixelSize ? { pixelSize: sheet.pixelSize } : {}),
+      ...(stored < pictures ? { pictures, stored, storedAs: sheet.order.map((i) => i + 1) } : {}),
+      ...(sheet.lift ? { lift: sheet.lift } : {}),
+      ...(sheet.warnings.length ? { notes: sheet.warnings } : {}),
+    },
+    include(name) {
+      if (!sheet.lift) return "";
+      const lift = sheet.lift;
+      let text = liftInclude(name, lift);
+      if (animations.length) {
+        const steps = stepsOf({ frames: shownPictures, mode: animations[0]!.mode });
+        text += pathInclude(name, steps.map((i) => lift[i]!), durations(animations[0]!.timing, PAL_HZ, steps.length)) ?? "";
+      }
+      return text;
+    },
+  };
 }
