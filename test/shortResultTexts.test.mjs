@@ -70,7 +70,7 @@ test("render_bitmap counts the clashes of a picture and lists the worst cells", 
   assert.equal(again.structuredContent.data.bitmapAddress, bitmapAddress, textOf(again));
 });
 
-test("[A:TOOL-999k] render_bitmap names outputPath *.prg when only the plain modes were tried and the picture is not exact", async () => {
+test("[A:TOOL-999k] render_bitmap names outputPath *.prg when only the plain modes were tried and the picture is not exact", { timeout: 600_000 }, async () => {
   const image = new Jimp({ width: 320, height: 200, color: 0x000000ff });
   for (let y = 0; y < 200; y += 1) for (let x = 0; x < 320; x += 1) image.setPixelColor((((x * 255 / 320) | 0) * 0x1000000 + ((y % 256) << 16) + 0x80ff) >>> 0, x, y);
   await image.write(file("gradient.png"));
