@@ -1,5 +1,4 @@
 // The figures of test/figureOnScreen.test.mjs and test/figureOnScreenNtsc.test.mjs, which run side by side.
-import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +6,7 @@ import path from "node:path";
 import { realVice, realViceSession } from "./gd1Vice.mjs";
 import { noise, runCode, writeFigure } from "./figureVice.mjs";
 
-const skip = realVice ? false : "no real VICE";
+export const skip = realVice ? false : "no real VICE";
 
 /** One colour of its own for each sprite, next to the shared 1 and 2. */
 const perSprite = (next, column, row) => [-1, 1, 2, 3 + ((column + 4 * row) % 11 === 3 ? 12 : (column + 4 * row) % 11)][next(4)];
@@ -15,7 +14,7 @@ const perColumn = (next, column) => [-1, 1, 2, [3, 4, 5, 7, 8, 9, 10, 12][column
 const outlined = (next, column) => [-1, 0, 0, 1, 2, [3, 4, 5, 7][column]][next(6)];
 const multicolor = { mode: "multicolor", sharedColors: [1, 2] };
 
-const FIGURES = [
+export const FIGURES = [
   { name: "2 x 2 sprites", plan: "direct", cellWidth: 48, cellHeight: 42, colors: perSprite, pair: 2, ...multicolor },
   { name: "4 x 4 sprites", plan: "shared", cellWidth: 96, cellHeight: 84, colors: perSprite, pair: 2, ...multicolor },
   { name: "3 x 9 sprites", plan: "shared", cellWidth: 72, cellHeight: 189, colors: perSprite, pair: 2, frames: 2, ...multicolor },
@@ -64,33 +63,31 @@ for (let i = 0; i < 8; i += 1) {
 log(JSON.stringify({ out: result }));
 `;
 
-export function figureTest(standard, port) {
-  for (const { name, plan, colors, pair = 1, frames = 3, timing = { videoFrames: 1 }, ...figure } of FIGURES) test(`[A:TOOL-998d] real VICE ${standard}: a figure of ${name} shows only whole pictures, wherever it stands`, { timeout: 300_000, skip }, async () => {
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), "figure-"));
-    try {
-      await realViceSession({ port, display: `:${port - 6400}`, viceArgs: `-${standard.toLowerCase()}` }, async (_call, request) => {
-        const image = noise({ width: figure.cellWidth, height: figure.cellHeight, frames, colors, pair });
-        const order = Array.from({ length: frames }, (_, n) => n);
-        const { result, file, pictures } = writeFigure(out, { image, ...figure, animations: [{ name: "go", frames: order, timing, mode: "loop" }] });
-        assert.equal(result.figure.plan.kind, plan, name);
-        assert.equal(result.clashes.length, 0, name);
-        const [seen] = await runCode(request, file, moving(pictures, result.figure.plan.events.length));
-        assert.deepEqual(seen.wrong.slice(0, 3), [], `${name}: ${seen.wrong.length} frames are not a whole picture`);
-        assert.ok(seen.late <= 1 || seen.late === 255, `${name}: ${seen.late} video frames were missed`);
-        // At 60 pictures per second PAL leaves out one picture in five.
-        for (let n = 0; n + 2 < seen.order.length; n += 3) {
-          const step = (seen.order[n + 1] - seen.order[n] + frames) % frames;
-          assert.ok(step === 1 || (step === 2 && timing.fps && standard === "PAL"), `${name}: ${seen.order.join()}`);
-        }
-        const include = fs.readFileSync(path.join(out, "boss.inc"), "utf8");
-        const stated = Number(/boss_animate takes at most (\d+) cycles/.exec(include)[1]);
-        assert.ok(seen.cycles <= stated && seen.cycles > 0.7 * stated, `${name}: ${seen.cycles} cycles, stated ${stated}`);
-        // The entry through the KERNAL and the return come on top.
-        const interrupt = Number(/each at most (\d+) cycles/.exec(include)?.[1] ?? 0);
-        assert.ok(interrupt ? seen.interrupt + 65 <= interrupt && seen.interrupt > 0.5 * interrupt : seen.interrupt === 0, `${name}: ${seen.interrupt} cycles of an interrupt, stated ${interrupt}`);
-      });
-    } finally {
-      fs.rmSync(out, { recursive: true, force: true });
-    }
-  });
+export async function checkFigure(standard, port, { name, plan, colors, pair = 1, frames = 3, timing = { videoFrames: 1 }, ...figure }) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "figure-"));
+  try {
+    await realViceSession({ port, display: `:${port - 6400}`, viceArgs: `-${standard.toLowerCase()}` }, async (_call, request) => {
+      const image = noise({ width: figure.cellWidth, height: figure.cellHeight, frames, colors, pair });
+      const order = Array.from({ length: frames }, (_, n) => n);
+      const { result, file, pictures } = writeFigure(out, { image, ...figure, animations: [{ name: "go", frames: order, timing, mode: "loop" }] });
+      assert.equal(result.figure.plan.kind, plan, name);
+      assert.equal(result.clashes.length, 0, name);
+      const [seen] = await runCode(request, file, moving(pictures, result.figure.plan.events.length));
+      assert.deepEqual(seen.wrong.slice(0, 3), [], `${name}: ${seen.wrong.length} frames are not a whole picture`);
+      assert.ok(seen.late <= 1 || seen.late === 255, `${name}: ${seen.late} video frames were missed`);
+      // At 60 pictures per second PAL leaves out one picture in five.
+      for (let n = 0; n + 2 < seen.order.length; n += 3) {
+        const step = (seen.order[n + 1] - seen.order[n] + frames) % frames;
+        assert.ok(step === 1 || (step === 2 && timing.fps && standard === "PAL"), `${name}: ${seen.order.join()}`);
+      }
+      const include = fs.readFileSync(path.join(out, "boss.inc"), "utf8");
+      const stated = Number(/boss_animate takes at most (\d+) cycles/.exec(include)[1]);
+      assert.ok(seen.cycles <= stated && seen.cycles > 0.7 * stated, `${name}: ${seen.cycles} cycles, stated ${stated}`);
+      // The entry through the KERNAL and the return come on top.
+      const interrupt = Number(/each at most (\d+) cycles/.exec(include)?.[1] ?? 0);
+      assert.ok(interrupt ? seen.interrupt + 65 <= interrupt && seen.interrupt > 0.5 * interrupt : seen.interrupt === 0, `${name}: ${seen.interrupt} cycles of an interrupt, stated ${interrupt}`);
+    });
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
 }

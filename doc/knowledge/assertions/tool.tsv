@@ -716,3 +716,10 @@ TOOL-999z	test	bridge	test:test/generatedImage.test.mjs	2027-01-01	`loadGenerate
 TOOL-998a	test	bridge	test:test/generatedTiles.test.mjs	2027-01-01	`tileSheet` in src/assets/generatedTiles.ts; real VICE screen equal to the preview, 2027-01-01
 TOOL-998b	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts
 TOOL-998c	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`namedColours` in src/svgPicture.ts
+TOOL-998d	test	bridge	test:test/figures.test.mjs	2027-01-01	`planFigure`, `figureInclude` in src/assets/figure.ts; real VICE: test/figureOnScreen.test.mjs (PAL), test/figureOnScreenNtsc.test.mjs
+TOOL-998e	test	bridge	test:test/figures.test.mjs	2027-01-01	`MAX_FIGURE`, `svgFigure`, `drawnFigure` in src/tools/graphicsConvert.ts
+TOOL-998f	test	bridge	test:test/figures.test.mjs	2027-01-01	`overlayPair` in src/assets/sprites.ts, `byMajority` in src/assets/svgAnimation.ts
+TOOL-998g	test	bridge	test:test/figures.test.mjs	2027-01-01	`composite` in src/assets/composite.ts
+TOOL-998h	test	bridge	test:test/figures.test.mjs	2027-01-01	`compositeInclude` in src/assets/composite.ts; real VICE, PAL and NTSC: test/compositeOnScreen.test.mjs
+TOOL-998i	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPixels` in src/assets/composite.ts
+TOOL-998j	test	bridge	test:test/figures.test.mjs	2027-01-01	`fromPicture` in src/assets/composite.ts

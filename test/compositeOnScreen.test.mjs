@@ -90,7 +90,7 @@ log(JSON.stringify({ out: result }));
 `;
 
 for (const [i, standard] of ["PAL", "NTSC"].entries()) {
-  test(`[A:TOOL-998h] real VICE ${standard}: a body of characters and its moving sprites equal the preview in every video frame`, { timeout: 900_000, skip }, async () => {
+  test("[A:TOOL-998h] real VICE: a body of characters and its moving sprites equal the preview in every video frame, " + standard, { timeout: 900_000, skip }, async () => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "composite-"));
     try {
       await realViceSession({ port: 6595 + i, display: `:${195 + i}`, viceArgs: `-${standard.toLowerCase()}` }, async (_call, request) => {

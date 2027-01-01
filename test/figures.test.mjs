@@ -6,8 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Jimp } from "jimp";
-import { composite, compositePicture } from "../src/assets/composite.js";
-import { busiestLine, planFigure } from "../src/assets/figure.js";
+import { Cpu6502 } from "6502-toolkit/cpu6502";
+import { composite, compositeInclude, compositePicture } from "../src/assets/composite.js";
+import { busiestLine, figureInclude, planFigure } from "../src/assets/figure.js";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { assembleSource } from "../src/tools/sourceAssembly.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
@@ -165,4 +167,97 @@ test("the busiest line counts the sprites of a part as they stand together", () 
   assert.equal(busiestLine(spans).sprites, 1);
   assert.equal(busiestLine(spans.map(({ tops, ...span }) => span)).sprites, 2);
   assert.throws(() => planFigure(Array.from({ length: 9 }, (_, i) => ({ part: i ? "arm" : "eye", x: 24 * i, top: 0, bottom: 20 }))), /Line 1 of the figure needs 9 sprites \(eye 1, arm 8\)/);
+});
+
+test("the calls of the skill and of the sections about figures work as they stand", async () => {
+  const document = fs.readFileSync("data/graphics/drawing.md", "utf8");
+  const section = document.slice(document.indexOf("## Figures of several sprites"), document.indexOf("## Pictures of an image generator"));
+  const skill = fs.readFileSync(".github/skills/graphics-demo/SKILL.md", "utf8").split("\n").filter((line) => /^\| (a figure larger|a fine dark|a huge opponent)/.test(line)).join("\n");
+  const calls = [...`${section}\n${skill}`.matchAll(/`(?:c64_graphics )?(\{op:"convert.*?\})`/g)].map((match) => new Function(`return (${match[1]})`)());
+  assert.equal(calls.length, 6);
+  for (const { op, ...args } of calls) await inDir(async (dir) => {
+    const { data } = ok(await run(op, { ...args, outputDir: dir }));
+    assert.deepEqual([data.clashes, data.warnings], [[], undefined], args.name);
+    if (data.use) await assembles(path.join(dir, `${args.name}.inc`), `${args.name}_init`);
+  });
+});
+
+/** An include file at $2000 in a model of the processor; `shown` has the sprites that the VIC registers describe. */
+function machine(text) {
+  const built = assemblyToPrgDetailed(`* = $2000\n${text}`);
+  const mem = new Uint8Array(65536);
+  mem.set(built.prg.subarray(2), 0x2000);
+  const symbols = new Map(built.symbols);
+  // The raster line is always before the next interrupt.
+  const cpu = new Cpu6502(mem, { read: (address) => (address === 0xd012 ? 0 : undefined) });
+  const sprites = () => Array.from({ length: 8 }, (_, i) => i).filter((i) => (mem[0xd015] >> i) & 1).map((i) => {
+    const block = mem[0x7f8 + i] * 64;
+    return [mem[0xd000 + 2 * i] | (((mem[0xd010] >> i) & 1) << 8), mem[0xd001 + 2 * i], mem[0xd027 + i] & 15, (mem[0xd01c] >> i) & 1, mem.slice(block, block + 63).join()].join(" ");
+  });
+  const call = (label, registers) => cpu.call(symbols.get(label), registers);
+  return {
+    mem, symbols, call,
+    /** Everything that one frame shows: after the call in the border, and after each interrupt. */
+    frame(registers, events) {
+      call("boss_animate", registers);
+      const seen = new Set(sprites());
+      for (let i = 0; i < events; i += 1) { assert.equal(mem[0xd01a], 1, `interrupt ${i} is on`); call("boss_event"); for (const one of sprites()) seen.add(one); }
+      assert.equal(mem[0xd01a] & 1, 0, "no interrupt is left");
+      return seen;
+    },
+  };
+}
+const filled = (seed) => Uint8Array.from({ length: 63 }, (_, i) => (i * 7 + seed * 13 + 1) & 255);
+
+test("[A:TOOL-998d] the routines of a figure put each sprite at its place, with more than 8 of them by interrupts", () => {
+  for (const [columns, rows, kind] of [[2, 2, "direct"], [4, 4, "shared"]]) {
+    const pieces = Array.from({ length: columns * rows }, (_, i) => ({ x: 24 * (i % columns), y: 21 * Math.floor(i / columns), multicolor: i % 3 === 0, bytes: [filled(i), filled(i + 40)], colors: [(i % 15) + 1, 15 - (i % 15)] }));
+    const plan = planFigure(pieces.map(({ x, y }) => ({ x, top: y, bottom: y + 20 })), { rows, height: rows * 21 });
+    assert.equal(plan.kind, kind);
+    assert.ok(plan.busiest <= 8);
+    const { data, code } = figureInclude("boss_", [{ name: "", pieces, pictures: 2, animations: [] }], plan, [1, 2]);
+    const { mem, symbols, call, frame } = machine([...data, ...code].join("\n"));
+    call("boss_init");
+    for (const [x, y] of [[24, 50], [240, 90], [200, 120]]) for (const picture of [0, 1]) {
+      mem.set([x & 255, x >> 8, y], symbols.get("boss_x"));
+      const seen = frame({ x: picture }, plan.events.length);
+      for (const piece of pieces) assert.ok(seen.has([x + piece.x, y + piece.y, piece.colors[picture], piece.multicolor ? 1 : 0, piece.bytes[picture].join()].join(" ")), `${kind}, picture ${picture} at ${x}, ${y}: the piece at ${piece.x}, ${piece.y}`);
+    }
+  }
+  // A full grid of 8 a line has no free line between its rows, and its blocks overlap.
+  const grid = planFigure(Array.from({ length: 16 }, (_, i) => ({ x: 24 * (i % 8), top: 21 * (i >> 3), bottom: 21 * (i >> 3) + 20 })), { rows: 2, height: 42 });
+  assert.equal(grid.kind, "sliding");
+  grid.starts.slice(1).forEach((start, i) => assert.ok(grid.starts[i] + 21 - start >= 5));
+});
+
+test("[A:TOOL-998h] the routines of a figure on characters draw and clear the body and place its parts", async () => {
+  const figure = await composite({ svg: ROBOT });
+  const { mem, symbols, call, frame } = machine(compositeInclude("boss", figure).text);
+  const at = (label) => symbols.get(label);
+  mem.fill(99, 0x400, 0x7e8);
+  call("boss_init");
+  mem.set([30, 17], at("boss_col"));
+  assert.equal(at("boss_row"), at("boss_col") + 1);
+  call("boss_draw");
+  const { mapColumns, mapRows } = figure.body.set;
+  const cell = (x, y) => 40 * (17 + y) + 30 + x;
+  for (let y = 0; y < mapRows; y += 1) for (let x = 0; x < mapColumns; x += 1) {
+    assert.equal(mem[0x400 + cell(x, y)], mem[at("boss_map") + y * mapColumns + x]);
+    assert.equal(mem[0xd800 + cell(x, y)], mem[at("boss_colors") + y * mapColumns + x]);
+  }
+  assert.equal(mem.slice(0x400, 0x7e8).filter((code) => code !== 99).length, mapColumns * mapRows);
+  mem[at("boss_eye_x")] = 2;
+  for (let i = 0; i < 60; i += 1) {
+    const seen = frame({}, 0);
+    for (const part of figure.parts) {
+      const state = part.pictures > 1 ? mem[at(`boss_${part.name}_picture`)] : 0;
+      const { x, y } = part.places[state];
+      for (const piece of part.pieces) {
+        const want = [24 + 240 + x + piece.x + (part.name === "eye" ? 2 : 0), 50 + 136 + y + piece.y, piece.colors[state], piece.multicolor ? 1 : 0, piece.bytes[state].join()].join(" ");
+        assert.ok(seen.has(want), `${part.name} in frame ${i}`);
+      }
+    }
+  }
+  call("boss_clear");
+  assert.equal(mem.slice(0x400, 0x7e8).filter((code) => code === at("boss_blank")).length, mapColumns * mapRows);
 });
