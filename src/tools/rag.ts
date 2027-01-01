@@ -186,7 +186,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
 
 /** Questions about a job for which a complete recipe exists. Fragments of a specification lead to several more questions. */
 const RECIPES = [
-  { asks: /\bsid(?:source|wave)\b|\b(?:compos|writ|creat|mak)\w*\b.*\b(?:tune|song|music|melody)\b/i, address: "c64://skills/sid-music#a-new-tune-one-call", rest: "the score format" },
+  { asks: /\bsid ?(?:source|wave)\b|\b(?:compos|writ|creat|mak)\w*\b.*\b(?:tune|song|music|melody)\b/i, address: "c64://skills/sid-music#a-new-tune-one-call", rest: "the score format" },
 ] as const;
 const RECIPE_AGAIN_MS = 30 * 60_000;
 const recipeShown = new Map<string, number>();

@@ -79,6 +79,7 @@ const definitions: Definition[] = [
             id: f.id, extensions: f.extensions.join(","), read: f.read, write: !f.write ? "no" : f.writeNeeds ? `needs ${f.writeNeeds}` : "yes",
           })),
           losses: "of one format: formats with from",
+          newTune: "give compile a score as the argument sidsource shows it; compile checks it, no validate or convert needed",
         });
       }
       const id = findFormat(from)?.id;
