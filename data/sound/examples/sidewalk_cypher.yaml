@@ -1,0 +1,44 @@
+# A 16-bar hip-hop loop with a sparse sampled break and a warm bass.
+# Each percussion sound uses an inline synthesis recipe.
+sidsource: 1.8
+title: "Sidewalk Cypher"
+tempo: 92
+meter: "4/4"
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "8580"}
+  - {id: "drums", address: "$D420", model: "6581"}
+instruments:
+  bass: {waveform: "tri", adsr: [0, 8, 12, 4], hard_restart: {test: true}}
+  keys: {waveform: "pulse", pulse_width: 0.28, adsr: [1, 8, 10, 8], hard_restart: {frames: 0}, vibrato: {depth: 0.08, rate: 4.8, delay: 12, fade: 16}}
+samples:
+  method: "volume_fast"
+  rate: 4000
+  defs:
+    kick: {synth: {layers: [{osc: "sine", freq: 145, to: 48, ms: 180}, {osc: "noise", ms: 3, gain: 0.35}], env: {a: 0, d: 170, s: 0, r: 10}, drive: 1.3, seed: 113}}
+    snare: {synth: {layers: [{osc: "triangle", freq: 185, to: 130, ms: 70, gain: 0.55}, {osc: "noise", ms: 110}], env: {a: 0, d: 150, s: 0, r: 18}, hp: 180, seed: 114}}
+    hat: {synth: {osc: "noise", ms: 26, hp: 5000, env: {a: 0, d: 22, s: 0, r: 4}, seed: 115}}
+  triggers:
+    - sid: "drums"
+      pattern: {steps: "k.h.s.hk.h.s.h.", map: {k: kick, s: snare, h: hat}}
+voices:
+  - id: 1
+    name: "Low pocket"
+    role: "bass"
+    instrument: "bass"
+    patterns:
+      A: {length: 0.5, bars: 4, groove: "C2 ~ C2 ~ Eb2 ~ G1 ~ | C2 ~ Bb1 ~ G1 ~ ~ ~ | F1 ~ F1 ~ Ab1 ~ C2 ~ | G1 ~ D2 ~ G1 ~ ~ ~"}
+      B: {length: 0.5, bars: 4, groove: "C2 ~ C2 ~ Eb2 ~ G1 ~ | C2 ~ Bb1 ~ G1 ~ C2 ~ | F1 ~ F1 ~ Ab1 ~ C2 ~ | G1 ~ D2 ~ G1 ~ C2 ~"}
+  - id: 3
+    name: "Late keys"
+    role: "pad"
+    instrument: "keys"
+    patterns:
+      A: {length: 1, bars: 4, groove: "- Eb4 - G4 | - C4 - Eb4 | - Ab3 - C4 | - D4 - G4"}
+      B: {length: 1, bars: 4, groove: "Eb4 - G4 - | C4 - Eb4 - | Ab3 - C4 - | D4 - G4 -"}
+sections:
+  intro: {level: "mp", bars: 4, layers: {v1: A}}
+  verse: {level: "mf", bars: 4, layers: {v1: B, v3: A}}
+  lift: {level: "f", bars: 4, layers: {v1: A, v3: B}}
+  outro: {level: "mp", bars: 4, layers: {v1: B, v3: A}}
+timeline: [intro, verse, lift, outro]

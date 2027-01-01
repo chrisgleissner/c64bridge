@@ -1,0 +1,27 @@
+# A Latin dance sketch with interlocking tumbao, montuno, clave and brass answers.
+# Three SID chips share the work so every part remains independently audible.
+sidsource: 1.8
+title: "Courtyard Clave"
+tempo: 120
+meter: "4/4"
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "6581"}
+  - {id: "sid2", address: "$D420", model: "8580"}
+  - {id: "sid3", address: "$D440", model: "6581"}
+instruments:
+  bass: {waveform: "tri", adsr: [0, 8, 12, 3], hard_restart: {test: true}}
+  piano: {waveform: "pulse", pulse_width: 0.42, adsr: [0, 8, 4, 7], hard_restart: {frames: 0}}
+  clave: {waveform: "noise", adsr: [0, 5, 0, 0], hard_restart: {frames: 0}}
+  brass: {waveform: "saw", adsr: [2, 9, 8, 5], hard_restart: {frames: 0}, vibrato: {depth: 0.14, rate: 5, delay: 12, fade: 16}}
+voices:
+  - {id: 1, name: "Tumbao", role: "bass", instrument: "bass", patterns: {A: {length: 0.5, bars: 4, groove: "C2 ~ G2 ~ Bb1 ~ C2 ~ | F1 ~ C2 ~ Eb2 ~ F2 ~ | G1 ~ D2 ~ F2 ~ G1 ~ | C2 ~ G2 ~ Bb1 ~ G2 ~"}, B: {length: 0.5, bars: 4, groove: "C2 ~ G2 C3 Bb1 ~ C2 ~ | F1 ~ C2 ~ Eb2 ~ F2 ~ | G1 ~ D2 ~ F2 G2 G1 ~ | C2 ~ G2 ~ Bb1 ~ C2 ~"}}}
+  - {id: 2, name: "Montuno", role: "pad", instrument: "piano", patterns: {A: {length: 0.5, bars: 4, groove: "- C4 Eb4 G4 - Eb4 G4 C5 | - C4 Eb4 G4 - Eb4 G4 C5 | - D4 F4 A4 - F4 A4 D5 | - C4 Eb4 G4 - G4 Eb4 C4"}, B: {length: 0.5, bars: 4, groove: "C4 Eb4 G4 - - Eb4 G4 C5 | - C4 Eb4 G4 - Eb4 G4 C5 | - D4 F4 A4 - F4 A4 D5 | - C4 Eb4 G4 - G4 Eb4 C4"}}}
+  - {id: 4, name: "Clave", role: "drums", instrument: "clave", patterns: {A: {length: 0.5, bars: 4, groove: "C5 - - C5 - C5 - - | - C5 - - C5 - C5 - | C5 - - C5 - C5 - - | - C5 - - C5 - C5 -"}, B: {length: 0.5, bars: 4, groove: "C5 - - C5 - C5 - - | - C5 - - C5 - C5 - | C5 - - C5 - C5 - - | - C5 - - C5 - C5 -"}}}
+  - {id: 7, name: "Horn reply", role: "lead", instrument: "brass", patterns: {A: {length: 1, bars: 4, groove: "- G4 - Bb4 | C5 - Bb4 - | - A4 - F4 | G4 - - -"}, B: {length: 1, bars: 4, groove: "G4 - Bb4 - | C5 - Bb4 G4 | A4 - F4 - | G4 - C5 -"}}}
+sections:
+  call: {level: "mp", bars: 4, layers: {v1: A, v4: A, v7: A}}
+  answer: {level: "mf", bars: 4, layers: {v1: B, v2: A, v4: A}}
+  open: {level: "f", bars: 4, layers: {v1: A, v2: B, v4: B, v7: A}}
+  return: {level: "mp", bars: 4, layers: {v1: B, v2: A, v4: A, v7: B}}
+timeline: [call, answer, open, return]

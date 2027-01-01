@@ -6,6 +6,18 @@
 - For stdio, let the client launch the server. A separate terminal launch waits for input on that terminal's stdin. Server logs go to stderr. <!-- A:TOOL-843 -->
 - In VS Code with Copilot, check the `c64bridge` entry in `.vscode/mcp.json` and open its output. The Claude Code plugin uses Claude Code's `.mcp.json` or CLI registration. [Client setup](../README.md#quick-start)
 
+## Client support for skills and tasks
+
+What the clients document (client documentation not verified for this release): <!-- A:TOOL-083 -->
+
+| Client | MCP skills | MCP 2026-07-28 and tasks |
+| --- | --- | --- |
+| Claude Code | documented | documented | <!-- A:TOOL-083 -->
+| VS Code Copilot | documented as an experimental setting, without naming the wire protocol | not documented | <!-- A:TOOL-083 -->
+| Codex CLI | not documented | not documented | <!-- A:TOOL-083 -->
+
+Without them, read the skills as `c64://skills/<name>` and run long operations with `c64_system` `start_task`. [Protocol support, skills and tasks](../README.md#protocol-support-skills-and-tasks)
+
 ## The tools are visible but the target does not respond
 
 Read `c64://platform/status` for the active backend, configured backends, and native endpoint availability. Set `C64_MODE` in the MCP client to pin the initial target. A manually configured hardware profile can remain selected while the device is offline. [Backend configuration](../README.md#configuration) <!-- A:TOOL-853 -->

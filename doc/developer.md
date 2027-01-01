@@ -17,6 +17,11 @@ npm install          # reliable everywhere
 bun install          # faster workflow (uses bun.lock; keep it in step with package-lock.json)
 ```
 
+These client configurations in the checkout run your local sources:
+
+- **VS Code:** [`.vscode/mcp.json`](../.vscode/mcp.json), plus the [C64 custom agent](../.github/agents/c64.agent.md) for the project's C64 workflows.
+- **Claude Code:** [`.mcp.json`](../.mcp.json). Approve the project server when prompted.
+
 ## 2. Core Workflows
 
 Most day-to-day tasks are run through the [`./build`](../build) helper at the project root. It wraps every `npm run` script behind a consistent, self-documented interface.
@@ -27,6 +32,7 @@ Most day-to-day tasks are run through the [`./build`](../build) helper at the pr
 
 | Task | Command |
 | --- | --- |
+| Install, build, and run the full test matrix | `./build` |
 | Launch MCP server (TS-aware) | `npm start` | <!-- A:TOOL-813 -->
 | Run TypeScript entry directly | `npm run mcp` (Bun) · `npm run mcp:node` (dist only) | <!-- A:TOOL-814 -->
 | Build + refresh generated docs | `./build build` | <!-- A:TOOL-815 -->

@@ -17,7 +17,7 @@ A cost ratio below 1 means that the work was cheaper with C64 Bridge. <!-- A:TOO
 - Times are averages. Other work ran on the computer at the same time, so they are rough.
 - Songs and sprites have two runs for most requests. The checked tasks have one run for each side, and a hidden checker ran the delivered program in VICE. <!-- A:TOOL-996f -->
 - A run that a usage limit ended is left out, together with its counterpart. <!-- A:TOOL-996f -->
-- The series used successive development versions, with new requests in each song and graphics series. The causes of extra cost that one series showed were fixed before the next, so the later series describe the release better. The last changes, among them newly drawn background tiles, came after the last series and are not measured.
+- The series used successive development versions, with new requests in each song and graphics series. The causes of extra cost that one series showed were fixed before the next, so the later series describe the release better. The last changes, among them newly drawn background tiles, came after the last series and are not measured. All series ran with SIDSource 0.18.0; the release contains 0.19.0.
 - The author of C64 Bridge wrote the requests and the checkers.
 
 Every run is in [`development-runs.json`](development-runs.json).

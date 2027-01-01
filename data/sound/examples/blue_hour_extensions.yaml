@@ -1,0 +1,50 @@
+# Four-bar jazz voicings add a seventh, ninth or thirteenth above the bass.
+# The comp arpeggiates five-note sonorities against a walking bass and loose upper answer.
+sidsource: 1.8
+title: "Blue Hour Extensions"
+tempo: 108
+meter: "4/4"
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "6581", filter: {owner: "v1", route: [1, 2, 3]}}
+instruments:
+  bass: {waveform: "tri", adsr: [1, 6, 10, 6], portamento: 2}
+  comp:
+    waveform: "pulse"
+    pulse_width: 0.3
+    adsr: [1, 8, 6, 6]
+    hard_restart: {frames: 0}
+    pulsetable: {reset: false, loop: 1, steps: [{set: 720}, {add: 10, frames: 48}, {add: -10, frames: 48}]}
+  line: {waveform: "saw", adsr: [2, 7, 9, 5], vibrato: {depth: 0.12, rate: 5, delay: 16, fade: 12}}
+voices:
+  - id: 1
+    name: "Walking bass"
+    role: "bass"
+    instrument: "bass"
+    patterns:
+      c: {length: 1, bars: 4, groove: "C2 E2 G2 A2 | Bb2 A2 G2 E2 | A1 C2 E2 G2 | D2 F2 A2 D3"}
+      f: {length: 1, bars: 4, groove: "F2 A2 C3 D3 | Eb3 D3 C3 A2 | D2 F2 A2 C3 | G2 Bb2 D3 G2"}
+      g: {length: 1, bars: 4, groove: "G2 B2 D3 E3 | F3 E3 D3 B2 | E2 G2 B2 D3 | A1 C2 E2 A2"}
+      close: {length: 1, bars: 4, groove: "D2 F2 A2 C3 | C2 E2 G2 B2 | F2 A2 C3 D3 | C2 G2 E2 C2"}
+  - id: 2
+    name: "Extended comp"
+    instrument: "comp"
+    patterns:
+      c: {type: "arpeggio", notes: [C3, E3, G3, B3, D4], frame_rate: 2, length: 4, bars: 1}
+      f: {type: "arpeggio", notes: [F3, A3, C4, Eb4, G4], frame_rate: 2, length: 4, bars: 1}
+      g: {type: "arpeggio", notes: [G3, B3, D4, F4, A4, E5], frame_rate: 2, length: 4, bars: 1}
+      close: {type: "arpeggio", notes: [D3, F3, A3, C4, E4], frame_rate: 2, length: 4, bars: 1}
+  - id: 3
+    name: "Upper answer"
+    instrument: "line"
+    patterns:
+      c: {length: 0.5, bars: 4, groove: "E5 ~ D5 B4 G4 ~ A4 ~ | C5 ~ B4 A4 G4 ~ E4 ~ | A4 C5 E5 D5 B4 ~ G4 E4 | D5 ~ B4 A4 G4 ~ E4 -"}
+      f: {length: 0.5, bars: 4, groove: "A4 ~ C5 D5 C5 ~ A4 ~ | G4 ~ A4 C5 Eb5 ~ D5 ~ | C5 Eb5 G5 F5 D5 ~ C5 A4 | Bb4 ~ A4 G4 F4 ~ E4 -"}
+      g: {length: 0.5, bars: 4, groove: "B4 ~ D5 F5 A5 ~ G5 ~ | E5 ~ D5 B4 G4 ~ A4 ~ | C5 E5 G5 F5 D5 ~ B4 G4 | A4 ~ G4 F4 E4 ~ D4 -"}
+      close: {length: 0.5, bars: 4, groove: "F4 ~ A4 C5 E5 ~ D5 ~ | E5 ~ D5 B4 G4 ~ A4 ~ | C5 ~ A4 G4 F4 ~ E4 D4 | C5 ~ G4 E4 D4 ~ C4 -"}
+sections:
+  c: {level: "mp", bars: 4, layers: {v1: c, v2: c, v3: c}}
+  f: {level: "mf", bars: 4, layers: {v1: f, v2: f, v3: f}}
+  g: {level: "f", bars: 4, layers: {v1: g, v2: g, v3: g}}
+  close: {level: "mp", bars: 4, layers: {v1: close, v2: close, v3: close}}
+timeline: [c, f, g, close]

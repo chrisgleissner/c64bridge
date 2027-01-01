@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0 - 2027-01-01
 
 ### Breaking Changes
 
@@ -11,6 +11,13 @@
 
 ### Features
 
+- `c64_graphics convert_sprites` and `convert_tiles` draw finished pictures by name: `draw: "snail, angry dragon, key #7"`. The server has about 580 subjects, among them 211 sprites and 66 background tiles drawn in C64 pixels, and repeating materials such as grass, water and brick. The answer names in `missing` what it lacks
+- Movements by name, such as `anim: "right: walk @8fps; left: right flip"`, for finished pictures and for your own drawings, at 1 to 60 pictures per second. The include file has the data and the routine that plays them, also for several objects at once
+- Drawings as SVG, also animated, as rows of colour digits or as the picture of an image generator become sprites, tiles, fonts, PETSCII screens and bitmaps, with a preview in the answer
+- Figures of several sprites, up to 192x210 pixels, and large opponents made of characters with sprite parts, each with the code that places and animates them
+- `c64_sidsource compile` turns a score into a C64 program in one call
+- SIDSource 0.19.0: seven new example songs, and the language specification says in which player call notes, tables, slides and tempo changes take effect. Many corrections of the player; some scores compile to other bytes than before
+- `c64_graphics` help starts with the calls that do most jobs
 - a Codex client gets short server instructions, because it repeats them in the description of every tool
 - the server instructions name the first call for music and for pictures
 - `c64_program run_and_check` reports the music of a program: tempo, key, notes and range of each voice, long rests, and the time after which the tune starts again
