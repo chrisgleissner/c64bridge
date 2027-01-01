@@ -247,18 +247,26 @@ test("[A:TOOL-999w] a long animation shows 12 of its frames, and a file has all 
   fs.rmSync(out, { recursive: true, force: true });
 });
 
+test("convert_sprites without mode makes a drawing of several colours multicolor and keeps one of one colour in hires", { timeout: 600_000 }, async () => {
+  const draw = (inner) => run("convert_sprites", { svg: `<svg viewBox="0 0 24 21">${inner}</svg>` });
+  const two = await draw('<rect width="24" height="10" fill="#fff"/><rect y="10" width="24" height="11" fill="#000"/>');
+  assert.match(two.text, /mode: multicolor/);
+  assert.doesNotMatch(two.text, /clashes: [^n]/);
+  assert.match((await draw('<rect width="20" height="10" fill="#fff"/>')).text, /mode: hires/);
+});
+
 test("[A:TOOL-999x] the tool list alone says that graphics can be drawn with pixels or svg and animated", { timeout: 600_000 }, async () => {
   const { createConnectedClient } = await import("./helpers/mcpTestClient.mjs");
   const connection = await createConnectedClient({ env: { C64_MODE: "vice" } });
   try {
     const { tools } = await connection.client.listTools();
     const { description } = tools.find((tool) => tool.name === "c64_graphics");
-    assert.match(description.split("\n")[0], /^Draw .*\(pixels, svg\).*animate/);
+    assert.match(description.split("\n")[0], /^Draw \(pixels, svg\), convert .*PETSCII, pictures, animations/);
     const line = (op) => description.split("\n").find((text) => text.startsWith(`- ${op}(`) || text.startsWith(`- ${op}, `));
-    assert.match(line("render_petscii_art"), /Draw svg; animate chars\/pixels/);
-    assert.match(line("render_bitmap"), /Draw svg\/pixels/);
-    assert.match(line("convert_sprites"), /animated: pixels/);
-    assert.match(line("convert_font"), /Draw .*animated tiles.*pixels, svg/);
+    assert.match(line("render_petscii_art"), /: chars; or as convert_sprites\./);
+    assert.match(line("render_bitmap"), /imagePath, svg, pixels/);
+    assert.match(line("convert_sprites"), /\(inputPath\?, svg\?, pixels\?, outputDir\?, name\?, anim\?, mode\?, \.\.\.\)/);
+    assert.match(line("convert_font"), /tiles.*as convert_sprites/);
   } finally {
     await connection.close();
   }

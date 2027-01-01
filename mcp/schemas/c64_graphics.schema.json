@@ -4,16 +4,16 @@
     "op": {
       "type": "string"
     },
-    "format": {
+    "svg": {
       "type": "string",
-      "enum": [
-        "png",
-        "auto",
-        "hires",
-        "multicolor",
-        "fli",
-        "afli"
-      ]
+      "description": "Moves with <animate>, anim \"@10fps\"."
+    },
+    "pixels": {
+      "type": "string",
+      "description": "1 character a pixel: 0-f, . clear; \"a:\" heads each; \"anim go: a b @10fps\" last."
+    },
+    "mode": {
+      "type": "string"
     }
   },
   "required": [

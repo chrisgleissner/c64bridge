@@ -68,7 +68,7 @@ test("listing texts name only operations and parameters that exist, and are not 
 });
 
 test("a published property accepts no type or value that the validator refuses", () => {
-  for (const { tool, schema } of tools) {
+  for (const { tool, schema, description } of tools) {
     for (const [name, property] of Object.entries(schema.properties)) {
       const full = tool.inputSchema.properties[name];
       const id = `${tool.name}.${name}`;

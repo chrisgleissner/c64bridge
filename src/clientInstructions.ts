@@ -5,8 +5,8 @@ import type { Server } from "@modelcontextprotocol/server";
  * For a client that repeats the instructions in the description of every tool, as Codex does (seen with 0.180.0): 20 copies of
  * the full text hide the tools behind them. Its list of servers shows the first line only.
  */
-const REPEATED_INSTRUCTIONS = "Commodore 64: VICE, Ultimate hardware. Check a program or its music: c64_program run_and_check; own test: run_js; "
-  + "fault: c64_debug diagnose; image or svg to .prg: c64_graphics render_bitmap. Arguments: c64://help/<tool>#<op>.";
+const REPEATED_INSTRUCTIONS = "C64: VICE, Ultimate. Check a program, its music: c64_program run_and_check; own test: run_js; "
+  + "fault: c64_debug diagnose; sprites, tiles, font, PETSCII, pictures, animation: c64_graphics, not own bytes. Arguments: c64://help/<tool>#<op>.";
 
 /** The instructions for the client that has introduced itself. */
 export function instructionsFor(clientName: string | undefined, full: string, backend: string): string {

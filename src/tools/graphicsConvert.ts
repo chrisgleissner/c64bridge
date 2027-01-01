@@ -153,7 +153,7 @@ const convertSpritesArgs = objectSchema({
     op: literalSchema("convert_sprites"),
     ...source, ...target, overwrite,
     anim: optionalSchema(stringSchema({ description: `${ANIM_SVG} For the figures of a picture: "1-8 @10fps pingpong".` })),
-    mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: hires." })),
+    mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: multicolor for several colours or rows of half the width, else hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
     sharedColors: optionalSchema(arraySchema(color, {})),
@@ -286,11 +286,18 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const generated = wantsGenerated(args) ? await loadGenerated(args) : undefined;
       if (generated) args = { ...args, ...generated.args };
       const src = generated ? { drawing: {} as Drawing, out: outputTarget(args, "sprites"), written: false, preview: args.preview ?? true } : await readSource(args, "sprites");
-      const mode = args.mode === "multicolor" || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
-      const scaleX = mode === "multicolor" ? 2 : 1;
+      let mode: "hires" | "multicolor" = args.mode === "multicolor" || (args.mode === undefined && src.drawing.pixels !== undefined && halfWidthRows(src.drawing.pixels, (args.cellWidth ?? SPRITE_WIDTH) / (args.mirror ? 4 : 2))) ? "multicolor" : "hires";
+      let scaleX = mode === "multicolor" ? 2 : 1;
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
-      const image: Awaited<ReturnType<typeof loadSheet>> = generated?.image ?? await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight }, true);
+      const load = () => loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight }, true);
+      let image: Awaited<ReturnType<typeof loadSheet>> = generated?.image ?? await load();
+      // A drawing or picture with several colours would lose all but one of them in a hires sprite.
+      if (args.mode === undefined && !generated && src.drawing.pixels === undefined && new Set(image.pixels).size - (image.pixels.includes(TRANSPARENT) ? 1 : 0) > 1) {
+        mode = "multicolor";
+        scaleX = 2;
+        image = await load();
+      }
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
