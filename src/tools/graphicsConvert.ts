@@ -859,7 +859,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const faults = animationFaults(animations, (frame) => frames[frame]!, set.tileWidth, true);
       if (faults.length) (data as Record<string, unknown>).warnings = [...((data as { warnings?: string[] }).warnings ?? []), ...faults];
       const preview = () => {
-        if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)), src.written ? FILE_WIDTH : undefined);
+        if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)), src.written && rows.every((row) => row.length <= PREVIEW_PICTURES) ? FILE_WIDTH : undefined);
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.
         return image.blocks || sheet
