@@ -139,11 +139,11 @@ const programOperations = operationsOf(toolRegistry.list().find(({ name }) => na
 const FIRST_CALLS = [
   "c64bridge controls a Commodore 64. One call builds the source, plays it with inputs and returns crashes, hangs and measurements by source line and an image, so you need no driver for VICE of your own. First call by job:",
   "- Check a program that you wrote: c64_program run_and_check (vice) with `path` and `script` (inputs), `pilot` (rules per frame) or `cases` (typing, disk faults).",
-  "- Draw a sprite, tile, font, PETSCII, picture, animation without own bytes or Python: c64_graphics convert_sprites, convert_tiles, convert_font, render_petscii_art, render_bitmap make data and a preview of `svg` or an image.",
+  "- Draw a sprite, tile, font, PETSCII, picture, animation without own bytes or Python: c64_graphics convert_sprites, convert_tiles, convert_font, render_petscii_art, render_bitmap make data and a preview of `pixels` text, `svg` or an image.",
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),
   "- On hardware, or kept running: c64_program upload_run_asm, upload_run_basic.",
-  "- Music: write a score, c64_sidsource compile makes the program. Own player: run_and_check with `frames`.",
+  "- Music: write a score, c64_sidsource compile makes the PRG. Own player: run_and_check with `frames`.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
