@@ -15,7 +15,7 @@ import { SIDSOURCE_EXAMPLES, readSidSourceExample } from "sidsource/examples";
 import { listedOperationNames } from "../helpers/listingLines.mjs";
 import { read, root } from "./soundOracles.mjs";
 
-const skill = read(".github/skills/sid-music/SKILL.md");
+const skill = read(".github/skills/sid-music/SKILL.md") + read("data/sound/music-jobs.md");
 const cookbook = read("doc/sidsource-cookbook.md");
 const hil = read("doc/sidsource-hil.md");
 const ci = read("doc/sidsource-ci-rendering.md");

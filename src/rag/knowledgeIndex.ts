@@ -594,6 +594,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["sid", "audio"],
       },
       {
+        uri: RESOURCE_URIS.sound.jobs,
+        name: "Music and Sound Jobs",
+        description: "Steps for every music and sound job except a new tune: play, convert, render, check, effects for games, preserve.",
+        relativePath: "data/sound/music-jobs.md",
+        priority: "supplemental",
+        summary: "One section for each job; read only that one.",
+        prompts: ["sid-music"],
+        tools: ["c64_sound", "c64_sidsource"],
+        relatedResources: [RESOURCE_URIS.sound.sidsource.quick, RESOURCE_URIS.sound.sidsource.spec],
+        tags: ["sid", "audio"],
+      },
+      {
         uri: RESOURCE_URIS.sound.sidsource.quick,
         name: "SIDSource Quick Card",
         description: "One-page summary of the SIDSource format for composing a score; read it before the full specification.",

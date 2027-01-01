@@ -731,3 +731,4 @@ TOOL-998t	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`creditOf`, `p
 TOOL-998u	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`expandPictures` in src/assets/pictures.ts
 TOOL-998v	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`movementOf` in src/assets/pictureMotion.ts
 TOOL-998w	test	bridge	test:test/namedPictures.test.mjs	2027-01-01	`pictureSheet`, `nameLayout` in src/tools/graphicsConvert.ts
+TOOL-996a	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	a compiled program is replaced without overwrite while nobody changed it

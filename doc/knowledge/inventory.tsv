@@ -86,6 +86,7 @@ data/printer/printer-spec.md	knowledge	resource	audited
 data/sound/sid-file-structure.md	knowledge	resource	audited	
 data/sound/sid-programming-best-practices.md	knowledge	resource	audited	
 data/sound/sid-spec.md	knowledge	resource	audited	
+data/sound/music-jobs.md	knowledge	resource	audited	moved from .github/skills/sid-music/SKILL.md
 data/sound/sidsource-quick.md	knowledge	resource	audited	package text is canonical in sidsource 0.14.0; one changed link; no c64bridge additions
 data/sound/sidsource.md	knowledge	resource	audited	package text is canonical in sidsource 0.14.0 (defects reported upstream); c64bridge additions audited with SWV IDs
 data/ultimate/bench/README.md	measurement	resource	audited	

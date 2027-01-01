@@ -6,7 +6,7 @@
     },
     "svg": {
       "type": "string",
-      "description": "owl, angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>."
+      "description": "angry dragon, key #7; or 24x21 shapes, fill #0-#f, <use href=owl>, <animate>."
     },
     "anim": {
       "type": "string",

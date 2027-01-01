@@ -146,6 +146,11 @@
       "description": "Registers. Also c64://sound/{sid/best-practices,sid/file-format}."
     },
     {
+      "name": "Music jobs",
+      "uri": "c64://sound/jobs",
+      "description": "Play, convert, render, check; one section each. 21 KB."
+    },
+    {
       "name": "SIDSource card",
       "uri": "c64://sound/sidsource/quick",
       "description": "Read before composing."

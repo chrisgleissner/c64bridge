@@ -31,12 +31,15 @@ const written = new Map<string, string>();
 const hashOf = (data: Uint8Array): string => createHash("sha256").update(data).digest("hex");
 
 /** True for a file that this process computed and that nobody changed since: a corrected drawing may replace it. */
-function isOwnUnchanged(target: string): boolean {
+export function isOwnUnchanged(target: string): boolean {
   const hash = written.get(target);
   if (hash === undefined) return false;
   try { return fs.lstatSync(target).isFile() && hashOf(fs.readFileSync(target)) === hash; }
   catch { return false; }
 }
+
+/** Notes a file that this process computed from the arguments of a call. */
+export function rememberOwn(target: string, data: Uint8Array): void { written.set(target, hashOf(data)); }
 
 export interface WrittenFile {
   readonly path: string;

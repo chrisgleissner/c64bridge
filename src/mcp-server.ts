@@ -143,7 +143,7 @@ const FIRST_CALLS = [
   "- A program misbehaves: c64_debug diagnose names the fault; trace shows who writes, reads or runs an address.",
   ownTestLine(programOperations),
   "- On hardware, or kept running: c64_program upload_run_asm, upload_run_basic.",
-  "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
+  "- Music: write a score, c64_sidsource compile makes the PRG. Own player: run_and_check with `frames`.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */

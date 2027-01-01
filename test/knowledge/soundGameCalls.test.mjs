@@ -39,7 +39,7 @@ function player(build) {
   };
 }
 
-const skill = read(".github/skills/sid-music/SKILL.md");
+const skill = read(".github/skills/sid-music/SKILL.md") + read("data/sound/music-jobs.md");
 const MACHINES = {
   PAL: { lines: 312, cycles: 63, flag: 1, hz: 985_248 },
   NTSC: { lines: 263, cycles: 65, flag: 0, hz: 1_022_727 },
