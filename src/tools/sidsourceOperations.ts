@@ -217,8 +217,11 @@ const definitions: Definition[] = [
         const { warnings: compileWarnings, lintFindings: _count, ...summary } = compiled.summary;
         const { arrangement, lint = [] } = compiled.result;
         return {
-          ...artifact, ...summary, loop: sidsourceLoops(document, args.song, args.loop), ...(arrangement ? { arrangement } : {}), lint, ...target,
-          warnings: [...compileWarnings, ...warnings],
+          ...artifact, ...summary, loop: sidsourceLoops(document, args.song, args.loop), ...(arrangement ? { arrangement } : {}), lint,
+          // True of every tune of this player; test/musicInOneCall.test.mjs plays one in VICE.
+          ...(kind === "prg" ? { program: "RUN starts it and gives READY.; it plays from an interrupt while BASIC works, as tested in VICE for this player" } : {}),
+          ...target,
+          warnings: [...compileWarnings.filter((text) => !HINT.test(text)), ...warnings, ...(input.notes ?? [])],
         };
       }
 
@@ -503,6 +506,9 @@ const definitions: Definition[] = [
     },
   },
 ];
+
+/** Findings that the lint of a score counts as information; they stand in `lint`, and as a warning they made models write the score again. */
+const HINT = /^(?:TEMPO-GRID|TRACK-DRIFT): /;
 
 export const sidsourceOperations: readonly GroupedOperationConfig[] = definitions.map(operation);
 

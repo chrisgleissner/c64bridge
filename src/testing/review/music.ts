@@ -106,8 +106,11 @@ function gridOf(starts: readonly number[], frame: number): Music["grid"] {
     return { step: exact, share: beside.filter((value) => Math.abs(value - middle) <= frame * BESIDE).length / starts.length };
   };
   const shortest = [...gaps].sort((left, right) => left - right)[Math.floor(gaps.length * 0.05)]!;
+  // A step of 6.48 frames gives distances of 6 and 7: their mean is near enough to the step for a long tune.
+  const alike = gaps.filter((gap) => gap >= shortest - frame * 0.5 && gap < shortest + frame * 1.5);
+  const mean = alike.reduce((sum, gap) => sum + gap, 0) / alike.length;
   // A step close to the tolerance would fit any notes.
-  const fits = [1, 2, 3, 4].map((parts) => shortest / parts).filter((step) => step >= frame * 3).map(fit);
+  const fits = [1, 2, 3, 4].flatMap((parts) => [shortest / parts, mean / parts]).filter((step) => step >= frame * 3).map(fit);
   return fits.find(({ share }) => share >= 0.95) ?? fits.filter(({ share }) => share >= 0.8).sort((left, right) => right.share - left.share)[0];
 }
 

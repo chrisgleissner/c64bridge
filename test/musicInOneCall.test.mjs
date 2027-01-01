@@ -23,7 +23,7 @@ async function compile(outputPath, sidsource = score, more = {}) {
 test("the score in the skill compiles without a warning, and the answer has its length and sections", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
   const answer = await compile(path.join(dir, "song.prg"));
-  assert.deepEqual(answer.warnings ?? [], []);
+  assert.deepEqual([...answer.warnings ?? [], ...answer.lint], []);
   assert.ok(answer.durationSeconds > 30 && answer.arrangement.length === 5, JSON.stringify(answer));
 });
 
@@ -33,7 +33,7 @@ test("the small score that every client sees in the listing compiles without a w
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
   const answer = await compile(path.join(dir, "song.prg"), text);
   // One section has one loudness, so FLAT is true of it.
-  assert.deepEqual((answer.warnings ?? []).filter((warning) => !warning.startsWith("FLAT")), []);
+  assert.deepEqual([...answer.warnings ?? [], ...answer.lint.map(({ code }) => code)].filter((warning) => !warning.startsWith("FLAT")), []);
 });
 
 test("[A:TOOL-996a] a corrected score replaces the program of the first one; a file that somebody changed is kept", async () => {
@@ -61,6 +61,22 @@ test("the first question about a score is answered with the whole recipe, the ne
   const first = await ask("SIDSource score syntax compile PRG");
   assert.ok(first.includes(score.trim()) && first.length < 4000, `${first.length} characters`);
   assert.match(await ask("SIDSource filter table"), /Nothing found/);
+});
+
+test("[A:TOOL-996b] the answer says how the program behaves, and a hint of the lint is no warning", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
+  const answer = await compile(path.join(dir, "song.prg"), score.replace("tempo: 150", "tempo: 152").replace(/level: \w+, /g, ""));
+  assert.match(answer.program, /RUN .*READY.*BASIC/);
+  assert.ok(answer.lint.some(({ code }) => code === "TEMPO-GRID") && !answer.warnings.some((text) => text.startsWith("TEMPO-GRID")), "an exact tempo is a hint, no warning");
+});
+
+test("[A:TOOL-996c] what models write beside the format is understood: key, and a SID with a number as its model", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
+  const plain = path.join(dir, "plain.prg"), other = path.join(dir, "other.prg");
+  await compile(plain, `${score.trimEnd()}\nsids: [{ id: 1, address: "$D400", model: "8580" }]\n`);
+  const answer = await compile(other, `key: G major\n${score.trimEnd()}\nsids:\n  - model: 8580\n`);
+  assert.ok(fs.readFileSync(plain).equals(fs.readFileSync(other)));
+  assert.match(answer.warnings.join(" "), /key/);
 });
 
 test("[A:SWV-312] real VICE: the compiled tune plays all three voices while BASIC takes a command", async (t) => {
