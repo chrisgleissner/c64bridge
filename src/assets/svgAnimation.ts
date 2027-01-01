@@ -1,6 +1,6 @@
 // An SVG that describes a movement once, as pictures. resvg does not run SMIL, so the values of each moment are written
 // into the source and the animation elements are removed; every moment is then an ordinary SVG.
-import { TOKEN, decode, parseTag, rasteriseSvgFrames, writeTag, type Tag } from "../svgPicture.js";
+import { TOKEN, decode, namedColours, parseTag, rasteriseSvgFrames, writeTag, type Tag } from "../svgPicture.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { MAX_STEPS, distinctPictures, parseSequence, realRate, type PlayMode, type Sequence, type Timing } from "./playback.js";
 import { TRANSPARENT, rgbaToIndexed, type IndexedImage } from "./model.js";
@@ -428,7 +428,7 @@ export interface SvgMovement {
 }
 
 export function svgMovement(svg: string, anim?: string): SvgMovement {
-  const source = svg.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, "").trimStart();
+  const source = namedColours(svg.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, "").trimStart());
   if (CSS.test(source)) fail(`CSS animation (@keyframes, animation:) is not evaluated; write SMIL, for example ${EXAMPLE}.`);
   const { name, timing, mode } = playOf(anim);
   const { animations, removed } = read(source);
@@ -525,22 +525,33 @@ export interface SvgAnimationImage extends IndexedImage {
 /** The pictures of an animated SVG, each `width` x `height`; `scaleX` 2 draws multicolor pixels. */
 export async function svgAnimation(svg: string, options: { anim?: string; width: number; height: number; scaleX?: number }): Promise<SvgAnimationImage> {
   const { width, height, scaleX = 1 } = options;
-  const movement = svgMovement(svg, options.anim);
+  // "right: @6fps; left: right flip": the second animation is the first one mirrored.
+  const [own, ...others] = (options.anim ?? "").split(/[;\n]/).filter((part) => part.trim());
+  const movement = svgMovement(svg, own);
+  const flipped = others.map((part) => {
+    const name = /^\s*(?:anim\s+)?([A-Za-z]\w*)\s*:\s*(?:([A-Za-z]\w*)\s+)?flip\s*$/.exec(part);
+    if (!name || (name[2] !== undefined && name[2] !== movement.name) || name[1] === movement.name) {
+      throw new ToolValidationError(`anim "${part.trim()}": an svg has one movement; a second animation can only mirror it, "left: ${movement.name} flip".`, { path: "$.anim" });
+    }
+    return name[1]!;
+  });
   const unique = [...new Set(movement.sources)];
   const rasters = await rasteriseSvgFrames(unique.map((source) => sized(source, width * SAMPLES, height * SAMPLES)), { natural: Math.max(width, height) * SAMPLES, preserveAspect: true });
   const drawn = rasters.map((raster) => byMajority(rgbaToIndexed(raster.width, raster.height, raster.data), width, height, scaleX));
   const pictures = movement.sources.map((source) => drawn[unique.indexOf(source)]!);
-  const { distinct, index } = distinctPictures(pictures);
+  const count = pictures.length;
+  const mirrored = flipped.length ? pictures.map((picture) => picture.map((_, p) => picture[p - (p % width) + width - 1 - (p % width)]!)) : [];
+  const { distinct, index } = distinctPictures([...pictures, ...mirrored]);
   const warnings = [...movement.warnings, ...new Set(rasters.flatMap((raster) => raster.warnings))];
   const empty = pictures.flatMap((picture, i) => (picture.every((color) => color === TRANSPARENT) ? [i + 1] : []));
   if (empty.length) warnings.push(`Picture ${empty.slice(0, 5).join(", ")}${empty.length > 5 ? ", ..." : ""} of ${pictures.length} is empty.`);
-  if (distinct.length === 1 && pictures.length > 1) warnings.push(`All ${pictures.length} pictures are equal: nothing visible moves.`);
+  if (new Set(index.slice(0, count)).size === 1 && count > 1) warnings.push(`All ${pictures.length} pictures are equal: nothing visible moves.`);
   const pixels = new Int8Array(width * distinct.length * height);
   distinct.forEach((picture, i) => {
     for (let y = 0; y < height; y += 1) pixels.set(picture.subarray(y * width, (y + 1) * width), y * width * distinct.length + i * width);
   });
   return {
     width: width * distinct.length, height, pixels, warnings,
-    animations: [{ name: movement.name, frames: index, timing: movement.timing, mode: movement.mode }],
+    animations: [movement.name, ...flipped].map((name, i) => ({ name, frames: index.slice(i && count, i ? 2 * count : count), timing: movement.timing, mode: movement.mode })),
   };
 }

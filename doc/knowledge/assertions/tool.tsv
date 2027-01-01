@@ -714,3 +714,5 @@ TOOL-999x	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	c64_graphics 
 TOOL-999y	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts; real VICE: test/animationOnScreen.test.mjs
 TOOL-999z	test	bridge	test:test/generatedImage.test.mjs	2027-01-01	`loadGenerated` in src/assets/generatedImage.ts
 TOOL-998a	test	bridge	test:test/generatedTiles.test.mjs	2027-01-01	`tileSheet` in src/assets/generatedTiles.ts; real VICE screen equal to the preview, 2027-01-01
+TOOL-998b	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts
+TOOL-998c	test	bridge	test:test/forgivingCalls.test.mjs	2027-01-01	`namedColours` in src/svgPicture.ts

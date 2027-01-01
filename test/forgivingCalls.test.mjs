@@ -151,3 +151,28 @@ test("the glyphs of a font may be drawn with # or x, and headings keep their cha
   const ones = await drawn("1");
   for (const mark of ["#", "x", "*"]) assert.equal(await drawn(mark), ones, mark);
 });
+
+test("[A:TOOL-998c] an svg names a C64 colour with #7, and a colour that does not exist is reported", async () => {
+  const draw = async (svg) => (await ok("c64_graphics", { op: "convert_sprites", mode: "multicolor", svg: `<svg viewBox="0 0 24 21">${svg}</svg>` })).structuredContent.data;
+  const colours = (data) => [...data.sharedColors, ...data.colors].sort((a, b) => a - b);
+  const named = await draw('<rect width="8" height="21" fill="#7"/><rect x="8" width="8" height="21" style="fill:#14"/><rect x="16" width="8" height="21" fill="#a"/>');
+  assert.deepEqual(colours(named), [7, 10, 14]);
+  assert.equal(named.warnings, undefined);
+  const odd = await draw('<rect width="24" height="21" fill="#12345"/>');
+  assert.match(String(odd.warnings), /Not a colour.*#12345/);
+  // An id of one letter is no colour.
+  const used = await draw('<defs><g id="a"><rect width="8" height="21" fill="#7"/></g></defs><use href="#a"/><use href="#a" x="8"/>');
+  assert.ok(colours(used).includes(7));
+});
+
+test("[A:TOOL-998b] one animated svg gives both directions", async () => {
+  const svg = '<svg viewBox="0 0 24 21"><rect y="5" width="6" height="6" fill="#7"><animate attributeName="x" values="0;8;0" dur="1s" repeatCount="indefinite"/></rect></svg>';
+  const dir = folder();
+  const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", svg, anim: "right: @4fps; left: right flip", outputDir: dir, name: "x" });
+  assert.deepEqual(data.animations, { right: 4, left: 4 });
+  const include = fs.readFileSync(data.files.find((entry) => entry.path.endsWith(".inc")).path, "utf8");
+  const bytes = fs.readFileSync(data.files.find((entry) => entry.path.endsWith(".bin")).path);
+  assert.match(include, /x_anim_left/);
+  assert.equal(bytes.length, 6 * 64, "three different pictures a direction");
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", svg, anim: "right: @4fps; left: @4fps" })), /can only mirror/);
+});

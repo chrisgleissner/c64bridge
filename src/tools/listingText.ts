@@ -182,7 +182,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     params: {
       ...bare("count"),
       pixels: '1 character a pixel: 0-f, . clear; "a:" heads each; "anim go: a b @10fps" last.',
-      svg: 'Moves with <animate>, anim "@10fps".',
+      svg: 'Colours #0-#f; <animate>, anim "@10fps".',
       ...bare("anim", "inputPath", "name", "outputDir"),
       mode: { type: "string" },
     },

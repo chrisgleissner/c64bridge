@@ -481,7 +481,7 @@
           },
           "svg": {
             "type": "string",
-            "description": "Moves with <animate>, anim \"@10fps\"."
+            "description": "Colours #0-#f; <animate>, anim \"@10fps\"."
           },
           "pixels": {
             "type": "string",

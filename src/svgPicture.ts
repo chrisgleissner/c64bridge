@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 import { findGlyphByBasicChar } from "./chargen.js";
 import { ToolValidationError } from "./tools/errors.js";
-import { peekImageDimensions } from "./vicBitmap.js";
+import { VIC_PALETTE, peekImageDimensions } from "./vicBitmap.js";
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 /** Pixels of all embedded images together: one picture of the largest size that render_bitmap accepts as a file. */
@@ -262,13 +262,31 @@ export async function rasteriseSvg(source: string, options: SvgOptions): Promise
   return (await rasteriseSvgFrames([source], options))[0]!;
 }
 
+const COLOUR_PLACE = /((?<![\w-])(?:fill|stroke|stop-color|flood-color|color)\s*(?:=\s*["']|:)\s*)(#[\w]*)/g;
+const COLOUR_STEPS = /((?<![\w-])(?:values|from|to)\s*=\s*)("[^"]*"|'[^']*')/g;
+
+/** `#7` or `#14` names a C64 colour, as the digits of pixels do; SVG itself would draw it black. */
+export function namedColours(source: string, unknown?: Set<string>): string {
+  const colour = (text: string): string => {
+    const index = /^#[0-9a-f]$/i.test(text) ? parseInt(text.slice(1), 16) : /^#1[0-5]$/.test(text) ? Number(text.slice(1)) : undefined;
+    if (index !== undefined) return `#${VIC_PALETTE[index]!.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+    if (!/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text)) unknown?.add(text);
+    return text;
+  };
+  return source.replace(COLOUR_PLACE, (_, before: string, text: string) => before + colour(text))
+    .replace(COLOUR_STEPS, (_, before: string, steps: string) => before + steps.replace(/#\w+/g, colour));
+}
+
 /** Several drawings with one start of the renderer. */
 export async function rasteriseSvgFrames(sources: readonly string[], options: SvgOptions): Promise<SvgRaster[]> {
   const prepared = sources.map((source) => {
     const bytes = Buffer.byteLength(source);
     if (bytes > MAX_SOURCE_BYTES) throw new ToolValidationError(`The SVG has ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES} bytes.`);
-    const text = source.replace(/^\uFEFF/, "").trimStart();
-    return { text, ...prepare(text, options.preserveAspect, options.natural) };
+    const unknown = new Set<string>();
+    const text = namedColours(source.replace(/^\uFEFF/, "").trimStart(), unknown);
+    const ready = prepare(text, options.preserveAspect, options.natural);
+    if (unknown.size) ready.warnings.push(`Not a colour, so drawn black or not at all: ${[...unknown].slice(0, 5).join(", ")}. Write #rrggbb, or #0 to #f for a C64 colour.`);
+    return { text, ...ready };
   });
   const { text, svg } = prepared[0]!;
   const check = /<svg[^>]*\sxmlns\s*=/.test(text) ? text : text.replace(/<svg(?=[\s/>])/, `<svg xmlns="${SVG_NS}"`);

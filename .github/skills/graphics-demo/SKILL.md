@@ -61,7 +61,7 @@ Write only the drawing; the answer has the C64 data and a preview. Sources, one 
 | something that turns, bounces, grows or flies, with any number of pictures | one animated `svg` |
 | a detailed figure or monster, and you can make images | one picture with its poses: `#pictures-of-an-image-generator` |
 | water, fire, conveyors, lights | `convert_tiles` with an `anim` line |
-| a figure or screen of text characters | `render_petscii_art` with `chars` |
+| a figure or scene of text characters | `render_petscii_art` with `svg` in large flat shapes; `chars` for lettering, small figures and animation |
 | a full picture | `render_bitmap` with `svg` or an image file, and a `.prg` in `outputPath` |
 
 `c64_graphics {op:"convert_sprites", mode:"multicolor", mirror:"x", pixels:"....11\n..1111\n.11221"}` is a sprite; `outputDir` and `name` write the files, without them the answer is a preview.
@@ -69,6 +69,14 @@ Write only the drawing; the answer has the C64 data and a preview. Sources, one 
 `convert_tiles` takes one cell of `pixels` for each tile, and `.` is paper, black unless the drawing uses black. <!-- A:TOOL-999n -->
 `render_petscii_art` turns a drawing into the closest 40x25 screen on one background colour, shows it, and `outputPath` writes a `.prg` or the 2000 bytes of screen and colours (`.bin`). <!-- A:TOOL-999o -->
 `render_bitmap` takes `pixels` too: a picture of up to 320x200, scaled up by the pixel-art rule, with `format: "multicolor"` up to 160 characters a row. <!-- A:TOOL-999p -->
+
+What makes a drawing good:
+
+- Look at the preview as a stranger would: can the subject be named, and does nothing float loose or melt together? If not, correct that part and call once more.
+- The outline carries a small figure. Give it the two or three features that tell it from others, larger than in nature, and let gaps of at least one pixel separate limbs, tools and body.
+- Use the colours that the mode allows: a body colour, a lighter or darker one for shading, and one for eyes or light. The colour next to the background must differ clearly from it.
+- In an animation every picture changes the shape, not only the size: an explosion flashes, opens into a ring and breaks into pieces; cloth, hair and legs move against the body.
+- Lines of one pixel need two pixels between them, or they fill up to an area.
 
 ## Sprite animations
 
@@ -83,6 +91,7 @@ A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@1
 ## Animated SVG
 
 Describe a movement once and let `convert_sprites` or `convert_tiles` compute the pictures: the `viewBox` is one picture (24x21 for a sprite), `dur` gives the length and `anim` the rate, so `anim: "@10fps"` and `anim: "@50fps"` give 10 or 50 pictures of one second. `anim` takes a name and the words of a sequence line (`"walk: @10fps pingpong"`); without it the animation is `move` at 8 pictures per second. SMIL `animate`, `animateTransform` (translate, rotate, scale), `animateMotion` (`path`, `rotate="auto"`) and `set` are evaluated; what is not, CSS `@keyframes` included, is refused by name. Equal pictures are stored once, and each sprite of the figure keeps one colour. <!-- A:TOOL-999u -->
+A movement in both directions is one drawing and one call: `anim: "right: @6fps; left: right flip"`. <!-- A:TOOL-998b -->
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"ball", anim:"bounce: @10fps", svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='4' rx='4' ry='4' fill='#fff'><animate attributeName='cy' values='4;16;4' dur='1s' repeatCount='indefinite'/><animate attributeName='ry' values='4;4;2;4;4' keyTimes='0;.4;.5;.6;1' dur='1s' repeatCount='indefinite'/></ellipse></svg>"}` <!-- A:TOOL-999y -->
 
@@ -110,6 +119,7 @@ A tile set (squares with gaps on a magenta background, or a seamless sheet with 
 
 To create a picture without a source file, write SVG (`viewBox="0 0 320 200"`) and pass it to `render_bitmap` as `svg`, or as a `.svg` file in `imagePath`: the answer has a 320x200 preview of the converted picture, so change the drawing and call again; `display: false` leaves the machine alone, and `preview: true` gives the preview for a pixel image too. <!-- A:TOOL-999i -->
 In SVG, `<text>` is drawn in the C64 font in capitals (`font-size` 8 is one character cell), without `<tspan>`, and nothing outside the source is loaded, except `data:image` PNG, JPEG or GIF URIs. An RGB value of the Palette section of `c64://graphics/vic/spec` means that colour. <!-- A:TOOL-999j -->
+`fill="#7"` is C64 colour 7 in every `svg`, `#0` to `#f` as in `pixels`; a colour that does not exist is reported. <!-- A:TOOL-998c -->
 When only hires and multicolor were tried and the picture is not exact, `hint` says that a `.prg` in `outputPath` also tries FLI; for a picture of more than 16 colours the text states `clashCells` without the cells. <!-- A:TOOL-999k -->
 `render_bitmap` scales the picture to the screen: one with at most 16 colours (pixel art) keeps its exact colours when it is enlarged, so 160x100 or 80x50 pixels are enough to draw on; any other picture is interpolated. <!-- A:TOOL-942 -->
 `render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and the closer of hires and multicolor is taken, or the closest of all four modes for a `.prg` in `outputPath`; naming `format` `hires` or `multicolor` means, for a pixel image, no dither and background 0 unless you set them; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
