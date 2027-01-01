@@ -84,20 +84,22 @@ export const COMPARE = `
 const compare = (pictures, left, top, paper = "6") => {
   const all = picture();
   let best = { wrong: 1e9 };
-  pictures.forEach((rows, number) => {
+  for (const [number, rows] of pictures.entries()) {
     let wrong = 0, first;
-    rows.forEach((row, dy) => {
+    for (const [dy, row] of rows.entries()) {
       const y = top + 1 + dy;
-      if (y < 51 || y > 250) return;
+      if (y < 51 || y > 250) continue;
+      if (wrong >= best.wrong) break;
       for (let dx = 0; dx < row.length; dx += 1) {
         const x = left + dx;
         if (x < 24 || x > 343) continue;
         const want = row[dx] === "." ? paper : row[dx];
         if (all.pixels[(y - all.y) * all.width + x - all.x].toString(16) !== want) { wrong += 1; first ??= [dx, dy]; }
       }
-    });
+    }
     if (wrong < best.wrong) best = { wrong, number, first };
-  });
+    if (!wrong) break;
+  }
   return best;
 };
 `;

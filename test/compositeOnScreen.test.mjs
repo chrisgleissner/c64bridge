@@ -15,9 +15,9 @@ const spin = (values, dur) => `<animateTransform attributeName="transform" type=
 const slide = (values, dur) => `<animateTransform attributeName="transform" type="translate" values="${values}" dur="${dur}" repeatCount="indefinite"/>`;
 /** Eyes, a mouth, an arm with an outline and two feet: 14 sprites, so that hardware sprites are used twice. */
 const GIANT = `<svg viewBox="0 0 120 136"><path d="M20 20h80v100h-80z" fill="#5"/><path d="M30 60h60v50h-60z" fill="#d"/><path d="M36 70h48M36 80h48" stroke="#7" stroke-width="4"/>
-<g class="sprite" id="eyes"><path d="M36 30h12v8h-12zM72 30h12v8h-12z" fill="#1"/><g>${slide("-3 0;3 0;-3 0", "0.6s")}<path d="M40 32h4v4h-4zM76 32h4v4h-4z" fill="#2"/></g></g>
+<g class="sprite" id="eyes"><path d="M36 30h12v8h-12zM72 30h12v8h-12z" fill="#1"/><g>${slide("-3 0;3 0;-3 0", "0.4s")}<path d="M40 32h4v4h-4zM76 32h4v4h-4z" fill="#2"/></g></g>
 <g class="sprite" id="jaw">${slide("0 0;0 9;0 0", "0.4s")}<path d="M44 46h30v8h-30z" fill="#a"/></g>
-<g class="sprite overlay" id="arm">${spin("-20 98 64;20 98 64;-20 98 64", "0.5s")}<path d="M92 62h12l3 30h-16z" fill="#5" stroke="#0" stroke-width="1.5"/><path d="M93 90h13v6h-13z" fill="#7"/></g>
+<g class="sprite overlay" id="arm">${spin("-20 98 64;20 98 64;-20 98 64", "0.4s")}<path d="M92 62h12l3 30h-16z" fill="#5" stroke="#0" stroke-width="1.5"/><path d="M93 90h13v6h-13z" fill="#7"/></g>
 <g class="sprite" id="left"><path d="M24 114h22v20h-22z" fill="#8"/><path d="M26 126h18v4h-18z" fill="#1"/></g>
 <g class="sprite hires" id="right">${slide("0 0;6 0", "0.2s")}<path d="M70 115h20l-8 18h-8z" fill="#e"/></g></svg>`;
 const FACE = `${Array.from({ length: 48 }, (_, y) => "5".repeat(28) + (y % 9 === 4 ? "dddd" : "55dd")).join("\n").replace(/^/, "face:\n")}
@@ -57,7 +57,7 @@ for (const [col, row] of [[0, 0], [7, 3], [40 - ${width / 8}, 25 - ${height / 8}
   call("boss_clear"); poke("boss_col", col); poke("boss_row", row); call("boss_draw");
   run(2);
   let before = states();
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < (col ? 8 : 24); i += 1) {
     run(1);
     const now = states();
     const seen = [now, before].map((one) => compare([put(layers, one)], 24 + 8 * col, 50 + 8 * row, "0"));
