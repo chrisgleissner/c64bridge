@@ -699,6 +699,9 @@ const DRAWING_HIDES = Object.fromEntries([
 const screenPaletteOf = (ctx: ToolExecutionContext, given?: string): VicScreenPalette =>
   (given ?? (ctx.platform?.id === "c64u" || ctx.platform?.id === "u2" ? "ultimate64" : "vice")) as VicScreenPalette;
 
+/** What the answer says about the named pictures of a drawing. */
+const picturesOf = async ({ pictures }: Drawing): Promise<{ versions?: string; credit?: string }> => (pictures?.length ? (await import("../assets/pictures.js")).pictureReport(pictures) : {});
+
 /** render_petscii_art of a drawing: the 40x25 text screen that comes closest to it. */
 async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const palette = screenPaletteOf(ctx) === "ultimate64" ? KNOWN_PALETTES.ultimate64! : VICE_DEFAULT_PALETTE;
@@ -712,7 +715,7 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   } else {
     const fill = args.backgroundColor ?? 0;
     const indexed = drawing.pixels === undefined ? undefined : pixelPicture(drawing.pixels, args.mirror, false);
-    const prepared = await screenPicture(indexed ? { indexed } : { imagePath: drawing.image ?? args.imagePath, svg: args.imagePath === undefined ? drawing.svg : undefined }, fill);
+    const prepared = await screenPicture(indexed ? { indexed } : drawing.pictures ? { svg: drawing.svg } : { imagePath: drawing.image ?? args.imagePath, svg: args.imagePath === undefined ? drawing.svg : undefined }, fill);
     warnings = prepared.warnings;
     picture = convertPetscii(prepared.image.data, palette, VIC_PALETTE, { fill, background: args.backgroundColor });
     meanError = Math.round(perceptualError(targetPicture(320, 200, prepared.image.data, palette, VIC_PALETTE, fill), picture.pixels, palette) * 100) / 100;
@@ -741,7 +744,7 @@ async function drawPetscii(args: PetsciiImageArgs, drawing: Drawing, ctx: ToolEx
   }
   const file = pending ? writeOutputFiles(pending.dir, [{ name: pending.name, data: pending.data }], options)[0] : undefined;
   const result = jsonResult({
-    backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
+    ...await picturesOf(drawing), backgroundColor: picture.backgroundColor, borderColor, ...(meanError === undefined ? {} : { meanError }),
     ...(file ? { file } : {}), ...(screenMatches !== undefined ? { screenMatches } : {}), ...(warnings.length ? { warnings } : {}),
   }, { success: true, ranOnC64: !args.dryRun, dryRun: args.dryRun }, { shown: { borderColor: borderColor === picture.backgroundColor ? undefined : borderColor, ...(file ? { file: file.path } : {}) } });
   if (!preview) return result;
@@ -780,7 +783,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     const indexed = drawing.pixels === undefined ? undefined
       : pixelPicture(drawing.pixels, parsed.mirror, format === "multicolor" || format === "fli");
     const prepared = await importImageAsVicBitmap({
-      ...(indexed ? { indexed } : { imagePath: parsed.imagePath, svg: parsed.svg }),
+      ...(indexed ? { indexed } : { ...(drawing.pictures ? { svg: drawing.svg } : { imagePath: parsed.imagePath, svg: parsed.svg }) }),
       mode,
       // Only a .prg or a mode that the caller names brings the FLI viewer: it takes the machine over, while a plain bitmap only
       // goes into memory, where a running program or the caller's own code may use it.
@@ -841,6 +844,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
       ...(screenMatches !== undefined ? { screenMatches } : {}),
       ...(parsed.imagePath !== undefined ? { imagePath: parsed.imagePath } : {}),
+      ...await picturesOf(drawing),
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
       logicalWidth: prepared.logicalWidth,
