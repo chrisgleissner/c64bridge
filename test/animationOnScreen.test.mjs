@@ -190,6 +190,8 @@ line:
     }
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
+  }
+});
 
 test("real VICE: free-running animations show only whole frames", { timeout: 600_000, skip }, async () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
