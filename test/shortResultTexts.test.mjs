@@ -83,12 +83,12 @@ test("[A:TOOL-999k] render_bitmap names outputPath *.prg when only the plain mod
   };
   for (const args of [{ preview: true }, { outputPath: file("g.bin.prg"), format: "hires" }]) {
     const shown = await run(args);
-    assert.equal(shown.data.better === undefined, "outputPath" in args, shown.text);
+    assert.equal(shown.data.hint === undefined, "outputPath" in args, shown.text);
   }
-  assert.match((await run({ preview: true })).text, /better: outputPath "\*\.prg" also tries FLI \(new colours in every line\)/);
-  assert.equal((await run({ outputPath: file("g.prg") })).data.better, undefined);
-  assert.equal((await run({ preview: true, format: "multicolor" })).data.better, undefined);
-  assert.equal((await run({ preview: true, imagePath: file("black.png") })).data.better, undefined);
+  assert.match((await run({ preview: true })).text, /hint: outputPath "\*\.prg" also tries FLI \(new colours in every line\)/);
+  assert.equal((await run({ outputPath: file("g.prg") })).data.hint, undefined);
+  assert.equal((await run({ preview: true, format: "multicolor" })).data.hint, undefined);
+  assert.equal((await run({ preview: true, imagePath: file("black.png") })).data.hint, undefined);
 });
 
 test("[A:TOOL-999k] render_bitmap gives only the number of clashing cells in the text for a picture with more than 16 colours", async () => {

@@ -100,18 +100,39 @@ const halfWidthRows = (pixels: string, half: number): boolean =>
 /** The tile size that the pixels show when it is not given: whole characters. One or two pixels more than that are a miscount, which the parser names. */
 function drawnTileSize(pixels: string, given: { tileWidth?: number; tileHeight?: number; mirror?: string }, scaleX: number): { tileWidth: number; tileHeight: number } {
   const blocks = parsePixels(pixels);
+  const width = Math.max(...blocks.map((block) => block.width));
+  const height = Math.max(...blocks.map((block) => block.height));
   const size = (pixelsUsed: number): number => Math.min(64, Math.max(8, pixelsUsed % 8 <= 2 ? pixelsUsed - (pixelsUsed % 8) : pixelsUsed + 8 - (pixelsUsed % 8)));
   const halves = given.mirror ? 2 : 1;
   return {
-    tileWidth: given.tileWidth ?? size(Math.max(...blocks.map((block) => block.width)) * scaleX * halves),
-    tileHeight: given.tileHeight ?? size(Math.max(...blocks.map((block) => block.height))),
+    // As many characters in a row as rows: a multicolor tile drawn with single pixels.
+    tileWidth: given.tileWidth ?? size(width * (scaleX === 2 && width * halves >= 16 && width * halves === height ? 1 : scaleX) * halves),
+    tileHeight: given.tileHeight ?? size(height),
   };
+}
+
+const PIXEL_ROW = /^(\s*\d+\s*:)?([0-9a-f. ]+)$/i;
+
+/** Multicolor rows that are drawn with single pixels, twice as many as a row has: each pair becomes one pixel, its left colour or else its right one. */
+function doubleWidth(pixels: string, limit: number): string {
+  const lines = pixels.split(/\r?\n/);
+  const longest = Math.max(0, ...lines.map((line) => PIXEL_ROW.exec(line)?.[2]!.replace(/[. ]+$/, "").length ?? 0));
+  if (longest <= 1.5 * limit || longest > 2 * limit) return pixels;
+  return lines.map((line) => {
+    const row = PIXEL_ROW.exec(line);
+    return row ? `${row[1] ?? ""}${row[2]!.replace(/(.)(.?)/g, (_, left: string, right: string) => (/[. ]/.test(left) && right ? right : left))}` : line;
+  }).join("\n");
 }
 
 /** The argument `anim` as the last line of the pixels: "walk: a b @10fps" as it is, "@10fps" or "walk @10fps" for all pictures in their order. */
 function withAnimation(pixels: string, anim: string): string {
   const text = anim.trim().replace(/^anim\s+/, "");
-  if (/^\s*anim\s/m.test(pixels)) throw new ToolValidationError("Give the animation once: in the anim line of pixels or in anim.", { path: "$.anim" });
+  const named = /^[A-Za-z]\w*\s*:\s*[^@\s]/.test(text);
+  if (/^\s*anim\s/m.test(pixels)) {
+    // The line in the drawing says more than a rate alone.
+    if (!named || pixels.split("\n").some((line) => line.trim().replace(/^anim\s+/, "") === text)) return pixels;
+    throw new ToolValidationError("Give the animation once: in the anim line of pixels or in anim.", { path: "$.anim" });
+  }
   if (/^[A-Za-z]\w*\s*:\s*[^@\s]/.test(text)) return `${pixels}\nanim ${text}`;
   const [, name = "anim1", timing = ""] = /^([A-Za-z]\w*)?\s*:?\s*(@.*)?$/s.exec(text) ?? [];
   const headings = [...pixels.matchAll(/^\s*([A-Za-z]\w*)\s*:/gm)].map((match) => match[1]!);
@@ -132,7 +153,8 @@ async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, movi
     throw new ToolValidationError("anim goes with an animated svg or with pixels.", { path: "$.anim" });
   }
   if (drawing.pixels !== undefined) {
-    const parsed = parseSheet(moving?.anim === undefined ? drawing.pixels : withAnimation(drawing.pixels, moving.anim), { ...layout, cutLongRows: once });
+    const text = scaleX === 2 && layout.width !== undefined ? doubleWidth(drawing.pixels, layout.width / (layout.mirror ? 2 : 1)) : drawing.pixels;
+    const parsed = parseSheet(moving?.anim === undefined ? text : withAnimation(text, moving.anim), { ...layout, cutLongRows: once });
     const { blocks, animations } = once ? storedOnce(parsed) : parsed;
     return { ...sheetOf(blocks, scaleX), colors: parsed.cut ? { warnings: [parsed.cut] } : none, blocks, animations };
   }
@@ -395,7 +417,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       let result: ConvertFontResult & { changed?: readonly number[] };
       let image: LoadedImage | undefined;
       if (drawing === undefined || drawing.pixels !== undefined) {
-        const blocks = drawing ? parsePixels(drawing.pixels!, { width: 8, height: 8, mirror: args.mirror }) : [];
+        const blocks = drawing ? parsePixels(drawing.pixels!.replace(/^[#*xX@. ]{2,}$/gm, (row) => row.replace(/[#*xX@]/g, "1")), { width: 8, height: 8, mirror: args.mirror }) : [];
         const built = buildCharset(blocks, args.style, typeof background === "number" ? background : undefined);
         result = { charset: built, changed: built.changed, columns: 16, rows: Math.ceil(built.glyphs / 16), background: background ?? "transparent", clashes: [], warnings: [] };
       } else {

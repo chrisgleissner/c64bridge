@@ -51,7 +51,7 @@ test("anim plays pixels: with the names of the pictures, or all of them in their
     const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", pixels: SHIP, anim });
     assert.deepEqual(data.animations, { [name]: 2 }, anim);
   }
-  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\nanim walk: a b`, anim: "@10fps" })), /once/);
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\nanim walk: a b`, anim: "run: b a" })), /once/);
   assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: SHIP, anim: "walk" })), /anim takes/);
 });
 
@@ -119,4 +119,35 @@ test("PETSCII takes the shading and triangle characters that text pictures usual
 
 test("an svg whose markup is escaped is read", async () => {
   await ok("c64_graphics", { op: "convert_sprites", svg: '&lt;svg viewBox="0 0 24 21"&gt;&lt;rect width="9" height="9" fill="#fff"/&gt;&lt;/svg&gt;' });
+});
+
+test("multicolor rows drawn with single pixels are read in pairs", async () => {
+  const { structuredContent: { data } } = await ok("c64_graphics", { op: "convert_sprites", mode: "multicolor", pixels: `${"1".repeat(24)}\n${".2".repeat(12)}`, outputDir: folder(), name: "x" });
+  // The two rows stand in the middle of the 21 rows.
+  const bytes = fs.readFileSync(data.files.find((entry) => entry.path.endsWith(".bin")).path).subarray(9 * 3);
+  assert.equal(new Set(bytes.subarray(0, 3)).size, 1);
+  assert.equal(new Set(bytes.subarray(3, 6)).size, 1);
+  assert.notEqual(bytes[0], 0);
+  assert.notEqual(bytes[3], 0);
+  const tile = Array.from({ length: 16 }, () => "1".repeat(16)).join("\n");
+  for (const args of [{}, { tileWidth: 16, tileHeight: 16 }]) {
+    const tiles = (await ok("c64_graphics", { op: "convert_tiles", mode: "multicolor", pixels: tile, ...args })).structuredContent.data;
+    assert.deepEqual([tiles.tileWidth, tiles.tileHeight, tiles.tiles], [16, 16, 1]);
+  }
+});
+
+test("true stands for the usual value of dither and anim, and a rate beside an anim line is no conflict", async () => {
+  const sprite = (await ok("c64_graphics", { op: "convert_sprites", pixels: SHIP, anim: true })).structuredContent.data;
+  assert.deepEqual(sprite.animations, { anim1: 2 });
+  const twice = (await ok("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\nanim walk: a b @10fps`, anim: "@10fps" })).structuredContent.data;
+  assert.deepEqual(twice.animations, { walk: 2 });
+  assert.match(textOf(await call("c64_graphics", { op: "convert_sprites", pixels: `${SHIP}\nanim walk: a b`, anim: "run: b a" })), /once/);
+  const svg = '<svg viewBox="0 0 320 200"><rect width="320" height="200" fill="#888"/></svg>';
+  await ok("c64_graphics", { op: "render_bitmap", svg, dither: true, display: false });
+});
+
+test("the glyphs of a font may be drawn with # or x, and headings keep their character", async () => {
+  const drawn = async (mark) => (await ok("c64_graphics", { op: "convert_font", pixels: `#:\n.${mark}${mark}.\n${mark}..${mark}` })).content.find((entry) => entry.type === "image").data;
+  const ones = await drawn("1");
+  for (const mark of ["#", "x", "*"]) assert.equal(await drawn(mark), ones, mark);
 });

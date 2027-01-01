@@ -103,13 +103,16 @@ const COUNTERPARTS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   c64_graphics: { inputPath: "imagePath", imagePath: "inputPath", mode: "format", format: "mode" },
 };
 
+/** What true and false mean for an argument that takes a text. */
+const YES_OR_NO: Readonly<Record<string, Readonly<Record<string, string>>>> = { dither: { true: "diffusion", false: "none" }, anim: { true: "@8fps" } };
+
 export function readCounterparts(tool: ToolDescriptor, args: unknown): unknown {
   const names = COUNTERPARTS[tool.name];
   if (!names || typeof args !== "object" || args === null || Array.isArray(args)) return args;
   const properties = operationsOf(tool).find((operation) => operation.op === (args as Record<string, unknown>)[OPERATION_DISCRIMINATOR])?.inputSchema.properties;
   if (!properties) return args;
   return Object.fromEntries(Object.entries(args).map(([name, given]) => {
-    const value = (name === "mode" || name === "format") && given === "multicolour" ? "multicolor" : given;
+    const value = (name === "mode" || name === "format") && given === "multicolour" ? "multicolor" : YES_OR_NO[name]?.[String(given)] ?? given;
     const other = names[name];
     if (other === undefined || name in properties || !(other in properties) || other in args) return [name, value];
     const allowed = properties[other]!.enum;

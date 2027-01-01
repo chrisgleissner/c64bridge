@@ -836,7 +836,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       backgroundColor: prepared.backgroundColor,
       meanError: prepared.meanError,
       clashCells: clashes.length,
-      ...(better ? { better: 'outputPath "*.prg" also tries FLI (new colours in every line)' } : {}),
+      ...(better ? { hint: 'outputPath "*.prg" also tries FLI (new colours in every line)' } : {}),
       palette,
       ...(prepared.fli ? { cpu: "The viewer program keeps the CPU busy while the picture shows." } : {}),
       ...(screenMatches !== undefined ? { screenMatches } : {}),
