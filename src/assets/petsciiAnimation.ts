@@ -95,12 +95,16 @@ export function parseCharSheet(text: string, options: { color?: number; at?: rea
   };
   const named = (name: string, line: number): Frame => frames.find((known) => known.name === name) ?? fail(`chars line ${line}: there is no frame "${name}".`);
 
+  // Text on the screen can look like the start of a frame ("SCORE:"). In capitals it is one only if an animation or a copy names it.
+  const mentioned = new Set(lines.flatMap((row) => (/^anim\s|^[A-Za-z]\w*\s*=/.test(row) ? row.slice(row.search(/[:=]/) + 1).match(/[A-Za-z]\w*/g) ?? [] : [])));
+  const isText = (row: string): boolean => { const word = /^([A-Z][A-Z0-9_]*)\s*:$/.exec(row)?.[1]; return word !== undefined && !mentioned.has(word); };
+
   lines.forEach((row, index) => {
     const line = index + 1;
     const defaults = /^color((?:\s+(?:\S=)?[0-9a-f])+)$/.exec(row);
     const place = /^at\s+(\d+)\s*,\s*(\d+)$/.exec(row);
     const anim = /^anim\s+([A-Za-z]\w*)\s*:(.+)$/.exec(row);
-    const heading = animated ? /^([A-Za-z]\w*)(?:\s*=\s*([A-Za-z]\w*)((?:\s+\w+)*))?\s*:$/.exec(row) : null;
+    const heading = animated && !isText(row) ? /^([A-Za-z]\w*)(?:\s*=\s*([A-Za-z]\w*)((?:\s+\w+)*))?\s*:$/.exec(row) : null;
     const patch = derived ? /^\s*(\d+)(?:\s*,\s*(\d+))?:(.*)$/.exec(row) : null;
     if (defaults) {
       for (const word of defaults[1]!.trim().split(/\s+/)) {

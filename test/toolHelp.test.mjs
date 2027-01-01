@@ -42,7 +42,7 @@ test("the published schema has the listed parameters whose values the line does 
   assert.deepEqual(Object.keys(schemaOf("c64_batch").properties), ["commands", "stopOnError"]);
   const graphics = schemaOf("c64_graphics").properties;
   assert.ok(!("goldenPath" in graphics) && !("cellWidth" in graphics) && !("maxWidth" in graphics));
-  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(inputPath, outputDir, name, \.\.\.\): /m);
+  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Draw charset \(style\), animated tiles, map: pixels, svg, inputPath; Upic\.$/m);
   // The complete schema is still there for a client that asks for it.
   assert.ok(publishedInputSchema(tool("c64_memory").inputSchema, { tool: "c64_memory", verbose: true }).properties.op.enum.includes("wait_until"));
 });
@@ -62,7 +62,7 @@ test("the help of an operation has types, limits, defaults, texts, backends and 
 });
 
 knowledgeTest(["TOOL-997"], "an error about a missing or unknown argument names the help of the operation", async () => {
-  assert.match(await call("c64_graphics", { op: "convert_tiles", inputPath: "a.png", outputDir: "out", name: "a" }), /^Missing required property colorMode; .* All arguments: c64:\/\/help\/c64_graphics#convert_tiles$/m);
+  assert.match(await call("c64_graphics", { op: "convert_upic", inputPath: "a.png", outputDir: "out" }), /^Missing required property name; .* All arguments: c64:\/\/help\/c64_graphics#convert_upic$/m);
   assert.match(await call("c64_memory", { op: "read", adress: "$0400" }), /did you mean "address"\?.* All arguments: c64:\/\/help\/c64_memory#read/);
   assert.doesNotMatch(await call("c64_memory", { op: "read", address: "$0400", length: 99999 }), /c64:\/\/help/);
 });

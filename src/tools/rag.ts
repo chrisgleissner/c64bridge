@@ -121,7 +121,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
           if (!document) {
             throw new ToolValidationError(`There is no text at ${address}. Ask with words instead, or read c64://skills for the list of recipes.`, { path: "$.q" });
           }
-          return textResult(document.text, { success: true, uri: document.uri });
+          return textResult(document.text, { success: true });
         }
         const limit = parsed.k ?? 3;
 

@@ -143,18 +143,18 @@ const FIRST_CALLS = [
   ownTestLine(programOperations),
   "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
   "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
-  "- A picture: c64_graphics render_bitmap turns an image into a .prg, up to hires FLI; `svg` or `pixels` draw sprites, chars, PETSCII too.",
+  "- A picture: c64_graphics render_bitmap turns an image into .prg, up to hires FLI; convert_sprites, convert_tiles draw, animate `svg`, `pixels`.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool needs an `op` argument; never call one with {}. Put independent calls in one request.",
   "\"...\" in an operation: more arguments, in c64://help/<tool>#<op>. Switch, also in read-only mode: c64_select_backend {op:\"select\", backend}.",
-  "A fact that you lack: c64_rag {op:\"docs\", q}; one section: c64://...#name.",
-  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, sid-music, ...).",
+  "A fact that you lack: c64_rag {op:\"docs\", q}; q may be c64://...#section.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges, C; game-development, graphics-demo, sid-music, ...).",
   "Addresses: $HHHH, decimal, or a label from upload_run_asm or symbolsFile until the next start. Wait: c64_memory wait_until; background: c64_system start_task.",
-  "Host files: only the working directory, ~/.c64bridge or the temp directory (or C64BRIDGE_ALLOWED_DIRS).",
-  "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads one from here.",
+  "Host files: only the working or temp directory or ~/.c64bridge (or C64BRIDGE_ALLOWED_DIRS).",
+  "Ultimate hardware reads run_prg/load_prg paths from its own storage; location: \"host\" uploads from here.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {

@@ -53,7 +53,17 @@ Cells with more colours than their mode allows are listed under `clashes`.
 ## Drawings
 
 Write only the drawing; the answer has the C64 data and a preview. Sources, one per call: `svg`, `pixels`, or a file (`inputPath` for the converters, `imagePath` for the render operations; `.svg` and `.txt` files are read as such). `pixels` is one character per pixel, `0`-`9` and `a`-`f` for the colours, `.` transparent; an empty line or a `name:` line starts the next sprite, glyph or tile; `mirror: "x"` takes each row as the left half; short rows and missing rows are transparent, and a multicolor pixel is one character. <!-- A:TOOL-999l -->
-The tool list says which of these draw and animate: `pixels` animate sprites, tiles and PETSCII, `chars` animate PETSCII, and `svg` draws still pictures. <!-- A:TOOL-999x -->
+`pixels` animate sprites, tiles and PETSCII, `chars` animate PETSCII, and an `svg` with `<animate>` elements animates sprites and tiles; the tool list names them. <!-- A:TOOL-999x -->
+
+| You want | Write |
+| --- | --- |
+| a small figure with exact pixels, or a few poses | `pixels`, later poses as changes of the first |
+| something that turns, bounces, grows or flies, with any number of pictures | one animated `svg` |
+| a detailed figure or monster, and you can make images | one picture with its poses: `#pictures-of-an-image-generator` |
+| water, fire, conveyors, lights | `convert_tiles` with an `anim` line |
+| a figure or screen of text characters | `render_petscii_art` with `chars` |
+| a full picture | `render_bitmap` with `svg` or an image file, and a `.prg` in `outputPath` |
+
 `c64_graphics {op:"convert_sprites", mode:"multicolor", mirror:"x", pixels:"....11\n..1111\n.11221"}` is a sprite; `outputDir` and `name` write the files, without them the answer is a preview.
 `convert_font` changes single glyphs of the C64 font headed by their character (`pixels:"A:\n..11"`) and with `style` (`bold`, `italic`, `shadow`, `outline`, `double`) changes the whole font, which gives 256 glyphs with the reversed ones. <!-- A:TOOL-999m -->
 `convert_tiles` takes one cell of `pixels` for each tile, and `.` is paper, black unless the drawing uses black. <!-- A:TOOL-999n -->
@@ -75,6 +85,12 @@ A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@1
 Describe a movement once and let `convert_sprites` or `convert_tiles` compute the pictures: the `viewBox` is one picture (24x21 for a sprite), `dur` gives the length and `anim` the rate, so `anim: "@10fps"` and `anim: "@50fps"` give 10 or 50 pictures of one second. `anim` takes a name and the words of a sequence line (`"walk: @10fps pingpong"`); without it the animation is `move` at 8 pictures per second. SMIL `animate`, `animateTransform` (translate, rotate, scale), `animateMotion` (`path`, `rotate="auto"`) and `set` are evaluated; what is not, CSS `@keyframes` included, is refused by name. Equal pictures are stored once, and each sprite of the figure keeps one colour. <!-- A:TOOL-999u -->
 
 `c64_graphics {op:"convert_sprites", outputDir:"art", name:"ball", anim:"bounce: @10fps", svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='4' rx='4' ry='4' fill='#fff'><animate attributeName='cy' values='4;16;4' dur='1s' repeatCount='indefinite'/><animate attributeName='ry' values='4;4;2;4;4' keyTimes='0;.4;.5;.6;1' dur='1s' repeatCount='indefinite'/></ellipse></svg>"}` <!-- A:TOOL-999y -->
+
+## Pictures of an image generator
+
+A model that makes images writes few tokens for a detailed figure. Ask it for one picture with this content: pixel art with flat colours and dark outlines, all poses in one row or grid with wide gaps, the same size and design in each pose, one plain background colour that the figure does not have, no text, no shadow. Eight key poses of one movement are a good number; more in one picture tend to repeat. Shiny, smooth or photographic pictures become blotches.
+
+Copy the file into the working directory when the generator saves it elsewhere. `c64_graphics {op:"convert_sprites", inputPath:"frog.png", frames:4, fit:"auto", mode:"multicolor", outputDir:"art", name:"frog", anim:"1-4 @8fps"}` finds the figures, gives them one scale and one set of colours and returns a preview; `fit` is the size in sprites (`1x1`, `2x1`, `1x2`, `2x2`), `frames` the number of figures that must be found, `count` how many of them to keep, `inputPaths` several pictures in order, and `movement: "table"` takes the jump out of the pictures and writes it as tables. <!-- A:TOOL-999z -->
 
 ## Animated characters
 

@@ -46,6 +46,15 @@ test("a later frame names only its changed rows or cells, and an object can move
   assert.deepEqual([moved[0].codes[5 * 40 + 12], moved[1].codes[5 * 40 + 14], moved[1].codes[5 * 40 + 10]], [1, 1, 32]);
 });
 
+test("a line of text in capitals that ends with a colon is text, unless an animation or a copy names it", () => {
+  const { screens } = parseCharSheet("at 0,0\na:\nSCORE:\n12\nb:\nSCORE:\n13\nanim w: a b", {});
+  assert.equal(screens.length, 2);
+  assert.deepEqual([...screens[1].codes.slice(0, 6)], [19, 3, 15, 18, 5, 58]);
+  assert.deepEqual([...screens[1].codes.slice(40, 42)], [49, 51]);
+  assert.equal(parseCharSheet("A:\nX\nB:\nY\nanim w: A B", {}).screens.length, 2);
+  assert.equal(parseCharSheet("A:\nX\nB = A:\n1: Y\nanim w: B", {}).screens.length, 2);
+});
+
 test("text that is no PETSCII is refused with its line and column", () => {
   assert.throws(() => parseCharSheet("ab\nc€", {}), /line 2, column 2.*€/);
   assert.throws(() => parseCharSheet("a".repeat(41), {}), /40 columns/);

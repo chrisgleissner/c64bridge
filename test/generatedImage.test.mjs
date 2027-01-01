@@ -201,7 +201,7 @@ async function run(args) {
   return { result, data: result.structuredContent?.data, text: result.content[0].text, image: result.content.find((entry) => entry.type === "image") };
 }
 
-test("convert_sprites: one call gives the sprite files, the tables and a preview", { timeout: 120_000 }, async () => {
+test("[A:TOOL-999z] convert_sprites: one call gives the sprite files, the tables and a preview", { timeout: 120_000 }, async () => {
   const out = dir();
   const answer = await run({ inputPath: path.join(FIXTURES, "monster-smooth.png"), fit: "1x1", anim: "1-3 2 @10fps", movement: "table", outputDir: out, name: "monster" });
   assert.notEqual(answer.result.isError, true, answer.text);

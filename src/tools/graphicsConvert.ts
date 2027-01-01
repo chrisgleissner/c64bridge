@@ -291,7 +291,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
-        overlay: args.overlay, sameColors: image.moves,
+        overlay: args.overlay, sameColors: image.moves || (generated !== undefined && args.anim !== undefined),
       });
       const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor, image.animations, generated?.include(src.out.name)), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {

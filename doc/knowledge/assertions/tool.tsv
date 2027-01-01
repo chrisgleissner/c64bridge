@@ -712,3 +712,4 @@ TOOL-999v	test	bridge	test:test/petsciiAnimation.test.mjs	2027-01-01	`buildCharA
 TOOL-999w	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`storedOnce`, `evenly` in src/assets/drawing.ts; src/tools/graphicsConvert.ts
 TOOL-999x	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	c64_graphics lines in src/tools/listingText.ts name drawing with pixels or svg and animation
 TOOL-999y	test	bridge	test:test/svgAnimation.test.mjs	2027-01-01	`svgAnimation` in src/assets/svgAnimation.ts; real VICE: test/animationOnScreen.test.mjs
+TOOL-999z	test	bridge	test:test/generatedImage.test.mjs	2027-01-01	`loadGenerated` in src/assets/generatedImage.ts
