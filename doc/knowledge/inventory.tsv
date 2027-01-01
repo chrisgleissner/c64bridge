@@ -136,6 +136,7 @@ doc/adr/0031-own-unchanged-files-are-replaced.md	contributor-doc	no	rules	decisi
 doc/adr/0032-figures-of-several-sprites.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0033-score-to-program-in-one-call.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0034-pictures-by-name.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0035-lists-of-names-draw-what-they-know.md	contributor-doc	no	rules	decision record; process text
 doc/adr/README.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_SPEC_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
