@@ -1,0 +1,160 @@
+// The drawing operations of c64_graphics with a drawing that the caller writes: pixel text and SVG.
+import test from "#test/runner";
+import assert from "#test/assert";
+import { Buffer } from "node:buffer";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Jimp } from "jimp";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { toCallToolResult } from "../src/mcp/callToolResult.js";
+import { unknownErrorResult } from "../src/tools/errors.js";
+import { VIC_PALETTE } from "../src/vicBitmap.js";
+import { parsePixels } from "../src/assets/drawing.js";
+import { findGlyphByBasicChar } from "../src/chargen.js";
+
+const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "drawing-"));
+const indexOf = new Map(VIC_PALETTE.map((rgb, i) => [rgb.join(), i]));
+
+async function run(op, args, client = {}) {
+  const quiet = () => {};
+  const result = await toolRegistry.invoke("c64_graphics", { op, ...args }, {
+    client, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {},
+  }).catch((error) => unknownErrorResult(error));
+  const wire = toCallToolResult(result);
+  const image = result.content.find((entry) => entry.type === "image");
+  let png;
+  if (image) {
+    const { bitmap } = await Jimp.fromBuffer(Buffer.from(image.data, "base64"));
+    assert.ok(bitmap.width <= 400, `${bitmap.width} wide`);
+    png = { width: bitmap.width, height: bitmap.height, at: (x, y) => indexOf.get([...bitmap.data.subarray((y * bitmap.width + x) * 4, (y * bitmap.width + x) * 4 + 3)].join()) };
+  }
+  return { result, data: result.isError ? undefined : result.structuredContent.data, text: wire.content[0].text, png };
+}
+const ok = (answer) => { assert.notEqual(answer.result.isError, true, answer.text); return answer; };
+const refused = (answer, pattern) => { assert.equal(answer.result.isError, true, answer.text); assert.match(answer.text, pattern); };
+const file = (answer, extension) => fs.readFileSync(answer.data.files.find((f) => f.path.endsWith(extension)).path);
+
+const SHIP = ["...11.", "..111.", "..122.", ".11111", "11.11."];
+
+test("pixel text: cells, headings, short rows, missing rows and mirror", () => {
+  const [a, b] = parsePixels("one:\n12\n3\n\n\ntwo:\nf.f", { width: 4, height: 3 });
+  assert.deepEqual([a.name, b.name, [...a.data], [...b.data].slice(0, 4)], ["one", "two", [1, 2, -1, -1, 3, -1, -1, -1, -1, -1, -1, -1], [15, -1, 15, -1]]);
+  assert.deepEqual([...parsePixels("12\n.3", { width: 4, mirror: "x" })[0].data], [1, 2, 2, 1, -1, 3, 3, -1]);
+  assert.equal(parsePixels("123\n1")[0].width, 3);
+});
+
+test("pixel text errors name the line, row and column", () => {
+  assert.throws(() => parsePixels("11\n1x", {}), /line 2, column 2 \(row 2 of cell 1\): "x"/);
+  assert.throws(() => parsePixels("11111", { width: 4 }), /line 1: row 1 of cell 1 has 5 characters/);
+  assert.throws(() => parsePixels("111", { width: 4, mirror: "x" }), /at most 2/);
+  assert.throws(() => parsePixels("1\n1\n1", { height: 2 }), /line 3: cell 1 has 3 rows; a cell has 2/);
+  assert.throws(() => parsePixels(" \n\n"), /no rows/);
+  assert.throws(() => parsePixels("a:\nb:\n1"), /"a:" above has no rows/);
+  assert.throws(() => parsePixels("1\n\n".repeat(257)), /257 cells; the limit is 256/);
+  assert.throws(() => parsePixels("1", { mirror: "y" }), /mirror/);
+});
+
+test("[A:TOOL-999l] convert_sprites draws sprites from pixel text with a preview only, or writes the files", { timeout: 600_000 }, async () => {
+  const pixels = [0, 1, 2, 3].map((i) => SHIP.map((r, y) => (y === i ? r.replaceAll(".", "2") : r)).join("\n")).join("\n\n");
+  const preview = ok(await run("convert_sprites", { pixels, mode: "multicolor", mirror: "x" }));
+  assert.deepEqual([preview.data.frames, preview.data.sprites, preview.data.files], [4, 4, undefined]);
+  assert.ok(preview.png);
+  assert.ok(preview.text.length < 200, preview.text);
+  const out = dir();
+  const written = ok(await run("convert_sprites", { pixels: "1\n11", outputDir: out, name: "hero" }));
+  assert.deepEqual([...file(written, ".bin").subarray(0, 6)], [0x80, 0, 0, 0xc0, 0, 0]);
+  assert.match(written.text, /hero\.\{bin,inc,png\}/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test("[A:TOOL-999l] a multicolor character is one pixel of double width, and .txt and .svg files are sources", { timeout: 600_000 }, async () => {
+  const out = dir();
+  fs.writeFileSync(path.join(out, "a.txt"), "12\n");
+  fs.writeFileSync(path.join(out, "b.svg"), `<svg viewBox="0 0 24 21"><rect width="4" height="1" fill="#ffffff"/></svg>`);
+  const text = ok(await run("convert_sprites", { inputPath: path.join(out, "a.txt"), mode: "multicolor", sharedColors: [1, 2], outputDir: out, name: "a" }));
+  assert.equal(file(text, ".bin")[0], 0b01110000);
+  const svg = ok(await run("convert_sprites", { inputPath: path.join(out, "b.svg"), outputDir: out, name: "b" }));
+  assert.deepEqual([...file(svg, ".bin").subarray(0, 2)], [0xf0, 0]);
+  assert.ok(svg.png);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test("[A:TOOL-999l] two sources, no source and half an output are refused", { timeout: 600_000 }, async () => {
+  refused(await run("convert_sprites", { pixels: "1", svg: "<svg/>" }), /exactly one/);
+  refused(await run("convert_sprites", {}), /exactly one/);
+  refused(await run("convert_sprites", { pixels: "1", outputDir: "x" }), /name/);
+  refused(await run("convert_sprites", { pixels: "1", preview: false }), /preview/);
+  refused(await run("convert_sprites", { pixels: "1".repeat(25) }), /25 characters/);
+});
+
+test("[A:TOOL-999l] too many colours in a sprite are reported with row and column", { timeout: 600_000 }, async () => {
+  const answer = ok(await run("convert_sprites", { pixels: "1111\n1.2" }));
+  assert.match(answer.text, /frame 1: colour 2 at row 2, column 3/);
+});
+
+test("[A:TOOL-999m] convert_font changes single glyphs of the C64 font and styles all of it", { timeout: 600_000 }, async () => {
+  const out = dir();
+  const a = findGlyphByBasicChar("B");
+  const answer = ok(await run("convert_font", { pixels: "A:\n11111111\n\n64:\n1", style: "bold", outputDir: out, name: "f" }));
+  const bytes = file(answer, ".bin");
+  assert.equal(bytes.length, 2048);
+  assert.deepEqual([bytes[8], bytes[9], bytes[64 * 8], bytes[129 * 8], bytes[129 * 8 + 1]], [255, 0, 128, 0, 255]);
+  assert.deepEqual([...bytes.subarray(16, 24)], [...a.bitmap].map((bits) => (bits | (bits >> 1)) & 255));
+  assert.ok(answer.png);
+  for (const style of ["italic", "shadow", "outline", "double"]) ok(await run("convert_font", { style }));
+  const own = ok(await run("convert_font", { pixels: "1\n\n.1", outputDir: out, name: "g" }));
+  assert.deepEqual([...file(own, ".bin")], [128, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0]);
+  refused(await run("convert_font", { pixels: "ZZ:\n1" }), /heading "ZZ:"/);
+  refused(await run("convert_font", { pixels: "1", style: "bold" }), /head each glyph/);
+  refused(await run("convert_font", { pixels: "A:\n1\n\n1\n.\n\n1" }), /rows|Head every/);
+  refused(await run("convert_font", { style: "gothic" }), /bold/);
+  refused(await run("convert_font", { pixels: "1".repeat(9) }), /9 characters/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test("[A:TOOL-999n] convert_tiles makes characters, tiles and a map from pixel text and SVG", { timeout: 600_000 }, async () => {
+  const out = dir();
+  const answer = ok(await run("convert_tiles", { pixels: "11111111\n1\n\n.\n.7", outputDir: out, name: "t" }));
+  assert.deepEqual([answer.data.tiles, answer.data.background], [2, 0]);
+  assert.deepEqual([...file(answer, ".chr").subarray(0, 2)], [255, 128]);
+  assert.ok(answer.png);
+  assert.ok(!/warnings/.test(answer.text), answer.text);
+  const svg = ok(await run("convert_tiles", { svg: `<svg viewBox="0 0 16 8"><rect x="8" width="8" height="8" fill="#ffffff"/></svg>` }));
+  assert.equal(svg.data.tiles, 2);
+  refused(await run("convert_tiles", { pixels: "1".repeat(9) }), /9 characters/);
+  refused(await run("convert_tiles", { svg: "<svg/>" }), /viewBox/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test("[A:TOOL-999o] render_petscii_art turns a drawing into a 40x25 screen, a program and a preview", { timeout: 600_000 }, async () => {
+  const out = dir();
+  const ran = [];
+  const svg = `<svg viewBox="0 0 320 200"><rect width="320" height="200" fill="#000000"/><rect x="8" y="8" width="16" height="16" fill="#ffffff"/></svg>`;
+  const answer = ok(await run("render_petscii_art", { svg, outputPath: path.join(out, "p.bin") }, { async runPrg(prg) { ran.push(prg); return { success: true }; } }));
+  const data = fs.readFileSync(answer.data.file.path);
+  assert.equal(data.length, 2000);
+  assert.deepEqual([data[0], data[41], data[1041], answer.data.backgroundColor], [32, 160, 1, 0]);
+  assert.equal(ran.length, 1);
+  assert.deepEqual([answer.png.width, answer.png.height, answer.png.at(8, 8), answer.png.at(0, 0)], [320, 200, 1, 0]);
+  assert.ok(answer.text.length < 300, answer.text);
+  const text = ok(await run("render_petscii_art", { pixels: "1111\n1..1\n1111", dryRun: true }));
+  assert.ok(text.png);
+  assert.equal(ran.length, 1);
+  refused(await run("render_petscii_art", { svg, text: "HI" }), /exactly one|not both/);
+  refused(await run("render_petscii_art", {}), /prompt/i);
+  const old = ok(await run("render_petscii_art", { text: "HI", dryRun: true }));
+  assert.equal(old.png, undefined);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test("[A:TOOL-999p] render_bitmap takes pixel text, and doubles its pixels for multicolor", { timeout: 600_000 }, async () => {
+  const small = ok(await run("render_bitmap", { pixels: `${"2".repeat(160)}\n`.repeat(100) + "\n", display: false }));
+  assert.deepEqual([small.png.width, small.png.at(0, 0), small.png.at(319, 199)], [320, 2, 2]);
+  const wide = ok(await run("render_bitmap", { pixels: `52${"5".repeat(158)}\n`.repeat(200), format: "multicolor", display: false }));
+  assert.deepEqual([wide.data.mode, wide.png.at(0, 0), wide.png.at(1, 0), wide.png.at(2, 0), wide.png.at(3, 0), wide.png.at(4, 0)], ["multicolor", 5, 5, 2, 2, 5]);
+  const mirrored = ok(await run("render_bitmap", { pixels: `${"1".repeat(1)}${".".repeat(159)}\n`.repeat(200), mirror: "x", format: "hires", display: false }));
+  assert.deepEqual([mirrored.png.at(0, 0), mirrored.png.at(319, 0), mirrored.png.at(1, 0)], [1, 1, 0]);
+  refused(await run("render_bitmap", { pixels: "1".repeat(321), display: false }), /321|at most/);
+  refused(await run("render_bitmap", { pixels: "1", svg: "<svg/>" }), /exactly one/);
+});

@@ -143,7 +143,7 @@ const FIRST_CALLS = [
   ownTestLine(programOperations),
   "- On hardware, or to leave it running: c64_program upload_run_asm, upload_run_basic.",
   "- Music: c64_sidsource or your own player; run_and_check with `frames` measures tempo, key, notes.",
-  "- A picture: c64_graphics render_bitmap turns any image, or your `svg` drawing, into a .prg, up to hires FLI; try it before writing one.",
+  "- A picture: c64_graphics render_bitmap turns an image into a .prg, up to hires FLI; `svg` or `pixels` draw sprites, chars, PETSCII too.",
 ];
 
 /** Returned from initialize after the first lines and the state: the minimum a client needs before its first call (D7). */

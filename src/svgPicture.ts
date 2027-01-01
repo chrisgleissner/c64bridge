@@ -56,7 +56,7 @@ function length(root: Tag, name: "width" | "height"): number | undefined {
 }
 
 /** The root tag with a size that fits 320x200, or fills it when the aspect ratio is not kept. */
-function sizedRoot(root: Tag, preserveAspect: boolean, xlink: boolean, warnings: string[]): string {
+function sizedRoot(root: Tag, preserveAspect: boolean, xlink: boolean, warnings: string[], natural?: number): string {
   const width = length(root, "width");
   const height = length(root, "height");
   const given = root.attributes.get("viewBox");
@@ -67,13 +67,16 @@ function sizedRoot(root: Tag, preserveAspect: boolean, xlink: boolean, warnings:
   let size: readonly [number, number];
   if (width !== undefined && height !== undefined) size = [width, height];
   else if (box) size = [box[2]!, box[3]!];
-  else {
+  else if (natural !== undefined) {
+    throw new ToolValidationError("The SVG of a sheet needs a viewBox or width and height: they give its size in pixels.", { path: "$.svg" });
+  } else {
     size = [320, 200];
     warnings.push("The SVG has no viewBox and no width and height, so it was taken as 320x200.");
   }
   box ??= [0, 0, size[0], size[1]];
-  const scale = Math.min(320 / size[0], 200 / size[1]);
+  const scale = natural === undefined ? Math.min(320 / size[0], 200 / size[1]) : 1;
   const fitted = preserveAspect ? [Math.round(size[0] * scale), Math.round(size[1] * scale)] : [320, 200];
+  if (natural !== undefined && Math.max(...fitted) > natural) throw new ToolValidationError(`The SVG of a sheet is ${fitted[0]} x ${fitted[1]} pixels; the limit is ${natural} in each direction.`, { path: "$.svg" });
   if (fitted[0]! < 1 || fitted[1]! < 1) throw new ToolValidationError("The aspect ratio of the SVG (width, height or viewBox) leaves less than one pixel on a 320x200 screen.");
   const attributes = new Map(root.attributes);
   // Only a viewBox of another shape than width and height needs the author's rule; else rounding must not leave a gap.
@@ -113,7 +116,7 @@ function textAsPath(tag: Tag, content: string, size: number, anchor: string | un
 }
 
 /** Rewrites the source into what the renderer gets, and collects what will not be drawn. */
-function prepare(source: string, preserveAspect: boolean): { svg: string; warnings: string[] } {
+function prepare(source: string, preserveAspect: boolean, natural?: number): { svg: string; warnings: string[] } {
   const warnings: string[] = [];
   const external = new Set<string>();
   const missing = new Set<string>();
@@ -183,7 +186,7 @@ function prepare(source: string, preserveAspect: boolean): { svg: string; warnin
     if (!root) {
       if (local !== "svg") throw new ToolValidationError(`This is not an SVG: the root element is <${tag.name}>.`);
       root = true;
-      replaced = sizedRoot(tag, preserveAspect, xlink, warnings);
+      replaced = sizedRoot(tag, preserveAspect, xlink, warnings, natural);
     }
     if (replaced !== undefined) {
       out += source.slice(copied, match.index) + replaced;
@@ -213,7 +216,7 @@ const { parentPort, workerData } = require("node:worker_threads");
     const { Resvg, initWasm } = require(workerData.module);
     await initWasm(require("node:fs").readFileSync(workerData.wasm));
     new Resvg(workerData.check).free();
-    const image = new Resvg(workerData.svg).render();
+    const image = new Resvg(workerData.svg, workerData.crisp ? { shapeRendering: 1 } : {}).render();
     const pixels = new Uint8Array(image.pixels);
     parentPort.postMessage({ width: image.width, height: image.height, pixels }, [pixels.buffer]);
   } catch (error) {
@@ -225,8 +228,8 @@ const { parentPort, workerData } = require("node:worker_threads");
 interface Rendered { readonly width: number; readonly height: number; readonly pixels: Uint8Array; readonly error?: string }
 
 /** A thread of its own, so that a drawing that takes too long or breaks the renderer ends with it. */
-function renderInWorker(check: string, svg: string, timeoutMs: number): Promise<Rendered> {
-  const workerData = { check, svg, module: require.resolve("@resvg/resvg-wasm"), wasm: require.resolve("@resvg/resvg-wasm/index_bg.wasm") };
+function renderInWorker(check: string, svg: string, crisp: boolean, timeoutMs: number): Promise<Rendered> {
+  const workerData = { check, svg, crisp, module: require.resolve("@resvg/resvg-wasm"), wasm: require.resolve("@resvg/resvg-wasm/index_bg.wasm") };
   const worker = new Worker(WORKER, { eval: true, workerData });
   return new Promise<Rendered>((resolve, reject) => {
     const timer = setTimeout(() => reject(new ToolValidationError(`Drawing the SVG took longer than ${timeoutMs} ms; use fewer elements, filters and <use> copies.`)), timeoutMs);
@@ -238,21 +241,22 @@ function renderInWorker(check: string, svg: string, timeoutMs: number): Promise<
 export interface SvgRaster {
   readonly width: number;
   readonly height: number;
-  /** Opaque RGBA: the drawing over the background colour. */
+  /** RGBA; opaque when a background colour was given. */
   readonly data: Uint8Array;
   readonly warnings: string[];
 }
 
 export async function rasteriseSvg(
   source: string,
-  options: { readonly background: readonly [number, number, number]; readonly preserveAspect: boolean; readonly timeoutMs?: number },
+  /** Without a background colour the pixels keep their alpha; `natural` draws at the size of the SVG, up to that many pixels. */
+  options: { readonly background?: readonly [number, number, number]; readonly natural?: number; readonly preserveAspect: boolean; readonly timeoutMs?: number },
 ): Promise<SvgRaster> {
   const bytes = Buffer.byteLength(source);
   if (bytes > MAX_SOURCE_BYTES) throw new ToolValidationError(`The SVG has ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES} bytes.`);
   const text = source.replace(/^\uFEFF/, "").trimStart();
-  const { svg, warnings } = prepare(text, options.preserveAspect);
+  const { svg, warnings } = prepare(text, options.preserveAspect, options.natural);
   const check = /<svg[^>]*\sxmlns\s*=/.test(text) ? text : text.replace(/<svg(?=[\s/>])/, `<svg xmlns="${SVG_NS}"`);
-  const rendered = await renderInWorker(/\sxlink:/.test(text) && !text.includes("xmlns:xlink") ? svg : check, svg, options.timeoutMs ?? RENDER_TIMEOUT_MS);
+  const rendered = await renderInWorker(/\sxlink:/.test(text) && !text.includes("xmlns:xlink") ? svg : check, svg, options.natural !== undefined, options.timeoutMs ?? RENDER_TIMEOUT_MS);
   if (rendered.error !== undefined) throw new ToolValidationError(`The SVG could not be drawn: ${rendered.error}`);
   const { width, height, pixels } = rendered;
   let drawn = false;
@@ -260,9 +264,14 @@ export async function rasteriseSvg(
   for (let i = 0; i < pixels.length; i += 4) {
     const alpha = pixels[i + 3]!;
     if (alpha) drawn = true;
-    for (let c = 0; c < 3; c += 1) pixels[i + c] = Math.min(255, pixels[i + c]! + Math.round((options.background[c]! * (255 - alpha)) / 255));
-    pixels[i + 3] = 255;
+    const under = options.background;
+    if (under) {
+      for (let c = 0; c < 3; c += 1) pixels[i + c] = Math.min(255, pixels[i + c]! + Math.round((under[c]! * (255 - alpha)) / 255));
+      pixels[i + 3] = 255;
+    } else if (alpha > 0 && alpha < 255) {
+      for (let c = 0; c < 3; c += 1) pixels[i + c] = Math.min(255, Math.round((pixels[i + c]! * 255) / alpha));
+    }
   }
-  if (!drawn) warnings.push("Nothing was drawn: the SVG is empty or fully transparent, so the screen shows only the background colour.");
+  if (!drawn) warnings.push("Nothing was drawn: the SVG is empty or fully transparent, so only the background shows.");
   return { width, height, data: pixels, warnings };
 }

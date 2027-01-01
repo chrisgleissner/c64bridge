@@ -698,3 +698,8 @@ TOOL-999h	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertFli` in s
 TOOL-999i	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`readPicture` in src/vicBitmap.ts, `rasteriseSvg` in src/svgPicture.ts, the preview in src/tools/graphics.ts
 TOOL-999j	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`textAsPath` and the reference check of `prepare` in src/svgPicture.ts; a local HTTP server receives no request
 TOOL-999k	test	bridge	test:test/shortResultTexts.test.mjs	2026-12-31	`executeGenerateBitmap` in src/tools/graphics.ts
+TOOL-999l	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`parsePixels`, `pickDrawing` in src/assets/drawing.ts; the sprite converter of src/tools/graphicsConvert.ts
+TOOL-999m	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`buildCharset` in src/assets/charStyles.ts
+TOOL-999n	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	convert_tiles in src/tools/graphicsConvert.ts
+TOOL-999o	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`convertPetscii`, `buildPetsciiPrg` in src/assets/petsciiScreen.ts
+TOOL-999p	test	bridge	test:test/drawingSources.test.mjs	2027-01-01	`pixelPicture` in src/tools/graphics.ts

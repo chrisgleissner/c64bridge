@@ -302,30 +302,33 @@ function wrapList(items: string[], perLine: number): string[] {
   return lines;
 }
 
+/** The sprites as they show, 24x21 colours each and in order; an overlay pair is one cell, its outline on top. */
+export function spriteCells(result: ConvertSpritesResult): Int8Array[] {
+  const { set } = result;
+  // Sprites of one tile are consecutive (outline then fill for overlay); the outline is drawn last, so it ends up on top.
+  const layers = set.sprites.some((s) => s.layer !== "single") ? 2 : 1;
+  return Array.from({ length: set.sprites.length / layers }, (_, tile) => {
+    const cell = new Int8Array(SPRITE_WIDTH * SPRITE_HEIGHT).fill(TRANSPARENT);
+    for (let layer = layers - 1; layer >= 0; layer -= 1) {
+      decodeSprite(set.sprites[tile * layers + layer]!, set.shared).forEach((color, p) => { if (color !== TRANSPARENT) cell[p] = color; });
+    }
+    return cell;
+  });
+}
+
 /** Preview sheet: sprites in order, `columns` per row, multicolor pixels doubled; overlay pairs are drawn on top of each other. */
 export function spriteSetPreview(result: ConvertSpritesResult): Buffer {
-  const { set } = result;
-  const perCell = result.spritesPerFrame / (result.set.sprites.some((s) => s.layer !== "single") ? 2 : 1);
-  const tiles = result.frames * perCell;
-  const columns = Math.min(tiles, Math.max(1, result.columns * Math.ceil(perCell)));
-  const rowCount = Math.ceil(tiles / columns);
+  const cells = spriteCells(result);
+  const perCell = cells.length / result.frames;
+  const columns = Math.min(cells.length, Math.max(1, result.columns * Math.ceil(perCell)));
   const width = columns * SPRITE_WIDTH;
-  const height = rowCount * SPRITE_HEIGHT;
+  const height = Math.ceil(cells.length / columns) * SPRITE_HEIGHT;
   const pixels = new Int8Array(width * height).fill(TRANSPARENT);
-  // Sprites of one tile are consecutive (outline then fill for overlay); the outline is drawn last, so it ends up on top.
-  const layers = result.set.sprites.some((s) => s.layer !== "single") ? 2 : 1;
-  for (let tile = 0; tile < tiles; tile += 1) {
-    const tx = (tile % columns) * SPRITE_WIDTH;
-    const ty = Math.floor(tile / columns) * SPRITE_HEIGHT;
-    for (let layer = layers - 1; layer >= 0; layer -= 1) {
-      const decoded = decodeSprite(set.sprites[tile * layers + layer]!, set.shared);
-      for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
-        for (let x = 0; x < SPRITE_WIDTH; x += 1) {
-          const color = decoded[y * SPRITE_WIDTH + x]!;
-          if (color !== TRANSPARENT) pixels[(ty + y) * width + tx + x] = color;
-        }
-      }
+  cells.forEach((cell, tile) => {
+    for (let y = 0; y < SPRITE_HEIGHT; y += 1) {
+      const row = (Math.floor(tile / columns) * SPRITE_HEIGHT + y) * width + (tile % columns) * SPRITE_WIDTH;
+      pixels.set(cell.subarray(y * SPRITE_WIDTH, (y + 1) * SPRITE_WIDTH), row);
     }
-  }
+  });
   return indexedToPng({ width, height, pixels });
 }

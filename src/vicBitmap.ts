@@ -42,6 +42,8 @@ export interface BitmapImportOptions {
   readonly imagePath?: string;
   /** SVG source, instead of imagePath. */
   readonly svg?: string;
+  /** Colour indexes, -1 for transparent, instead of a file. */
+  readonly indexed?: { readonly width: number; readonly height: number; readonly pixels: Int8Array };
   /** Without it, the modes of `modes` are converted and the one with the smallest error is taken. */
   readonly mode?: PictureMode;
   /** Candidates without `mode`; default all four. */
@@ -186,7 +188,7 @@ export function peekImageDimensions(buffer: Buffer): { width: number; height: nu
 async function readPicture(options: BitmapImportOptions, fill: number): Promise<{ image: JimpBitmapLike; svgWarnings?: string[] }> {
   let svg = options.svg;
   let buffer: Buffer | undefined;
-  if (svg === undefined) {
+  if (svg === undefined && !options.indexed) {
     const imagePath = options.imagePath!;
     // The path is confined and read as a regular file; Jimp.read would fetch http(s) values and read any path.
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(imagePath)) {
@@ -196,11 +198,18 @@ async function readPicture(options: BitmapImportOptions, fill: number): Promise<
     // No pixel format begins with "<".
     if (/\.svg$/i.test(imagePath) || /^(?:\uFEFF)?\s*</.test(buffer.toString("utf8", 0, 256))) svg = buffer.toString("utf8");
   }
-  const header = svg === undefined ? peekImageDimensions(buffer!) : undefined;
+  const header = buffer && svg === undefined ? peekImageDimensions(buffer) : undefined;
   if (header) {
     assertImageDimensions(header.width, header.height);
   }
   const { Jimp } = await import("jimp");
+  if (options.indexed) {
+    const { width, height, pixels } = options.indexed;
+    const image = new Jimp({ width, height });
+    image.bitmap.data.fill(0);
+    pixels.forEach((color, p) => { if (color >= 0) image.bitmap.data.set([...VIC_PALETTE[color]!, 255], p * 4); });
+    return { image: image as unknown as JimpBitmapLike };
+  }
   if (svg === undefined) {
     const image = await Jimp.fromBuffer(buffer!);
     assertImageDimensions(image.bitmap.width, image.bitmap.height);
@@ -211,6 +220,13 @@ async function readPicture(options: BitmapImportOptions, fill: number): Promise<
   const image = new Jimp({ width: raster.width, height: raster.height });
   image.bitmap.data.set(raster.data);
   return { image: image as unknown as JimpBitmapLike, svgWarnings: raster.warnings };
+}
+
+/** The picture of a file, SVG or colour indexes as it fills a 320x200 screen. */
+export async function screenPicture(options: BitmapImportOptions, fill: number): Promise<{ image: RgbaImageData; warnings: readonly string[] }> {
+  const { image, svgWarnings } = await readPicture(options, fill);
+  const canvas = await renderImageToLogicalCanvas(image, { width: 320, height: 200, preserveAspect: options.preserveAspect !== false, backgroundColor: fill });
+  return { image: canvas, warnings: svgWarnings ?? [] };
 }
 
 export async function importImageAsVicBitmap(options: BitmapImportOptions): Promise<PreparedVicBitmap> {

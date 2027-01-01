@@ -414,7 +414,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_petscii_art",
       ensureDescriptor(graphicsDescriptorIndex, "render_petscii_art").inputSchema,
-      { description: "Create PETSCII art from a prompt, text or bitmap, optionally displaying it." },
+      { description: "PETSCII art: from a drawing (svg, pixels or imagePath) as the closest 40x25 screen with preview and .prg, or from a prompt, text or bitmap." },
     ),
     handler: groupedGraphicsHandlers.render_petscii_art,
   },
@@ -441,7 +441,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_bitmap",
       ensureDescriptor(graphicsDescriptorIndex, "render_bitmap").inputSchema,
-      { description: "Convert a picture file (imagePath) or your own SVG (svg) to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. SVG returns a preview." },
+      { description: "Convert a picture file (imagePath) or your own drawing (svg, pixels) to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. A drawing returns a preview." },
     ),
     handler: groupedGraphicsHandlers.render_bitmap,
   },

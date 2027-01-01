@@ -11,11 +11,15 @@ import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
-import { convertSprites, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
-import { MAX_CHARS, convertTiles, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
+import { SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
-import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
+import { charsetInclude, charsetPreview, convertFont, type ConvertFontResult } from "../assets/font.js";
+import { cellsOf, parsePixels, pickDrawing, previewCells, sheetOf, svgSheet, type Block, type Drawing, type PixelLayout } from "../assets/drawing.js";
+import { CHAR_STYLES, buildCharset } from "../assets/charStyles.js";
+import type { ClashEntry } from "../assets/clash.js";
+import { TRANSPARENT, type IndexedImage } from "../assets/model.js";
 
 const inputPath = stringSchema({ description: "Source file." });
 const outputDir = stringSchema({});
@@ -40,31 +44,111 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
   if (value !== undefined && (value < 1 || value > max)) throw new ToolValidationError(`${key} must be 1 to ${max}.`, { path: `$.${key}` });
 };
 
+/** The arguments of a drawing that the caller writes, and of its preview; shared with the render operations. */
+export const drawingProperties = {
+  svg: optionalSchema(stringSchema({ description: "SVG source of the drawing, instead of a file. A sheet is drawn at its viewBox size." })),
+  pixels: optionalSchema(stringSchema({ description: 'Rows of text, one character per pixel: 0-9, a-f are the C64 colours, "." is transparent; a multicolor pixel is one character. An empty line or a line "name:" starts the next cell; short rows are filled with ".".' })),
+  mirror: optionalSchema(stringSchema({ enum: ["x"], description: "Each row of pixels is the left half; the right half mirrors it." })),
+  preview: optionalSchema(booleanSchema({ description: "Return a small PNG. Default: true for svg and pixels, and without outputDir." })),
+};
+const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
+
+/** outputDir and name belong together; without both nothing is written. */
+const target = { outputDir: optionalSchema(outputDir), name: optionalSchema(assetName) };
+function outputTarget(args: { outputDir?: string; name?: string }): { dir: string; name: string } | undefined {
+  if ((args.outputDir === undefined) !== (args.name === undefined)) {
+    throw new ToolValidationError(`Give outputDir and name together to write files, or neither for a preview only.`, { path: args.name === undefined ? "$.name" : "$.outputDir" });
+  }
+  return args.outputDir === undefined ? undefined : { dir: args.outputDir, name: validateAssetName(args.name!) };
+}
+
+interface Source {
+  readonly drawing: Drawing;
+  readonly out: { dir: string; name: string } | undefined;
+  readonly written: boolean;
+  readonly preview: boolean;
+}
+
+async function readSource(args: { inputPath?: string; svg?: string; pixels?: string; preview?: boolean; outputDir?: string; name?: string }, optional = false): Promise<Source & { drawing: Drawing | undefined }> {
+  const drawing = await pickDrawing({ path: args.inputPath, svg: args.svg, pixels: args.pixels }, "inputPath", optional);
+  const out = outputTarget(args);
+  const written = drawing?.image === undefined;
+  const preview = args.preview ?? (written || out === undefined);
+  if (!preview && !out) throw new ToolValidationError("preview false needs outputDir and name; there would be nothing to do.", { path: "$.preview" });
+  return { drawing: drawing!, out, written, preview };
+}
+
+/** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
+async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1): Promise<LoadedImage & { blocks?: Block[] }> {
+  const none = { warnings: [] };
+  if (drawing.pixels !== undefined) {
+    const blocks = parsePixels(drawing.pixels, layout);
+    return { ...sheetOf(blocks, scaleX), colors: none, blocks };
+  }
+  if (drawing.svg !== undefined) {
+    const { warnings, ...image } = await svgSheet(drawing.svg);
+    return { ...image, colors: { warnings } };
+  }
+  return loadIndexedImage(drawing.image!);
+}
+
+/** The first pixel of each of a few cells that lost a colour, as the drawing counts them: cell, row and column from 1. */
+function lostColors(image: IndexedImage, clashes: readonly ClashEntry[], cell: { label: string; width: number; height: number; scaleX: number }): { cells: number; first: string[] } | undefined {
+  const first = clashes.slice(0, 3).map((clash) => {
+    for (let y = clash.y; y < clash.y + clash.height && y < image.height; y += 1) {
+      for (let x = clash.x; x < clash.x + clash.width && x < image.width; x += 1) {
+        const color = image.pixels[y * image.width + x]!;
+        if (color === TRANSPARENT || clash.kept.includes(color)) continue;
+        const number = Math.floor(clash.y / cell.height) * Math.floor(image.width / cell.width) + Math.floor(clash.x / cell.width) + 1;
+        return `${cell.label} ${number}: colour ${color} at row ${(y % cell.height) + 1}, column ${Math.floor((x % cell.width) / cell.scaleX) + 1} is one colour too many`;
+      }
+    }
+    return `${cell.label} at ${clash.x},${clash.y} has too many colours`;
+  });
+  return first.length ? { cells: clashes.length, first } : undefined;
+}
+
+/** "dir/name.{bin,inc}" says what a list of full paths with sizes says. */
+const fileNames = (out: { dir: string; name: string }, files: ReadonlyArray<{ path: string }>): string =>
+  `${files[0]!.path.slice(0, files[0]!.path.lastIndexOf(out.name))}${out.name}.{${files.map((f) => f.path.slice(f.path.lastIndexOf(".") + 1)).join(",")}}`;
+
+/** The result of a converter, with its preview picture. */
+async function converted(
+  src: Source, data: Record<string, unknown>, metadata: Record<string, unknown>, shown: Record<string, unknown>,
+  files: ReadonlyArray<{ path: string }> | undefined, preview: () => ReturnType<typeof previewCells>,
+): Promise<ToolRunResult> {
+  const result = jsonResult(data, metadata, {
+    shown: { ...shown, ...(src.written && files && src.out ? { files: fileNames(src.out, files) } : {}) },
+  });
+  return src.preview ? { ...result, content: [...result.content, await preview()] } : result;
+}
+
 const overwrite = optionalSchema(booleanSchema());
 const editor = optionalSchema(stringSchema({ enum: ["spd", "spm", "ctm"] }));
 const convertSpritesArgs = objectSchema({
   description: "Sprite sheet to files.",
   properties: {
     op: literalSchema("convert_sprites"),
-    inputPath, outputDir, name: assetName, overwrite,
-    mode: stringSchema({ enum: ["hires", "multicolor"] }),
+    ...source, ...target, overwrite,
+    mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
     sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
     editor,
   },
-  required: ["op", "inputPath", "outputDir", "name", "mode"],
+  required: ["op"],
   additionalProperties: false,
 });
 
 const convertFontArgs = objectSchema({
-  description: "8x8 glyph image to charset, screen-code order. Offline.",
+  description: "8x8 glyphs to a charset, screen-code order. Offline.",
   properties: {
-    op: literalSchema("convert_font"), inputPath, outputDir, name: assetName, overwrite,
+    op: literalSchema("convert_font"), ...source, ...target, overwrite,
+    style: optionalSchema(stringSchema({ enum: Object.keys(CHAR_STYLES), description: "The C64 font changed as a whole, as the base of the charset; glyphs of pixels headed by their character replace its glyphs." })),
     background: optionalSchema(paperSchema(true)),
   },
-  required: ["op", "inputPath", "outputDir", "name"],
+  required: ["op"],
   additionalProperties: false,
 });
 
@@ -94,8 +178,8 @@ const convertLedArgs = objectSchema({
 const convertTilesArgs = objectSchema({
   description: "Image to charset, tiles, map.",
   properties: {
-    op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
-    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink per char or tile." }),
+    op: literalSchema("convert_tiles"), ...source, ...target, overwrite,
+    colorMode: optionalSchema(stringSchema({ enum: ["char", "tile"], description: "Ink per char (default) or tile." })),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
@@ -103,7 +187,7 @@ const convertTilesArgs = objectSchema({
     sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
   },
-  required: ["op", "inputPath", "outputDir", "name", "colorMode"],
+  required: ["op"],
   additionalProperties: false,
 });
 
@@ -165,23 +249,31 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       colorIndex(args.sharedColors);
       cellLimit(args.cellWidth, "cellWidth", 96);
       cellLimit(args.cellHeight, "cellHeight", 84);
-      const name = validateAssetName(args.name);
       if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
-      const image = await loadIndexedImage(args.inputPath);
+      const src = await readSource(args);
+      const mode = args.mode === "multicolor" ? "multicolor" : "hires";
+      const scaleX = mode === "multicolor" ? 2 : 1;
+      const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
+      const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
+      const image = await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror }, scaleX);
       const result = convertSprites({
-        image, mode: args.mode === "multicolor" ? "multicolor" : "hires",
-        cellWidth: args.cellWidth, cellHeight: args.cellHeight,
+        image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
         overlay: args.overlay,
       });
-      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite, inputs: [args.inputPath] });
+      const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor), { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
       const data = {
-        mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
-        spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
+        mode, frames: result.frames, sprites: result.set.sprites.length,
+        spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
+        colors: result.set.sprites.map((sprite) => sprite.color),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
-        files, clashes: result.clashes, ...colorReport(image, result.warnings),
+        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings),
       };
-      return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
+      const shown = src.written
+        ? { clashes: lostColors(image, result.clashes, { label: "frame", width: SPRITE_WIDTH * (cellWidth > SPRITE_WIDTH ? Math.ceil(cellWidth / SPRITE_WIDTH) : 1), height: cellHeight, scaleX }), spritesPerFrame: result.spritesPerFrame > 1 ? result.spritesPerFrame : undefined, frames: undefined }
+        : shownClashes(result.clashes);
+      return converted(src, data, { success: true, sprites: data.sprites, clashes: result.clashes.length }, shown, files,
+        () => previewCells(spriteCells(result), SPRITE_WIDTH, SPRITE_HEIGHT));
     }),
   },
   {
@@ -189,20 +281,37 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     schema: convertFontArgs.jsonSchema,
     handler: (rawArgs) => guard(async () => {
       const args = convertFontArgs.parse(rawArgs);
-      const name = validateAssetName(args.name);
       const background = args.background === undefined || args.background === "transparent" ? args.background : Number(args.background);
-      const image = await loadIndexedImage(args.inputPath);
-      const result = convertFont(image, { background });
-      const files = writeOutputFiles(args.outputDir, [
-        { name: `${name}.bin`, data: result.charset.bytes },
-        { name: `${name}.inc`, data: charsetInclude(name, result.charset) },
-        { name: `${name}.png`, data: Buffer.from(charsetPreview(result.charset)) },
-      ], { overwrite: args.overwrite, inputs: [args.inputPath] });
+      const src = await readSource(args, args.style !== undefined);
+      const drawing = src.drawing as Drawing | undefined;
+      let result: ConvertFontResult & { changed?: readonly number[] };
+      let image: LoadedImage | undefined;
+      if (drawing === undefined || drawing.pixels !== undefined) {
+        const blocks = drawing ? parsePixels(drawing.pixels!, { width: 8, height: 8, mirror: args.mirror }) : [];
+        const built = buildCharset(blocks, args.style, typeof background === "number" ? background : undefined);
+        result = { charset: built, changed: built.changed, columns: 16, rows: Math.ceil(built.glyphs / 16), background: background ?? "transparent", clashes: [], warnings: [] };
+      } else {
+        if (args.style !== undefined) throw new ToolValidationError("style goes with pixels or stands alone; an image gives every glyph itself.", { path: "$.style" });
+        image = await loadSheet(drawing, {});
+        result = convertFont(image, { background });
+      }
+      const files = src.out && writeOutputFiles(src.out.dir, [
+        { name: `${src.out.name}.bin`, data: result.charset.bytes },
+        { name: `${src.out.name}.inc`, data: charsetInclude(src.out.name, result.charset) },
+        { name: `${src.out.name}.png`, data: Buffer.from(charsetPreview(result.charset)) },
+      ], { overwrite: args.overwrite, inputs: drawing?.path ? [drawing.path] : [] });
+      const derived = result.changed !== undefined && result.charset.glyphs === 256 && (drawing === undefined || result.changed.length < 256);
       const data = {
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
-        files, clashes: result.clashes, ...colorReport(image, result.warnings),
+        ...(files ? { files } : {}), clashes: result.clashes, ...(image ? colorReport(image, result.warnings) : {}),
       };
-      return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
+      // The reversed half of a derived set shows nothing new.
+      const shownGlyphs = derived ? 128 : result.charset.glyphs;
+      const cells = (): Int8Array[] => Array.from({ length: shownGlyphs }, (_, glyph) => Int8Array.from({ length: 64 }, (__, p) =>
+        (result.charset.bytes[glyph * 8 + (p >> 3)]! & (0x80 >> (p & 7)) ? 1 : TRANSPARENT)));
+      const shown = src.written ? { clashes: undefined, columns: undefined, rows: undefined, background: undefined } : shownClashes(result.clashes);
+      return converted(src, data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, shown, files,
+        () => previewCells(cells(), 8, 8, { paper: 6, columns: 16 }));
     }),
   },
   {
@@ -256,27 +365,43 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const args = convertTilesArgs.parse(rawArgs);
       cellLimit(args.tileWidth, "tileWidth", 64);
       cellLimit(args.tileHeight, "tileHeight", 64);
-      const name = validateAssetName(args.name);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
       const multicolor = args.mode === "multicolor";
+      const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
       colorIndex(sharedColors);
-      const background = args.background === undefined ? undefined : Number(args.background);
-      const image = await loadIndexedImage(args.inputPath);
+      const src = await readSource(args);
+      const tileWidth = args.tileWidth ?? 8;
+      const tileHeight = args.tileHeight ?? 8;
+      const image = await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX);
+      let background = args.background === undefined ? undefined : Number(args.background);
+      // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
+      if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;
       const result = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
         mode: multicolor ? "multicolor" : "hires", background, sharedColors: sharedColors ? [sharedColors[0]!, sharedColors[1]!] : undefined,
       });
       const { set } = result;
-      const built = tileFiles(name, result, args.editor);
-      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite, inputs: [args.inputPath] });
+      const built = tileFiles(src.out?.name ?? "tiles", result, args.editor);
+      const files = src.out && writeOutputFiles(src.out.dir, built.files, { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
-        files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
+        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
-      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
+      const shown = src.written ? {
+        clashes: lostColors(image, result.clashes, { label: "tile", width: tileWidth, height: tileHeight, scaleX }),
+        charsMax: undefined, tileWidth: undefined, tileHeight: undefined, mapEntryBytes: undefined,
+      } : shownClashes(result.clashes);
+      const preview = () => {
+        const map = renderTileSet(set);
+        // Cells of pixel text stand apart; a drawn map stays one picture.
+        return image.blocks
+          ? previewCells(cellsOf(map, set.tileWidth, set.tileHeight), set.tileWidth, set.tileHeight)
+          : previewCells(cellsOf(map, map.width, map.height), map.width, map.height);
+      };
+      return converted(src, data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, shown, files, preview);
     }),
   },
   {
