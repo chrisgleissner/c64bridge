@@ -10,8 +10,8 @@ const TONES: ReadonlyArray<readonly [number, number]> = [
 
 const WINGS = [15, 12];
 
-/** `columnWidth` is the width of a pixel: 2 in multicolor. */
-export function toned({ width, height, data }: Samples, color: number, samples: number, columnWidth = 2): Samples {
+/** `columnWidth` is the width of a pixel: 2 in multicolor. `lineColor` is the colour of the gaps inside; default: the shadow. */
+export function toned({ width, height, data }: Samples, color: number, samples: number, columnWidth = 2, lineColor?: number): Samples {
   const mask = new Uint8Array(width * height);
   for (let p = 0; p < mask.length; p += 1) mask[p] = data[p * 4 + 3]! < 128 ? 0 : 1;
   const wide = samples * columnWidth;
@@ -34,7 +34,7 @@ export function toned({ width, height, data }: Samples, color: number, samples: 
     const wing = WINGS.find((grey) => grey !== ink && mask[p] && VIC_PALETTE[grey]!.every((value, i) => value === data[p * 4 + i]));
     if (wing !== undefined) { out.set([...VIC_PALETTE[wing]!, 255], p * 4); continue; }
     const dark = !at(x + dx, y + dy), bright = !at(x - dx, y - dy);
-    const tone = lines[p] ? shade : dark === bright ? color : dark ? shade : light;
+    const tone = lines[p] ? lineColor ?? shade : dark === bright ? color : dark ? shade : light;
     out.set([...VIC_PALETTE[tone]!, 255], p * 4);
   }
   return { width, height, data: out };

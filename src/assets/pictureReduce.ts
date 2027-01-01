@@ -28,6 +28,12 @@ export interface ReduceOptions {
   readonly symmetric?: boolean;
   /** Drawings that are moved by their samples: parts of up to a whole pixel count as thin, or a leg between two columns is lost, and a hole is not mirrored, or it cuts a leg off. */
   readonly moved?: (index: number) => boolean;
+  /** Named pictures as sprites: each source colour gets the C64 colour that people expect of the thing, and not the nearest one. */
+  readonly expected?: boolean;
+  /** Multicolor pictures that get a black line around them; black is then one of the two shared colours. */
+  readonly inked?: (index: number) => boolean;
+  /** Pictures whose light and shadow were added, which need no lines between them. */
+  readonly flat?: (index: number) => boolean;
 }
 
 type Lab = readonly [number, number, number];
@@ -61,13 +67,44 @@ function mismatch(source: Lab, color: number): number {
   return (source[0] - shown[0]) ** 2 + 1.5 * (from - to) ** 2 + 5 * turn + (from > 0.035 && to < 0.02 ? (source[0] > 0.87 ? 0.015 : 0.075) : 0) + (from < 0.03 && to > 0.04 ? 0.05 : 0);
 }
 
+/** What each C64 colour stands for in a picture, as lightness, chroma and hue: orange fur is orange (8), not the light red that is nearest to it, and cream is white. */
+const MEANINGS: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
+  [[0, 0, 0], [0.22, 0, 0]],
+  [[1, 0, 0], [0.93, 0, 0], [0.95, 0.05, 85], [0.91, 0.07, 78]],
+  [[0.43, 0.11, 19], [0.55, 0.2, 27], [0.65, 0.24, 27], [0.6, 0.22, 15]],
+  [[0.79, 0.09, 190], [0.8, 0.13, 215], [0.72, 0.15, 232], [0.88, 0.07, 210]],
+  [[0.5, 0.16, 324], [0.4, 0.1, 314], [0.55, 0.2, 305], [0.65, 0.2, 320]],
+  [[0.67, 0.16, 142], [0.5, 0.13, 144], [0.74, 0.2, 150], [0.64, 0.17, 130]],
+  [[0.38, 0.17, 275], [0.5, 0.2, 260], [0.35, 0.08, 265]],
+  [[0.93, 0.15, 111], [0.9, 0.16, 95], [0.84, 0.17, 82], [0.8, 0.165, 72], [0.9, 0.12, 90]],
+  [[0.5, 0.1, 51], [0.58, 0.1, 42], [0.68, 0.18, 44], [0.74, 0.18, 55], [0.68, 0.12, 62], [0.79, 0.12, 66]],
+  [[0.37, 0.08, 77], [0.42, 0.055, 47], [0.48, 0.08, 50], [0.3, 0.05, 40]],
+  [[0.63, 0.11, 17], [0.76, 0.145, 21], [0.76, 0.1, 33], [0.85, 0.08, 36], [0.86, 0.075, 55], [0.78, 0.16, 355]],
+  [[0.41, 0, 0], [0.33, 0, 0], [0.46, 0.03, 285], [0.3, 0.06, 320]],
+  [[0.58, 0, 0], [0.62, 0.03, 100], [0.55, 0.04, 240]],
+  [[0.92, 0.15, 142], [0.87, 0.2, 128], [0.8, 0.21, 133], [0.88, 0.1, 150]],
+  [[0.6, 0.185, 280], [0.62, 0.19, 255], [0.75, 0.1, 265], [0.68, 0.17, 290]],
+  [[0.76, 0, 0], [0.85, 0.02, 285], [0.7, 0.03, 250], [0.83, 0, 0]],
+];
+const MEANING_LAB: ReadonlyArray<readonly Lab[]> = MEANINGS.map((list) => list.map(([l, c, h]) => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)] as const));
+/** Beyond this distance in hue the colour is another one to the eye: a red apple is not orange, and a grey muzzle is not brown. */
+const OTHER_HUE = 0.01;
+function meant(source: Lab, color: number): number {
+  let least = Infinity;
+  for (const lab of MEANING_LAB[color]!) {
+    const hue = 4 * ((source[1] - lab[1]) ** 2 + (source[2] - lab[2]) ** 2);
+    least = Math.min(least, (source[0] - lab[0]) ** 2 + Math.min(0.06, hue) + Math.min(0.15, 6 * Math.max(0, hue - OTHER_HUE)));
+  }
+  return least;
+}
+
 interface Area { readonly lab: Lab; readonly rgb: number; weight: number; edge: number }
 /** The flat colours of a picture, their shares, and how much they touch each other and the outside. */
 interface Shares { readonly areas: Area[]; readonly touch: Float64Array }
 
 /** A colour of the C64 stays what it is. */
 const PALETTE_RGB: readonly number[] = VIC_PALETTE.map(([r, g, b]) => (r << 16) | (g << 8) | b);
-const mismatchOf = (area: Area, color: number): number => (area.rgb === PALETTE_RGB[color] ? 0 : mismatch(area.lab, color));
+const mismatchOf = (area: Area, color: number, expected = false): number => (area.rgb === PALETTE_RGB[color] ? 0 : (expected ? meant : mismatch)(area.lab, color));
 
 const MAX_AREAS = 24;
 
@@ -119,16 +156,18 @@ function strangeness(one: Lab, other: Lab): number {
   return (one[1] * other[1] + one[2] * other[2]) / (a * b) < 0.6 ? 0.25 : 0;
 }
 
-function costsOf({ areas, touch }: Shares, paper: number | undefined): Costs {
+function costsOf({ areas, touch }: Shares, paper: number | undefined, expected = false, inked = false): Costs {
   const wrong = new Float64Array(areas.length * 16);
   areas.forEach((area, i) => {
-    const weight = area.weight ** 0.7 + area.edge * 0.2;
+    // What names the thing is its largest part: the red of a cherry before its leaf.
+    const weight = area.weight ** (expected ? 0.9 : 0.7) + area.edge * (expected ? 0.1 : 0.2);
     for (let color = 0; color < 16; color += 1) {
-      let d = mismatchOf(area, color);
+      let d = mismatchOf(area, color, expected);
       // A tile repeats over the whole screen: a pink crest on blue water is worse than a grey one or none.
       if (paper === -1 && area.rgb !== PALETTE_RGB[color]) d += strangeness(area.lab, PALETTE_LAB[color]!);
       // Most programs have a black or dark screen: a black edge needs a known other background.
-      if (area.edge > 0.02 && color === (paper ?? 0)) d += 0.05 + area.edge * 0.4;
+      // In a black line small dark parts, such as a nose, are black as well.
+      if (area.edge > 0.02 && color === (paper ?? 0) && !(inked && area.weight < 0.2)) d += 0.05 + area.edge * 0.4;
       wrong[i * 16 + color] = d * weight;
     }
   });
@@ -190,19 +229,19 @@ function chooseColors(groups: readonly Shares[], options: ReduceOptions, tiles: 
       let best = 1, least = Infinity;
       for (const color of all) {
         if (color === (options.paper ?? 0)) continue;
-        const cost = shares.areas.reduce((sum, area) => sum + area.weight * mismatchOf(area, color), 0) + (options.paper === undefined && luminance(color) < 70 ? 0.03 : 0);
+        const cost = shares.areas.reduce((sum, area) => sum + area.weight * mismatchOf(area, color, options.expected), 0) + (options.paper === undefined && luminance(color) < 70 ? 0.03 : 0);
         if (cost < least) { least = cost; best = color; }
       }
       return [best];
     }) };
   }
   // A tile without holes may use the background as its fourth colour.
-  const costs = [...groups.map((shares) => costsOf(shares, options.paper)), ...tiles.map((shares) => costsOf(shares, -1))];
+  const costs = [...groups.map((shares) => costsOf(shares, options.paper, options.expected, options.inked !== undefined)), ...tiles.map((shares) => costsOf(shares, -1))];
   const paper = (index: number): number[] => (index >= groups.length && options.paper !== undefined ? [options.paper] : []);
   let best: number[][] = [], least = Infinity;
   for (let a = 0; a < 16; a += 1) {
     for (let b = a + 1; b < 16; b += 1) {
-      if (options.shared ? a !== Math.min(...options.shared) || b !== Math.max(...options.shared) : !all.includes(a) || !all.includes(b)) continue;
+      if (options.shared ? a !== Math.min(...options.shared) || b !== Math.max(...options.shared) : !all.includes(a) || !all.includes(b) || (options.inked && a !== 0)) continue;
       let sum = 0;
       const chosen: number[][] = [];
       for (const [index, shares] of costs.entries()) {
@@ -217,6 +256,13 @@ function chooseColors(groups: readonly Shares[], options: ReduceOptions, tiles: 
       }
       if (sum < least) { least = sum; best = chosen; }
     }
+  }
+  // Alone, a sprite has its main colour as its own, so that a program can change it.
+  if (options.inked && groups.length === 1 && !options.shared && best[0]?.length === 3) {
+    const [line, second, own] = best[0] as [number, number, number];
+    costOf(costs[0]!, best[0]!, map);
+    const share = (color: number): number => groups[0]!.areas.reduce((sum, area, i) => sum + (map[i] === color ? area.weight : 0), 0);
+    if (share(second) > share(own)) best = [[line, own, second]];
   }
   return { colors: best, cost: least };
 }
@@ -429,7 +475,8 @@ export function reduceTogether(pictures: readonly Samples[], options: ReduceOpti
   const reduced = pictures.map((picture, i) => {
     const group = numbers.indexOf(groupOf(i));
     const labels = labelled(picture, shares[group]!, colors[group]!, options);
-    const cells = pixelsOf(labels, options, scaleX, options.moved?.(i));
+    const figure = pixelsOf(labels, options, scaleX, options.moved?.(i));
+    const cells = scaleX === 2 && options.inked?.(i) ? inked(options.flat?.(i) ? figure : parted(figure, picture, labels, shares[group]!, options, scaleX), Math.floor(options.width / scaleX), options.height) : figure;
     const out = new Int8Array(options.width * options.height).fill(TRANSPARENT);
     const columns = Math.floor(options.width / scaleX);
     for (let p = 0; p < out.length; p += 1) {
@@ -443,7 +490,7 @@ export function reduceTogether(pictures: readonly Samples[], options: ReduceOpti
 
 function labelled({ data }: Samples, shares: Shares, colors: readonly number[], options: ReduceOptions): Int8Array {
   const map = new Int8Array(MAX_AREAS);
-  if (options.kind === "hires") inkMap(shares, colors[0]!, map); else costOf(costsOf(shares, options.paper), colors, map);
+  if (options.kind === "hires") inkMap(shares, colors[0]!, map); else costOf(costsOf(shares, options.paper, options.expected, options.inked !== undefined), colors, map);
   const known = new Map<number, number>();
   const labels = new Int8Array(data.length / 4);
   for (let p = 0; p < labels.length; p += 1) {
@@ -464,6 +511,51 @@ function inkMap({ areas }: Shares, ink: number, map: Int8Array): void {
     const hole = gap > 0.2 && area.edge < 0.08 && cut + area.weight < 0.35 && (area.lab[0] < main || cut === 0);
     if (hole) cut += area.weight;
     map[i] = hole ? TRANSPARENT : ink;
+  });
+}
+
+/** Parts of a picture that got the same colour, parted by a black line on the darker one: the bands of a barrel, the lid of a chest. */
+function parted(figure: Int8Array, { data }: Samples, labels: Int8Array, { areas }: Shares, { width, height, samples }: ReduceOptions, scaleX: number): Int8Array {
+  const columns = Math.floor(width / scaleX), block = samples * scaleX, wide = width * samples;
+  const known = new Map<number, number>();
+  const areaOf = Array.from(figure, (color, p) => {
+    if (color <= 0) return -1;
+    const votes = new Map<number, number>(), left = (p % columns) * block, top = Math.floor(p / columns) * samples;
+    for (let y = top; y < top + samples; y += 1) for (let x = left; x < left + block; x += 1) {
+      const q = y * wide + x;
+      if (labels[q] !== color) continue;
+      const key = (data[q * 4]! << 16) | (data[q * 4 + 1]! << 8) | data[q * 4 + 2]!;
+      let area = known.get(key);
+      if (area === undefined) known.set(key, area = nearest(areas, labOf(key >> 16, (key >> 8) & 255, key & 255)));
+      votes.set(area, (votes.get(area) ?? 0) + 1);
+    }
+    return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
+  });
+  const out = Int8Array.from(figure);
+  const pixels = figure.filter((color) => color > 0).length;
+  let lines = 0;
+  for (let p = 0; p < figure.length; p += 1) {
+    for (const q of [p % columns < columns - 1 ? p + 1 : -1, p + columns]) {
+      const a = areaOf[p]!, b = areaOf[q] ?? -1;
+      if (a < 0 || b < 0 || a === b || figure[p] !== figure[q] || distance(areas[a]!.lab, areas[b]!.lab) < PARTED) continue;
+      if (areas[a]!.weight < LARGE || areas[b]!.weight < LARGE) continue;
+      const at = areas[a]!.lab[0] < areas[b]!.lab[0] ? p : q;
+      if (out[at]) lines += 1;
+      out[at] = 0;
+    }
+  }
+  // Many small parts would become a net of lines.
+  return lines > pixels * 0.25 ? figure : out;
+}
+const PARTED = 0.026, LARGE = 0.05;
+
+/** A black line in the free pixels beside the picture. */
+function inked(picture: Int8Array, columns: number, height: number): Int8Array {
+  return picture.map((color, p) => {
+    if (color !== TRANSPARENT) return color;
+    const x = p % columns, y = (p - x) / columns;
+    const beside = [x > 0 ? p - 1 : -1, x < columns - 1 ? p + 1 : -1, y > 0 ? p - columns : -1, y < height - 1 ? p + columns : -1];
+    return beside.some((q) => q >= 0 && picture[q]! > 0) ? 0 : color;
   });
 }
 

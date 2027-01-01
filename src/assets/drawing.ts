@@ -328,24 +328,43 @@ export const evenly = <T>(list: readonly T[], most = PREVIEW_PICTURES): T[] =>
 const PREVIEW_WIDTH = 400;
 const MAX_SCALE = 8;
 
+export interface PreviewOptions {
+  /** The colour behind the cells. */
+  readonly paper?: number;
+  /** Colours for the paper when it is not given, the first that no cell has. */
+  readonly papers?: readonly number[];
+  readonly columns?: number;
+  /** Widest picture; a file can be larger than the picture of an answer. */
+  readonly width?: number;
+  /** Free pixels around each cell. */
+  readonly space?: number;
+}
+/** Behind sprites: greys and blues on which a black line around them is seen. */
+export const SPRITE_PAPERS = [12, 15, 14, 11, 6, 5];
+/** Widest preview that is saved as a file. */
+export const FILE_WIDTH = 800;
+
 /**
  * Cells of a sheet in rows, one line of another colour between them, each pixel enlarged by a whole factor.
  * Transparent pixels show `paper`, or a grey that the cells do not use.
  */
-export async function previewCells(cells: readonly Int8Array[], cellWidth: number, cellHeight: number, options: { paper?: number; columns?: number } = {}): Promise<{ type: "image"; data: string; mimeType: "image/png" }> {
+export async function previewCells(cells: readonly Int8Array[], cellWidth: number, cellHeight: number, options: PreviewOptions = {}): Promise<{ type: "image"; data: string; mimeType: "image/png" }> {
   const used = new Set<number>(cells.flatMap((cell) => [...new Set(cell)]));
   if (options.paper !== undefined) used.add(options.paper);
-  const free = [11, 12, 15, 6, 9, 2, 0, 1].filter((color) => !used.has(color));
+  const free = [...new Set([...(options.papers ?? []), 11, 12, 15, 6, 9, 2, 0, 1])].filter((color) => !used.has(color));
   const paper = options.paper ?? free.shift() ?? 11;
   const line = free[0] ?? 12;
   // Rows short enough that the pixels can be doubled at least.
+  const widest = options.width ?? PREVIEW_WIDTH, space = options.space ?? 0;
+  const across = cellWidth + 2 * space + 1, down = cellHeight + 2 * space + 1;
   const columns = Math.max(1, Math.min(cells.length, options.columns ?? Math.floor(PREVIEW_WIDTH / 2 / (cellWidth + 1))));
-  const width = columns * (cellWidth + 1) - 1;
-  const height = Math.ceil(cells.length / columns) * (cellHeight + 1) - 1;
+  const width = columns * across - 1;
+  const height = Math.ceil(cells.length / columns) * down - 1;
   const pixels = new Uint8Array(width * height).fill(line);
   cells.forEach((cell, i) => {
-    const left = (i % columns) * (cellWidth + 1);
-    const top = Math.floor(i / columns) * (cellHeight + 1);
+    const left = (i % columns) * across + space;
+    const top = Math.floor(i / columns) * down + space;
+    for (let y = -space; y < cellHeight + space; y += 1) pixels.fill(paper, (top + y) * width + left - space, (top + y) * width + left + cellWidth + space);
     for (let y = 0; y < cellHeight; y += 1) {
       for (let x = 0; x < cellWidth; x += 1) {
         const color = cell[y * cellWidth + x]!;
@@ -353,7 +372,7 @@ export async function previewCells(cells: readonly Int8Array[], cellWidth: numbe
       }
     }
   });
-  const scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(PREVIEW_WIDTH / width)));
+  const scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(widest / width)));
   const scaled = new Uint8Array(width * height * scale * scale);
   for (let y = 0; y < height * scale; y += 1) {
     for (let x = 0; x < width * scale; x += 1) scaled[y * width * scale + x] = pixels[Math.floor(y / scale) * width + Math.floor(x / scale)]!;
