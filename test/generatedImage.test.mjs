@@ -125,7 +125,7 @@ test("white enclosed in a figure on white stays, on another colour an enclosed a
   const ring = ["000000", "0....0", "0....0", "0....0", "0....0", "000000"];
   const on = (color) => generatedSheet(fake({ width: 200, height: 200, figures: [{ left: 60, top: 60, rows: ring }], background: () => color }), { mode: "hires" });
   assert.deepEqual(rows(on(LILAC)), ring);
-  assert.match(on([255, 255, 255]).warnings.join(" "), /kept as part of the figure/);
+  assert.match(on([255, 255, 255]).warnings.join(" "), /inside a figure were kept/);
 });
 
 test("figures: a spark stays with its figure, touching figures are cut when frames says so", () => {

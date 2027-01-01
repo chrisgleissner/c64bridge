@@ -205,14 +205,16 @@ function removeBackground({ width, height, data }: RgbaImage): Mask {
   // White and black are also colours of eyes, teeth and outlines, so an enclosed area of such a background stays.
   const backdrop = lab(Math.max(0, Math.min(255, planes[0]![0]!)), Math.max(0, Math.min(255, planes[1]![0]!)), Math.max(0, Math.min(255, planes[2]![0]!)));
   const common = Math.hypot(backdrop[1], backdrop[2]) < 0.04 && (backdrop[0] > 0.93 || backdrop[0] < 0.2);
+  const figure = solid.reduce((sum, value) => sum + value, 0);
   let kept = 0;
   for (const part of components(width, height, (p) => solid[p] === 1 && far[p]! <= tolerance)) {
     if (part.pixels.length < Math.max(40, size * 0.0001)) continue;
     const mean = part.pixels.reduce((sum, p) => sum + far[p]!, 0) / part.pixels.length;
     if (!common && mean <= Math.max(9, noise * 2)) for (const p of part.pixels) solid[p] = 0;
-    else kept += 1;
+    // Worth a word only when it may be a hole: exactly the background colour, and not tiny.
+    else if (common && mean <= Math.max(9, noise * 2) && part.pixels.length > figure * 0.005) kept += 1;
   }
-  if (kept && !near) warnings.push(`${kept} enclosed area(s) in or near the background colour were kept as part of the figure; if they should be holes, ask for a magenta background.`);
+  if (kept && !near) warnings.push("Areas in the background colour inside a figure were kept (eyes, teeth); if they are holes, ask for a magenta background.");
   return { solid, warnings };
 }
 
@@ -553,7 +555,8 @@ export function loadAnimation(images: readonly RgbaImage[], expected?: number): 
       return fail(`Image ${i + 1}: ${(error as Error).message}`);
     }
   });
-  const warnings = [...new Set(loaded.flatMap((entry, i) => entry.warnings.map((warning) => `Image ${i + 1}: ${warning}`)))].slice(0, 4);
+  // Each note once, whatever the number of images that give it.
+  const warnings = [...new Set(loaded.flatMap((entry) => entry.warnings))];
   const extent = (entry: Figures): number => median(entry.figures.map((figure) => Math.sqrt(figure.solid.reduce((a, b) => a + b, 0))));
   const reference = extent(loaded[0]!);
   const differing: number[] = [];
@@ -589,8 +592,12 @@ function lab(r: number, g: number, b: number): Lab {
 
 const PALETTE_LAB = VIC_PALETTE.map(([r, g, b]) => lab(r, g, b));
 
-/** Hue and saturation count more than lightness, so that a saturated colour does not turn grey. */
-const difference = (a: Lab, b: Lab): number => 0.7 * (a[0] - b[0]) ** 2 + 2.5 * ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+/** Hue counts most, then saturation, then lightness: a red stays red and a saturated colour does not turn grey. */
+const difference = (a: Lab, b: Lab): number => {
+  const saturation = (Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2])) ** 2;
+  const hue = Math.max(0, (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 - saturation);
+  return 0.7 * (a[0] - b[0]) ** 2 + 2 * saturation + 4 * hue;
+};
 
 /** Outline and pupil are black: very dark colours, and dark ones without much hue (a dark red stays red). */
 const isBlack = (color: Lab): boolean => color[0] < 0.22 || (color[0] < 0.32 && Math.hypot(color[1], color[2]) < 0.1) || (color[0] < 0.36 && Math.hypot(color[1], color[2]) < 0.13 && color[2] < 0);
@@ -693,10 +700,20 @@ function keepDetails(source: Indexed, target: Int8Array, width: number, height: 
   }
 }
 
+/** Black, white and the three greys. */
+const GREYS: readonly number[] = [0, 1, 11, 12, 15];
+
+/** How much is lost when colour `from` is shown as `to`: losing the hue altogether is worse than a wrong shade of it. */
+const swap = (from: number, to: number): number =>
+  difference(PALETTE_LAB[from]!, PALETTE_LAB[to]!) + (!GREYS.includes(from) && GREYS.includes(to) ? 0.06 : 0);
+
 /** The `count` colours that change the picture least. Small areas count for more than their size: eyes, a plume, a belt. */
 function choosePalette(histogram: readonly number[], count: number): number[] {
   const present = histogram.flatMap((n, color) => (n ? [color] : []));
   if (present.length <= count) return present;
+  // A plume or a flame is small beside the greys of armour or metal: the main hue keeps a place.
+  const total = histogram.reduce((a, b) => a + b, 0);
+  const hue = present.filter((color) => !GREYS.includes(color) && histogram[color]! > total * 0.025).sort((a, b) => histogram[b]! - histogram[a]!)[0];
   let best: number[] = [];
   let bestCost = Infinity;
   const search = (from: number, chosen: number[]): void => {
@@ -711,12 +728,17 @@ function choosePalette(histogram: readonly number[], count: number): number[] {
     for (let i = from; i < present.length; i += 1) search(i + 1, [...chosen, present[i]!]);
   };
   search(0, []);
+  if (hue !== undefined && best.every((color) => GREYS.includes(color))) {
+    // It takes the place of the grey that another grey replaces best.
+    const out = [...best].sort((a, b) => histogram[a]! - histogram[b]!).find((color) => color !== 1) ?? best[0]!;
+    return best.map((color) => (color === out ? hue : color));
+  }
   return best;
 }
 
 const recolor = (pixels: Int8Array, palette: readonly number[]): Int8Array => pixels.map((color) => {
   if (color === TRANSPARENT || palette.includes(color)) return color;
-  return [...palette].sort((a, b) => difference(PALETTE_LAB[color]!, PALETTE_LAB[a]!) - difference(PALETTE_LAB[color]!, PALETTE_LAB[b]!))[0]!;
+  return [...palette].sort((a, b) => swap(color, a) - swap(color, b))[0]!;
 });
 
 const FITS: ReadonlyArray<{ fit: Exclude<SpriteFit, "auto">; across: number; down: number }> = [
