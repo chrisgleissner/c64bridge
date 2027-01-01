@@ -45,7 +45,7 @@ test("the published schema has the listed parameters whose values the line does 
   assert.ok(!("pixels" in graphics));
   assert.match(graphics.svg.description, /<animate>/);
   assert.ok(!("goldenPath" in graphics) && !("cellWidth" in graphics) && !("maxWidth" in graphics));
-  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset: style, glyphs as pixels "A:\\n\.\.11"; tiles, map: as convert_sprites; <g class=sprite>: sprites on them\. Upic\.$/m);
+  assert.match(publishedToolDescription(tool("c64_graphics")), /^- convert_font, convert_tiles, convert_upic\(\.\.\.\): Charset: style, glyphs as pixels "A:\\n\.1"; tiles, map as convert_sprites$/m);
   // The complete schema is still there for a client that asks for it.
   assert.ok(publishedInputSchema(tool("c64_memory").inputSchema, { tool: "c64_memory", verbose: true }).properties.op.enum.includes("wait_until"));
 });

@@ -173,7 +173,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       render_petscii_art: "chars; or as convert_sprites.",
       render_bitmap: "svg, imagePath to screen, .prg, FLI.",
       convert_sprites: "Up to 192x210; mode follows colours.",
-      convert_font: 'style, glyphs "A:\\n.1"; tiles, map: svg; <g class=sprite>: sprites on it',
+      convert_font: 'Charset: style, glyphs as pixels "A:\\n.1"; tiles, map as convert_sprites',
       import: "SpritePad, CharPad, Tiled, Petmate",
       capture_sequence: "To PNGs.",
       analyze_motion: "Flicker.",

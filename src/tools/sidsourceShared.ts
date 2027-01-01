@@ -153,6 +153,18 @@ export interface Input {
 
 /** The input of an operation: the host file `inputPath`, or the inline score `sidsource`. Exactly one is required. */
 export async function readInput(args: Args): Promise<Input> {
+  const input = await readScoreInput(args);
+  // Models write the argument `loop` into the score. At the top level it has one meaning, so it counts as the argument.
+  const line = /^loop:[ \t]*(true|false)[ \t]*\r?\n/m;
+  const loop = /\.(?:ya?ml|sidsource)$/i.test(input.name) ? line.exec(scoreText(input)) : null;
+  if (loop) {
+    args.loop ??= loop[1] === "true";
+    input.bytes = Buffer.from(scoreText(input).replace(line, ""), "utf8");
+  }
+  return input;
+}
+
+async function readScoreInput(args: Args): Promise<Input> {
   if ((args.inputPath === undefined) === (args.sidsource === undefined)) {
     throw new ToolValidationError("Provide exactly one of inputPath and sidsource", { path: "$.inputPath" });
   }

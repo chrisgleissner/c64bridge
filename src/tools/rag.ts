@@ -123,6 +123,8 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
           }
           return textResult(document.text, { success: true });
         }
+        const recipe = scope === "docs" ? await recipeFor(parsed.q) : undefined;
+        if (recipe) return textResult(recipe, { success: true });
         const limit = parsed.k ?? 3;
 
         ctx.logger.debug("Retrieving RAG references", {
@@ -180,6 +182,25 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
       }
     },
   } as const;
+}
+
+/** Questions about a job for which a complete recipe exists. Fragments of a specification lead to several more questions. */
+const RECIPES = [
+  { asks: /\bsid(?:source|wave)\b|\b(?:compos|writ|creat|mak)\w*\b.*\b(?:tune|song|music|melody)\b/i, address: "c64://skills/sid-music#a-new-tune-one-call", rest: "the score format" },
+] as const;
+const RECIPE_AGAIN_MS = 30 * 60_000;
+const recipeShown = new Map<string, number>();
+
+/** The recipe for a question, once: who asks again wants a detail that the recipe lacks, and gets a search. */
+async function recipeFor(question: string): Promise<string | undefined> {
+  const recipe = RECIPES.find(({ asks }) => asks.test(question));
+  if (!recipe || Date.now() - (recipeShown.get(recipe.address) ?? -Infinity) < RECIPE_AGAIN_MS) return undefined;
+  const { toolRegistry } = await import("./registry/index.js");
+  const [uri = "", fragment = ""] = recipe.address.split("#");
+  const document = readServedDocument(uri, fragment, toolRegistry.list());
+  if (!document) return undefined;
+  recipeShown.set(recipe.address, Date.now());
+  return `${document.text.trim()}\n\n(${recipe.address}. Ask again to search ${recipe.rest}.)`;
 }
 
 function formatReference(index: number, ref: RagReference, snippetLimit: number, query: string): string {

@@ -12,11 +12,10 @@ import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
 const skill = fs.readFileSync(".github/skills/sid-music/SKILL.md", "utf8");
 const score = /```yaml\n([\s\S]*?)```/.exec(skill)[1];
 const quiet = () => {};
-async function compile(outputPath, sidsource = score) {
+const context = { client: {}, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
+async function compile(outputPath, sidsource = score, more = {}) {
   const call = new Function(`return (${/`c64_sidsource (\{op:"compile".*?\})`/.exec(skill)[1]})`)();
-  const result = await toolRegistry.invoke("c64_sidsource", { ...call, sidsource, outputPath }, {
-    client: {}, rag: {}, logger: { debug: quiet, info: quiet, warn: quiet, error: quiet }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {},
-  });
+  const result = await toolRegistry.invoke("c64_sidsource", { ...call, sidsource, outputPath, ...more }, context);
   assert.ok(!result.isError, result.content[0].text);
   return JSON.parse(result.content[0].text);
 }
@@ -44,6 +43,24 @@ test("[A:TOOL-996a] a corrected score replaces the program of the first one; a f
   assert.ok(second.durationSeconds > first.durationSeconds);
   fs.appendFileSync(song, "x");
   await assert.rejects(compile(song), /exists; pass overwrite/);
+});
+
+test("loop in the score counts as the argument of compile, which wins when both are given", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tune-"));
+  const looped = (answer) => answer.loop;
+  const compileWith = (loop, more) => compile(path.join(dir, `${loop}-${String(more.loop)}.prg`), `${score.trimEnd()}\nloop: ${loop}\n`, more);
+  assert.equal(looped(await compileWith(false, { loop: undefined })), false);
+  assert.equal(looped(await compileWith(true, { loop: undefined })), true);
+  assert.equal(looped(await compileWith(false, { loop: true })), true);
+});
+
+test("the first question about a score is answered with the whole recipe, the next one with a search", async () => {
+  const rag = { retrieve: async () => [] };
+  const ask = async (q) => (await toolRegistry.invoke("c64_rag", { op: "docs", q }, { ...context, rag })).content[0].text;
+  assert.match(await ask("sprite multiplexer"), /Nothing found/);
+  const first = await ask("SIDSource score syntax compile PRG");
+  assert.ok(first.includes(score.trim()) && first.length < 4000, `${first.length} characters`);
+  assert.match(await ask("SIDSource filter table"), /Nothing found/);
 });
 
 test("[A:SWV-312] real VICE: the compiled tune plays all three voices while BASIC takes a command", async (t) => {
