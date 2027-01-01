@@ -107,7 +107,7 @@ const tallGrass = pattern(`
 const flowers = pattern(`
   ........ ..3..... .323.... ..3..... ........ .....1.1 ......1. ........ ........ .....3.. ....323. .....3.. ........ .1.1.... ..1..... ........`);
 const thicket = pattern(`
-  2.1.2.1. .2.2.2.2 2.2.1.2. .2.2.1.2 2.2.2.2. 12.2.2.2 212.2.2. .2.2.2.2 2.2.2.1. .212.2.2 2.1.2.2. .2.2.2.2 2.2.2.2. .2.2.2.1 2.2.2.1. .2.2.2.2`);
+  ........ 2.2..... 222...1. .2...... .....2.2 .1...222 ......2. ........ ..2.2... ..222..1 ...2.... 2......2 2......2 2..1...2 ........ ....1...`);
 /** Round clumps of leaves, lit from the upper left, with the dark of the gaps below them. */
 const clumps: Rule = (x, y, tile) => {
   const { edge, dx, dy } = stones(x, y, tile, 8, 5.4, 7, 0.75);
@@ -148,13 +148,25 @@ const plank = pattern(`
   11111111 ........ ..222... ........ .....22. ........ ........ 22222222 11112111 ....2... ....2..2 .22.2... ....2... 2...2.2. ....2... 22222222`);
 const uprightPlank = pattern(`
   1..21..2 1..21..2 1.221..2 1..21..2 1..222.2 1..21..2 1..21.22 1..21.22 1..21..2 12.21..2 12.21..2 12.21..2 1..21..2 22.21..2 1..21.22 1..21..2`);
+/** Round logs on each other; every second one shows its cut end. */
+const logs = pattern(`
+  1.11..11 ........ ..222... ........ .....22. ........ ........ 22222222 22221.11 2112.... 1111.22. 1221.... 1221...2 1111.... 2112.... 22222222`);
+const canes = pattern(`
+  1..21..2 1..21..2 1..21..2 1..21..2 22221..2 11121..2 1..21..2 1..21..2 1..21..2 1..21..2 1..21..2 1..22222 1..21112 1..21..2 1..21..2 1..21..2`);
+const stakes = pattern(`
+  ________ _1.__1._ 1..21..2 1..21..2 1..21..2 1.221..2 22222222 1..21..2 1..21..2 1..21.22 1..21..2 1..21..2 1.221..2 1..21..2 1..21..2 1..21..2`);
+const panes = pattern(`
+  11111112 1......2 1...1..2 1..1...2 1.1..1.2 1...1..2 1..1...2 1......2 1......2 1......2 1....1.2 1...1..2 1..1...2 1......2 1......2 22222222`);
+/** Flat stones in trodden earth. */
+const slabs: Rule = (x, y, tile) => { const { edge, dy } = stones(x, y, tile, 10.7, 8, 23, 0.7); return edge < 1.5 ? 2 : dy < -1.6 ? 1 : 0; };
+
 const fence = pattern(`
   ________ .___.___ 1.__1.__ 1.__1.__ 1.111.11 1...1... 1.221.22 1.__1.__ 1.__1.__ 1.__1.__ 1.111.11 1...1... 1.221.22 1.__1.__ 1.__1.__ 22__22__`);
 const railing = pattern(`
   _1___1__ 1.2_1.2_ _.___.__ 11111111 2.222.22 _.___.__ _.___.__ _.___.__ _.___.__ _.___.__ _.___.__ _.___.__ 11111111 2.222.22 _.___.__ _.___.__`);
 
 const glints = pattern(`
-  ......1. .....1.. ....1... ........ ........ ........ ........ .1...... 1....... ......22 .....2.. ........ ........ ..11.... .11..... ........`);
+  ........ .....1.. ....1... ....11.. ......1. ........ ........ .1...... 1....... ........ ........ .....2.. ....2... ........ ........ ........`);
 const drifts = pattern(`
   ........ ........ ...111.. ..1...11 11...... ........ ........ ........ ........ ........ 2.....22 .2222... ........ ........ ........ ........`);
 const flakes = pattern(`
@@ -187,7 +199,7 @@ const cobbles: Rule = (x, y, tile) => {
 const cavern = pattern(`
   ..222... 22.11222 2.1111.2 ..11...2 .......2 2......2 22....22 .222222. 1112211. 11.2111. ...211.. ...2.... 2..22... 2222.... .222.... ...22..2`);
 const straw = pattern(`
-  1..1..1. 1..1..12 .1..2.12 .1..2... .1.1..1. 2..1..1. 2....... 22222222 ..1..1.. ..1.21.1 1...21.1 1.2....1 1.2.1..1 ...21..2 ....1..2 22222222`);
+  ...1.... ...1..1. .1....1. .1...... .1...... .....1.. 2....1.2 22222222 .1...... .1...1.. .....1.. ...1.1.. ...1.... .......1 ..2....1 22222222`);
 const stalks = pattern(`
   .1...2.. .1...2.. .1...2.1 .....2.1 ..2....1 ..2.1..1 ..2.1... 2...1... 2...1.2. 2.1...2. 2.1...2. ..1...2. ..1..... .....1.. ...2.1.. ...2.1..`);
 const squares = (size: number, two: boolean): Rule => (x, y) => {
@@ -238,13 +250,18 @@ export const MATERIALS: readonly Material[] = [
   M("waterfall", ["", "6e3", streams, true]),
   G("grass, meadow, lawn", ["", "5db", tufts], ["tall", "5db", tallGrass], ["dry", "879", tufts], ["flowery", "5d71", flowers], ["dark", "5db", thicket]),
   G("earth, dirt, soil, ground", ["", "980", clods], ["cracked", "890", cracks], ["muddy", "9b8", ripples], ["stony", "98bc", fieldStones]),
-  G("path, trail, footpath", ["", "879", clods], ["grey", "cfb", clods], ["sandy", "718", clods]),
+  G("path, trail, footpath", ["", "879", clods], ["stone", "cf9", slabs], ["grey", "cfb", clods], ["sandy", "718", clods]),
   G("gravel, gravel path, pebbles", ["", "cfb", gravel], ["brown", "879", gravel], ["sandy", "718", gravel]),
   M("stone, stone wall, rock wall", ["", "cfb", rubble], ["mossy", "cfb5", mossy(rubble)], ["block", "cfb", blocks(16, 8)], ["cracked", "cfb", cracked(blocks(16, 8, false))], ["brown", "980", rubble]),
   M("dungeon wall, castle wall", ["", "cfb", blocks(16, 8)], ["mossy", "cfb5", mossy(blocks(16, 8))], ["dark", "bc0", blocks(16, 8)]),
   M("brick, bricks, brick wall, wall", ["", "2af", bricks], ["large", "2af", blocks(16, 8)], ["grey", "cf0", bricks], ["mossy", "2af5", mossy(bricks)], ["broken", "2a0", broken(bricks)]),
   G("cobble, cobblestone, cobblestones, pavement, street, road", ["", "cfbc", cobbles], ["brown", "8798", cobbles], ["blue", "e36e", cobbles]),
   M("wood, planks, boards, wooden floor", ["", "8a9", plank], ["upright", "8a9", uprightPlank], ["light", "718", plank], ["grey", "cfb", plank]),
+  M("log wall, log cabin wall, timber wall, wall of logs", ["", "879", logs], ["dark", "980", logs]),
+  M("bamboo wall, bamboo, bamboo fence", ["", "718", canes], ["green", "5d0", canes]),
+  M("palisade, stockade, palisade wall, wooden palisade", ["", "879", stakes], ["dark", "980", stakes]),
+  M("sandstone, sandstone wall, sandstone block", ["", "718", blocks(16, 8)]),
+  M("glass wall, glass block, glass pane", ["", "31e", panes]),
   M("fence, wooden fence, picket fence, garden fence", ["", "879", fence], ["white", "1fc", fence], ["iron", "cfb", railing]),
   G("ice", ["", "31e", glints], ["cracked", "3e1", cracks]),
   G("snow", ["", "1fe", flakes], ["drifted", "1fe", drifts]),
@@ -252,7 +269,7 @@ export const MATERIALS: readonly Material[] = [
   M("grate, grid, grille, metal grid", ["", "cf0", grate], ["rusty", "870", grate]),
   M("leaves, foliage, hedge, bush, jungle", ["", "5d0", clumps], ["autumn", "872", clumps], ["dark", "b50", clumps]),
   M("cave wall, cave, rock face, cliff", ["", "980", cavern], ["grey", "cfb", cavern], ["blue", "6e0", cavern]),
-  M("roof, roof tiles, shingles", ["", "2a0", shingles], ["blue", "6e0", shingles], ["brown", "980", shingles], ["thatched", "879", straw]),
+  M("roof, roof tiles, shingles", ["", "2a0", shingles], ["blue", "6e0", shingles], ["brown", "980", shingles], ["thatched", "789", straw]),
   M("scales", ["", "5d0", shingles], ["red", "2a0", shingles]),
   G("floor, floor tiles, tiles, tiled floor", ["", "cfb", squares(8, false)], ["checkered", "1b0", squares(8, true)], ["blue", "6e0", squares(8, false)], ["large", "cfb", squares(16, false)]),
   G("marble", ["", "f1c", marble], ["dark", "bc0", marble], ["green", "5d0", marble]),
@@ -267,8 +284,36 @@ export const MATERIALS: readonly Material[] = [
 
 export const MATERIAL_STEPS = 4;
 const byName = new Map(MATERIALS.flatMap((material) => material.names.map((name) => [name, material] as const)));
+/** More names for a material, or for one of its versions: a wooden wall is no brick, and a frozen lake is no water. */
+const ALSO: ReadonlyArray<readonly [material: string, version: string, names: string]> = [
+  ["ice", "", "ice block, thin ice"], ["cave wall", "blue", "ice cave wall, ice cave"],
+  ["snow", "", "deep snow, snowy path, snowy road, snowy ground"], ["snow", "drifted", "snowdrift, snow drift"],
+  ["water", "", "water surface"], ["water", "deep", "seabed"], ["acid", "", "swamp, swamp water"], ["earth", "muddy", "mud, swamp ground, river bank, mud floor"],
+  ["earth", "", "farmland, field, dirt ground"], ["earth", "muddy", "plowed field, ploughed field"], ["earth", "stony", "rocky ground, stony ground, rubble, debris"], ["earth", "cracked", "dry earth, dry ground"],
+  ["grass", "dry", "dead grass"], ["grass", "flowery", "flower bed, flower meadow, flower field"], ["grass", "dark", "forest floor, moss, forest ground"], ["leaves", "autumn", "leaf litter, fallen leaves"],
+  ["leaves", "", "vineyard, hedgerow"], ["leaves", "", "moss wall"], ["hay", "", "hay bale, wheat field, corn field, grain field, straw floor"], ["roof", "thatched", "straw roof, thatch roof"], ["roof", "", "tiled roof"], ["roof", "blue", "slate roof"],
+  ["sand", "rippled", "dune, dunes, quicksand"], ["sand", "", "desert sand, desert ground"], ["sand", "wet", "shore, river shore"],
+  ["path", "", "dirt path, earth path, mud path, muddy path, forest path, country path, dirt road, earth road, mud road, forest road, country road, dirt track"],
+  ["path", "sandy", "sand path, desert path, beach path, sandy road, sand road, desert road"], ["path", "stone", "paved path, stone road, flagstone path, stepping stones"],
+  ["cobble", "", "cobbled path, cobbled street, cobbled road"], ["floor", "large", "stone floor, flagstones, flagstone floor, castle floor, dungeon floor, sidewalk, concrete, concrete floor"],
+  ["floor", "checkered", "checkerboard, chessboard, chess board, kitchen floor"], ["brick", "", "brick floor"], ["brick", "broken", "cracked brick, cracked brick wall"],
+  ["stone", "block", "stone brick, stone bricks, stone brick wall, stone block, concrete wall"], ["stone", "brown", "mud wall, clay wall"], ["sandstone", "", "adobe wall, limestone"],
+  ["wood", "", "wooden wall, wooden path, wooden road, wooden ground, wooden plank, wooden board, plank wall, board wall, plank floor, boardwalk, floorboards, wood plank, parquet, pier, jetty"],
+  ["metal", "", "metal plate, metal panel, hull plating, spaceship wall, spaceship floor, space station wall, space station floor"], ["fence", "iron", "iron bars, prison bars, railing, metal fence"], ["grate", "", "vent, air vent, chain link fence"],
+  ["machine wall", "", "circuit board, computer wall"], ["glass wall", "", "glass"],
+];
+/** Names of two words that mean a material by its first one: a metal wall is metal and no brick. */
+const compounds = new Map<string, Material>([
+  ...MATERIALS.flatMap((material) => material.names.flatMap((name) => [`${name} wall`, ...(material.names.includes("stone") || material.names.includes("brick") ? [] : [`${name} floor`, `${name} ground`]), ...(material.ground || material.names.includes("wood") ? [`${name} path`, `${name} road`] : [])].map((compound) => [compound, material] as const))),
+  ...byName.get("water")!.names.flatMap((name) => ["frozen", "icy", "iced"].map((word) => [`${word} ${name}`, byName.get("ice")!] as const)),
+  ...ALSO.flatMap(([name, word, names]) => {
+    const material = byName.get(name)!, version = material.versions.find((one) => one.word === word)!;
+    const usual = { ...material, versions: [version, ...material.versions.filter((one) => one !== version)] };
+    return names.split(", ").map((also) => [also, usual] as const);
+  }),
+]);
 export const materialNames = (): string[] => [...byName.keys()];
-export const materialOf = (name: string): Material | undefined => byName.get(name);
+export const materialOf = (name: string): Material | undefined => byName.get(name) ?? compounds.get(name);
 export const moves = (material: Material, version: number): boolean => material.versions[version]!.moves === true;
 
 /** The next lighter and the next darker colour of each, for a material in another colour: "blue brick". */

@@ -189,3 +189,16 @@ test("[A:TOOL-997t] waves are seen in every tile set, and hires tiles show their
   const hires = await drawnTiles("grass, gravel, brick wall, hedge", { kind: "hires", paper: 0 });
   assert.deepEqual(hires.cells.map((cell) => [...new Set(cell)].sort((a, b) => a - b)), [[0, 5], [0, 12], [0, 2], [0, 5]]);
 });
+
+test("[A:TOOL-998x] names of two words mean the material of the first: a log wall is no brick, a frozen lake no water", () => {
+  const named = (name) => { const { material, unknown } = findPicture(name, { tiles: true }); assert.ok(material && !unknown, `${name}: ${unknown}`); return `${material.kind.versions[material.version].word} ${material.kind.names[0]}`.trim(); };
+  const expected = {
+    ice: "frozen lake, frozen pond, icy water, ice wall, ice floor", "log wall": "log wall, log cabin wall, timber wall", wood: "wooden wall, plank wall, wooden path",
+    "bamboo wall": "bamboo wall", metal: "metal wall, steel wall", palisade: "palisade", crystal: "crystal wall", "glass wall": "glass wall", "brown stone": "mud wall",
+    "stone path": "stone path", "sandy path": "sandy path, sand path", path: "path, dirt path, dirt road", cobble: "cobbled path, cobblestone path", snow: "snowy path, deep snow", stone: "stone wall", brick: "brick wall, wall",
+    "block stone": "stone brick, concrete wall", "large floor": "stone floor, dungeon floor", "muddy earth": "mud, river bank", "dark grass": "forest floor, moss", "flowery grass": "flower bed", "thatched roof": "straw roof", "iron fence": "iron bars, prison bars",
+    "cracked stone": "cracked stone wall", "autumn leaves": "leaf litter",
+  };
+  for (const [material, names] of Object.entries(expected)) for (const name of names.split(", ")) assert.equal(named(name), material, name);
+  assert.ok(!findPicture("frozen lake", { tiles: true }).material.kind.versions[0].moves);
+});

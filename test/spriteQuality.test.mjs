@@ -126,3 +126,9 @@ test("parts that get the same colour are parted by a black line", () => {
   assert.ok(!column(plain).slice(3, 18).includes(0));
   assert.ok(column(lined).slice(5, 15).includes(0), column(lined).join());
 });
+
+test("a lamp post, a crow and a barred gate have pictures of their own", () => {
+  for (const [id, names] of Object.entries({ "o:street-lamp": "street lantern, street lamp, lamp post", "o:crow": "raven, crow", "o:portcullis": "portcullis, castle gate" })) {
+    for (const name of names.split(", ")) { const { picture, unknown } = findPicture(name, { tiles: true }); assert.equal(picture.id, id); assert.equal(unknown, undefined); }
+  }
+});
