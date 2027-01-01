@@ -44,7 +44,7 @@ Each pair of runs gave one request to the same model: once with C64 Bridge, and 
 
 In the programming and debugging tasks, hidden tests accepted all 5 programs that were made with C64 Bridge and 4 of the 5 made without it. <!-- A:TOOL-996f -->
 
-The table shows series in which C64 Bridge saved tokens and time. They are small, and the benefit depends on the model and the task: see [all results, method and limits](doc/benchmark/development-results.md).
+These are six of 35 measured series. C64 Bridge was faster in 32 of the 35 and had a lower token cost in 22. How much you save depends on the model and the task: see [all results and the method](doc/benchmark/development-results.md). <!-- A:TOOL-996f -->
 
 ## Contents
 

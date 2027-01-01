@@ -55,3 +55,16 @@ test("[A:TOOL-996f] the project page shows the same figures as the README", () =
   assert.deepEqual(shown, rows.map((row) => row.join()));
   assert.match(page, /doc\/benchmark\/development-results\.md/);
 });
+
+test("[A:TOOL-996f] the README, the page and the results give the number of series that were faster and cheaper", () => {
+  const series = new Map();
+  for (const run of runs) {
+    const key = [run.kind, run.series, run.model].join();
+    series.set(key, [...(series.get(key) ?? []), run]);
+  }
+  const less = (key) => [...series.values()].filter((list) => sum(list, `${key}With`) < sum(list, `${key}Without`)).length;
+  const text = `faster in ${less("seconds")} of the ${series.size}`, cost = `lower token cost in ${less("cost")}.`;
+  for (const file of ["README.md", "site/index.html", "doc/benchmark/development-results.md"]) {
+    assert.ok(read(file).includes(text) && read(file).includes(cost), `${file}: ${text}, ${cost}`);
+  }
+});
