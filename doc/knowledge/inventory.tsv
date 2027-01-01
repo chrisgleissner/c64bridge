@@ -131,6 +131,7 @@ doc/adr/0026-drawn-and-animated-graphics.md	contributor-doc	no	rules	decision re
 doc/adr/0027-sound-source-on-vice.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0028-colours-matched-by-perception.md	contributor-doc	no	rules	decision record; process text
 doc/adr/0029-tile-sheets-of-an-image-generator.md	contributor-doc	no	rules	decision record; process text
+doc/adr/0030-animations-up-to-60-pictures-per-second.md	contributor-doc	no	rules	decision record; process text
 doc/adr/README.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_SPEC_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
 doc/adr/_TEMPLATE.md	contributor-doc	no	rules	decision record; process text
