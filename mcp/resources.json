@@ -163,7 +163,7 @@
     {
       "name": "VIC-II",
       "uri": "c64://graphics/vic/spec",
-      "description": "Sprites, raster, bitmap modes, timing. 23 KB."
+      "description": "Sprites, raster, bitmap modes, timing. 24 KB."
     },
     {
       "name": "PETSCII",

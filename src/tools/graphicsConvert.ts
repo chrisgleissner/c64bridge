@@ -90,7 +90,7 @@ const halfWidthRows = (pixels: string, half: number): boolean =>
   pixels.split("\n").every((line) => { const row = /^\s*(?:\d+\s*:)?\s*([0-9a-f. ]*)$/i.exec(line)?.[1]; return row === undefined || row.replace(/[. ]+$/, "").trim().length <= half; });
 
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
-async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: Animation[]; moves?: boolean }> {
+async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }, once = false): Promise<LoadedImage & { blocks?: Block[]; animations?: readonly Animation[]; moves?: boolean }> {
   const none = { warnings: [] };
   if (moving && drawing.svg !== undefined) {
     const { isAnimatedSvg, svgAnimation } = await import("../assets/svgAnimation.js");
