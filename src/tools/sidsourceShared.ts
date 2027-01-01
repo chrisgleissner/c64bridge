@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import YAML, { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import { barHint, readLoosely } from "./sidsourceReading.js";
 import { classifyError, parseSidSource, SIDSOURCE_ASSEMBLERS, SIDSOURCE_SYMBOL_FORMATS, MUSIC_STYLES, type ConvertResult, type SidSourceReadOptions } from "sidsource";
 import { createLibsidplayfpEngine, type SidEmulation, type SidEngine, type TraceRequest, type RenderRequest } from "sidsource/engine";
 import { detectFormat, findFormat, formatDefinitions, type FormatDefinition } from "sidsource/export";
@@ -163,32 +164,11 @@ export async function readInput(args: Args): Promise<Input> {
     args.loop ??= loop[1] === "true";
     input.bytes = Buffer.from(scoreText(input).replace(line, ""), "utf8");
   }
-  if (/\.(?:ya?ml|sidsource)$/i.test(input.name)) understand(input);
-  return input;
-}
-
-/** What models write beside the format and what can mean one thing only: a `key`, which the notes give anyway, and a SID without its defaults. */
-function understand(input: Input): void {
-  const text = scoreText(input);
-  const key = /^key:[^\n]*\n/m;
-  let score = text.replace(key, "");
-  const ignored = score === text ? [] : ["key is ignored: the notes give it"];
-  if (/^sids:/m.test(score)) {
-    const document = parseDocument(score);
-    const sids = document.get("sids");
-    let changed = false;
-    const set = (sid: YAMLMap, name: string, value: unknown) => { sid.set(name, value); changed = true; };
-    if (document.errors.length === 0 && isSeq(sids)) sids.items.forEach((sid, index) => {
-      if (!isMap(sid)) return;
-      if (typeof sid.get("model") === "number") set(sid, "model", String(sid.get("model")));
-      if (!sid.has("id")) set(sid, "id", index + 1);
-      if (!sid.has("address") && index === 0) set(sid, "address", "$D400");
-    });
-    if (changed) score = document.toString();
+  if (/\.(?:ya?ml|sidsource)$/i.test(input.name)) {
+    const { text, notes } = readLoosely(scoreText(input));
+    if (text !== scoreText(input)) { input.bytes = Buffer.from(text, "utf8"); input.notes = notes; }
   }
-  if (score === text) return;
-  input.bytes = Buffer.from(score, "utf8");
-  input.notes = ignored;
+  return input;
 }
 
 async function readScoreInput(args: Args): Promise<Input> {
@@ -220,7 +200,15 @@ export async function readFileInput(inputPath: string): Promise<Input> {
 }
 
 export const scoreText = (input: Input) => input.bytes.toString("utf8");
-export const parseScore = (input: Input) => parseSidSource(scoreText(input), input.read);
+export function parseScore(input: Input): ReturnType<typeof parseSidSource> {
+  try {
+    return parseSidSource(scoreText(input), input.read);
+  } catch (error) {
+    const hint = error instanceof Error && barHint(scoreText(input), error.message);
+    if (hint) (error as Error).message += `. ${hint}`;
+    throw error;
+  }
+}
 export const isSid = (bytes: Uint8Array) => bytes.length >= 4 && /^[PR]SID$/.test(String.fromCharCode(...bytes.subarray(0, 4)));
 
 export { existsError, type Artifact };
