@@ -129,3 +129,22 @@ test("convert_tiles: a small pixel image without frames and fit is converted as 
   const refused = await run({ inputPath: FIXTURE, fit: "auto", anim: "1-2" });
   assert.match(refused.text, /anim belongs to pixel text/);
 });
+
+test("convert_tiles: the textures of a seamless sheet of an image model stay textures", { timeout: 120_000 }, async () => {
+  const { Jimp } = await import("jimp");
+  const { tileSheet } = await import("../dist/assets/generatedTiles.js");
+  const { bitmap } = await Jimp.read("test/fixtures/generated/tiles-seamless.png");
+  const { image } = tileSheet(bitmap, { frames: 8 });
+  const colours = (tile) => {
+    const seen = new Set();
+    for (let y = 0; y < 16; y += 1) {
+      for (let x = 0; x < 16; x += 1) {
+        const at = (Math.floor(tile / (image.width / 16)) * 16 + y) * image.width + (tile % (image.width / 16)) * 16 + x;
+        seen.add(image.pixels[at]);
+      }
+    }
+    return seen.size;
+  };
+  // Grass, earth, brick, stone, water, crate and lava; sand is nearly one colour in the picture itself.
+  for (const tile of [0, 1, 2, 3, 4, 5, 7]) assert.ok(colours(tile) >= 2, `tile ${tile} is one flat colour`);
+});

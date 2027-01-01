@@ -35,8 +35,13 @@ const distance = (a: Lab, b: Lab): number => {
   return (a[0] - b[0]) ** 2 + 2 * saturation + 5 * hue + (Math.abs(from - to) > 0.06 && (from < 0.035 || (to < 0.035 && a[0] > 0.4)) ? 0.08 : 0);
 };
 
-/** A colour cell: how many of its pixels belong to each main colour; the last entry counts the see-through ones. */
-type Cell = number[];
+/** A colour cell: its main colours (or see-through) and how many of its pixels show each. */
+type Cell = ReadonlyArray<readonly [number, number]>;
+
+/** How much it costs that two shades of a cell become one colour, against showing a colour wrongly. */
+const MERGED = 2;
+/** Lightness differences (squared) below this are one shade. */
+const SAME_SHADE = 0.012;
 
 export function tileSheet(source: RgbaImage, options: TileSheetOptions = {}): TileSheet {
   const tileWidth = options.tileWidth ?? 16;
@@ -51,48 +56,57 @@ export function tileSheet(source: RgbaImage, options: TileSheetOptions = {}): Ti
   const { width, height, data } = source;
   const colorAt = (p: number): Lab => lab(data[p * 4]!, data[p * 4 + 1]!, data[p * 4 + 2]!);
 
-  // Colours are taken from the middle of the target pixels only: mixed edge colours would take the places of real ones.
-  const sample: Lab[] = [];
+  // The main colours of each tile on its own: the shades of its texture would be lost among those of all tiles.
+  // They are taken from the middle of the target pixels only, because mixed edge colours would take their places.
+  const across = multicolor ? tileWidth / 2 : tileWidth;
   const points = [0.35, 0.5, 0.65];
-  for (const box of boxes) {
-    const stepX = (box.x1 - box.x0) / (multicolor ? tileWidth / 2 : tileWidth);
+  const colors: Lab[] = [];
+  const found = boxes.map((box) => {
+    const stepX = (box.x1 - box.x0) / across;
     const stepY = (box.y1 - box.y0) / tileHeight;
-    for (let top = box.y0; top < box.y1 - 1; top += stepY) {
-      for (let left = box.x0; left < box.x1 - 1; left += stepX) {
-        for (const dy of points) {
-          for (const dx of points) {
-            const x = Math.floor(left + dx * stepX);
-            const y = Math.floor(top + dy * stepY);
-            if (x >= 0 && y >= 0 && x < width && y < height && solid[y * width + x]) sample.push(colorAt(y * width + x));
-          }
+    const sample: Lab[] = [];
+    for (let at = 0; at < across * tileHeight; at += 1) {
+      for (const dy of points) {
+        for (const dx of points) {
+          const x = Math.floor(box.x0 + ((at % across) + dx) * stepX);
+          const y = Math.floor(box.y0 + (Math.floor(at / across) + dy) * stepY);
+          if (x >= 0 && y >= 0 && x < width && y < height && solid[y * width + x]) sample.push(colorAt(y * width + x));
         }
       }
     }
-  }
-  if (!sample.length) throw new ToolValidationError("The tiles are empty: the whole picture is background.", { path: "$.inputPath" });
-  const { centres, closest } = groupColors(sample);
-  const clear = centres.length;
+    const offset = colors.length;
+    if (!sample.length) return { offset, closest: undefined };
+    const { centres, closest } = groupColors(sample);
+    // The palette is coarse, so light and dark are pulled apart: mortar, shadows and edges stay darker than the surface.
+    colors.push(...centres.map(([l, a, b]): Lab => [Math.max(0, Math.min(1, 0.52 + (l - 0.52) * 1.4)), a, b]));
+    return { offset, closest };
+  });
+  if (!colors.length) throw new ToolValidationError("The tiles are empty: the whole picture is background.", { path: "$.inputPath" });
+  const clear = colors.length;
+  // See-through pixels show the paper; black behind a ladder or a fence reads best.
+  colors.push(PALETTE_LAB[0]!);
 
   // Every tile at its size, one main colour (or see-through) per pixel; a multicolor pixel is two wide.
-  const across = multicolor ? tileWidth / 2 : tileWidth;
-  const tiles = boxes.map((box) => Int8Array.from({ length: across * tileHeight }, (_, at) => {
+  const tiles = boxes.map((box, t) => Int16Array.from({ length: across * tileHeight }, (_, at) => {
+    const { offset, closest } = found[t]!;
     const stepX = (box.x1 - box.x0) / across;
     const stepY = (box.y1 - box.y0) / tileHeight;
     const left = box.x0 + (at % across) * stepX;
     const top = box.y0 + Math.floor(at / across) * stepY;
-    const votes = new Array<number>(clear + 1).fill(0);
+    const votes = new Map<number, number>();
+    const vote = (index: number, weight: number): void => { votes.set(index, (votes.get(index) ?? 0) + weight); };
     // The middle of the area: soft edges between drawn pixels and towards the gaps stay out.
     const stride = Math.max(1, Math.floor(stepY / 8));
     for (let y = Math.floor(top + stepY * 0.15); y < top + stepY * 0.85; y += stride) {
       for (let x = Math.floor(left + stepX * 0.15); x < left + stepX * 0.85; x += stride) {
         const p = y * width + x;
-        if (x < 0 || y < 0 || x >= width || y >= height || !solid[p]) { votes[clear]! += 1; continue; }
-        const index = closest(colorAt(p));
+        if (!closest || x < 0 || y < 0 || x >= width || y >= height || !solid[p]) { vote(clear, 1); continue; }
+        const index = offset + closest(colorAt(p));
         // Thin dark lines (mortar, plank edges) would lose against the surface around them.
-        votes[index]! += centres[index]![0] < 0.4 ? 1.5 : 1;
+        vote(index, colors[index]![0] < 0.4 ? 1.5 : 1);
       }
     }
-    return votes.indexOf(Math.max(...votes));
+    return [...votes].reduce((best, entry) => (entry[1] > best[1] ? entry : best), [clear, 0])[0];
   }));
 
   const cols = tileWidth / 8;
@@ -102,26 +116,30 @@ export function tileSheet(source: RgbaImage, options: TileSheetOptions = {}): Ti
   // The colour RAM value belongs to a character, or to a whole tile with colorMode "tile".
   const groups = options.colorMode === "tile" ? 1 : perTile;
   const cells: Cell[] = tiles.flatMap((tile) => {
-    const out = Array.from({ length: groups }, () => new Array<number>(clear + 1).fill(0));
-    tile.forEach((index, at) => { out[groups === 1 ? 0 : cellOf(at)]![index]! += 1; });
-    return out;
+    const out = Array.from({ length: groups }, () => new Map<number, number>());
+    tile.forEach((index, at) => { const cell = out[groups === 1 ? 0 : cellOf(at)]!; cell.set(index, (cell.get(index) ?? 0) + 1); });
+    return out.map((cell) => [...cell]);
   });
-  // See-through pixels show the paper; black behind a ladder or a fence reads best.
-  // The palette is coarse, so light and dark are pulled apart first: mortar, shadows and edges stay darker than the surface.
-  const colors: Lab[] = [...centres.map(([l, a, b]): Lab => [Math.max(0, Math.min(1, 0.52 + (l - 0.52) * 1.4)), a, b]), PALETTE_LAB[0]!];
   const costs = colors.map((color) => PALETTE_LAB.map((entry) => distance(color, entry)));
   // Behind a ladder any dark paper does: it costs nothing there and is then free for mortar and shadows.
   costs[clear] = costs[clear]!.map((value, color) => (PALETTE_LAB[color]![0] < 0.4 ? 0 : value));
 
-  /** Error of a cell shown with these colours. */
+  /** Error of a cell shown with these colours: wrong colours, and shades that become one and flatten the texture. */
   const cost = (cell: Cell, allowed: readonly number[], paper: number): number => {
     let sum = 0;
-    for (let i = 0; i <= clear; i += 1) {
-      const count = cell[i]!;
-      if (!count) continue;
-      let best = i === clear ? paper : allowed[0]!;
-      if (i !== clear) for (const color of allowed) if (costs[i]![color]! < costs[i]![best]!) best = color;
-      sum += count * costs[i]![best]!;
+    const shown: number[] = [];
+    for (let i = 0; i < cell.length; i += 1) {
+      const [index, count] = cell[i]!;
+      let best = index === clear ? paper : allowed[0]!;
+      if (index !== clear) for (const color of allowed) if (costs[index]![color]! < costs[index]![best]!) best = color;
+      sum += count * costs[index]![best]!;
+      for (let j = 0; j < i; j += 1) {
+        const other = cell[j]!;
+        if (shown[j] !== best || index === clear || other[0] === clear) continue;
+        const merged = colors[index]![0] - colors[other[0]]![0];
+        sum += (MERGED * count * other[1] * Math.max(0, merged * merged - SAME_SHADE)) / (count + other[1]);
+      }
+      shown.push(best);
     }
     return sum;
   };
