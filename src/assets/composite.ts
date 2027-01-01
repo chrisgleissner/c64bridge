@@ -473,4 +473,3 @@ export function compositeInclude(name: string, figure: Composite): { text: strin
   ].join("\n");
   return { text, sprites, draw, bytes: set.charset.bytes.length + padding + 64 * sprites.blocks };
 }
-
