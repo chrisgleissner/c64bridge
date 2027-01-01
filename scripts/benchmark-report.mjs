@@ -37,6 +37,9 @@ export function importRuns(files) {
         throw new Error(`${path.basename(file)}: line ${index + 1} is not JSON: ${error.message}`);
       }
       if ("invalid" in row) return;
+      if (row.run_dir && row.run_dir.split("/")[1] !== series) {
+        throw new Error(`${path.basename(file)}: run ${row.run_dir} belongs to another series; publish one complete series`);
+      }
       const bridge = row.arm === "bridge";
       runs.set(`${row.model}|${row.task}|${row.arm}|${row.run}`, {
         model: row.model,
@@ -52,12 +55,12 @@ export function importRuns(files) {
         costUsd: row.cost_usd === null ? null : Math.round(row.cost_usd * 10000) / 10000,
         effort: row.effort,
         date: String(row.started).slice(0, 10),
-        // A run that was copied from an earlier series lies in that series' folder.
-        reused: row.run_dir ? row.run_dir.split("/")[1] !== series : false,
         ...(bridge ? { version: row.server.version, commit: row.server.commit.slice(0, 8) } : {}),
       });
     });
   }
+  const versions = new Set([...runs.values()].filter((r) => r.commit).map((r) => r.commit));
+  if (versions.size > 1) throw new Error(`the runs used several versions of C64 Bridge (${[...versions].join(", ")}); publish one version`);
   const key = (r) => [modelOrder(r.model), taskOrder(r.task), r.arm, String(r.run).padStart(3, "0")].join("|");
   return [...runs.values()].sort((a, b) => key(a).localeCompare(key(b)));
 }
@@ -135,7 +138,6 @@ export function summarise(runs) {
     total: total(cells),
     allRuns: runs.length,
     comparedRuns: compared.length,
-    reused: compared.filter((r) => r.reused).length,
     firstDate: dates[0],
     lastDate: dates.at(-1),
     versions: [...new Set(compared.filter((r) => r.version).map((r) => `${r.version} (commit ${r.commit})`))],
@@ -353,7 +355,6 @@ export function detailsSummary(s) {
     `Over all compared models and tasks, an agent with C64 Bridge used ${tokensPhrase(t.tokens)} and ${timePhrase(t.seconds)} for the same task. ${ASSERTION}`,
     `It solved ${t.bridge.solved} of ${t.bridge.runs} runs with C64 Bridge and ${t.direct.solved} of ${t.direct.runs} without. ${ASSERTION}`,
     `${provenance(s)}. ${ASSERTION}`,
-    `${s.reused} of these runs were taken over from an earlier series. ${ASSERTION}`,
     "",
   ];
   const worse = notBetterLines(s);
@@ -376,12 +377,12 @@ export function detailsTables(s, runs) {
     }
   }
   lines.push("", "### Every run", "",
-    `All valid runs, also those of tasks that do not yet have both sides. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. ${ASSERTION}`, "",
-    "| Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date | Earlier series |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    `All valid runs of the series. Cost is what Claude Code reports; Codex reports none. "Defects" are quality defects that the hidden checker found in a delivery. ${ASSERTION}`, "",
+    "| Model | Task | Side | Run | Solved | Defects | Tokens | Seconds | Turns | Tool calls | USD | Date |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const r of runs) {
     lines.push(`| ${modelName(r.model)} | ${r.task} | ${r.arm === "bridge" ? "with" : "without"} | ${r.run} | ${r.solved ? "yes" : "no"} | ${r.defects} ` +
-      `| ${r.tokens.toLocaleString("en-US")} | ${Math.round(r.seconds)} | ${r.turns} | ${r.toolCalls} | ${r.costUsd === null ? "" : r.costUsd.toFixed(2)} | ${r.date} | ${r.reused ? "yes" : ""} |`);
+      `| ${r.tokens.toLocaleString("en-US")} | ${Math.round(r.seconds)} | ${r.turns} | ${r.toolCalls} | ${r.costUsd === null ? "" : r.costUsd.toFixed(2)} | ${r.date} |`);
   }
   return lines.join("\n");
 }

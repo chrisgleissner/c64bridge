@@ -44,6 +44,8 @@ export interface VoiceAnalysis {
   /** What the notes were measured from. */
   source?: string;
   detected_notes: DetectedNote[];
+  /** The number of notes found, when detected_notes has only the first of them. */
+  notes_total?: number;
   average_deviation: number | null;
 }
 
@@ -414,7 +416,7 @@ export async function analyzePcm(
     ? detected_notes.slice(0, UNDECIDED_NOTES).map((note) => ({ ...note, uncertain: true }))
     : detected_notes;
   const voices: VoiceAnalysis[] = [
-    { id: 0, source: analyzedVoiceSource, detected_notes: reportedNotes, average_deviation: avgDev },
+    { id: 0, source: analyzedVoiceSource, detected_notes: reportedNotes, ...(reportedNotes.length < detected_notes.length ? { notes_total: detected_notes.length } : {}), average_deviation: avgDev },
   ];
 
   return {

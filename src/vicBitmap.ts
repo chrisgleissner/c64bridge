@@ -191,13 +191,15 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
   const sourceWidth = image.bitmap.width;
   const sourceHeight = image.bitmap.height;
-  const given = options.backgroundColor === undefined ? undefined : normaliseColorIndex(options.backgroundColor);
+  // A caller that names one of the plain modes gets what that call always gave: no dither, background 0.
+  const plain = options.mode === "hires" || options.mode === "multicolor";
+  const given = options.backgroundColor === undefined ? (plain ? 0 : undefined) : normaliseColorIndex(options.backgroundColor);
   // The colour of transparent pixels and of the bars which preserveAspect leaves.
   const fill = given ?? 0;
   const borderColor = normaliseColorIndex(options.borderColor ?? fill);
   const palette = SCREEN_PALETTES[options.palette ?? "vice"];
   // Pixel art is not dithered; a picture with many colours is.
-  const dither = options.dither ?? (hasFewColors(image.bitmap.data) ? "none" : "diffusion");
+  const dither = options.dither ?? (plain || hasFewColors(image.bitmap.data) ? "none" : "diffusion");
   const canvas = async (width: number): Promise<RgbaImageData> => renderImageToLogicalCanvas(image, {
     width,
     height: 200,

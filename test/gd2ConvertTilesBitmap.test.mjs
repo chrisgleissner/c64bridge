@@ -269,7 +269,7 @@ test("render_bitmap output is byte-identical on a repeat run and refuses to over
   assert.ok(!replaced.result.isError);
 });
 
-test("a picture with many colours is diffused by default; none and ordered give other bitmaps", async () => {
+test("a picture with many colours is diffused when the mode is chosen; a named plain mode is not dithered; ordered and diffusion change a smooth gradient", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "g.png"), 320, 200, () => 0);
   const gradient = new Jimp({ width: 320, height: 200, color: 0x000000ff });
@@ -280,12 +280,14 @@ test("a picture with many colours is diffused by default; none and ordered give 
   await gradient.write(path.join(dir, "g.png"));
   const base = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires" });
   const none = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires", dither: "none" });
-  assert.notDeepEqual([...none.bitmapData], [...base.bitmapData]);
-  assert.ok(base.meanError < none.meanError);
+  assert.deepEqual([...none.bitmapData], [...base.bitmapData]);
+  const chosen = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), modes: ["hires"] });
+  assert.ok(chosen.meanError < none.meanError);
   const ordered = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires", dither: "ordered" });
   const diffusion = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires", dither: "diffusion" });
   assert.notEqual(JSON.stringify([...ordered.bitmapData]), JSON.stringify([...base.bitmapData]));
-  assert.deepEqual([...diffusion.bitmapData], [...base.bitmapData]);
+  assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...base.bitmapData]));
+  assert.deepEqual([...diffusion.bitmapData], [...chosen.bitmapData]);
   assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...ordered.bitmapData]));
 });
 
@@ -330,11 +332,12 @@ test("render_bitmap names the backgroundColor with which a multicolor picture ha
   // Every cell has colour 5 and three others: legal with background 5, one colour too many with background 0.
   await writeImage(path.join(dir, "k.png"), 320, 200, (x, y) => [5, 1, 2, 7][((x >> 1) + y) % 4]);
   const load = (options) => importImageAsVicBitmap({ imagePath: path.join(dir, "k.png"), mode: "multicolor", ...options });
-  const chosen = await load({});
+  const chosen = await load({ mode: undefined, modes: ["multicolor"] });
   // Each cell has the same four colours, so any of them serves as the background.
   assert.ok([1, 2, 5, 7].includes(chosen.backgroundColor));
   assert.equal(chosen.clashes.length, 0);
-  const first = await load({ backgroundColor: 0 });
+  const first = await load({});
+  assert.equal(first.backgroundColor, 0);
   assert.equal(first.clashes.length, 1000);
   const color = Number(/backgroundColor (\d+) 0 cell/.exec(first.warnings.join(" "))?.[1]);
   const second = await load({ backgroundColor: color });
@@ -392,10 +395,10 @@ test("diffusion error is clamped: a flat out-of-gamut red (250,0,0) does not acc
   const out = path.join(dir, "red.art");
   await call({ op: "render_bitmap", imagePath: path.join(dir, "red.png"), format: "hires", display: false, outputPath: out, dither: "diffusion" });
   const shown = bitmapToIndexed(decodeBitmapFile(fs.readFileSync(out), "artstudio"));
-  // Every pixel inside the picture area (x 80..239 when padded) has one colour, the perceptually nearest one.
+  // Every pixel inside the picture area (x 80..239 when padded) has one colour, the perceptually nearest one, light red (index 10).
   const inside = new Set();
   for (let y = 0; y < 200; y += 1) for (let x = 80; x < 240; x += 1) inside.add(shown.pixels[y * 320 + x]);
-  assert.equal(inside.size, 1, `colours ${[...inside]}`);
+  assert.deepEqual([...inside], [10]);
 });
 
 test("render_bitmap with display writes the file only after the display succeeded", async () => {

@@ -569,7 +569,8 @@ function generateAudioFeedback(analysisResult: unknown, userRequest: string): st
         }
         feedback += "\n";
       } else {
-        feedback += `${label}: No clear notes detected\n`;
+        const total = voice?.notes_total;
+        feedback += `${label}: No clear notes detected${typeof total === "number" ? ` (${notes.length} of ${total} uncertain notes listed)` : ""}\n`;
       }
     });
 
