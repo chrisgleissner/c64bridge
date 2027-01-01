@@ -118,6 +118,74 @@ const people = {
   archer: person({ top: GREEN, head: box(GREEN, 2, 0, 6, 2.6) + box(GREEN, 2, 2, 1, 7), front: poly(BROWN, 8, 4, 10, 7, 10, 13, 8, 16, 8, 14.6, 9, 12, 9, 8, 8, 5.4) }),
 };
 
+/**
+ * A person of normal build, looking to the right: a small head, room above it for a hat and in the two right columns for
+ * what the person carries. `robe` reaches the ground; `weapon` moves with the arm when the person strikes.
+ */
+function human({ skin = SKIN, top, arms = top, hands = skin, bottom = top, shoes, robe = false, belt = BLACK, hair = BLACK, back = "", hat = "", face = "", front = "", weapon = "", reach = false }) {
+  const leg = (x, by) => moving("walk", "leg", x + 1, 13, by, box(bottom, x, 12, 2, 7) + (shoes ? box(shoes, x, 17, 2, 2) : ""));
+  const arm = reach ? box(arms, 7, 8, 2, 1.2) + box(hands, 9, 8, 1, 1.2) + box(arms, 6, 10.4, 2, 1.2) + box(hands, 8, 10.4, 1, 1.2)
+    : box(arms, 7, 9, 1, 3) + box(hands, 8, 10, 1, 2);
+  return [
+    back, robe ? poly(top, 2, 12, 7, 12, 8, 19, 1, 19) : leg(2, 20) + leg(5, -20),
+    box(top, 2, 8, 5, 5), reach ? "" : box(arms, 1, 8, 1, 4) + box(hands, 1, 12, 1, 2), belt ? box(belt, 2, 12, 5, 1) : "",
+    box(skin, 3, 2, 4, 6), box(skin, 7, 4, 1, 2), hair ? box(hair, 3, 0, 4, 2) + box(hair, 3, 2, 1, 3) : "", box(BLACK, 5, 4, 1, 1.4),
+    face, hat, front, weapon ? moving("strike", "drop", 8, 0, 5, arm + weapon) : arm,
+  ].join("");
+}
+const blade = (color, grip) => box(color, 8, 1, 1, 9) + box(grip, 7, 9, 3, 1);
+const pole = (color, top = "") => box(color, 9, 2, 1, 17) + top;
+const cap = (color, brim = color) => box(color, 3, 0, 4, 2) + box(brim, 3, 2, 5, 1);
+const wide = (color) => box(color, 3, 0, 4, 2) + box(color, 1, 2, 8, 1.2);
+const crown = two(BLACK, 3, 2, 2, 0.1) + poly(GOLD, 2, 0, 3, 0, 3, 1, 4, 1, 4, 0, 6, 0, 6, 1, 7, 1, 7, 0, 8, 0, 8, 3, 2, 3);
+const humans = {
+  man: human({ top: BLUE }),
+  woman: human({ top: RED, bottom: SKIN, belt: null, face: box(BLACK, 2, 1, 1, 8), front: poly(RED, 2, 11, 7, 11, 8, 16, 1, 16) }),
+  boy: human({ top: GREEN, bottom: SKIN, front: box(GREEN, 2, 12, 5, 3) }),
+  girl: human({ top: PURPLE, bottom: SKIN, belt: null, face: box(BLACK, 1, 1, 2, 3) + box(BLACK, 1, 4, 1, 3), front: poly(PURPLE, 2, 11, 7, 11, 8, 16, 1, 16) }),
+  king: human({ top: GOLD, robe: true, hair: null, hat: crown + box(BLACK, 3, 3, 4, 0.7), face: box(BLACK, 4, 7, 3, 1.3), weapon: pole(GOLD, box(GOLD, 8, 2, 2, 3)), front: box(BLACK, 4, 13, 1, 6) }),
+  queen: human({ top: GOLD, robe: true, hair: null, hat: crown, face: box(BLACK, 2, 3, 1, 7) + box(BLACK, 3, 3, 1, 2), front: poly(GOLD, 2, 12, 7, 12, 9, 19, 0, 19) + box(SKIN, 4, 13, 1, 6) }),
+  princess: human({ top: "#ff8899", robe: true, hair: null, hat: poly(GOLD, 3, 2, 4, 0, 5, 1, 6, 0, 7, 2, 7, 3, 3, 3) + box(GOLD, 2, 2, 2, 9), front: poly("#ff8899", 2, 12, 7, 12, 9, 19, 0, 19) + box(GOLD, 2, 12, 5, 1) }),
+  prince: human({ top: BLUE, hat: poly(SKIN, 3, 0, 4, 1, 5, 0, 6, 1, 7, 0, 7, 2, 3, 2), hair: null, back: poly(BLUE, 0, 8, 2, 8, 2, 17, 0, 17), weapon: blade(SKIN, BLUE) }),
+  wizard: human({ top: BLUE, robe: true, hair: null, skin: WHITE, hat: poly(BLUE, 4, 0, 5, 0, 7, 3, 9, 3, 9, 4, 1, 4, 1, 3, 3, 3), face: poly(WHITE, 3, 6, 7, 6, 7, 11, 5, 14, 4, 11), weapon: pole(WHITE, box(WHITE, 8, 2, 2, 3)), front: "" }),
+  witch: human({ top: PURPLE, robe: true, hair: null, skin: GREEN, hat: poly(PURPLE, 2, 0, 4, 0, 7, 3, 9, 3, 9, 4, 1, 4, 1, 3, 3, 3), face: box(GREEN, 7, 5, 2, 1) + box(BLACK, 2, 4, 1, 4), weapon: box(GREEN, 9, 5, 1, 14) + box(GREEN, 8, 14, 2, 5) }),
+  ninja: human({ top: GREY, hands: GREY, skin: GREY, hair: null, hat: box(GREY, 3, 0, 4, 3), face: box(SKIN, 4, 3, 4, 2) + box(BLACK, 5, 3, 1, 1.5) + box(RED, 1, 2, 2, 1), back: bar(SKIN, 0, 2, 2, 9), weapon: blade(SKIN, GREY) }),
+  pirate: human({ top: RED, bottom: RED, hair: null, hat: poly(RED, 0, 3, 2, 1, 4, 0, 6, 0, 8, 1, 10, 3, 8, 3.4, 2, 3.4) + box(SKIN, 4, 1, 2, 1.4), face: box(BLACK, 5, 4, 2, 2) + box(BLACK, 3, 3.4, 4, 0.7), weapon: box(SKIN, 8, 6, 1, 7) + box(SKIN, 9, 5, 1, 3) + box(SKIN, 7, 12, 3, 1), front: box(BLACK, 2, 9, 5, 1), shoes: BLACK }),
+  burglar: human({ top: WHITE, hands: SKIN, face: box(BLACK, 3, 3, 5, 2) + box(SKIN, 5, 3, 1, 1.4), hat: box(WHITE, 3, 0, 4, 2), hair: null, front: box(BLACK, 1, 9, 7, 1) + box(BLACK, 1, 11, 7, 1), back: round(WHITE, 0, 6, 3, 8) }),
+  spy: human({ top: BROWN, hat: wide(BROWN), face: box(BLACK, 4, 4, 4, 1.4), front: box(BROWN, 2, 12, 5, 4) + box(BLACK, 4, 8, 1, 7) }),
+  detective: human({ top: BROWN, hat: wide(BROWN), front: box(BROWN, 2, 12, 5, 4) + box(BLACK, 4, 13, 1, 3), weapon: round(SKIN, 8, 5, 2, 4, 0.5, 1) + box(SKIN, 8, 9, 1, 3) }),
+  monk: human({ top: BROWN, robe: true, belt: SKIN, hat: box(BROWN, 3, 2, 1, 3) + box(SKIN, 3, 0, 4, 2), hair: null }),
+  viking: human({ top: ORANGE, hair: null, hands: ORANGE, hat: box(STEEL, 3, 1, 4, 2) + poly(STEEL, 1, 0, 2, 0, 2, 2, 3, 2, 3, 3, 1, 3) + poly(STEEL, 9, 0, 8, 0, 8, 2, 7, 2, 7, 3, 9, 3), face: poly(ORANGE, 3, 5, 8, 5, 8, 8, 6, 11, 4, 9), weapon: box(ORANGE, 8, 4, 1, 11) + poly(STEEL, 8, 4, 10, 3, 10, 8, 8, 7) }),
+  warrior: human({ top: STEEL, hair: null, hat: box(STEEL, 3, 1, 4, 2) + box(STEEL, 3, 2, 1, 5) + box(SKIN, 3, 0, 3, 1), back: round(STEEL, 0, 8, 2, 7, 0.5, 1), weapon: blade(STEEL, SKIN) }),
+  knight: human({ top: STEEL, skin: STEEL, hair: null, hat: box(STEEL, 3, 1, 4, 2) + box(RED, 2, 0, 4, 1) + box(RED, 2, 1, 1, 4), face: box(BLACK, 4, 4, 4, 1.2) + box(STEEL, 7, 5, 1, 2), front: poly(RED, 0, 8, 4, 8, 4, 13, 2, 16, 0, 13) + box(STEEL, 1, 9, 1, 5), weapon: blade(STEEL, RED) }),
+  cowboy: human({ top: BROWN, bottom: BROWN, hair: null, hat: box(BROWN, 3, 0, 4, 2) + poly(BROWN, 0, 1, 1, 2, 9, 2, 10, 1, 10, 2.4, 9, 3.2, 1, 3.2, 0, 2.4), front: box(SKIN, 3, 8, 3, 1), weapon: box(BROWN, 8, 9, 2, 1.2) }),
+  vampire: human({ top: GREY, skin: WHITE, hands: WHITE, back: poly(RED, 1, 5, 3, 8, 7, 8, 9, 5, 9, 8, 10, 18, 0, 18, 1, 8), bottom: RED, arms: RED, belt: null, face: box(WHITE, 6, 6, 1, 1) + box(RED, 5, 6, 1, 1), front: box(WHITE, 4, 8, 2, 4) }),
+  zombie: human({ skin: GREEN, top: BLUE, arms: GREEN, reach: true, belt: null, hair: null, hat: box(BLACK, 3, 0, 2, 1.4) + box(GREEN, 3, 1, 4, 2), face: box(WHITE, 5, 3, 1, 1) + box(BLACK, 5, 6, 2, 1), front: box(GREEN, 3, 10, 1, 2), shoes: GREEN }),
+  mummy: human({ skin: WHITE, top: WHITE, reach: true, hair: null, belt: null, hat: box(WHITE, 3, 0, 4, 2), face: box(BLACK, 4, 3, 3, 1.6) + box(RED, 5, 3, 1, 1.4) + box(BLACK, 3, 6, 3, 1), front: box(BLACK, 3, 9, 4, 1) + box(BLACK, 2, 11, 3, 1) + box(BLACK, 2, 14, 2, 1) + box(BLACK, 5, 15, 2, 1) + box(WHITE, 1, 10, 1, 5) }),
+  astronaut: human({ skin: WHITE, top: WHITE, hair: null, back: box(WHITE, 0, 7, 2, 7), hat: round(WHITE, 2, 0, 7, 8) + box(CYAN, 5, 2, 4, 4), front: box(CYAN, 4, 9, 2, 1.4) }),
+  policeman: human({ top: BLUE, hat: cap(BLUE) + box(SKIN, 5, 0, 1, 1), weapon: box(BLUE, 8, 6, 1, 4) }),
+  fireman: human({ top: RED, hat: box(RED, 3, 0, 4, 2) + box(RED, 2, 2, 6, 1), front: box(SKIN, 2, 11, 5, 0.9), weapon: box(SKIN, 8, 3, 1, 14) + box(RED, 8, 3, 2, 3) }),
+  doctor: human({ top: WHITE, robe: false, hat: box(WHITE, 3, 0, 4, 2) + box(RED, 5, 0, 1, 1.4), front: box(RED, 4, 9, 1, 3) + box(RED, 3, 10, 3, 1), belt: null }),
+  scientist: human({ top: WHITE, hair: WHITE, belt: null, face: box(BLACK, 4, 4, 3, 1.5) + box(WHITE, 5, 4, 1, 1.2), front: box(WHITE, 2, 12, 5, 4) + box(BLACK, 4, 9, 1, 7), weapon: poly(GREEN, 8, 7, 9, 7, 10, 11, 7.6, 11) + box(WHITE, 8, 5, 1, 2) }),
+  boxer: human({ top: SKIN, bottom: SKIN, belt: null, front: box(RED, 2, 12, 5, 3) + round(RED, 0, 9, 2, 4, 0.4, 1), weapon: round(RED, 8, 7, 2, 4, 0.4, 1) }),
+  barbarian: human({ top: SKIN, bottom: SKIN, hair: BROWN, face: box(BROWN, 2, 1, 1, 8), front: poly(BROWN, 2, 8, 3, 8, 7, 12, 7, 15, 2, 15), belt: null, weapon: box(BROWN, 8, 3, 1, 12) + poly(SKIN, 7, 3, 10, 2, 10, 7, 7, 6) }),
+  samurai: human({ top: RED, robe: true, hair: null, hat: box(RED, 3, 1, 4, 2) + box(RED, 2, 2, 1, 4) + two(SKIN, 3, 0, 1, 1), weapon: blade(SKIN, RED), front: box(BLACK, 4, 13, 1, 6) }),
+  hero: human({ top: BLUE, back: poly(RED, 1, 8, 3, 8, 2, 17, 0, 17), bottom: BLUE, hands: BLUE, skin: SKIN, face: box(RED, 3, 3, 5, 2) + box(BLACK, 5, 3, 1, 1.4), front: box(RED, 3, 9, 3, 2), shoes: RED }),
+  elf: human({ top: GREEN, hair: null, hat: poly(GREEN, 0, 0, 3, 0, 7, 2, 7, 3, 3, 3), face: box(SKIN, 2, 3, 1, 2), bottom: GREEN, front: box(SKIN, 2, 15, 2, 2) + box(SKIN, 5, 15, 2, 2) }),
+  santa: human({ top: RED, skin: SKIN, hands: WHITE, hair: null, hat: poly(RED, 1, 1, 3, 0, 6, 0, 7, 2, 3, 2) + box(WHITE, 0, 1, 1, 2) + box(WHITE, 3, 2, 5, 1), face: poly(WHITE, 3, 5, 8, 6, 8, 9, 6, 11, 4, 9), front: box(WHITE, 2, 15, 5, 0.9), back: round(WHITE, 0, 7, 3, 7) }),
+  clown: human({ skin: WHITE, top: RED, hands: WHITE, hair: null, hat: box(RED, 2, 1, 2, 5) + box(RED, 6, 0, 1, 2) + box(WHITE, 4, 0, 2, 2), face: box(RED, 7, 4, 1, 2) + box(RED, 5, 7, 2, 0.9), front: two(WHITE, 4, 9, 1, 1) + box(WHITE, 4, 14, 1, 1), shoes: WHITE }),
+  guard: human({ top: RED, bottom: RED, hat: box(BLACK, 3, 0, 4, 3), front: box(BLACK, 4, 8, 1, 4), weapon: box(SKIN, 9, 3, 1, 16) + poly(SKIN, 9, 0, 10, 0, 10, 3, 9, 3) }),
+  pilot: human({ top: BROWN, hair: null, hat: box(BROWN, 3, 0, 4, 2) + box(BROWN, 3, 2, 1, 5), face: box(BLACK, 4, 2, 4, 2.4) + box(SKIN, 5, 2.6, 2, 1.2), front: box(SKIN, 2, 8, 4, 1) + box(SKIN, 1, 8, 1, 3) }),
+  farmer: human({ top: BLUE, arms: GOLD, hands: GOLD, skin: GOLD, hair: null, hat: wide(GOLD), belt: null, weapon: box(GOLD, 9, 2, 1, 17) + box(GOLD, 8, 2, 1, 3) }),
+  miner: human({ top: BROWN, hair: null, hands: SKIN, hat: box(GOLD, 3, 0, 4, 2) + box(GOLD, 2, 2, 6, 1) + box(WHITE, 6, 0, 1, 1), weapon: box(GOLD, 8, 4, 1, 11) + poly(GOLD, 6, 6, 7, 4, 9, 3, 10, 4, 10, 6, 9, 5) }),
+  fairy: human({ top: GREEN, bottom: SKIN, belt: null, back: poly(WHITE, 0, 4, 3, 8, 3, 12, 0, 15), front: poly(GREEN, 2, 11, 7, 11, 8, 15, 1, 15), weapon: box(WHITE, 8, 6, 1, 5) + box(WHITE, 8, 4, 2, 2) }),
+  angel: human({ top: WHITE, robe: true, belt: null, hair: null, hat: box(WHITE, 3, 0, 4, 1) + box(BLACK, 3, 1, 4, 1), back: poly(WHITE, 0, 4, 3, 8, 3, 13, 0, 16) }),
+  archer: human({ top: GREEN, hair: null, hat: poly(GREEN, 2, 0, 7, 1, 7, 3, 2, 3) + box(GREEN, 2, 2, 2, 6), arms: GREEN, weapon: poly(SKIN, 7, 2, 8, 2, 10, 6, 10, 14, 8, 18, 7, 18, 9, 13, 9, 7) + box(BLACK, 7, 4, 0.5, 12) }),
+  soldier: human({ top: GREEN, hair: null, hat: round(GREEN, 2, 0, 6, 3), weapon: poly(BLACK, 3, 10, 9, 8, 10, 8, 10, 9, 5, 12, 3, 13), shoes: BLACK }),
+  mermaid: [poly(GREEN, 3, 10, 6, 10, 6, 14, 5, 16, 3, 17, 2, 16, 0, 15, 0, 19, 2, 18, 5, 19, 8, 16, 8, 11), box(SKIN, 4, 1, 4, 6), box(SKIN, 3, 7, 4, 4), box(SKIN, 7, 8, 2, 1.4), box(SKIN, 9, 6, 1, 3), box(GREEN, 4, 8, 3, 1), poly(RED, 3, 0, 7, 0, 7, 2, 5, 2, 4, 5, 4, 12, 2, 12, 2, 3), box(BLACK, 6, 3, 1, 1.4)].join(""),
+};
+Object.assign(people, humans);
+
 // Animals --------------------------------------------------------------------------------------------------------------
 
 /** Seen from the side, looking to the right: a large head before a body on four legs, or on two thick ones for a heavy animal. */
@@ -202,18 +270,18 @@ const things = {
   pepperMill: [box("#aa6633", 4, 1, 2, 2), poly("#aa6633", 3, 3, 7, 3, 8, 4, 8, 6, 7, 7, 3, 7, 2, 6, 2, 4), box(STEEL, 3, 7, 4, 1.2), poly("#aa6633", 3, 9, 7, 9, 7, 12, 8, 15, 8, 19, 2, 19, 2, 15, 3, 12), box(STEEL, 4, 0, 2, 1), box(BLACK, 2, 15, 6, 1)].join(""),
   claw: [box(BROWN, 3, 0, 4, 5), poly(BROWN, 3, 3, 7, 3, 10, 7, 10, 11, 8, 11, 7, 8, 3, 8, 2, 11, 0, 11, 0, 7), box(BROWN, 4, 7, 2, 5), poly(WHITE, 0, 11, 2, 11, 2, 15, 1, 17, 0, 17), poly(WHITE, 4, 12, 6, 12, 6, 16, 5, 19, 4, 19), poly(WHITE, 8, 11, 10, 11, 10, 17, 9, 17, 8, 15)].join(""),
   house: [poly(WHITE, 1, 8, 9, 8, 9, 19, 1, 19), poly(RED, 4, 0, 6, 0, 10, 7, 10, 9, 0, 9, 0, 7), box(RED, 7, 0, 2, 5), box(BLACK, 1, 9, 8, 1), box(BLACK, 2, 12, 2, 7), box(BLACK, 6, 12, 2, 3)].join(""),
-  egg: [poly(WHITE, 4, 0, 6, 0, 8, 4, 9, 9, 9, 14, 7, 19, 3, 19, 1, 14, 1, 9, 2, 4), poly("#d4d4d4", 8, 7, 9, 9, 9, 14, 7, 19, 4, 19, 6, 17, 8, 13)].join(""),
+  egg: [poly(WHITE, 4, 0, 6, 0, 7, 3, 8, 7, 8, 13, 6, 17, 4, 17, 2, 13, 2, 7, 3, 3), poly("#d4d4d4", 7, 6, 8, 8, 8, 13, 6, 17, 5, 17, 7, 12)].join(""),
   axe: [box(BROWN, 4, 0, 2, 19), poly(STEEL, 6, 1, 8, 1, 10, 0, 10, 10, 8, 8, 6, 8), poly(STEEL, 2, 2, 4, 2, 4, 7, 2, 7)].join(""),
   bow: [poly(BROWN, 3, 0, 5, 0, 8, 4, 9, 9.5, 8, 15, 5, 19, 3, 19, 3, 17, 5, 17, 6.6, 13, 7, 9.5, 6.6, 6, 5, 2, 3, 2), box(WHITE, 2, 1, 1, 17), box(WHITE, 0, 9, 10, 1), poly(WHITE, 8, 7, 10, 9, 10, 10, 8, 12)].join(""),
   potion: [box(WHITE, 4, 0, 2, 7), box(WHITE, 3, 2, 4, 1), poly(RED, 4, 6, 6, 6, 9, 9, 10, 13, 9, 17, 7, 19, 3, 19, 1, 17, 0, 13, 1, 9), box(WHITE, 2, 11, 1, 3)].join(""),
-  torch: [poly(GOLD, 5, 0, 6, 0, 6, 2, 7, 4, 8, 7, 7, 11, 3, 11, 2, 8, 3, 5, 4, 5, 5, 3), poly(ORANGE, 5, 6, 6, 8, 6, 11, 4, 11, 4, 8), box(BROWN, 3, 11, 4, 1.6), box(BROWN, 4, 12, 2, 7)].join(""),
+  torch: [sym(RED, 5, 0, 4, 3, 2, 4, 2, 9, 4, 11, 5, 11), sym(GOLD, 5, 3, 4, 6, 4, 10, 5, 10), box(BROWN, 3, 10, 4, 2), box(BROWN, 4, 12, 2, 7)].join(""),
   bee: [poly(WHITE, 1, 0, 4, 0, 6, 3, 6, 7, 3, 7, 1, 4), poly(WHITE, 6, 1, 8, 1, 8, 5, 6, 7), poly(GOLD, 0, 11, 1, 8, 3, 7, 8, 7, 10, 9, 10, 14, 8, 17, 3, 17, 1, 15), box(BLACK, 2, 7, 1, 10), box(BLACK, 5, 7, 1, 10), box(BLACK, 8, 10, 1, 2)].join(""),
   turtle: [poly(GREEN, 7, 9, 8, 5, 9, 4, 10, 5, 10, 8, 9, 9, 8, 12), box(BLACK, 9, 5, 0.9, 1), moving("walk", "leg", 2, 12, 24, poly(GREEN, 1, 11, 3, 11, 3, 15, 1, 15)), moving("walk", "leg", 6.6, 12, -24, poly(GREEN, 5.6, 11, 7.6, 11, 7.6, 15, 5.6, 15)), poly(GREEN, 0, 12, 1, 10, 1, 12), poly(BROWN, 0.6, 11, 1, 6, 3, 3, 5, 3, 7, 6, 7.6, 11), box(GREEN, 0.6, 11, 7.4, 1.4), poly(BLACK, 3, 5, 5, 5, 5.6, 8, 4, 10, 2.4, 8), poly(BROWN, 3.4, 5.8, 4.6, 5.8, 5, 8, 4, 9, 3, 8)].join(""),
   rabbit: [box(WHITE, 2, 0, 2, 8), box(WHITE, 6, 0, 2, 8), box("#ff99aa", 3, 2, 1, 5), box("#ff99aa", 6, 2, 1, 5), poly(WHITE, 1, 8, 2, 7, 8, 7, 9, 8, 9, 12, 8, 13, 2, 13, 1, 12), box(BLACK, 3, 8.6, 1, 2), box(BLACK, 6, 8.6, 1, 2), box("#ff99aa", 4, 11, 2, 1), poly(WHITE, 2, 13, 8, 13, 9, 15, 9, 19, 1, 19, 1, 15), box(BLACK, 3, 13, 4, 0.8), box(BLACK, 4.5, 17, 1, 2)].join(""),
   banana: [poly(GOLD, 7, 0, 9, 0, 9, 3, 10, 7, 9, 13, 6, 17, 2, 19, 0, 18, 0, 16, 3, 14, 6, 10, 7, 5), box(BROWN, 7, 0, 2, 2), box(BROWN, 0, 16, 1, 2)].join(""),
   bomb: [poly(GREY, 3, 6, 7, 6, 9, 9, 9, 15, 7, 19, 3, 19, 1, 15, 1, 9), box(GREY, 4, 4, 2, 3), box(WHITE, 3, 9, 1, 3), box(WHITE, 5, 2, 1, 2), box(WHITE, 6, 1, 2, 1), box(WHITE, 8, 0, 2, 3)].join(""),
   moth: [poly("#b2b2b2", 4, 7, 2, 2, 0, 3, 0, 9, 2, 11, 4, 10), poly("#b2b2b2", 6, 7, 8, 2, 10, 3, 10, 9, 8, 11, 6, 10), poly("#b2b2b2", 4, 11, 1, 12, 1, 16, 3, 18, 4, 15), poly("#b2b2b2", 6, 11, 9, 12, 9, 16, 7, 18, 6, 15), box(BROWN, 1, 5, 1, 3), box(BROWN, 8, 5, 1, 3), box(BROWN, 2, 13, 1, 2), box(BROWN, 7, 13, 1, 2), box(BROWN, 4, 4, 2, 13), box(BROWN, 3, 0, 1, 3), box(BROWN, 6, 0, 1, 3)].join(""),
-  windmill: [poly(WHITE, 3, 7, 7, 7, 8, 19, 2, 19), poly(BROWN, 3, 7, 5, 4, 7, 7), box(BLACK, 4, 15, 2, 4), poly(BROWN, 0, 0, 1.4, 0, 10, 14, 8.6, 14), poly(BROWN, 10, 0, 8.6, 0, 0, 14, 1.4, 14)].join(""),
+  windmill: [sym(WHITE, 5, 8, 3, 8, 2, 19, 5, 19), sym(RED, 5, 4, 3, 8, 5, 8), box(BLACK, 4, 15, 2, 4), moving("spin", "turn", 5, 8, 90, bar(BROWN, 0, 0, 9, 16) + bar(BROWN, 9, 0, 0, 16) + bar(BROWN, 1, 0, 4, 5, 2) + bar(BROWN, 7, 11, 8, 16, 2))].join(""),
   // Animals of other builds
   bat: [sym(MID, 5, 3, 4, 2, 4, 0, 3, 0, 3, 4, 2, 2, 0, 1, 0, 10, 1, 7, 2, 10, 3, 7, 4, 11, 5, 12), two(WHITE, 4, 3, 1, 1.2), two(BLACK, 2, 3, 1, 3)].join(""),
   ant: [bar(RED, 8, 6, 9.2, 0, 0.8), bar(RED, 4, 11, 2, 19), bar(RED, 5, 11, 5, 19), bar(RED, 5.6, 11, 8, 19), disc(RED, 2.2, 9, 2.2), box(BLACK, 4, 9, 0.6, 4), disc(RED, 5.6, 10.4, 1.3), disc(RED, 8.2, 8, 1.7), box(WHITE, 8.4, 6.4, 1, 1.8)].join(""),
@@ -246,7 +314,7 @@ const things = {
   coral: [box(SKIN, 4, 4, 2, 15), box(SKIN, 1, 8, 2, 5), box(SKIN, 1, 11, 4, 2), box(SKIN, 7, 5, 2, 6), box(SKIN, 5, 9, 4, 2), box(SKIN, 0, 5, 1.4, 4), box(SKIN, 2.6, 6, 1, 3), box(SKIN, 3.4, 1, 1.4, 4), box(SKIN, 5.4, 0, 1.4, 5), box(SKIN, 8.6, 2, 1.4, 4), box(MID, 1, 17, 8, 2)].join(""),
   seal: [poly(MID, 0, 12, 1, 15, 4, 12, 5, 7, 6, 3, 8, 3, 10, 5, 10, 7, 9, 8, 9, 13, 10, 17, 10, 19, 7, 19, 7, 17, 3, 19, 0, 19, 0, 17, 1, 17), poly(STEEL, 8, 8, 9, 9, 8, 16, 6, 16, 6, 12), box(BLACK, 8, 4, 0.9, 1.4), box(BLACK, 9.2, 5, 0.8, 1)].join(""),
   // Weapons
-  sword: [poly(STEEL, 5, 0, 6, 2, 6, 13, 4, 13, 4, 2), box(WHITE, 4, 3, 1, 9), box(GOLD, 2, 12, 6, 2), box(BROWN, 4, 14, 2, 4), box(GOLD, 4, 17, 2, 2)].join(""),
+  sword: [poly(STEEL, 4, 1, 5, 0, 6, 1, 6, 12, 4, 12), box(WHITE, 4, 1, 1, 10), box(GOLD, 1, 12, 8, 2), box(GOLD, 1, 11, 1, 1), box(GOLD, 8, 11, 1, 1), box(GOLD, 4, 14, 2, 3), box(GOLD, 3, 17, 4, 2)].join(""),
   dagger: [poly(STEEL, 5, 0, 7, 4, 6, 11, 4, 11, 3, 4), box(BLACK, 4.6, 3, 0.7, 7), box(BROWN, 2, 11, 6, 2), box(BROWN, 4, 13, 2, 4), round(BROWN, 3, 16, 4, 3)].join(""),
   arrow: [box(BROWN, 1, 5, 6, 2), poly(STEEL, 6, 0, 10, 6, 6, 12), poly(WHITE, 0, 1, 2, 1, 3, 5, 1, 5), poly(WHITE, 0, 11, 2, 11, 3, 7, 1, 7)].join(""),
   spear: [bar(BROWN, 0, 19, 6, 6, 1.4), poly(STEEL, 10, 0, 9, 7, 7, 8, 5, 5, 6, 3), poly(WHITE, 9, 1, 7, 6, 6, 5)].join(""),
@@ -332,7 +400,7 @@ const things = {
   wall: [box(RED, 0, 0, 10, 19), ...[3.4, 8.2, 13].map((y) => box(STEEL, 0, y, 10, 1)), ...[0, 9.2].flatMap((y) => [3, 7].map((x) => box(STEEL, x, y, 0.7, 4))), ...[4.4, 14].flatMap((y) => [1, 5, 9].map((x) => box(STEEL, x, y, 0.7, y > 9 ? 5 : 4)))].join(""),
   // Plants
   flower: [...[[5, 2.6], [2.6, 5.4], [7.4, 5.4], [3.6, 9], [6.4, 9]].map(([x, y]) => disc(RED, x, y, 1.6)), disc(GOLD, 5, 6.2, 1.1), box(GREEN, 4.5, 11, 1, 8), poly(GREEN, 4.6, 17, 2, 15, 1, 12, 4, 13), poly(GREEN, 5.4, 17, 8, 15, 9, 12, 6, 13)].join(""),
-  sunflower: [sym(GOLD, 5, 0, 4, 1, 2, 0, 2, 3, 0, 4, 1, 6, 0, 8, 2, 9, 2, 12, 4, 11, 5, 12), disc(BROWN, 5, 6, 1.8), box(GREEN, 4.5, 12, 1, 7), poly(GREEN, 4.6, 18, 2, 17, 1, 14, 4, 15), poly(GREEN, 5.4, 18, 8, 17, 9, 14, 6, 15)].join(""),
+  sunflower: [box(GREEN, 4, 11, 2, 8), poly(GREEN, 4, 18, 1, 17, 0, 13, 3, 14), poly(GREEN, 6, 18, 9, 17, 10, 13, 7, 14), sym(GOLD, 5, 0, 4, 1, 2, 0, 2, 2, 0, 4, 1, 6, 0, 8, 2, 9, 2, 11, 4, 10, 5, 11), box(BLACK, 3, 3, 4, 5), box(GREEN, 4, 4, 2, 3)].join(""),
   leaf: [poly(GREEN, 10, 0, 10, 8, 8, 13, 5, 15, 2, 14, 1, 10, 2, 6, 5, 3), poly(BLACK, 8, 3, 9, 4, 3, 14, 2, 13), bar(BROWN, 2, 13, 0, 19), box(BLACK, 4, 7, 0.8, 4), box(BLACK, 5, 9.4, 3, 0.8)].join(""),
   bush: [poly(GREEN, 0, 12, 1, 8, 2, 7, 3, 4, 5, 3, 7, 4, 8, 7, 9, 8, 10, 12, 10, 16, 9, 19, 1, 19, 0, 16), box(RED, 4, 6, 1, 2), box(RED, 2, 10, 1, 2), box(RED, 7, 9, 1, 2), box(RED, 5, 13, 1, 2), box(RED, 2, 15, 1, 2), box(RED, 8, 14, 1, 2), box(BLACK, 6, 6, 1, 0.8), box(BLACK, 3, 12.6, 1, 0.8)].join(""),
   carnivorousPlant: [box(GREEN, 4.5, 10, 1, 9), poly(GREEN, 4.6, 19, 1, 17, 0, 14, 4, 15), poly(GREEN, 5.4, 19, 9, 17, 10, 14, 6, 15), poly(RED, 0, 6, 1, 9, 4, 11, 7, 11, 10, 8, 10, 6.6, 5, 8), ...[2, 5, 8].map((x) => poly(WHITE, x - 0.5, 7.4, x, 5, x + 0.8, 7.4)), moving("open", "turn", 1, 7, -24, poly(RED, 0, 6, 1, 2, 4, 0, 7, 0, 10, 4, 10, 5, 5, 5) + box(WHITE, 3, 2, 1, 1) + box(WHITE, 6, 2, 1, 1))].join(""),
@@ -376,6 +444,44 @@ const things = {
   mountain: [poly(MID, 4, 1, 7, 9, 8, 7, 10, 13, 10, 18, 0, 18, 0, 12), poly(WHITE, 4, 1, 6, 6, 5, 7, 4, 6, 3, 8, 2, 6.6), poly(WHITE, 8, 7, 9, 10, 8, 11, 7.2, 9.6), bar(BLACK, 5, 9, 7, 17, 0.7)].join(""),
   snowman: [disc(WHITE, 5, 14.4, 2.9), disc(WHITE, 5, 7, 2.1), box(GREY, 3, 1, 4, 3), box(GREY, 2, 3.6, 6, 1.4), box(BLACK, 4, 6, 0.9, 1.3), box(BLACK, 6, 6, 0.9, 1.3), box(RED, 5, 7.4, 2.4, 1), box(RED, 3, 9.4, 4, 1.4), box(BLACK, 4.6, 12, 0.8, 1), box(BLACK, 4.6, 15, 0.8, 1), bar(BROWN, 0, 9, 2, 13, 0.8), bar(BROWN, 9.2, 9, 7.2, 13, 0.8)].join(""),
   crane: [box(GOLD, 2, 3, 2, 16), box(GOLD, 0, 4, 10, 2), box(GOLD, 2, 0, 1.6, 4), box(GREY, 0, 6, 1.6, 3), box(BLACK, 2, 8, 2, 1), box(BLACK, 2, 11, 2, 1), box(BLACK, 2, 14, 2, 1), box(GOLD, 0, 17, 6, 2), box(GREY, 8, 6, 1, 6), box(GREY, 7, 12, 3, 3)].join(""),
+  balloon: [sym(RED, 5, 0, 3, 0, 1, 3, 1, 8, 3, 12, 5, 13), box(WHITE, 3, 3, 1, 3), box(RED, 4, 13, 2, 1), box(STEEL, 4, 14, 1, 2), box(STEEL, 5, 16, 1, 2), box(STEEL, 4, 18, 1, 1)].join(""),
+  bottle: [box(BROWN, 4, 0, 2, 2), box(GREEN, 4, 2, 2, 4), sym(GREEN, 5, 5, 4, 5, 2, 9, 2, 19, 5, 19), box(WHITE, 2, 12, 6, 4)].join(""),
+  candle: [sym(GOLD, 5, 0, 4, 3, 4, 5, 5, 6), box(WHITE, 3, 7, 4, 9), box(WHITE, 2, 8, 1, 4), box(BLACK, 4, 9, 0.5, 2), box(GOLD, 1, 16, 8, 3), box(GOLD, 8, 13, 2, 1), box(GOLD, 9, 13, 1, 4)].join(""),
+  mouse: [poly(MID, 2, 10, 4, 7, 7, 6, 9, 8, 10, 11, 10, 12, 8, 13, 7, 15, 2, 15, 1, 13), disc(MID, 5.5, 5, 1.9), disc(SKIN, 5.5, 5, 1.1), box(SKIN, 0, 13, 2, 1), box(SKIN, 0, 8, 1, 6), box(SKIN, 0, 7, 2, 1), eyeAt(8, 8), box(SKIN, 9.2, 11, 0.8, 1.2), two(SKIN, 3, 15, 1.6, 1)].join(""),
+  ship: [poly(RED, 0, 11, 10, 10, 9, 15, 8, 18, 1, 18), box(WHITE, 1, 7, 7, 4), box(WHITE, 2, 4, 4, 3), box(RED, 2, 0, 1, 4), box(RED, 4, 0, 1, 4), ...[2, 4, 6].map((x) => box(BLACK, x, 8, 1, 1)), box(WHITE, 0, 13, 9, 1)].join(""),
+  fish: [poly(ORANGE, 0, 2, 3, 6, 5, 3, 8, 3, 10, 7, 10, 9, 8, 13, 5, 13, 3, 10, 0, 14, 0, 11, 1, 8, 0, 5), poly(ORANGE, 4, 3, 5, 0, 7, 0, 7, 3), eyeAt(8, 5), bar(WHITE, 6, 3, 6, 13), box(WHITE, 3, 6, 1, 4), box(ORANGE, 5, 13, 2, 2)].join(""),
+  fire: [poly(RED, 4, 0, 6, 3, 7, 6, 8, 4, 10, 9, 10, 14, 8, 18, 6, 19, 3, 19, 1, 17, 0, 13, 1, 8, 2, 9, 4, 5), poly(GOLD, 5, 8, 7, 12, 7, 16, 6, 18, 4, 18, 3, 16, 3, 13)].join(""),
+  lightning: [poly(GOLD, 4, 0, 9, 0, 6, 7, 10, 7, 2, 19, 4, 11, 0, 11)].join(""),
+  moon: [poly(GOLD, 6, 0, 3, 1, 1, 5, 1, 13, 3, 17, 6, 19, 9, 17, 9, 15, 6, 14, 5, 11, 5, 7, 6, 4, 9, 3, 9, 1), box(WHITE, 2, 6, 1, 6)].join(""),
+  bread: [poly(BROWN, 0, 7, 2, 4, 8, 4, 10, 7, 10, 13, 9, 15, 1, 15, 0, 13), ...[2, 4.6, 7.2].map((x) => poly(GOLD, x, 5, x + 1, 5, x + 0.6, 9, x - 0.6, 9)), box(DARK, 1, 14, 8, 1)].join(""),
+  coin: [disc(GOLD, 5, 9.5, 4.7), disc(BLACK, 5, 9.5, 3.6), disc(GOLD, 5, 9.5, 3.1), box(BROWN, 4, 5, 2, 9), box(BROWN, 3, 5, 1, 1), box(BROWN, 3, 13, 4, 1)].join(""),
+  cup: [box(WHITE, 0, 6, 7, 11), box(WHITE, 1, 17, 5, 2), box(WHITE, 7, 8, 3, 2), box(WHITE, 9, 8, 1, 7), box(WHITE, 7, 13, 3, 2), box(BROWN, 1, 6, 5, 2), bar(STEEL, 2, 0, 2, 4), bar(STEEL, 4, 0, 4, 4)].join(""),
+  telephone: [poly(RED, 0, 3, 2, 0, 8, 0, 10, 3, 10, 7, 7, 7, 7, 4, 3, 4, 3, 7, 0, 7), poly(RED, 3, 6, 7, 6, 8, 9, 10, 14, 10, 19, 0, 19, 0, 14, 2, 9), disc(WHITE, 5, 13, 2.2), disc(RED, 5, 13, 0.9), box(BLACK, 3, 4.6, 4, 1)].join(""),
+  guitar: [box(BROWN, 4, 0, 2, 9), box(BROWN, 3, 0, 4, 2), sym(GOLD, 5, 7, 3, 7, 2, 9, 3, 12, 1, 14, 1, 17, 3, 19, 5, 19), disc(BLACK, 5, 12, 0.9), box(BROWN, 3, 16, 4, 1), box(BLACK, 4.7, 2, 0.5, 8)].join(""),
+  fishingRod: [bar(BROWN, 0, 18, 7, 1), box(BROWN, 7, 0, 3, 1), box(WHITE, 9, 1, 1, 11), box(WHITE, 8, 14, 1, 1), box(WHITE, 9, 11, 1, 4), disc(STEEL, 3.4, 13, 1)].join(""),
+  squirrel: [poly(ORANGE, 0, 3, 1, 0, 3, 0, 4, 3, 3, 6, 4, 10, 4, 16, 2, 15, 0, 10), poly(ORANGE, 5, 9, 6, 4, 6, 2, 7, 3, 8, 3, 9, 5, 10, 6, 10, 8, 8, 9, 8, 14, 9, 17, 9, 19, 3, 19, 3, 15), eyeAt(8, 4), poly(WHITE, 7, 9, 8, 10, 8, 15, 6, 15), box(WHITE, 1, 2, 1, 7), box(ORANGE, 8, 11, 1, 1)].join(""),
+  monkey: [poly(BROWN, 2, 8, 6, 8, 7, 13, 7, 19, 5, 19, 5, 16, 4, 19, 1, 19, 2, 14), box(BROWN, 0, 15, 2, 1), box(BROWN, 0, 9, 1, 7), box(BROWN, 0, 8, 2, 1), round(BROWN, 3, 0, 6, 8), box(BROWN, 2, 3, 1, 2), box(SKIN, 6, 2, 3, 3), box(SKIN, 5, 5, 5, 2), box(BLACK, 7, 3, 1, 1.3), bar(BROWN, 6, 8, 8, 13), box(SKIN, 8, 12, 2, 1.4), box(SKIN, 4, 10, 2, 4)].join(""),
+  sun: [disc(GOLD, 5, 9.5, 2.9), box(GOLD, 4, 0, 2, 2.4), box(GOLD, 4, 17, 2, 2), two(GOLD, 0, 8, 1, 3), two(GOLD, 1, 2, 1, 2.4), two(GOLD, 1, 15, 1, 2), disc(ORANGE, 5, 9.5, 1.7)].join(""),
+  ring: [poly(CYAN, 3, 0, 7, 0, 8, 3, 5, 7, 2, 3), box(WHITE, 4, 1, 1, 2), ...[[4.2, GOLD], [3, BLACK]].map(([r, c]) => disc(c, 5, 12.4, r * 0.78))].join(""),
+  drum: [poly(RED, 0, 7, 10, 7, 9, 18, 1, 18), box(GOLD, 0, 6, 10, 2), box(GOLD, 1, 16, 8, 2), bar(GOLD, 2, 8, 4, 16), bar(GOLD, 7, 8, 5, 16), bar(WHITE, 1, 0, 4, 5), bar(WHITE, 8, 0, 5, 5)].join(""),
+  flag: [box(BROWN, 0, 0, 1, 19), poly(RED, 1, 1, 4, 0, 7, 2, 10, 1, 10, 10, 7, 11, 4, 9, 1, 10), box(WHITE, 4, 3, 2, 4)].join(""),
+  rock: [poly(MID, 0, 13, 2, 6, 5, 4, 8, 6, 10, 12, 10, 17, 1, 17), poly(STEEL, 2, 7, 5, 4, 7, 6, 4, 9), bar(BLACK, 5, 10, 7, 15, 0.8), box(BLACK, 2, 13, 2, 1)].join(""),
+  cloud: [disc(WHITE, 2.4, 10, 2.4), disc(WHITE, 5.2, 7, 2.9), disc(WHITE, 8, 10, 2), box(WHITE, 2, 9, 6, 6), poly(STEEL, 1, 13, 9, 13, 8, 15, 2, 15)].join(""),
+  ghost: [sym(WHITE, 5, 0, 3, 0, 1, 4, 1, 19, 2, 19, 3, 16, 4, 19, 5, 16), two(WHITE, 0, 8, 1, 4), two(BLACK, 3, 4, 1, 3), sym(BLACK, 5, 9, 4, 9, 4, 12, 5, 12)].join(""),
+  camel: [poly(ORANGE, 1, 9, 2, 4, 3, 4, 4, 7, 5, 4, 6, 4, 7, 9, 7, 13, 1, 13), poly(ORANGE, 6, 10, 7, 9, 7, 2, 8, 1, 10, 3, 10, 5, 8, 5, 8, 11, 6, 13), ...[1, 3, 5, 6.6].map((x, i) => box(i % 2 ? BROWN : ORANGE, Math.floor(x), 12, 1, 7)), box(ORANGE, 0, 8, 1, 4), eyeAt(8, 1)].join(""),
+  lizard: [poly(GREEN, 0, 17, 0, 14, 2, 10, 4, 8, 7, 8, 8, 6, 10, 7, 10, 9, 8, 11, 6, 13, 3, 13, 1, 17), box(GREEN, 3, 12, 1, 4), box(GREEN, 2, 15, 2, 1), box(GREEN, 6, 12, 1, 4), box(GREEN, 6, 15, 2, 1), eyeAt(8, 6), box(GOLD, 4, 9, 1, 1), box(GOLD, 6, 9, 1, 1)].join(""),
+  pickaxe: [box(BROWN, 4, 2, 2, 17), poly(STEEL, 0, 7, 1, 3, 4, 0, 6, 0, 9, 3, 10, 7, 8, 5, 6, 4, 4, 4, 2, 5)].join(""),
+  hammer: [box(BROWN, 4, 6, 2, 13), box(STEEL, 1, 1, 8, 6), box(STEEL, 0, 2, 1, 4), box(WHITE, 2, 2, 5, 1), box(BLACK, 3, 1, 1, 6)].join(""),
+  shipWheel: [moving("spin", "turn", 5, 9.5, 90, box(BROWN, 4, 0, 2, 19) + box(BROWN, 0, 8, 10, 3) + two(BROWN, 1, 2, 1, 2) + two(BROWN, 1, 15, 1, 2) + disc(BROWN, 5, 9.5, 3.8) + disc(BLACK, 5, 9.5, 2.6) + box(BROWN, 4.5, 3, 1, 13) + box(BROWN, 2, 8.6, 6, 2) + disc(GOLD, 5, 9.5, 1))].join(""),
+  skull: [poly(WHITE, 2, 0, 8, 0, 10, 4, 10, 11, 8, 14, 8, 19, 2, 19, 2, 14, 0, 11, 0, 4), two(BLACK, 2, 6, 2, 5), box(BLACK, 4.5, 11, 1, 2.4), two(BLACK, 3.3, 15.6, 0.9, 3.4)].join(""),
+  anchor: [box(STEEL, 4, 0, 2, 19), box(STEEL, 3, 0, 4, 1.5), box(STEEL, 1, 4, 8, 2), two(STEEL, 0, 11, 2, 5), two(STEEL, 0, 10, 1, 2), box(STEEL, 1, 16, 8, 2)].join(""),
+  streetLamp: [box(GREY, 4, 7, 2, 12), box(GREY, 2, 17, 6, 2), poly(GREY, 4, 0, 6, 0, 8, 3, 2, 3), poly(GOLD, 2, 3, 8, 3, 7, 8, 3, 8)].join(""),
+  crow: [two(GOLD, 3, 15, 1, 4), box(GOLD, 5, 15, 1, 4), poly(GREY, 5, 2, 7, 1, 8, 2, 8, 6, 8, 11, 6, 15, 3, 16, 0, 17, 0, 13, 2, 9, 5, 6), poly(GOLD, 8, 3, 10, 4, 10, 5, 8, 6), box(WHITE, 6, 3, 1, 1.4)].join(""),
+  ore: [poly(MID, 0, 13, 2, 5, 5, 3, 8, 5, 10, 11, 10, 17, 1, 17), box(GOLD, 3, 6, 2, 2), box(GOLD, 6, 8, 2, 2), box(GOLD, 2, 11, 2, 2), box(GOLD, 5, 13, 2, 2), box(WHITE, 3, 6, 1, 1), box(WHITE, 6, 8, 1, 1)].join(""),
+  spikes: [...[0, 3.5, 7].map((x) => poly(STEEL, x + 1.5, 2, x + 3, 15, x, 15) + poly(WHITE, x + 1.5, 2, x + 1.6, 14, x + 0.6, 14)), box(GREY, 0, 15, 10, 4)].join(""),
+  treeTrunk: [poly(BROWN, 2, 2, 8, 2, 8, 14, 10, 18, 10, 19, 0, 19, 0, 18, 2, 14), poly(TAN, 2, 2, 4, 0, 6, 0, 8, 2, 6, 4, 4, 4), bar(BLACK, 4, 7, 3, 15, 0.8), bar(BLACK, 6, 6, 6, 13, 0.8)].join(""),
+  rails: [...[2, 7, 12].map((y) => box(BROWN, 0, y, 10, 2.4)), two(STEEL, 2, 0, 1, 17)].join(""),
+  woodenBridge: [two(BROWN, 0, 2, 1, 15), two(BROWN, 3, 3, 1, 6), box(BROWN, 0, 4, 10, 1.4), box(BROWN, 0, 9, 10, 3), ...[2, 4, 6, 8].map((x) => box(BLACK, x, 9, 0.5, 3)), two(BROWN, 2, 12, 1, 5)].join(""),
 };
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 /** Every figure as the inside of an <svg>. */
