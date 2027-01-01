@@ -87,6 +87,10 @@ export const namesMotion = (anim: string | undefined): boolean => anim !== undef
 
 /** Movements that bend legs or a body, which a head does not have. */
 const WITH_BODY = new Set(["walk", "run", "swim"]);
+/** Who flaps and who swims, when one call moves several pictures in several ways. */
+const FLIERS = /\b(?:bird|raven|crow|owl|eagle|hawk|falcon|parrot|duck|goose|swan|seagull|pigeon|dove|bat|butterfly|moth|bee|wasp|fly|dragonfly|mosquito|phoenix|fairy|angel|vulture|toucan|stork|flamingo)\b/;
+const SWIMMERS = /\b(?:fish|shark|whale|dolphin|eel|ray|seahorse|squid|octopus|jellyfish|mermaid|tadpole|salmon|piranha)\b/;
+const fitsMotion = (motion: string, { subject }: PictureItem): boolean => (motion === "flap" ? FLIERS.test(subject) : motion === "swim" ? SWIMMERS.test(subject) : motion === "walk" || motion === "run" ? !FLIERS.test(subject) && !SWIMMERS.test(subject) : true);
 const ofItem = (words: readonly string[], item: PictureItem): boolean => words.every((word) => item.subject.split(" ").includes(word.toLowerCase()));
 /** The movement with legs that `anim` gives to a picture; without an item, to any. */
 const stepOf = (anim: string | undefined, item?: PictureItem): string | undefined => {
@@ -178,6 +182,13 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     const found = items.flatMap((item, index) => (ofItem(named, item) ? [index] : []));
     return found.length ? found : fail(`anim "${words.join(" ")}": write "name: movement @rate", with a movement of ${MOTION_NAMES.join(", ")}.`);
   });
+  // "wolf, raven" with "right: walk; left: right flip; flap: flap": the wolf walks and the raven flaps.
+  const motionsOf = (i: number): string | undefined => { const word = moving[i] ?? parts.find(({ name }) => name !== undefined && name === parts[i]!.words[0])?.words.find((other) => motionOf(other.toLowerCase())); return word && motionOf(word.toLowerCase()); };
+  if (new Set(parts.map((_, i) => motionsOf(i))).size > 1) parts.forEach((part, i) => {
+    const motion = motionsOf(i), fitting = motion ? chosen[i]!.filter((index) => fitsMotion(motion, items[index]!)) : [];
+    const free = part.words.every((word) => isTiming(word) || word === "flip" || word === moving[i] || parts.some(({ name }) => name === word));
+    if (free && fitting.length) chosen[i] = fitting;
+  });
   const pass = parts.some(({ words }, i) => !moving[i] && !(words.includes("flip") && words.length <= 2));
   const still = items.map((item, index) => {
     if (!pass && parts.some((_, i) => moving[i] && chosen[i]!.includes(index))) return undefined;
@@ -198,8 +209,9 @@ async function planNames(items: readonly PictureItem[], options: PictureSheetOpt
     const full = (index: number): string => (chosen[i]!.length > 1 ? `${labels[index]}${given[0]!.toUpperCase()}${given.slice(1)}` : given);
     // "left: walk flip" mirrors the sequence walk; its pictures are the same ones, mirrored.
     const base = words[0]!;
-    if (words.includes("flip") && known.has(base) && words.length <= 2) {
-      for (const index of chosen[i]!) plan.lines.push(`anim ${full(index)}: ${items.length > 1 ? `${labels[index]}${base[0]!.toUpperCase()}${base.slice(1)}` : base} flip`);
+    if (words.includes("flip") && known.has(base) && words.length - timing.length <= 2) {
+      const from = parts.findIndex((part, k) => (part.name ?? (moving[k] && motionOf(moving[k]!.toLowerCase()))) === base);
+      for (const index of chosen[i]!) plan.lines.push(`anim ${full(index)}: ${(chosen[from] ?? items).length > 1 ? `${labels[index]}${base[0]!.toUpperCase()}${base.slice(1)}` : base} flip${timing.length ? ` ${timing.join(" ")}` : ""}`);
       return;
     }
     if (motion) {

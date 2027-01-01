@@ -254,6 +254,14 @@ function nameLayout(names: NonNullable<Drawing["names"]>, limit: { width: number
   return { colored: names.some((item) => !item.picture.mono || item.picture.winged), ...(sizes.length ? { width, height } : {}) };
 }
 
+/** A name for the number of each picture of a list, so that a program need not count: "sea_octopus = 1". */
+function namedIndexes(name: string, result: ConvertSpritesResult, { names }: Drawing, animations: readonly Animation[] = []): string {
+  if (!names || names.length < 2 || animations.length || result.spritesPerFrame !== 1 || result.frames !== names.length) return "";
+  const labels = names.map(({ subject }, i) => `${name}_${subject.toLowerCase().replace(/[^a-z0-9]+/g, "_")}${names.findIndex((other) => other.subject === subject) === i ? "" : i + 1}`);
+  const taken = /_(?:sprites|sprite\d+|per_frame|frames|mc1|mc2|data|frame_table|color|multicolor)$/;
+  return ["; Numbers in the tables above.", ...labels.map((label, i) => `${taken.test(label) ? `${label}_picture` : label} = ${i}`), ""].join("\n");
+}
+
 /** The files with the origin of the named pictures at the top of the include file. */
 async function withOrigin(files: OutputFile[], { pictures }: Drawing): Promise<OutputFile[]> {
   if (!pictures?.length) return files;
@@ -607,14 +615,14 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const figure = result.figure && figureOf(src.out?.name ?? "sprites", result, image.animations);
       const plan = result.figure?.plan;
       const shownFrames = framePictures(result, cellWidth);
-      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations), args.editor, image.animations, generated?.include(src.out.name)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
+      const files = src.out && writeOutputFiles(src.out.dir, await withOrigin(spriteFiles(src.out.name, result, await savedPreview(shownFrames, image.animations), args.editor, image.animations, generated?.include(src.out.name) ?? namedIndexes(src.out.name, result, src.drawing, image.animations)), src.drawing), { overwrite: args.overwrite, inputs: generated?.inputs ?? (src.drawing.path ? [src.drawing.path] : []) });
       const data: Record<string, unknown> = {
         mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, ...(mode === "multicolor" ? { sharedColors: result.set.shared } : {}),
         ...(figure && plan ? {
           figure: figureText(plan, cellWidth, cellHeight), bytes: figure.blocks * SPRITE_STRIDE, cycles: figure.cycles, ...(plan.events.length ? { interruptCycles: figure.interruptCycles } : {}),
           ...(src.out ? { use: figureUse(src.out.name, result.frames, image.animations ?? []) } : {}),
-        } : src.out && src.written && result.spritesPerFrame === 1 ? { use: spriteUse(src.out.name, result.set.sprites.length, image.animations ?? []) } : {}),
+        } : src.out && src.written && result.spritesPerFrame === 1 ? { use: spriteUse(src.out.name, result.set.sprites.length, image.animations ?? []) + (namedIndexes(src.out.name, result, src.drawing, image.animations).match(/^(\w+ = 0)$/m)?.[1]?.replace(/^(.*)$/, "; $1 and so on are the numbers in both tables") ?? "") } : {}),
         colors: result.set.sprites.map((sprite) => sprite.color),
         ...(image.animations?.length ? { animations: Object.fromEntries(image.animations.map((a) => [a.name, a.frames.length])) } : {}),
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),

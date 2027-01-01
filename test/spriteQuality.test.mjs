@@ -126,3 +126,20 @@ test("parts that get the same colour are parted by a black line", () => {
   assert.ok(!column(plain).slice(3, 18).includes(0));
   assert.ok(column(lined).slice(5, 15).includes(0), column(lined).join());
 });
+
+test("[A:TOOL-996s] a mirrored sequence keeps the rate, the walker walks and the bird flaps, and the pictures of a list have names", async () => {
+  const saved = async (args) => {
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "names-"));
+    const result = await toolRegistry.invoke("c64_graphics", { op: "convert_sprites", outputDir, name: "x", ...args }, {});
+    return { data: JSON.parse(result.content[0].text), inc: fs.readFileSync(path.join(outputDir, "x.inc"), "utf8") };
+  };
+  const rates = ({ inc }) => /x_rate:\n\s*\.byte (.*)/.exec(inc)[1];
+  assert.equal(rates(await saved({ svg: "wolf", anim: "right: walk @12fps; left: right flip" })), "12, 12");
+  assert.equal(rates(await saved({ svg: "wolf", anim: "right: walk @12fps; left: right flip @6fps" })), "12, 6");
+  const both = await saved({ svg: "wolf, bird", anim: "right: walk @12fps; left: right flip; flap: flap @10fps" });
+  assert.deepEqual(both.data.animations, { right: 6, left: 6, flap: 5 });
+  assert.equal(rates(both), "12, 12, 10");
+  const list = await saved({ svg: "diver, octopus, sea turtle" });
+  assert.match(list.inc, /^x_diver = 0\nx_octopus = 1\nx_turtle = 2$/m);
+  assert.match(list.data.use, /x_diver = 0/);
+});
