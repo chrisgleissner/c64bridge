@@ -175,9 +175,9 @@ test("[A:TOOL-999q] frames derive from frames, and animations order, roll and mi
   assert.equal(row(1), "-1,2,1,-1,-1,-1");
   assert.equal(row(2), "2,1,-1,3,-1,-1");
   const [go, back, roll] = sheet.animations;
-  assert.deepEqual([go.name, go.frames, go.speed], ["go", [0, 1, 2, 1], 4]);
+  assert.deepEqual([go.name, go.frames, go.timing], ["go", [0, 1, 2, 1], { videoFrames: 4 }]);
   assert.deepEqual(back.frames.slice(0, 2), [1, 0]);
-  assert.deepEqual([roll.frames.length, roll.speed], [3, 6]);
+  assert.deepEqual([roll.frames.length, roll.timing], [3, { fps: 8 }]);
   assert.equal(row(roll.frames[1]), "2,-1,1,-1,-1,-1");
   assert.throws(() => parseSheet("a:\n1\n\nanim x: a q"), /no cell "q"/);
   assert.throws(() => parseSheet("a:\n1\n\nb = a spin:\n"), /"spin" is not a change/);
@@ -200,5 +200,26 @@ test("[A:TOOL-999r] sprite animations give frames, sequence tables and a step ro
   const faults = ok(await run("convert_sprites", { pixels: "a:\n11..........\n\nb = a right 2:\n\nc = a right 4:\n\nd = a right 6:\n\nanim x: a a b c d" }));
   assert.match(faults.text, /step 2 looks like step 1/);
   assert.match(faults.text, /jumps/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+const LAND = "wall:\n11111111\n1...1...\n11111111\n..1...1.\n11111111\n1...1...\n11111111\n..1...1.\n\nwater:\n..66....\n.6..6...\n\nfire:\n...2....\n..272...\n.27772..\n\nflame = fire flip:\n\nanim flow: water left 2 @4\nanim burn: fire flame @4";
+
+test("[A:TOOL-999s] animated tiles keep their own characters, with frame data and a routine that assembles", { timeout: 600_000 }, async () => {
+  const out = dir();
+  const answer = ok(await run("convert_tiles", { pixels: LAND, outputDir: out, name: "land" }));
+  assert.deepEqual([answer.data.tiles, answer.data.animatedChars, answer.data.charsUsed], [3, 2, 3]);
+  assert.equal(file(answer, ".anim").length, (4 + 2) * 8);
+  assert.deepEqual([...file(answer, ".map")], [0, 1, 2]);
+  fs.writeFileSync(path.join(out, "main.asm"), `*=$0801\n    .word $080b, 10\n    .byte $9e\n    .text "2061"\n    .byte 0, 0, 0\n    jsr land_animate\n    rts\n*=$3000\n.include "land.inc"\n`);
+  const built = await assembleSource(fs.readFileSync(path.join(out, "main.asm"), "utf8"), { fileName: path.join(out, "main.asm") });
+  assert.equal(built.ok, true, JSON.stringify(built.diagnostics?.slice(0, 3)));
+  const sets = ok(await run("convert_tiles", { pixels: LAND, animation: "sets", outputDir: out, name: "sets" }));
+  assert.deepEqual([sets.data.charsets, file(sets, ".sets").length], [4, 8192]);
+  fs.writeFileSync(path.join(out, "sets.asm"), `*=$0801\n    jsr sets_animate\n    rts\n*=$3000\n.include "sets.inc"\n`);
+  const other = await assembleSource(fs.readFileSync(path.join(out, "sets.asm"), "utf8"), { fileName: path.join(out, "sets.asm") });
+  assert.equal(other.ok, true, JSON.stringify(other.diagnostics?.slice(0, 3)));
+  refused(await run("convert_tiles", { pixels: "a:\n1\n\nb:\n2\n\nanim x: a b" }), /different colours/);
+  refused(await run("convert_tiles", { pixels: "1", animation: "sets" }), /anim name/);
   fs.rmSync(out, { recursive: true, force: true });
 });

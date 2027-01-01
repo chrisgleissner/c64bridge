@@ -321,7 +321,8 @@ export function tileMapBin(set: TileSet): Uint8Array {
 export const tileDataBin = (set: TileSet): Uint8Array => Uint8Array.from(set.tiles.flatMap((tile) => tile.chars));
 export const tileColorBin = (set: TileSet): Uint8Array => Uint8Array.from(set.tiles.flatMap((tile) => tile.colors));
 
-export function tilesInclude(name: string, result: ConvertTilesResult): string {
+/** `charset` replaces the bytes of the include, for animations that hold several sets. */
+export function tilesInclude(name: string, result: ConvertTilesResult, charset: Uint8Array = result.set.charset.bytes): string {
   const { set } = result;
   const perTile = (set.tileWidth / CELL) * (set.tileHeight / CELL);
   const wordMap = set.tiles.length > 256;
@@ -342,7 +343,7 @@ export function tilesInclude(name: string, result: ConvertTilesResult): string {
     `${name}_background = ${set.background}`,
     ...(set.shared ? [`${name}_mc1 = ${set.shared[0]}`, `${name}_mc2 = ${set.shared[1]}`] : []),
     `${name}_charset:`,
-    ...byteLines(set.charset.bytes, 8),
+    ...byteLines(charset, 8),
     `${name}_tile_chars:    ; ${perTile} character number(s) per tile, row by row`,
     ...byteLines(tileDataBin(set), perTile),
     `${name}_tile_colors:   ; ${set.colorMode === "tile" ? `1 ${ink} per tile` : `${perTile} ${ink}(s) per tile`}`,

@@ -63,7 +63,15 @@ Write only the drawing; the answer has the C64 data and a preview. Sources, one 
 
 Multicolor is the default for rows of at most 12 characters: draw 12 double-width pixels a row. A later cell is written as a change of an earlier one, `name = base words:`, with the words `flip`, `flipy`, `left N`, `right N`, `up N`, `down N` (rolled with wrap-around), `swap A B`, and lines `17: pixels` that replace single rows. `anim walk: a b c b @6` shows cells in that order for 6 video frames each; `anim left: walk flip` mirrors an animation, and `anim roll: a left 2` rolls one cell until it repeats. Use `mirror` and `flip` only for things that look right mirrored. <!-- A:TOOL-999q -->
 
-`c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n...1111\n..11..11\n\nb = a:\n3: .11..11\n\nanim walk: a b @8"}` writes the frames, the tables `hero_len`, `hero_speed`, `hero_start`, `hero_seq` and the routine `hero_step` in `art/hero.inc`: `.include` it where the VIC bank allows sprite data, and once per video frame run `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. The routine takes at most 51 cycles and keeps the state of one object. The answer shows each animation as one row of the preview and names steps that do not change, an outline that jumps at the loop and colours that flicker. <!-- A:TOOL-999r -->
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n...1111\n..11..11\n\nb = a:\n3: .11..11\n\nanim walk: a b @8"}` writes the frames, the tables `hero_len`, `hero_speed`, `hero_start`, `hero_seq` and the routine `hero_step` in `art/hero.inc`: `.include` it where the VIC bank allows sprite data, and once per video frame run `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. The routine takes at most 95 cycles and keeps the state of one object. The answer shows each animation as one row of the preview and names steps that do not change, an outline that jumps at the loop and colours that flicker. <!-- A:TOOL-999r -->
+
+A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@10fps` (1 to 50 pictures per second, the same time on PAL and NTSC) or `@6` (video frames per picture), and `once` or `pingpong`; without them it loops at 8 pictures per second. <!-- A:TOOL-999t -->
+
+## Animated characters
+
+`convert_tiles` takes the same `anim` lines: water, fire, conveyors and lights move by changing the characters, so every place on the screen that shows them moves at once. The tile of the first frame is the one in the map, and cells that only later frames use are not tiles. By default (`animation: "chars"`) the include file has the frames and `name_animate`, which rewrites the changed characters and states its cycles; call it once per video frame in the lower border. `animation: "sets"` writes up to 4 charsets of 2 KB and `name_animate` switches `$D018`, which costs no copying. All frames of a tile have the same colours. <!-- A:TOOL-999s -->
+
+`c64_graphics {op:"convert_tiles", outputDir:"art", name:"land", pixels:"wall:\n11111111\n1...1...\n\nwater:\n..66....\n.6..6...\n\nanim flow: water left 2 @8"}` then `.include "land.inc"` at a 2 KB boundary of the VIC bank, write `land_tile_chars` to screen memory, set `$D018` to that charset and run `jsr land_animate` once per frame.
 
 ## Bitmap pictures
 

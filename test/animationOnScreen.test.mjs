@@ -73,3 +73,62 @@ test("[A:TOOL-999r] real VICE: a sprite animation played by its routine shows th
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("[A:TOOL-999s] real VICE: animated tiles show the sheet, with rewritten characters and with switched sets", { timeout: 600_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
+  try {
+    await realViceSession({ port: 6582, display: ":182" }, async (call, request) => {
+      const pixels = "wall:\n11111111\n1...1...\n11111111\n..1...1.\n\nwater:\n..66....\n.6..6...\n\nfire:\n...2....\n..272...\n.27772..\n\nflame = fire flip:\n\nanim flow: water left 2 @1\nanim burn: fire flame @1";
+      for (const animation of ["chars", "sets"]) {
+        const answer = await request("c64_graphics", { op: "convert_tiles", pixels, animation, outputDir: out, name: "land", overwrite: true });
+        const sheet = await sheetOf(answer);
+        const columns = 4;
+        const scale = sheet.width / (columns * 9 - 1);
+        const place = [0, 1, 2].map((i) => `    lda land_tile_chars+${i}\n    sta ${1024 + i}\n    lda land_tile_colors+${i}\n    sta ${55296 + i}\n`).join("");
+        const setup = `    lda #0\n    sta $02\n    sta $d020\n    sta $d021\n    ldx #0\nclear:\n    lda #$20\n    sta $0400,x\n    sta $0500,x\n    sta $0600,x\n    sta $06e8,x\n    inx\n    bne clear\n${place}    lda #$18\n    sta $d018`;
+        fs.writeFileSync(path.join(out, "main.asm"), `${stepper(setup, "    jsr land_animate")}*=$2000\n.include "land.inc"\n`);
+        await call("c64_program", { op: "upload_run_asm", path: path.join(out, "main.asm") });
+        for (let step = 1; step <= 8; step += 1) {
+          await call("c64_memory", { op: "write", address: "$0002", bytes: "$01" });
+          await call("c64_memory", { op: "wait_until", condition: { type: "equals", address: "$0002", bytes: "$00" }, timeoutMs: 20_000 });
+          const screen = await call("c64_graphics", { op: "capture_frame", area: "screen", includePixels: true });
+          const seen = Buffer.from(screen.frames[0].pixels.data, "base64");
+          // Tile, row of the sheet and frame that the tile shows now.
+          for (const [tile, row, frame] of [[0, 0, 0], [1, 1, (step - 1) % 4], [2, 2, (step - 1) % 2]]) {
+            let wrong = 0;
+            for (let y = 0; y < 8; y += 1) {
+              for (let x = 0; x < 8; x += 1) if (seen[y * 320 + tile * 8 + x] !== sheet.at((frame * 9 + x) * scale, (row * 9 + y) * scale)) wrong += 1;
+            }
+            assert.equal(wrong, 0, `${animation} step ${step} tile ${tile}: ${wrong} pixels differ`);
+          }
+        }
+      }
+    });
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("[A:TOOL-999t] real VICE: @12fps shows each picture for 4 or 5 video frames on PAL and 5 on NTSC", { timeout: 600_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
+  try {
+    for (const [system, hz, port] of [["-pal", 50, 6583], ["-ntsc", 60, 6584]]) {
+      await realViceSession({ port, display: `:${port - 6400}`, viceArgs: system }, async (call) => {
+        await call("c64_graphics", { op: "convert_sprites", pixels: "a:\n1\n\nb:\n11\n\nc:\n111\n\nanim w: a b c @12fps", outputDir: out, name: "hero", overwrite: true });
+        // One call of the routine per video frame, 120 frames, with what it returns logged at $2000.
+        const program = `*=$0801\n    .word $080b, 10\n    .byte $9e\n    .text "2061"\n    .byte 0, 0, 0\n    sei\n    lda #0\n    sta $02\nmain:\nleave:\n    lda $d012\n    cmp #251\n    beq leave\nwait:\n    lda $d012\n    cmp #251\n    bne wait\n    ldx #0\n    jsr hero_step\n    ldy $02\n    sta $2000,y\n    inc $02\n    lda $02\n    cmp #120\n    bne main\ndone:\n    jmp done\n*=$3000\n.include "hero.inc"\n`;
+        fs.writeFileSync(path.join(out, "count.asm"), program);
+        await call("c64_program", { op: "upload_run_asm", path: path.join(out, "count.asm") });
+        await call("c64_memory", { op: "wait_until", condition: { type: "equals", address: "$0002", bytes: "$78" }, timeoutMs: 60_000 });
+        const log = Buffer.from((await call("c64_memory", { op: "read", address: "$2000", length: 120 })).hexData.slice(1), "hex");
+        const runs = [];
+        log.forEach((value, i) => { if (i && value === log[i - 1]) runs[runs.length - 1] += 1; else runs.push(1); });
+        const whole = runs.slice(0, -1);
+        assert.ok(whole.every((n) => n === Math.floor(hz / 12) || n === Math.ceil(hz / 12)), `${system}: ${whole.join()}`);
+        assert.equal(whole.slice(0, 12).reduce((a, b) => a + b, 0), hz, `${system}: 12 pictures take a second`);
+      });
+    }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

@@ -74,6 +74,10 @@ Check sound on `c64u` with `c64_sound` `op: "capture_samples"` while the effect 
 
 `upload_run_asm` writes one PRG from the lowest to the highest `* =` origin and fills the gaps with zeros, so keep code and data close together. Put sprite data in the VIC bank in use, outside `$1000-$1FFF` in banks 0 and 2, where the VIC sees the character ROM (`c64://gamedev/architecture`); `$2000` after code at `$0810` is a common choice. <!-- A:GDEV-621 -->
 
+## Animated art
+
+Draw it, do not write converters or frame bytes: `c64_graphics {op:"convert_sprites", outputDir:"art", name:"hero", pixels:"a:\n....11\n..11..11\n\nb = a:\n2: .11..11\n\nanim walk: a b @8"}` gives `hero.inc` with the frames, `hero_step` and its tables. In the program, once per video frame: `ldx #hero_anim_walk`, `jsr hero_step`, `sta $07f8`. Animated water or fire is `convert_tiles` with an `anim` line and `jsr <name>_animate` once per frame; the notation is in `c64://skills/graphics-demo`.
+
 ## Finish on the target
 
 - Modern target: the game must detect each Ultimate feature and print a clear message when it is missing. Switch with `c64_select_backend` to `c64u`, run, and capture a frame. Parts that a document marks as not verified on hardware need a test on `c64u` before they ship.

@@ -16,6 +16,7 @@ import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileCo
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
 import { charsetInclude, charsetPreview, convertFont, type ConvertFontResult } from "../assets/font.js";
+import { animateTiles, rewriteCycles, tileAnimationInclude, tileFrameBytes, type AnimatedTiles } from "../assets/tileAnimation.js";
 import { animationFaults } from "../assets/animation.js";
 import { cellsOf, parsePixels, parseSheet, type Animation, pickDrawing, previewCells, sheetOf, svgSheet, type Block, type Drawing, type PixelLayout } from "../assets/drawing.js";
 import { CHAR_STYLES, buildCharset } from "../assets/charStyles.js";
@@ -186,6 +187,7 @@ const convertTilesArgs = objectSchema({
   properties: {
     op: literalSchema("convert_tiles"), ...source, ...target, overwrite,
     colorMode: optionalSchema(stringSchema({ enum: ["char", "tile"], description: "Ink per char (default) or tile." })),
+    animation: optionalSchema(stringSchema({ enum: ["chars", "sets"], description: "Animated chars are rewritten (default) or whole sets switched." })),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
@@ -216,7 +218,7 @@ function spriteFiles(name: string, result: ConvertSpritesResult, editor?: string
   ];
 }
 
-function tileFiles(name: string, result: ConvertTilesResult, editor?: string): { files: OutputFile[]; warnings: string[] } {
+function tileFiles(name: string, result: ConvertTilesResult, editor?: string, animated?: AnimatedTiles): { files: OutputFile[]; warnings: string[] } {
   const { set } = result;
   const ctm = editor === "ctm" ? writeCtm(set) : undefined;
   return {
@@ -225,7 +227,8 @@ function tileFiles(name: string, result: ConvertTilesResult, editor?: string): {
       { name: `${name}.tiles`, data: tileDataBin(set) },
       { name: `${name}.col`, data: tileColorBin(set) },
       { name: `${name}.map`, data: tileMapBin(set) },
-      { name: `${name}.inc`, data: tilesInclude(name, result) },
+      { name: `${name}.inc`, data: tilesInclude(name, result, animated?.sets) + (animated ? tileAnimationInclude(name, animated) : "") },
+      ...(animated?.runs.length ? [{ name: `${name}.${animated.kind === "sets" ? "sets" : "anim"}`, data: tileFrameBytes(animated) }] : []),
       { name: `${name}.png`, data: tilesPreview(set) },
       ...(ctm ? [{ name: `${name}.ctm`, data: ctm.data }] : []),
     ],
@@ -411,24 +414,40 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       let background = args.background === undefined ? undefined : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;
-      const result = convertTiles(image, {
+      const converted1 = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
         mode: multicolor ? "multicolor" : "hires", background, sharedColors: sharedColors ? [sharedColors[0]!, sharedColors[1]!] : undefined,
       });
+      const animations = image.animations ?? [];
+      const animated = animations.length ? animateTiles(converted1, animations, args.animation === "sets" ? "sets" : "chars") : undefined;
+      if (args.animation !== undefined && !animated) throw new ToolValidationError('animation needs an "anim name: ..." line in pixels.', { path: "$.animation" });
+      const result = animated?.result ?? converted1;
       const { set } = result;
-      const built = tileFiles(src.out?.name ?? "tiles", result, args.editor);
+      const built = tileFiles(src.out?.name ?? "tiles", result, args.editor, animated);
       const files = src.out && writeOutputFiles(src.out.dir, built.files, { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
+        ...(animated ? { animatedChars: animated.runs.reduce((sum, run) => sum + run.chars, 0), ...(animated.kind === "chars" ? { cycles: rewriteCycles(animated.runs) } : { charsets: animated.sets!.length / 2048 }) } : {}),
         ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
       const shown = src.written ? {
         clashes: lostColors(image, result.clashes, { label: "tile", width: tileWidth, height: tileHeight, scaleX }),
         charsMax: undefined, tileWidth: undefined, tileHeight: undefined, mapEntryBytes: undefined,
       } : shownClashes(result.clashes);
+      // One tile for each cell of a drawing, so the sheet of frames is the conversion before the animated characters.
+      const frames = animated ? cellsOf(renderTileSet(converted1.set), set.tileWidth, set.tileHeight) : [];
+      const faults = animationFaults(animations, (frame) => frames[frame]!, set.tileWidth, true);
+      if (faults.length) (data as Record<string, unknown>).warnings = [...((data as { warnings?: string[] }).warnings ?? []), ...faults];
       const preview = () => {
+        if (animated) {
+          // The tiles, then one row for each animation with its steps in order.
+          const longest = Math.max(animated.tileCells.length, ...animations.map((a) => a.frames.length));
+          const blank = new Int8Array(set.tileWidth * set.tileHeight).fill(TRANSPARENT);
+          const row = (cells: readonly number[]) => Array.from({ length: longest }, (_, i) => (i < cells.length ? frames[cells[i]!]! : blank));
+          return previewCells([...row(animated.tileCells), ...animations.flatMap((a) => row(a.frames))], set.tileWidth, set.tileHeight, { columns: Math.min(longest, Math.floor(400 / (set.tileWidth + 1))) });
+        }
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.
         return image.blocks
