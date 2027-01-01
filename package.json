@@ -94,7 +94,7 @@
     "meyda": "5.6.2",
     "omggif": "1.0.10",
     "pitchfinder": "^2.3.4",
-    "sidsource": "^0.18.0",
+    "sidsource": "^0.19.0",
     "yaml": "^2.9.0",
     "zod": "^4.6.6"
   },

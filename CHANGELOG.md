@@ -16,6 +16,7 @@
 - Drawings as SVG, also animated, as rows of colour digits or as the picture of an image generator become sprites, tiles, fonts, PETSCII screens and bitmaps, with a preview in the answer
 - Figures of several sprites, up to 192x210 pixels, and large opponents made of characters with sprite parts, each with the code that places and animates them
 - `c64_sidsource compile` turns a score into a C64 program in one call
+- SIDSource 0.19.0: seven new example songs, and the language specification says in which player call notes, tables, slides and tempo changes take effect. Many corrections of the player; some scores compile to other bytes than before
 - `c64_graphics` help starts with the calls that do most jobs
 - a Codex client gets short server instructions, because it repeats them in the description of every tool
 - the server instructions name the first call for music and for pictures

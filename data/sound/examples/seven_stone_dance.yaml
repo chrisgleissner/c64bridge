@@ -1,0 +1,24 @@
+# Seven Stone Dance: an original folk-dance phrase in 7/8, grouped 2+2+3 eighth notes in every bar.
+# Twenty bars at 126 BPM keep the asymmetrical pulse moving for about 33 seconds.
+sidsource: 1.8
+title: "Seven Stone Dance"
+tempo: 126
+meter: "7/8"
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "6581"}
+instruments:
+  drone: {waveform: "tri", adsr: [0, 7, 11, 4], hard_restart: {test: true}}
+  fiddle: {waveform: "saw", adsr: [1, 8, 8, 4], hard_restart: {frames: 0}, vibrato: {depth: 0.18, rate: 5.4, delay: 8, fade: 14}}
+  hand: {waveform: "noise", adsr: [0, 6, 0, 0], hard_restart: {frames: 0}}
+voices:
+  - {id: 1, name: "Drone and steps", role: "bass", instrument: "drone", patterns: {A: {length: 0.5, bars: 4, groove: "D3 D2 A2 D2 F2 D2 A2 | D3 D2 A2 D2 G2 D2 A2 | C3 C2 G2 C2 E2 C2 G2 | A2 A1 E2 A1 G2 A1 E2"}, B: {length: 0.5, bars: 4, groove: "G2 G1 D2 G1 B1 G1 D2 | D3 D2 A2 D2 F2 D2 A2 | C3 C2 G2 C2 E2 C2 G2 | D3 D2 A2 D2 D2 - -"}}}
+  - {id: 2, name: "Fiddle turn", role: "lead", instrument: "fiddle", patterns: {A: {length: 0.5, bars: 4, groove: "D5 F5 A5 D6 A5 F5 D5 | G5 A5 B5 D6 B5 A5 G5 | E5 G5 C6 G5 E5 D5 C5 | A4 C5 E5 A5 G5 E5 C5"}, B: {length: 0.5, bars: 4, groove: "B4 D5 G5 B5 A5 G5 D5 | D5 F5 A5 D6 C6 A5 F5 | E5 G5 C6 D6 C6 G5 E5 | D5 A4 D5 F5 E5 D5 -"}}}
+  - {id: 3, name: "Heel and palm", role: "drums", instrument: "hand", patterns: {A: {length: 0.5, bars: 4, groove: "C4 - C4 - C4 C4 - | C4 - C4 - C4 C4 - | C4 - C4 - C4 C4 - | C4 - C4 - C4 C4 -"}, B: {length: 0.5, bars: 4, groove: "C4 - C4 C4 C4 - - | C4 - C4 - C4 C4 - | C4 - C4 C4 C4 - - | C4 - C4 - C4 C4 -"}}}
+sections:
+  ground: {level: "mp", bars: 4, layers: {v1: A, v3: A}}
+  circle: {level: "mf", bars: 4, layers: {v1: B, v2: A, v3: A}}
+  leap: {level: "f", bars: 4, layers: {v1: A, v2: B, v3: B}}
+  settle: {level: "ff", bars: 4, layers: {v1: B, v2: B, v3: A}}
+  coda: {level: "mp", bars: 4, layers: {v1: A, v2: A, v3: B}}
+timeline: [ground, circle, leap, settle, coda]

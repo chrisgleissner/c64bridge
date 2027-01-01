@@ -62,13 +62,17 @@ timeline:
 - This release reads `sidsource: 1.7` and `sidsource: 1.8`. Versions 1.0 to 1.6 are retired; to compile a score written for them, use
   the last package that reads them: `npm i sidwave@0.12.1`.
 - A 1.2 to 1.6 score compiles to the same PRG, PSID and game bytes after its header is changed to `sidsource: 1.7`.
-  The only exception is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate
-  exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
+  There are two exceptions. Where the player of an earlier package did not do what this specification says and the
+  defect was corrected, the bytes differ; the changelog says which scores a correction changes. The other exception
+  is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
   [CPU budget](#cpu-budget)), so such a score can compile under 1.7.
 - 1.0 and 1.1 scores used different time units and token rules and are not covered by this rule.
-- A minor version only adds fields and values; each addition is marked "since 1.x" or stands in a section
-  of that version. A change of meaning needs version 2.0. Retiring a version is a breaking release of the package, and its
-  notes name the last package version that reads the retired version.
+- Each addition is marked "since 1.x" or stands in a section of its version. Version 1.8 only adds to 1.7.
+- The language version follows semantic versioning. A minor version only adds fields and values. A change that can
+  break a valid score needs a new major version, for example from 1.9 to 2.0. It needs a
+  demonstrated benefit, and such changes are collected, so that the major version is raised rarely. A score is never read with a different meaning in silence.
+- Retiring a version is a breaking release of the package, and its notes name the last package version that reads the
+  retired version.
 
 ## Authoring rules
 
@@ -213,7 +217,7 @@ NOTE     = letter [#|b] octave                       C4, Eb3, F#2 (letter A-G, o
 | --- | --- |
 | `C4`, `Eb3`, `F#2` | A note. |
 | `-` | A rest: the gate is released at its start and the note decays with its release rate. |
-| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest. |
+| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest, also when the song loops to its start; for a tie at a later loop target see [end and loop](#end-and-loop). |
 | `@inst` | Plays the note with that instrument (a name or `lib:<name>`). |
 | `!` | Accent: adds the score's `accent` (default 3) to the sustain level of the note. |
 | `/` | Glide: a portamento from the previous note, over the instrument's `portamento` frames or 3. |
@@ -255,7 +259,7 @@ A groove entry can be a mapping, for options that have no token:
 | `level` | 1..15 or a mark | Level of this note ([dynamics](#dynamics)). |
 | `accented`, `glide` | boolean | As `!` and `/`. |
 | `legato` | boolean | Changes the pitch without a new attack, keeping the instrument, gate, ADSR and table positions. After a rest, or at the loop start, the note attacks normally. `false` restores the attack when the instrument defaults to legato. |
-| `portamento` | 0..255 frames, or `{ add: 1..65535 }` | Glide from the previous note's pitch, also after a rest. `0` disables it. `{ add }` moves the frequency register `add` units per frame and stops on the target; it is an error when that needs more than 255 calls. |
+| `portamento` | 0..255 frames, or `{ add: 1..65535 }` | Glide from the previous note's pitch, also after a rest. `0` disables it. `{ add }` moves the frequency register `add` units per frame and stops on the target; it is an error when that needs more than 255 calls, counted from where the voice sounds behind a slide ([Behind a slide](#when-things-happen)). Where a tie at the loop target carries a slide round the loop, the count is not known and the glide goes on until the note is reached. |
 | `slide_from` | note | Starts at that note and glides to `note` over `portamento` frames, else the slide `speed`, else 4 frames. |
 | `bend` | `{ to, frames }` | Glides from `note` to `to` (a note, or -48..48 semitones) over `frames` (1..255). Excludes `slide_from` and `portamento`. |
 | `gate_off` | 0..255 frames | Releases the gate this many frames before the end of the note. |
@@ -281,7 +285,7 @@ shifts it.
 
 | Effect | Fields | Behaviour |
 | --- | --- | --- |
-| `vibrato` | `depth` 0.03..6 semitones or `depth_reg` 1..4095 register units; `rate` 0.2..12 Hz (required); `delay` 0..255 frames; `fade` 1..255 frames | Triangle pitch modulation of ±`depth` around the note, starting `delay` frames after the attack. `fade` raises the depth linearly from 0 over that many frames after the delay. `depth_reg` swings by ± that many frequency register units and cannot be combined with `depth` or `fade`. A legato note continues the running vibrato. |
+| `vibrato` | `depth` 0.03..6 semitones or `depth_reg` 1..4095 register units; `rate` 0.2..12 Hz (required); `delay` 0..255 frames; `fade` 1..255 frames | Triangle pitch modulation of ±`depth` around the note, starting `delay` frames after the attack, upwards first. `fade` raises the depth linearly from 0 over that many frames after the delay. `depth_reg` swings by ± that many frequency register units and cannot be combined with `depth` or `fade`. A legato note continues the running vibrato. |
 | `pwm_sweep` | `depth` 0 < x ≤ 2047 (a fraction ≤ 1 is scaled by 4095), `speed` 0 < x ≤ 25 cycles per second | Moves the pulse width between `pulse_width - depth` and `pulse_width + depth`, restarting at each note. Pulse waveform only; a pulse table takes priority. |
 | `slide` | `depth` -24..24 semitones (not 0) and `speed` 1..255 frames; or `{ add, wrap }` | Each note starts `depth` semitones below its pitch (above when negative) and reaches it after `speed` frames. The start note must itself be playable (C0..A#7 on PAL, C0..B7 on NTSC). `{ add: -32768..32767 (not 0), wrap }` adds `add` to the frequency register every frame for the rest of the note; the result clamps to 0..65535, or wraps with `wrap: true`. |
 | `filter_mod` | `sweep: "+500 over 8 beats"` (units `steps`, `beats`, `bars`, `frames`; a step is one entry), or `{ sweep: -2047..2047, beats: 8 }` | Routes the voice through the filter while the pattern plays. At each pass the cutoff offset ramps from 0 to `sweep` over the time given, then holds; the offset ends with the section. |
@@ -301,18 +305,47 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulse_width` | fraction 0 < x ≤ 1, or 1..4094 | voice width | Pulse width. |
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
-| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start, attack_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
+| `short_step` | `{ cycles, reg }`, `{ cycles, wave }`, or `{ cycles, pulse_width }` | none | Briefly override a SID register at the start of each call. [Short instrument steps](#short-instrument-steps). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
 | `pulsetable`, `filtertable` | list, `{ steps, loop, reset, wrap }`, or `{ use, step }` | none | [Pulse and filter tables](#pulse-and-filter-tables). |
 | `loop` | zero-based step | none | Loop step of the wavetable and of tables written as lists. |
 
+### Short instrument steps
+
+In SIDSource 1.8 an instrument can set `short_step` to play a register value briefly after the voice's ordinary
+writes, then restore the value calculated for that call. The step repeats on every call with the gate on. Specify
+`cycles` (32..2500) and exactly one of `reg` (frequency register, 0..65535), `wave` (a wavetable waveform), or
+`pulse_width` (pulse-width register, 0..4095). The waveform step keeps the gate, TEST, ring and sync bits.
+
+```yaml
+sidsource: "1.8"
+title: "Two-millisecond pitch transient"
+tempo: 120
+instruments:
+  ping:
+    waveform: pulse
+    adsr: [0, 7, 10, 2]
+    short_step: {cycles: 1970, reg: 18000}
+voices: [{id: 1, instrument: ping, patterns: {p: {length: 1, groove: "C4 - G4 -"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
+At 1 MHz, 1970 cycles is approximately two milliseconds. Short steps hold the player until a CIA2 timer expires,
+so multiple voices' steps add to the call's budget. The player blanks the text display during playback to avoid
+badline delays around the transient writes. Short steps reserve CIA2 Timer A and assume the stock VIC-II interrupt
+configuration. Use them in a standalone player or SID host that leaves that timer and raster compare to the score.
+Short steps need the direct stock-clock player and cannot
+be combined with samples, effects, steady writes, mirrored voices or a game image.
+
 ### Hard restart
 
 Before each new attack the player clears the gate and loads the restart ADSR for `frames` frames, so that the
-envelope starts from zero.
+envelope starts from zero. [When things happen](#when-things-happen) says what tables, vibrato, slides and the filter do
+in these frames.
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
@@ -323,10 +356,18 @@ envelope starts from zero.
 | `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
 | `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
 | `late_start` | boolean | false | Since 1.8: the attack begins about 33 ms after the gate, as it does in many tunes when the envelope counter of the SID misses it. With `frames: 0` or 1 the counter can already be on that way, and the attack then begins 12 to 33 ms after the gate. Cannot be combined with `start_level` or with a number for `regate`. |
+| `attack_start` | `at_once` (1.8) | none | Prepares the envelope counter for a fast attack after a slow release. The player holds release rate 0 for at least 34,000 cycles before the gate, writes attack/decay before it, and writes sustain/release afterwards. |
 
 `frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this
 is needed of the note before the restart only. A restart shorter than 32768
 CPU cycles (about 33 ms) is accepted and reported as `HR-SHORT`.
+
+Use `hard_restart: {frames: 2, attack_start: at_once}` for a fast attack that must start reliably. The compiler
+increases the restart to whole player calls when the selected speed needs it. The preceding note's release is cut
+short by the rate-0 restart, so the preceding note must have room for those calls. On the attack call the additional
+register-order dispatch costs at most 32 CPU cycles per processed voice. This option needs the direct stock-clock
+player with regular calls. It excludes a wavetable on the affected instrument, and cannot be used with
+`regate`, `start_level`, `late_start`, `steady_writes`, mirrored voices or samples.
 
 ```yaml
 sidsource: 1.8
@@ -342,6 +383,18 @@ voices:
   - { id: 2, instrument: swell, patterns: { a: { length: 2, groove: "G4" } } }
   - { id: 3, instrument: hat, patterns: { a: { length: 0.5, groove: "C6 C6 G5 C6" } } }
 timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
+```
+
+This score uses the prepared attack after the pulse instrument's slow release.
+
+```yaml
+sidsource: "1.8"
+title: "Prepared envelope"
+tempo: 125
+instruments:
+  pulse: {waveform: pulse, adsr: [1, 6, 10, 13], hard_restart: {frames: 2, attack_start: at_once}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
 ```
 
 ### Release start
@@ -388,7 +441,24 @@ Vibrato, slides and arpeggios do not apply while a step sets a pitch.
 
 ### Pulse and filter tables
 
-Both tables restart at each attack and advance once per player call. A table is a list of steps, or a mapping with
+In 1.8, `pulsetable: {alternate: [820, 2137]}` switches between two widths on successive player calls, beginning with
+the first width at each note. It stores a single XOR mask rather than two table steps. Widths are distinct register
+values (1..4094). Use direct writes for this form.
+
+```yaml
+sidsource: "1.8"
+title: "Alternating pulse widths"
+tempo: 125
+call_rate: 200
+player: {fast_irq: true}
+instruments:
+  pulse: {waveform: pulse, pulsetable: {alternate: [820, 2137]}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
+Both tables restart at each attack and advance once per player call; what they do after a release is under
+[When things happen](#when-things-happen). A table is a list of steps, or a mapping with
 `steps` (1..255), its own zero-based `loop`, `reset` and, for pulse tables, `wrap`. Without a loop the last value
 holds. `reset: false` keeps the table running across attacks. An `add` is a change per frame.
 
@@ -407,7 +477,7 @@ A pulse table overrides `pwm_sweep`. If its first step is an `add`, it starts fr
 | `frames`, `calls` | 1..255 | Duration; default 1 frame. |
 | `resonance` | 0..15 | Carries forward. A note starts with resonance 8. |
 | `type` | `lowpass`, `bandpass`, `highpass`, `lowpass+bandpass`, `lowpass+highpass`, `bandpass+highpass`, `all` | Carries forward. A note starts with `lowpass`. |
-| `route` | list of channels 1..3 | Channels of this SID routed through the filter; carries forward. A note start clears it. |
+| `route` | list of channels 1..3 | Channels of this SID routed through the filter; carries forward. The start of a filter table clears it. With `route` the table can outlast its note ([When things happen](#when-things-happen)). |
 | `voice3_off` | boolean | Sets `$D418` bit 7, which mutes channel 3. It belongs to the SID and keeps its value until a step changes it. |
 
 Who controls the shared filter is described under [Filter](#filter).
@@ -455,7 +525,7 @@ note at the first call of the entry without a new attack. The change lasts until
 | `slide` | `{ add, wrap }` or `false` | Starts or stops a free slide. |
 | `portamento` | `{ add }` | Legato notes only. |
 | `wavetable`, `pulsetable`, `filtertable` | `{ use, step }` | Moves the running table to that position. |
-| `cutoff`, `resonance`, `type`, `route`, `voice3_off` | as in filter steps | Writes the SID filter. A field not given keeps its value. |
+| `cutoff`, `resonance`, `type`, `route`, `voice3_off` | as in filter steps | Writes the SID filter. A field not given keeps its value while a filter table of the same voice runs; otherwise it has its default ([When things happen](#when-things-happen)). |
 | `volume` | 0..15 | Writes the chip volume at once. |
 
 `route` and `voice3_off` cannot be combined with `filtertable` in one `set`: `set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step`.
@@ -490,6 +560,107 @@ Errors: `set is allowed on a tie ("~") or a legato note; a new note takes these 
 The drums (`kick`, `snare`, `hat`, `open_hat`, `crash`, `tom`, `clap`) end with sustain 0 and use absolute pitches,
 so transposition does not move them. The cutoffs of `filter_bass` and `pad_slow` are given in Hz and follow the SID
 `model`.
+
+## When things happen
+
+The player works in calls. This section says in which call each change reaches the SID. Call 0 is the first call of an
+entry, and one frame is one call, as with the default `speed: 1`. At a higher speed a length of `n` frames lasts
+`n × speed` calls, and what moves per frame moves in equal parts in each call; the first call stays the same.
+
+```yaml
+sidsource: 1.8
+title: One note after the other
+tempo: { frames: [8], row: 0.25 }           # each entry lasts 8 calls
+instruments:
+  lead:
+    waveform: pulse
+    adsr: [0, 6, 10, 2]                     # hard restart: 2 frames, the default
+    pulsetable: [{ set: 512 }, { add: 16, frames: 3 }]
+    filtertable: [{ cutoff: 400 }, { add: 8, frames: 200 }]
+voices: [{ id: 1, instrument: lead, patterns: { p: { length: 0.25, groove: "C3 E3 - -" } } }]
+tracks: { v1: { play: p } }
+```
+
+| Call of the C3 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 0 of the E3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gate | on | on | on | on | on | on | off | off | on |
+| Pulse width | 512 | 528 | 544 | 560 | 560 | 560 | 560 | 560 | 512 |
+| Cutoff | 400 | 408 | 416 | 424 | 432 | 440 | 448 | 456 | 400 |
+
+**Start of a note.** An attack needs one call. Call 0 opens the gate and writes the envelope, the pitch and the first step
+of the wavetable, the pulse table and the filter table. A step of `n` frames holds for `n` calls, and the next step
+follows without a gap. An `add` step adds in its first call already. A legato note changes only the pitch, in call 0; its
+tables, vibrato, `pwm_sweep` and slides go on.
+
+**Behind a slide.** A legato note without a glide keeps the distance that a `slide: { add }` has covered: after 8 calls
+of `add: 50` it starts 400 units above its pitch. With a glide on that legato note, `portamento` and `glide` start where
+the voice sounds, here 400 units above the pitch of the note before; `slide_from` starts at the pitch that it names and
+`bend` at the pitch of its note, and both drop the distance. All of them end on the pitch that they name. A slide that
+still runs adds to the pitch from there on. A note that is not legato ends the distance in call 0, and its glide starts
+at the pitch of the note before.
+
+**Movement of the pitch.**
+
+| Movement | Call 0 | Afterwards |
+| --- | --- | --- |
+| `vibrato` | the note | The pitch leaves the note in call `delay` + 1, upwards first. It comes back after half a cycle, swings below the note and starts again. |
+| `slide: { add }` | the note | Adds in every call from call 1. |
+| `slide: { depth, speed }` | the start note | Reaches the note in call `speed`. |
+| `portamento`, `glide` | the pitch it comes from | Reaches the note in the call that the number of frames names. |
+| `slide_from` | the note it names | Reaches the note in the call that the number of frames names. |
+| `portamento: { add }` | the pitch it comes from | Moves from call 1 and stops on the note. |
+| `bend` | the note | Reaches `to` in call `frames`. |
+
+**Changes with `set`** take effect in call 0 of their entry. A `slide` moves from call 1 and a `vibrato` from call
+`delay` + 1 of that entry. A table starts with the named step in call 0. `slide: false` leaves the pitch where it is.
+
+**Release.** A rest closes the gate in call 0. `gate_off: n` closes it `n` calls before the note ends. The
+wavetable takes the step that is due in that call and holds it; the pulse table stops and leaves the width of the call
+before. A pulse table with `reset: false` or `alternate` does not stop. Vibrato, slides, `pwm_sweep` and the filter go on.
+`set: { gate: false }` on a tie also closes the gate in call 0, but the note is not released: its tables go on, and the
+filter is not handed back.
+
+**Hard restart.** It takes the last `frames` calls before an attack, from the note or the rest that is there. Its first
+call closes the gate and writes the restart ADSR; the attack writes the ADSR of the instrument. The waveform stays, unless
+`test` or `wave` changes it. Wavetable and pulse table do the same as at a release; vibrato, slides, `pwm_sweep` and the
+filter go on. With `frames: 0` it is a release in the last call before the attack. The first note of a voice has no hard
+restart, because nothing sounds before it, and neither has a legato note or a tie.
+
+**Filter.** The filter belongs to the SID and not to a note. The filter table that started last drives it, and goes on
+through the hard restarts of every voice, after the release of its note, through rests and at the loop of the song, until
+something else takes over:
+
+- A note with a filter table starts on any voice of the SID. Of two that start in the same call, the one of the higher
+  voice drives the filter.
+- The voice that drives the filter is released while the older filter table of another voice still runs. That table takes
+  the filter back; it has moved on in the meantime. The table of a released voice does not count.
+- That voice is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
+- Its own voice starts a note without a filter table. This ends the table, unless a step or a `set` has named channels in
+  `route` since the table started: such a table belongs to these channels and not to its note, and goes on.
+
+When a note ends a table, an older table or `filter_env` takes the filter as at a release. Without them the filter is off:
+no voice is routed and no mode is on.
+
+Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
+
+A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
+and the table goes on from them: a step that holds does not write its own values again. The next step writes its values,
+and so does the next new attack on the voice, also one whose instrument has no filter table while the voice's table goes
+on. A legato note is no attack. Without such a table it counts as the start of one that holds these values. Without
+a `type` there and without a `filter_env` no mode is on, and the voice is then not routed unless `route` names it.
+
+With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
+([Filter](#filter)).
+
+**Tempo.** A row starts in the call that the tempo gives, so a new tempo moves the starts of the notes, their releases and
+the hard restarts before them. Everything inside a note counts frames: a new tempo does not change the speed of tables,
+vibrato and slides.
+
+**Order within a call.** First the entries that begin in this call take effect, a release or a restart before a new note.
+Then the tables take their step and the pitch is calculated. The SID gets voice 1, 2 and 3 in this order, and last the
+filter with the volume. Each voice writes frequency, pulse width, attack/decay, sustain/release and control. `soft_start`,
+`steady_writes`, `write_order`, `gate_first` and `gate_last` change the order of the writes
+([Player options](#player-options)).
 
 ## Form
 
@@ -572,8 +743,28 @@ level and in sections, songs and tracks. It costs no player bytes.
 ### End and loop
 
 A song without `end` loops to its start, or to `loop_to` (a section name or a 1-based entry number). The loop target
-restores the levels, volume and filter offset of its entry. `LOOP-TIE` reports a tie at the target whose preceding
-note differs between the first pass and the loop.
+restores the levels, volume and filter offset of its entry.
+
+A tie at the very start of a song that loops to its start (without `loop_to`, or with the first entry as the target) is
+a rest in every round. A tie at a loop target behind the start is a tie like any other. In the first round it holds what sounds before the target, and after a
+rest it is a rest. In every later round it does the same with the end of the round: it holds the last note, which then
+ends with the tie and releases with its own `gate_off`, or it is a rest.
+
+`LOOP-TIE` reports such a tie when the note that it holds in the first round has another pitch or instrument than the
+last note of the round. It also reports the loops that the player cannot play as written, because one stream of events
+serves every round:
+
+- The note before the target and the last note release at different places of the tie, such as with another `gate_off`.
+  The later rounds release where the first round does.
+- The note before the target and the last note write different early releases for `release_start: at_once`, or only
+  one of them writes one. Every round has that of the note before the target.
+- A legato note follows the tie, and only the first round has a rest there. The note attacks in every round.
+- A legato note follows the tie, and only the later rounds have a rest there. The note stays silent in these rounds.
+- A legato note without an instrument of its own follows the tie, and the instruments of the note before the target and
+  of the last note differ in `gate_off`, vibrato or a table. Every round plays it with the former.
+- A glide on the first note behind the tie, where the note before it in the first round has another pitch, cents
+  included, than the last note of the round, whether the tie holds that note or a rest stands there. Every round glides as
+  the first one does.
 
 `end: { hold_beats: 0..64, release: true }` plays the timeline once (`end: true` is `{ hold_beats: 0, release: true }`).
 Notes sounding at the last bar line are held for `hold_beats`, then released. With `release: true` the player keeps
@@ -637,7 +828,8 @@ Each SID has one filter that all its channels share. These fields drive it:
 
 The cutoff written is `clamp(table value + filter_mod offset + section offset, 0, 2047)`.
 
-**Ownership.** Without an owner, the filter table of the most recent note wins; several voices with filter tables
+**Ownership.** Without an owner, the filter table that started last drives the filter
+([When things happen](#when-things-happen)); several voices with filter tables
 sounding together give `FILTER-SHARED`. `sids[].filter: { owner: v1, route: [1, 3] }` gives one voice of that SID the
 filter: only its tables run (`FILTER-IGNORED` reports the others), `route` lists the channels routed through the filter
 (default: the owner's), and the routing is written once. While the owner is silent the filter holds its last value.
@@ -778,19 +970,25 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `fast_irq` (1.8), `raster_line` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `soft_start` | boolean | true | `true` raises the chip volume from 0 one step per frame at start-up; `false` writes the song volume in the first call. |
 | `idle_writes` | `true`, `false`, `control` | true | What the player writes for a voice that has not played a note yet: all its registers, none, or only its control register. |
 | `steady_writes` | boolean (1.8) | false | `true` collects the register values of a player call and writes them together at the start of the next call. Each register is then written at the same time in every call, so that an attack about as long as its note always reaches the same level. The sound starts one call later. It costs about 200 cycles per SID and call, and cannot be combined with `samples` or with `idle_writes: false` or `control`. |
-| `gate_first` | boolean or `release` (1.8) | false | `true` writes the control register of a voice before its envelope, `false` after it. `release` writes it first only when the gate goes off, and needs `steady_writes`; which order keeps a release from beginning up to 33 ms late depends on the envelopes before and after. With `false`, a note whose release is slower than the one before can start up to 33 ms late, because the envelope counter of the SID then misses its attack. A hard restart avoids that too. With `true`, the attack starts with the envelope of the note before for a few cycles. |
+| `gate_first` | boolean or `release` (1.8) | false | `true` writes the control register of a voice before its envelope, `false` after it. `release` writes it first only when the gate goes off, and needs `steady_writes`; which order keeps a release from beginning up to 33 ms late depends on the envelopes before and after. With `false`, a note whose release is slower than the one before can start up to 33 ms late, because the envelope counter of the SID then misses its attack. A hard restart avoids that too. With `true`, the attack starts with the envelope of the note before for a few cycles. With `soft_start: true` and without `steady_writes`, the player writes the control register first also when this field is false. |
 | `gate_last` | boolean (1.8) | false | Needs `steady_writes`, and cannot be combined with `gate_first: true`. `true` writes the control register of a voice after its frequency and pulse width, about 50 cycles behind its envelope instead of 16. Until the gate comes, the envelope counter of the SID runs at the new release rate. In 50 cycles it passes the 32 cycles of an attack of 1, so a note with that attack and a release of 2 or more begins about 33 ms late, also after a hard restart. Many tunes write their registers in this order, and their notes sound so. |
 | `write_order` | list (1.8) | `[1, 2, 3, filter]` | Needs `steady_writes`. The order in which a call writes the voices of each SID; `filter` stands for the filter and the volume and comes first or last. Two voices whose notes start in one call are 60 to 80 cycles apart for each place in the list, which shifts their waves against each other. `[filter, 3, 2, 1]` is the order of tunes that copy the registers from the last to the first. With several SIDs, a list of all voices such as `[3, 6, 2, 5, 1, 4, filter]` writes the same voice of both SIDs one after the other: two SIDs that play the same note then differ by only 63 cycles, and noise that both play stays in step more often. |
 | `write_gap` | 80..600 cycles (1.8) | none | Needs `steady_writes`. The time from the writes of one voice to those of the next in a call; without it they follow each other after about 50 to 80 cycles. Two voices that start the same note in one call are that far apart, so the value decides which of their overtones add up and which cancel. That is heard most in a high drum that two SIDs play together: 200 cycles are half a wave at 2,460 Hz. Each voice but the last takes this time in every call. |
+| `fast_irq` | boolean (1.8) | false | For a standalone PRG with a regular `call_rate` of at least 200 Hz, return from the music interrupt without the BASIC keyboard and clock routines. This leaves more of each period for music. During playback BASIC keyboard input and the jiffy clock are suspended. Use stock-clock playback without samples. A SID file has no such interrupt handler, so SID export refuses this field. |
+| `raster_line` | integer, 0..35 or 251..301 (1.8) | none | Needs `steady_writes`. A standalone PAL PRG starts each call from the VIC-II raster interrupt on this border line. The compiler runs the player in its emulator over the song and checks that the last SID write of every call comes before line 48, the first line that can be a text badline; the error names the field that costs the most time. With `tracks` whose voices loop on their own periods, and songs of more than 100,000 calls, it adds up the longest waits instead, which can reject a score that would fit. Sprite DMA is not counted. Use once-per-frame playback on one to three SIDs with the stock CPU clock. An NTSC machine uses ordinary CIA timing. SID files and game images leave call timing to the host and cannot use this field. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
+
+For layered noise on two SIDs, write the matching channels consecutively with `write_order: [1, 4, 2, 5, 3, 6, filter]`
+and choose a border line such as `raster_line: 260`. On a normal PAL text screen the VIC-II has no text badline
+between those writes. Sprite DMA can still delay the CPU if sprites are enabled.
 
 `reg` is `$D400` to `$D418` of the first SID; `value` is 0..255. Start writes to `$D418` are not scaled by the soft
 start; with `soft_start: true` the ramp then starts from 0 in the first song call.
@@ -824,7 +1022,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidsource: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200 }
+player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200, raster_line: 260 }
 sids:
   - id: left
     address: $D400
@@ -1051,7 +1249,8 @@ timeline: [{ bars: 4, layers: { v1: a } }]
 `continue: true` in a `pulsetable` keeps the pulse width of the voice when a note starts, instead of setting the
 `pulse_width` of the instrument. The table itself starts again, so its `add` steps go on from the width that the note
 before left, also when that note used another instrument. A first step with `set` still sets the width. `reset: false`
-differs from this: it keeps the position in the table too, but only while the instrument stays the same.
+differs from this: it keeps the position in the table, and only while the instrument stays the same, but not the width.
+The attack sets `pulse_width`, and the step that is due goes on from there. Give both to keep the width and the position.
 
 A voice starts at width 0, so begin a part with a note whose instrument sets the width, and use `wrap: true` for a
 movement in one direction. A ramp (`to`) needs a `set` step before it in such a table.
@@ -1319,7 +1518,7 @@ timeline:
 
 `slices: 8` of a sample definition `loop` defines `loop.1` to `loop.8`, equal parts of it. Only the parts that the score
 plays take memory. A definition can also play one part (`slice: 3/8`, or `start_ms` and `end_ms`) and play backwards
-(`reverse: true`).
+(`reverse: true`). With `method: oscillator` the parts keep the zero level and the loudness of the whole recording, so parts that follow one another join without a step.
 
 ```yaml
 sidsource: 1.8
@@ -1388,6 +1587,62 @@ voices: []
 timeline: [{ bars: 1 }]
 ```
 
+A `volume_fast` or `oscillator` definition may give a list of two to 255 `segments`. Each names an existing one-shot sample
+or a `volume_fast` `of` slice. Volume segments need an even number of samples. The interrupt continues at the next segment on the next timer
+tick. Referencing the same segment twice reuses its bytes. With `loop: true`, the whole chain repeats until the
+trigger's `length_beats` expires. A segment cannot itself be a chain or a looping definition.
+
+An 8-bit or packed oscillator one-shot fades to the rest level over its last 32 values. A segment that another one
+follows, also around the loop of its chain, is played without that fade. A sample that is used both ways is stored twice.
+
+```yaml
+sidsource: "1.8"
+title: "Shared sample sequence"
+tempo: 120
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    low: {hex: "24242424"}
+    high: {hex: "bdbdbdbd"}
+    rhythm: {segments: [low, high, low, high], loop: true}
+  triggers:
+    - {sample: rhythm, bar: 1, beat: 1, length_beats: 4}
+voices: []
+timeline: [{bars: 1}]
+```
+
+A volume or packed oscillator segment takes about one byte for two samples, plus an end marker. An 8-bit oscillator
+segment takes one byte per sample, plus an end marker. At 4000 Hz that is approximately 2 KB/s of unique 4-bit
+data or 4 KB/s of 8-bit data. At 6000 Hz it is approximately 3 KB/s or 6 KB/s respectively. A segmented oscillator
+definition plays at its original pitch. The player also needs a small cursor routine
+per segment occurrence. The compiler budgets time for these transitions and rejects rates at which its NMI
+cannot finish before the next sample.
+
+### Delaying a sample trigger
+
+In a 1.8 score with regular player calls, `samples.triggers` may add `offset_ms` or `offset_cycles` to a
+nonoverlapping one-shot played by `volume_fast` or `oscillator`. The offset delays the normal first timer
+tick and does not change subsequent ticks or store another copy of the sample. Use a delay shorter than the
+player call period. The ordinary processing time of the trigger still applies.
+
+```yaml
+sidsource: "1.8"
+title: "Delayed drum"
+tempo: 125
+voices: []
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    hit: {synth: {osc: sine, freq: 160, to: 55, ms: 90}}
+  triggers:
+    - {sample: hit, bar: 1, beat: 1}
+    - {sample: hit, bar: 1, beat: 2, offset_ms: 5}
+    - {sample: hit, bar: 1, beat: 3, offset_cycles: 9852}
+timeline: [{bars: 1}]
+```
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through
@@ -1436,9 +1691,11 @@ when the sample ends. A drum on the beat and a melody behind it can share one vo
 
 ### Player calls per second
 
-`call_rate` (16..480) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
+`call_rate` (16..800) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
 table, glide or delay is then `speed` calls. It cannot be combined with `songs`. Above 90 calls per second, a call that
-lasts longer than the time between two calls does not slow the song down: the player makes up the missed call.
+lasts longer than the time between two calls does not slow the song down: the player makes up the missed call. The mean
+rate holds, but single calls then start late. When the compiler accepts such a score at 1 MHz only because of its
+measurement, the warning gives the worst call, the number of late calls and the longest delay.
 
 `call_spacing` (2..32 whole numbers from 1 to 32) makes the distances between the calls uneven and repeats them: with
 `call_rate: 100` and `call_spacing: [1, 3]` the player runs a quarter and three quarters of a frame after the last call.
@@ -1544,7 +1801,7 @@ warnings. A lint finding never stops compilation.
 | `CLASH` | Minor second or minor ninth held for an eighth note or longer, starting on a beat. |
 | `FILTER-SHARED` | Several voices with filter tables sound together without an owner. |
 | `FILTER-IGNORED` | A filter table on a voice that is not the SID's filter owner. |
-| `LOOP-TIE` | A tie at the loop target with different preceding notes. |
+| `LOOP-TIE` | A tie at the loop target whose rounds differ or cannot be played as written ([end and loop](#end-and-loop)). |
 | `SEQ-CUT` | A sequence item cut by the end of its entry. |
 | `MOD-DEAD` | Vibrato, slide or portamento on an instrument whose wavetable ends on a fixed pitch (since 1.8). |
 | `VOL-STEP` | A volume ramp with more steps than beats. |

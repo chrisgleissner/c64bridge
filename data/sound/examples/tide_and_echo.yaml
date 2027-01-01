@@ -1,0 +1,81 @@
+# Tide and Echo: an original reggae-dub groove split across two SIDs.
+# The second chip answers the offbeat skank; the bass and bubble share the first chip's filter.
+sidsource: 1.8
+title: "Tide and Echo"
+tempo: 92
+meter: "4/4"
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "6581", filter: {owner: "v1", route: [1, 2]}}
+  - {id: "sid2", address: "$D420", model: "8580", filter: {owner: "v4", route: [1, 2]}}
+instruments:
+  bass:
+    waveform: "tri"
+    adsr: [0, 7, 10, 5]
+    hard_restart: {test: true}
+    filtertable: {reset: false, loop: 1, steps: [{cutoff: "540Hz", resonance: 7, type: "lowpass"}, {add: 5, frames: 48}, {add: -5, frames: 48}]}
+  skank_low:
+    waveform: "pulse"
+    pulse_width: 0.28
+    adsr: [0, 8, 5, 7]
+    hard_restart: {frames: 0}
+    wavetable: [{wave: "tri", note: "+12", frames: 1}, {wave: "pulse"}]
+  skank_high:
+    waveform: "pulse"
+    pulse_width: 0.22
+    adsr: [0, 8, 4, 8]
+    hard_restart: {frames: 0}
+    wavetable: [{wave: "saw", note: "+12", frames: 1}, {wave: "pulse"}]
+  bubble:
+    waveform: "pulse"
+    pulse_width: 0.15
+    adsr: [1, 6, 8, 5]
+    pulsetable: {reset: false, loop: 1, steps: [{set: 620}, {add: 8, frames: 36}, {add: -8, frames: 36}]}
+    vibrato: {depth: 0.08, rate: 4.6, delay: 16}
+  answer:
+    waveform: "tri"
+    adsr: [2, 7, 9, 7]
+    vibrato: {depth: 0.18, rate: 4.2, delay: 12, fade: 16}
+voices:
+  - id: 1
+    name: "Round bass"
+    role: "bass"
+    instrument: "bass"
+    patterns:
+      shore: {length: 0.5, bars: 4, groove: "D2 ~ - A2 C3 ~ A2 - | D2 ~ D2 A2 C3 ~ F2 ~ | G2 ~ - D3 F3 ~ D3 - | A2 ~ A2 E3 G2 ~ A2 ~"}
+      deeper: {length: 0.5, bars: 4, groove: "D2 ~ D2 A2 C3 ~ A2 - | D2 F2 ~ A2 C3 ~ A2 F2 | G2 ~ G2 D3 F3 ~ D3 - | A2 ~ E2 E3 G2 ~ A2 ~"}
+      return: {length: 0.5, bars: 4, groove: "D2 ~ - A2 C3 ~ A2 - | D2 ~ D2 A2 C3 ~ F2 ~ | G2 ~ - D3 F3 ~ D3 - | D2 ~ A2 C3 D3 ~ D2 ~"}
+  - id: 2
+    name: "Offbeat lower chord"
+    instrument: "skank_low"
+    patterns:
+      shore: {length: 0.5, bars: 4, groove: "- D4 - F4 - A4 - F4 | - D4 - F4 - C4 - A3 | - G3 - Bb3 - D4 - Bb3 | - A3 - C4 - E4 - C4"}
+      deeper: {length: 0.5, bars: 4, groove: "- D4 - F4 - A4 - F4 | - D4 - A3 - C4 - A3 | - G3 - Bb3 - D4 - F4 | - A3 - C4 - E4 - G4"}
+      return: {length: 0.5, bars: 4, groove: "- D4 - F4 - A4 - F4 | - D4 - F4 - C4 - A3 | - G3 - Bb3 - D4 - Bb3 | - D4 - A3 - F3 - D4"}
+  - id: 4
+    name: "Offbeat upper answer"
+    instrument: "skank_high"
+    patterns:
+      shore: {length: 0.5, bars: 4, groove: "- A4 - C5 - D5 - C5 | - A4 - C5 - G4 - F4 | - D4 - F4 - G4 - F4 | - E4 - G4 - A4 - G4"}
+      deeper: {length: 0.5, bars: 4, groove: "- A4 - C5 - D5 - C5 | - A4 - C5 - F4 - E4 | - D4 - F4 - G4 - Bb4 | - E4 - G4 - A4 - C5"}
+      return: {length: 0.5, bars: 4, groove: "- A4 - C5 - D5 - C5 | - A4 - C5 - G4 - F4 | - D4 - F4 - G4 - F4 | - A4 - G4 - E4 - D4"}
+  - id: 5
+    name: "Organ bubble and reply"
+    instrument: "bubble"
+    patterns:
+      shore: {length: 1, bars: 4, groove: "A4 ~ C5 ~ | D5 ~ C5 ~ | Bb4 ~ D5 ~ | C5 ~ A4 ~"}
+      deeper: {length: 1, bars: 4, groove: "A4 C5 ~ D5 | F5 ~ D5 C5 | Bb4 D5 ~ F5 | E5 ~ C5 A4"}
+      return: {length: 1, bars: 4, groove: "A4 ~ C5 ~ | D5 ~ C5 ~ | Bb4 ~ D5 ~ | A4 ~ G4 ~"}
+  - id: 6
+    name: "Far reply"
+    instrument: "answer"
+    patterns:
+      shore: {length: 1, bars: 4, groove: "- - A5 ~ | - G5 F5 ~ | - - D5 ~ | E5 ~ - -"}
+      deeper: {length: 1, bars: 4, groove: "- A5 G5 ~ | F5 ~ D5 ~ | - D5 F5 G5 | A5 ~ - -"}
+      return: {length: 1, bars: 4, groove: "- - A5 ~ | - G5 F5 ~ | - - D5 ~ | D5 ~ - -"}
+sections:
+  shore: {level: "mp", bars: 4, layers: {v1: shore, v2: shore, v4: shore, v5: shore, v6: shore}}
+  deeper: {level: "mf", bars: 4, layers: {v1: deeper, v2: deeper, v4: deeper, v5: deeper, v6: deeper}}
+  answering: {level: "f", bars: 4, layers: {v1: deeper, v2: shore, v4: deeper, v5: deeper, v6: deeper}}
+  return: {level: "mp", bars: 4, layers: {v1: return, v2: return, v4: return, v5: return, v6: return}}
+timeline: [shore, deeper, answering, return]

@@ -40,6 +40,8 @@ schema is [sidsource.schema.json](sidsource.schema.json).
 - `bright: { extends: bass, waveform: pulse }`; ramps `{ to: 2.4kHz, frames: 90, curve: exp }`; slow steps
   `{ add: 1, frames: 120, every: 4 }`; `wavetable: [{ note: chord, frames: 2, order: updown }]` for `C4:m7`.
 - Bass and kick: `hard_restart: { test: true }`. Sync or ring lead: `sync: true` with `source_note: "+0"`.
+- Fast attack after a slow release: `hard_restart: { frames: 2, attack_start: at_once }`. Register transient at each
+  call: `short_step: { cycles: 1970, reg: 18000 }` (or `wave`, `pulse_width`); stock-clock player only.
 - Built-ins: `lib:kick`, `lib:snare`, `lib:hat`, `lib:open_hat`, `lib:crash`, `lib:tom`, `lib:clap`, `lib:bass_pluck`,
   `lib:octave_bass`, `lib:filter_bass`, `lib:lead_pwm`, `lib:pad_slow`.
 
@@ -52,8 +54,13 @@ schema is [sidsource.schema.json](sidsource.schema.json).
 - Section `volume: { from: 9, to: 15 }` moves the chip volume; section `filter: { cutoff: { from: 0, to: 300 } }` is an offset.
 - `meter: "7/8"` or any n/2, n/4, n/8, n/16; `swing: 0.6`, section `tempo: { from: 110, to: 90 }`.
 - Samples: `defs: { loop: { file: loop.wav, slices: 8 } }` gives `sample:loop.1` to `sample:loop.8`; `method: oscillator`
-  plays 8 bits on a free voice 3.
-- Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`.
+  plays 8 bits on a free voice 3. `chain: { segments: [a, b], loop: true }` joins one-shots, and a trigger may delay
+  a one-shot with `offset_ms: 5` (`volume_fast` or `oscillator`).
+- Player: `call_rate: 400` (16..800 calls per second) with `player: { fast_irq: true }` (PRG only);
+  `player: { steady_writes: true, raster_line: 260 }` starts each call in the PAL border (PRG only, once per frame).
+- Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`. A filter table
+  goes on through rests and restarts until another note takes over (with `route`, until another table); with `owner` the
+  filter holds its value there.
 - Copies: `echo: { voice: 1, delay_beats: 0.75, volume: 0.4 }`, `follow: { voice: 1, transpose: -12 }`.
 - Stereo: `sids: { layout: ultisid8, pan: wide }` with `center: true` on the bass (PRG output).
 
