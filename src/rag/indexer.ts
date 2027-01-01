@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EmbeddingIndexFile, EmbeddingRecord, RagLanguage } from "./types.js";
 import fsSync from "node:fs";
-import { EmbeddingModel } from "./embeddings.js";
+import { LocalMiniHashEmbedding, type EmbeddingModel } from "./embeddings.js";
 import { stripAssertionMarkers } from "../assertionMarkers.js";
 import { SKILL_URI_PREFIX } from "../mcp/skills.js";
 import { listKnowledgeResources } from "./knowledgeIndex.js";
@@ -570,11 +570,13 @@ async function buildIndexForCategory(
   const records: EmbeddingRecord[] = [];
   const sorted = [...files].sort((a, b) => nameRelativeTo(a.root, a.file).localeCompare(nameRelativeTo(b.root, b.file)));
   for (const entry of sorted) {
-    const vector = model.whole?.(entry.text) ?? Array.from(await model.embed(entry.text), storedComponent);
+    // A model with whole numbers computes them again from the text; the package is a tenth smaller without them.
+    const embedded = await model.embed(entry.text);
+    const vector = model.whole ? undefined : Array.from(embedded, storedComponent);
     records.push({
       name: nameRelativeTo(entry.root, entry.file),
       language: category,
-      vector,
+      ...(vector ? { vector } : {}),
       text: entry.text,
       sourcePath: toPosixRelative(process.cwd(), entry.file),
       sourceMtimeMs: entry.mtimeMs,
@@ -1078,7 +1080,9 @@ function isValidIndex(value: unknown, category: RagLanguage, expectedDim?: numbe
   return records.every((record) => record &&
     typeof record.name === "string" && record.language === category && typeof record.text === "string" &&
     typeof record.sourcePath === "string" && Number.isFinite(record.sourceMtimeMs) &&
-    Array.isArray(record.vector) && record.vector.length === dim && record.vector.every(Number.isFinite) &&
+    (record.vector === undefined
+      ? model === LocalMiniHashEmbedding.name
+      : Array.isArray(record.vector) && record.vector.length === dim && record.vector.every(Number.isFinite)) &&
     [record.origin, record.sourceUrl, record.sourceRepoUrl, record.license, record.licenseSpdxId,
       record.licenseName, record.licenseUrl, record.attribution]
       .every((field) => field === undefined || typeof field === "string"));

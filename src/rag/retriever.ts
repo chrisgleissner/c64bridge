@@ -45,10 +45,12 @@ function buildPathToUriMap(): Map<string, string> {
 const PATH_TO_URI_MAP = buildPathToUriMap();
 
 const vectorCache = new WeakMap<EmbeddingRecord, Float32Array>();
-function vectorOf(record: EmbeddingRecord): Float32Array {
+function vectorOf(record: EmbeddingRecord, model: EmbeddingModel): Float32Array {
   let vector = vectorCache.get(record);
   if (!vector) {
-    vector = new Float32Array(record.vector);
+    const values = record.vector ?? model.whole?.(record.text);
+    if (!values) throw new Error(`The index has no vector for ${record.name}, and the model cannot compute it.`);
+    vector = new Float32Array(values);
     vectorCache.set(record, vector);
   }
   return vector;
@@ -96,7 +98,7 @@ export class LocalRagRetriever implements IRagRetriever {
     const consider = (index?: EmbeddingIndexFile) => {
       if (!index) return;
       for (const rec of index.records) {
-        const score = cosineSimilarity(qv, vectorOf(rec));
+        const score = cosineSimilarity(qv, vectorOf(rec, this.model));
         const { snippet, origin: provenanceOrigin } = extractSnippetAndOrigin(rec.text);
         const origin = rec.origin ?? provenanceOrigin;
         candidates.push({
