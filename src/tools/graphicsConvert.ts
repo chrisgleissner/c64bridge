@@ -54,6 +54,8 @@ export const drawingProperties = {
   preview: optionalSchema(booleanSchema({ description: "Return a small PNG. Default: true for svg and pixels, and without outputDir." })),
 };
 const source = { inputPath: optionalSchema(inputPath), ...drawingProperties };
+/** The rate of an svg that moves: convert_sprites and convert_tiles. */
+const anim = optionalSchema(stringSchema({ description: 'For an svg with <animate> elements, one picture per viewBox: "@10fps", or as a pixels anim line "walk: @50fps pingpong".' }));
 
 /** outputDir and name belong together; without both nothing is written. */
 const target = { outputDir: optionalSchema(outputDir), name: optionalSchema(assetName) };
@@ -86,8 +88,17 @@ const halfWidthRows = (pixels: string, half: number): boolean =>
   pixels.split("\n").every((line) => { const row = /^\s*(?:\d+\s*:)?\s*([0-9a-f. ]*)$/i.exec(line)?.[1]; return row === undefined || row.replace(/[. ]+$/, "").trim().length <= half; });
 
 /** The drawing as a sheet of colours: pixel text cell by cell, SVG and pictures as they are. */
-async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1): Promise<LoadedImage & { blocks?: Block[]; animations?: Animation[] }> {
+async function loadSheet(drawing: Drawing, layout: PixelLayout, scaleX = 1, moving?: { anim?: string; width: number; height: number }): Promise<LoadedImage & { blocks?: Block[]; animations?: Animation[]; moves?: boolean }> {
   const none = { warnings: [] };
+  if (moving && drawing.svg !== undefined) {
+    const { isAnimatedSvg, svgAnimation } = await import("../assets/svgAnimation.js");
+    if (moving.anim !== undefined || isAnimatedSvg(drawing.svg)) {
+      const { warnings, ...image } = await svgAnimation(drawing.svg, { ...moving, scaleX });
+      return { ...image, colors: { warnings }, moves: true };
+    }
+  } else if (moving?.anim !== undefined) {
+    throw new ToolValidationError("anim goes with an animated svg; in pixels write an \"anim name: ...\" line.", { path: "$.anim" });
+  }
   if (drawing.pixels !== undefined) {
     const { blocks, animations } = parseSheet(drawing.pixels, layout);
     return { ...sheetOf(blocks, scaleX), colors: none, blocks, animations };
@@ -136,7 +147,7 @@ const convertSpritesArgs = objectSchema({
   description: "Sprite sheet to files.",
   properties: {
     op: literalSchema("convert_sprites"),
-    ...source, ...target, overwrite,
+    ...source, ...target, overwrite, anim,
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"], description: "Default: hires." })),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
@@ -185,7 +196,7 @@ const convertLedArgs = objectSchema({
 const convertTilesArgs = objectSchema({
   description: "Image to charset, tiles, map.",
   properties: {
-    op: literalSchema("convert_tiles"), ...source, ...target, overwrite,
+    op: literalSchema("convert_tiles"), ...source, ...target, overwrite, anim,
     colorMode: optionalSchema(stringSchema({ enum: ["char", "tile"], description: "Ink per char (default) or tile." })),
     animation: optionalSchema(stringSchema({ enum: ["chars", "sets"], description: "Animated chars are rewritten (default) or whole sets switched." })),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
@@ -264,11 +275,11 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const scaleX = mode === "multicolor" ? 2 : 1;
       const cellWidth = args.cellWidth ?? SPRITE_WIDTH;
       const cellHeight = args.cellHeight ?? SPRITE_HEIGHT;
-      const image = await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX);
+      const image = await loadSheet(src.drawing, { width: Math.ceil(cellWidth / scaleX), height: cellHeight, mirror: args.mirror, center: true }, scaleX, { anim: args.anim, width: cellWidth, height: cellHeight });
       const result = convertSprites({
         image, mode, cellWidth: args.cellWidth, cellHeight: args.cellHeight,
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
-        overlay: args.overlay,
+        overlay: args.overlay, sameColors: image.moves,
       });
       const files = src.out && writeOutputFiles(src.out.dir, spriteFiles(src.out.name, result, args.editor, image.animations), { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
       const data: Record<string, unknown> = {
@@ -299,7 +310,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         return picture;
       });
       const animations = image.animations ?? [];
-      const faults = animationFaults(animations, (frame) => pictures[frame]!, frameWidth);
+      // A computed movement repeats pictures and changes colours by design; only a seam is worth a note.
+      const faults = animationFaults(animations, (frame) => pictures[frame]!, frameWidth).filter((fault) => !image.moves || fault.includes("jumps"));
       if (faults.length) data.warnings = [...(data.warnings as string[] | undefined ?? []), ...faults];
       // A contact sheet: one row for each animation, its steps in order.
       const longest = Math.max(0, ...animations.map((a) => a.frames.length));
@@ -310,7 +322,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const colors = data.colors as number[];
       return converted(src, data, { success: true, sprites: result.set.sprites.length, clashes: result.clashes.length },
         { ...shown, ...(src.written && new Set(colors).size === 1 ? { colors: colors[0] } : {}) }, files,
-        () => previewCells(sheet, frameWidth, frameHeight, animations.length ? { columns: Math.min(longest, Math.floor(400 / (frameWidth + 1))) } : {}));
+        // Many computed pictures wrap earlier, so that their pixels stay doubled.
+        () => previewCells(sheet, frameWidth, frameHeight, animations.length ? { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (frameWidth + 1))) || 1 } : {}));
     }),
   },
   {
@@ -410,7 +423,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const src = await readSource(args, "tiles");
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
-      const image = await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX);
+      const image = await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight });
       let background = args.background === undefined ? undefined : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;
@@ -446,7 +459,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
           const longest = Math.max(animated.tileCells.length, ...animations.map((a) => a.frames.length));
           const blank = new Int8Array(set.tileWidth * set.tileHeight).fill(TRANSPARENT);
           const row = (cells: readonly number[]) => Array.from({ length: longest }, (_, i) => (i < cells.length ? frames[cells[i]!]! : blank));
-          return previewCells([...row(animated.tileCells), ...animations.flatMap((a) => row(a.frames))], set.tileWidth, set.tileHeight, { columns: Math.min(longest, Math.floor(400 / (set.tileWidth + 1))) });
+          return previewCells([...row(animated.tileCells), ...animations.flatMap((a) => row(a.frames))], set.tileWidth, set.tileHeight, { columns: Math.min(longest, Math.floor((image.moves ? 200 : 400) / (set.tileWidth + 1))) });
         }
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.

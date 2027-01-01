@@ -132,3 +132,62 @@ test("[A:TOOL-999t] real VICE: @12fps shows each picture for 4 or 5 video frames
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("[A:TOOL-999v] real VICE: pictures of an animated svg equal the preview and last as asked on PAL and NTSC", { timeout: 600_000, skip }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "anim-"));
+  const ship = '<svg viewBox="0 0 24 21"><path d="M12 1L19 18L12 14L5 18Z" fill="#ffffff"><animateTransform attributeName="transform" type="rotate" from="0 12 10.5" to="360 12 10.5" dur="1s" repeatCount="indefinite"/></path></svg>';
+  try {
+    for (const [model, frames, port] of [["-pal", 5, 6583], ["-ntsc", 6, 6584]]) {
+      await realViceSession({ port, display: `:${port - 6400}`, viceArgs: model }, async (call, request) => {
+        const answer = await request("c64_graphics", { op: "convert_sprites", svg: ship, anim: "turn: @10fps", outputDir: out, name: "ship", overwrite: true });
+        const data = answer.structuredContent.data;
+        const sheet = await sheetOf(answer);
+        const columns = 8;
+        const scale = sheet.width / (columns * 25 - 1);
+        const paper = sheet.at(0, 0);
+        const setup = `    lda #${paper}\n    sta $d020\n    sta $d021\n    ldx #0\nclear:\n    lda #$20\n    sta $0400,x\n    sta $0500,x\n    sta $0600,x\n    sta $06e8,x\n    inx\n    bne clear\n`
+          + `    lda #124\n    sta $d000\n    lda #130\n    sta $d001\n    lda #0\n    sta $d010\n    sta $d017\n    sta $d01d\n    sta $d01c\n    sta $02\n    lda #1\n    sta $d015\n    lda #${data.colors[0]}\n    sta $d027\n`
+          + "    ldx #ship_anim_turn\n    jsr ship_step\n    sta $07f8\n    sta $04";
+        // Calls once per video frame until the picture changes; $03 counts the video frames of the one before.
+        const step = `    lda #0
+    sta $03
+frame:
+    lda $d012
+    cmp #251
+    beq frame
+line:
+    lda $d012
+    cmp #251
+    bne line
+    inc $03
+    ldx #ship_anim_turn
+    jsr ship_step
+    cmp $04
+    beq frame
+    sta $04
+    sta $07f8`;
+        fs.writeFileSync(path.join(out, "main.asm"), `${stepper(setup, step)}*=$3000\n.include "ship.inc"\n`);
+        await call("c64_program", { op: "upload_run_asm", path: path.join(out, "main.asm") });
+        const lasted = [];
+        for (let picture = 1; picture <= 12; picture += 1) {
+          await call("c64_memory", { op: "write", address: "$0002", bytes: "$01" });
+          await call("c64_memory", { op: "wait_until", condition: { type: "equals", address: "$0002", bytes: "$00" }, timeoutMs: 20_000 });
+          const count = await call("c64_memory", { op: "read", address: "$0003", length: 1 });
+          lasted.push(parseInt(JSON.stringify(count).match(/"\$([0-9A-F]{2})"/i)[1], 16));
+          const screen = await call("c64_graphics", { op: "capture_frame", area: "screen", includePixels: true });
+          const seen = Buffer.from(screen.frames[0].pixels.data, "base64");
+          const shownNow = picture % 10;
+          let wrong = 0;
+          for (let y = 0; y < 21; y += 1) {
+            for (let x = 0; x < 24; x += 1) if (seen[(80 + y) * 320 + 100 + x] !== sheet.at(((shownNow % columns) * 25 + x) * scale, (Math.floor(shownNow / columns) * 22 + y) * scale)) wrong += 1;
+          }
+          assert.equal(wrong, 0, `${model} picture ${shownNow}: ${wrong} pixels differ`);
+        }
+        // The first one began before the loop started to count.
+        assert.deepEqual(lasted.slice(1), Array(11).fill(frames), model);
+      });
+    }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

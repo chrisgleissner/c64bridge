@@ -62,11 +62,17 @@ export function animateTiles(result: ConvertTilesResult, animations: readonly An
     return chars.push({ frames }) - 1;
   };
   const animated = new Map<number, number[]>();
+  const inks = new Map<number, number[]>();
   const runs: Array<Omit<AnimatedRun, "data" | "chars"> & { chars: number }> = [];
   animations.forEach((animation, a) => {
     const frames = animation.frames.map(tileOf);
-    const head = frames[0]!;
-    if (frames.some((tile) => tile.colors.join() !== head.colors.join())) {
+    let head = frames[0]!;
+    // A character without a set bit shows paper in every colour, so it takes the colour of a frame that draws there.
+    const empty = (char: number): boolean => bytesOf(char) === "0,0,0,0,0,0,0,0";
+    const draws = (tile: typeof head, i: number): boolean => (tile.colors.length === tile.chars.length ? !empty(tile.chars[i]!) : !tile.chars.every(empty));
+    const colors = head.colors.map((color, i) => frames.find((tile) => draws(tile, i))?.colors[i] ?? color);
+    head = { chars: head.chars, colors };
+    if (frames.some((tile) => tile.colors.some((color, i) => draws(tile, i) && color !== colors[i]))) {
       fail(`anim ${animation.name}: its frames use different colours; an animated character keeps its colour, so draw them with the same colours.`);
     }
     if (animated.has(animation.frames[0]!)) fail(`anim ${animation.name}: another animation already starts with the same cell.`);
@@ -76,12 +82,13 @@ export function animateTiles(result: ConvertTilesResult, animations: readonly An
       return sequence.every((bytes) => bytes === sequence[0]) ? -1 : numberOf(`${a}:${sequence.join(";")}`, sequence);
     });
     animated.set(animation.frames[0]!, numbers);
+    inks.set(animation.frames[0]!, colors);
     runs.push({ name: animation.name, sequence: { ...animation, frames: frames.map((_, i) => i) }, first, chars: chars.length - first, steps: frames.length });
   });
   const tiles = tileCells.map((cell) => {
     const tile = tileOf(cell);
     const moving = animated.get(cell);
-    return { colors: tile.colors, chars: tile.chars.map((char, p) => (moving && moving[p]! >= 0 ? moving[p]! : numberOf(bytesOf(char), [bytesOf(char)]))) };
+    return { colors: inks.get(cell) ?? tile.colors, chars: tile.chars.map((char, p) => (moving && moving[p]! >= 0 ? moving[p]! : numberOf(bytesOf(char), [bytesOf(char)]))) };
   });
   if (chars.length > MAX_CHARS) fail(`The tiles and their animations need ${chars.length} characters; a charset holds ${MAX_CHARS}.`);
 

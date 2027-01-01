@@ -28,6 +28,8 @@ export interface ConvertSpritesOptions {
   readonly sharedColors?: readonly [number, number];
   /** Split each sprite into a hires outline sprite and a multicolor fill sprite (multicolor mode only). */
   readonly overlay?: boolean;
+  /** One colour of its own for each sprite of the frame, the same in all frames, as an animation needs it. */
+  readonly sameColors?: boolean;
 }
 
 export interface ConvertSpritesResult {
@@ -233,7 +235,9 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
   grids.forEach((grid, index) => {
     const found = rankColors(grid.pixels);
     const sharedHere = grid.multicolor ? shared : ([-1, -1] as const);
-    const own = found.find((entry) => !sharedHere.includes(entry.color))?.color ?? 1;
+    // The grids of one place in the frame come every spritesPerFrame-th.
+    const ranked = options.sameColors ? rankColors(grids.filter((_, i) => i % spritesPerFrame === index % spritesPerFrame).flatMap((other) => Array.from(other.pixels))) : found;
+    const own = ranked.find((entry) => !sharedHere.includes(entry.color))?.color ?? 1;
     const allowed = grid.multicolor ? [...new Set([sharedHere[0], sharedHere[1], own])] : [own];
     const checked = found.length === 0
       ? { pixels: grid.pixels }

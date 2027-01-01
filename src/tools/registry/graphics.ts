@@ -535,6 +535,11 @@ export const graphicsModuleGroup = defineToolModule({
           arguments: { op: "render_bitmap", imagePath: "./artifacts/sample.png", format: "hires" },
         },
         {
+          name: "Animate a sprite from SVG",
+          description: "One drawing of the movement; anim sets the number of pictures",
+          arguments: { op: "convert_sprites", anim: "@10fps", svg: '<svg viewBox="0 0 24 21"><circle cx="12" cy="5" r="5" fill="#fff"><animate attributeName="cy" values="5;16;5" dur="1s" repeatCount="indefinite"/></circle></svg>' },
+        },
+        {
           name: "Read VIC-II state",
           description: "Decode graphics mode, memory layout, and colours from VIC-II registers (cross-platform)",
           arguments: { op: "get_display_state" },

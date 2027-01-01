@@ -67,6 +67,12 @@ Multicolor is the default for rows of at most 12 characters: draw 12 double-widt
 
 A sequence line takes picture names or numbers, ranges such as `1-8`, a rate `@10fps` (1 to 50 pictures per second, the same time on PAL and NTSC) or `@6` (video frames per picture), and `once` or `pingpong`; without them it loops at 8 pictures per second. <!-- A:TOOL-999t -->
 
+## Animated SVG
+
+Describe a movement once and let `convert_sprites` or `convert_tiles` compute the pictures: the `viewBox` is one picture (24x21 for a sprite), `dur` gives the length and `anim` the rate, so `anim: "@10fps"` and `anim: "@50fps"` give 10 or 50 pictures of one second. `anim` takes a name and the words of a sequence line (`"walk: @10fps pingpong"`); without it the animation is `move` at 8 pictures per second. SMIL `animate`, `animateTransform` (translate, rotate, scale), `animateMotion` (`path`, `rotate="auto"`) and `set` are evaluated; what is not, CSS `@keyframes` included, is refused by name. Equal pictures are stored once, and each sprite of the figure keeps one colour. <!-- A:TOOL-999u -->
+
+`c64_graphics {op:"convert_sprites", outputDir:"art", name:"ball", anim:"bounce: @10fps", svg:"<svg viewBox='0 0 24 21'><ellipse cx='12' cy='4' rx='4' ry='4' fill='#fff'><animate attributeName='cy' values='4;16;4' dur='1s' repeatCount='indefinite'/><animate attributeName='ry' values='4;4;2;4;4' keyTimes='0;.4;.5;.6;1' dur='1s' repeatCount='indefinite'/></ellipse></svg>"}` <!-- A:TOOL-999v -->
+
 ## Animated characters
 
 `convert_tiles` takes the same `anim` lines: water, fire, conveyors and lights move by changing the characters, so every place on the screen that shows them moves at once. The tile of the first frame is the one in the map, and cells that only later frames use are not tiles. By default (`animation: "chars"`) the include file has the frames and `name_animate`, which rewrites the changed characters and states its cycles; call it once per video frame in the lower border. `animation: "sets"` writes up to 4 charsets of 2 KB and `name_animate` switches `$D018`, which costs no copying. All frames of a tile have the same colours. <!-- A:TOOL-999s -->

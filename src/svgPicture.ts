@@ -14,12 +14,12 @@ const RENDER_TIMEOUT_MS = 10_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Comments, CDATA, instructions, declarations and tags; what is between two of them is text. */
-const TOKEN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE(?:[^>[]|\[[\s\S]*?\])*>|<\/?[^\s/<>!?]+(?:\s+[^\s=/<>"']+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/g;
+export const TOKEN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE(?:[^>[]|\[[\s\S]*?\])*>|<\/?[^\s/<>!?]+(?:\s+[^\s=/<>"']+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/g;
 const ATTRIBUTE = /([^\s=/<>"']+)\s*=\s*("[^"]*"|'[^']*')/g;
 
-interface Tag { readonly name: string; readonly closing: boolean; readonly empty: boolean; readonly attributes: Map<string, string> }
+export interface Tag { readonly name: string; readonly closing: boolean; readonly empty: boolean; readonly attributes: Map<string, string> }
 
-function parseTag(token: string): Tag | undefined {
+export function parseTag(token: string): Tag | undefined {
   if (token.startsWith("<!") || token.startsWith("<?")) return undefined;
   const closing = token.startsWith("</");
   const name = /^<\/?([^\s/<>]+)/.exec(token)![1]!;
@@ -27,11 +27,11 @@ function parseTag(token: string): Tag | undefined {
   return { name, closing, empty: token.endsWith("/>"), attributes };
 }
 
-const writeTag = (name: string, attributes: ReadonlyMap<string, string>, empty: boolean): string =>
+export const writeTag = (name: string, attributes: ReadonlyMap<string, string>, empty: boolean): string =>
   `<${name}${[...attributes].map(([key, value]) => ` ${key}="${value.replace(/"/g, "&quot;")}"`).join("")}${empty ? "/" : ""}>`;
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const decode = (text: string): string => text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (all, name: string) => {
+export const decode = (text: string): string => text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (all, name: string) => {
   if (name[0] !== "#") return ENTITIES[name.toLowerCase()]!;
   const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
   return code <= 0x10ffff ? String.fromCodePoint(code) : all;
@@ -140,6 +140,7 @@ function prepare(source: string, preserveAspect: boolean, natural?: number): { s
     return true;
   };
 
+  if (/@keyframes/.test(source)) ignored.add("CSS animation");
   if (/<!ENTITY/.test(source)) throw new ToolValidationError("SVG with <!ENTITY> declarations is not accepted; write the content out.");
   for (const match of source.matchAll(/url\(\s*["']?([^#"')\s][^"')]*)|@import\s+(?:url\()?\s*["']?([^"');\s]+)/g)) {
     const target = match[1] ?? match[2]!;
@@ -174,6 +175,7 @@ function prepare(source: string, preserveAspect: boolean, natural?: number): { s
       continue;
     }
     if (local === "script" || local === "foreignObject") ignored.add(`<${local}>`);
+    if (/^(?:animate(?:Transform|Motion|Color)?|set)$/.test(local)) ignored.add(`<${local}> (a still picture; convert_sprites and convert_tiles play it)`);
     let replaced: string | undefined;
     for (const [key, value] of tag.attributes) {
       if (!/(?:^|:)(?:href|src)$/.test(key) || local === "a") continue;
@@ -216,20 +218,22 @@ const { parentPort, workerData } = require("node:worker_threads");
     const { Resvg, initWasm } = require(workerData.module);
     await initWasm(require("node:fs").readFileSync(workerData.wasm));
     new Resvg(workerData.check).free();
-    const image = new Resvg(workerData.svg, workerData.crisp ? { shapeRendering: 1 } : {}).render();
-    const pixels = new Uint8Array(image.pixels);
-    parentPort.postMessage({ width: image.width, height: image.height, pixels }, [pixels.buffer]);
+    const images = workerData.svgs.map((svg) => {
+      const image = new Resvg(svg, workerData.crisp ? { shapeRendering: 1 } : {}).render();
+      return { width: image.width, height: image.height, pixels: new Uint8Array(image.pixels) };
+    });
+    parentPort.postMessage({ images }, images.map((image) => image.pixels.buffer));
   } catch (error) {
     parentPort.postMessage({ error: String(error && error.message || error) });
   }
 })();
 `;
 
-interface Rendered { readonly width: number; readonly height: number; readonly pixels: Uint8Array; readonly error?: string }
+interface Rendered { readonly images: ReadonlyArray<{ width: number; height: number; pixels: Uint8Array }>; readonly error?: string }
 
 /** A thread of its own, so that a drawing that takes too long or breaks the renderer ends with it. */
-function renderInWorker(check: string, svg: string, crisp: boolean, timeoutMs: number): Promise<Rendered> {
-  const workerData = { check, svg, crisp, module: require.resolve("@resvg/resvg-wasm"), wasm: require.resolve("@resvg/resvg-wasm/index_bg.wasm") };
+function renderInWorker(check: string, svgs: readonly string[], crisp: boolean, timeoutMs: number): Promise<Rendered> {
+  const workerData = { check, svgs, crisp, module: require.resolve("@resvg/resvg-wasm"), wasm: require.resolve("@resvg/resvg-wasm/index_bg.wasm") };
   const worker = new Worker(WORKER, { eval: true, workerData });
   return new Promise<Rendered>((resolve, reject) => {
     const timer = setTimeout(() => reject(new ToolValidationError(`Drawing the SVG took longer than ${timeoutMs} ms; use fewer elements, filters and <use> copies.`)), timeoutMs);
@@ -246,19 +250,34 @@ export interface SvgRaster {
   readonly warnings: string[];
 }
 
-export async function rasteriseSvg(
-  source: string,
-  /** Without a background colour the pixels keep their alpha; `natural` draws at the size of the SVG, up to that many pixels. */
-  options: { readonly background?: readonly [number, number, number]; readonly natural?: number; readonly preserveAspect: boolean; readonly timeoutMs?: number },
-): Promise<SvgRaster> {
-  const bytes = Buffer.byteLength(source);
-  if (bytes > MAX_SOURCE_BYTES) throw new ToolValidationError(`The SVG has ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES} bytes.`);
-  const text = source.replace(/^\uFEFF/, "").trimStart();
-  const { svg, warnings } = prepare(text, options.preserveAspect, options.natural);
+/** Without a background colour the pixels keep their alpha; `natural` draws at the size of the SVG, up to that many pixels. */
+export interface SvgOptions {
+  readonly background?: readonly [number, number, number];
+  readonly natural?: number;
+  readonly preserveAspect: boolean;
+  readonly timeoutMs?: number;
+}
+
+export async function rasteriseSvg(source: string, options: SvgOptions): Promise<SvgRaster> {
+  return (await rasteriseSvgFrames([source], options))[0]!;
+}
+
+/** Several drawings with one start of the renderer. */
+export async function rasteriseSvgFrames(sources: readonly string[], options: SvgOptions): Promise<SvgRaster[]> {
+  const prepared = sources.map((source) => {
+    const bytes = Buffer.byteLength(source);
+    if (bytes > MAX_SOURCE_BYTES) throw new ToolValidationError(`The SVG has ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES} bytes.`);
+    const text = source.replace(/^\uFEFF/, "").trimStart();
+    return { text, ...prepare(text, options.preserveAspect, options.natural) };
+  });
+  const { text, svg } = prepared[0]!;
   const check = /<svg[^>]*\sxmlns\s*=/.test(text) ? text : text.replace(/<svg(?=[\s/>])/, `<svg xmlns="${SVG_NS}"`);
-  const rendered = await renderInWorker(/\sxlink:/.test(text) && !text.includes("xmlns:xlink") ? svg : check, svg, options.natural !== undefined, options.timeoutMs ?? RENDER_TIMEOUT_MS);
+  const rendered = await renderInWorker(/\sxlink:/.test(text) && !text.includes("xmlns:xlink") ? svg : check, prepared.map((one) => one.svg), options.natural !== undefined, options.timeoutMs ?? RENDER_TIMEOUT_MS);
   if (rendered.error !== undefined) throw new ToolValidationError(`The SVG could not be drawn: ${rendered.error}`);
-  const { width, height, pixels } = rendered;
+  return rendered.images.map((image, i) => finished(image, options, prepared[i]!.warnings, sources.length === 1));
+}
+
+function finished({ width, height, pixels }: Rendered["images"][number], options: SvgOptions, warnings: string[], alone: boolean): SvgRaster {
   let drawn = false;
   // The renderer gives colours that are already multiplied by their alpha.
   for (let i = 0; i < pixels.length; i += 4) {
@@ -272,6 +291,6 @@ export async function rasteriseSvg(
       for (let c = 0; c < 3; c += 1) pixels[i + c] = Math.min(255, Math.round((pixels[i + c]! * 255) / alpha));
     }
   }
-  if (!drawn) warnings.push("Nothing was drawn: the SVG is empty or fully transparent, so only the background shows.");
+  if (!drawn && alone) warnings.push("Nothing was drawn: the SVG is empty or fully transparent, so only the background shows.");
   return { width, height, data: pixels, warnings };
 }
