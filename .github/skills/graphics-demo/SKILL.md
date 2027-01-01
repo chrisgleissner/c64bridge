@@ -92,6 +92,8 @@ A model that makes images writes few tokens for a detailed figure. Ask it for on
 
 Copy the file into the working directory when the generator saves it elsewhere. `c64_graphics {op:"convert_sprites", inputPath:"frog.png", frames:4, fit:"auto", mode:"multicolor", outputDir:"art", name:"frog", anim:"1-4 @8fps"}` finds the figures, gives them one scale and one set of colours and returns a preview; `fit` is the size in sprites (`1x1`, `2x1`, `1x2`, `2x2`), `frames` the number of figures that must be found, `count` how many of them to keep, `inputPaths` several pictures in order, and `movement: "table"` takes the jump out of the pictures and writes it as tables. <!-- A:TOOL-999z -->
 
+A tile set (squares with gaps on a magenta background, or a seamless sheet with `frames`) becomes multicolor characters, 16x16 tiles and a map in sheet order: `c64_graphics {op:"convert_tiles", inputPath:"tiles.png", frames:8, outputDir:"art", name:"land"}`. <!-- A:TOOL-998a -->
+
 ## Animated characters
 
 `convert_tiles` takes the same `anim` lines: water, fire, conveyors and lights move by changing the characters, so every place on the screen that shows them moves at once. The tile of the first frame is the one in the map, and cells that only later frames use are not tiles. By default (`animation: "chars"`) the include file has the frames and `name_animate`, which rewrites the changed characters and states its cycles; call it once per video frame in the lower border. `animation: "sets"` writes up to 4 charsets of 2 KB and `name_animate` switches `$D018`, which costs no copying. All frames of a tile have the same colours. <!-- A:TOOL-999s -->

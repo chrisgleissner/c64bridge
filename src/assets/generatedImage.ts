@@ -578,19 +578,96 @@ export function loadAnimation(images: readonly RgbaImage[], expected?: number): 
   return { figures, ...(sizes.length === loaded.length ? { pixelSize: median(sizes) } : {}), warnings };
 }
 
+/** One tile of a sheet as a box of the picture; it may reach past the figure it holds. */
+export interface TileBoxes {
+  readonly solid: Uint8Array;
+  /** In reading order. */
+  readonly boxes: ReadonlyArray<Readonly<Box>>;
+  readonly columns: number;
+  readonly rows: number;
+  readonly pixelSize?: number;
+  readonly warnings: readonly string[];
+}
+
+/**
+ * The tiles of a sheet: separate squares on a plain background, as loadFigures finds figures, or a seamless sheet
+ * without gaps, which `expected` cuts into equal squares.
+ */
+export function loadTiles(image: RgbaImage, expected?: number): TileBoxes {
+  const { width, height } = image;
+  if (width < 8 || height < 8) fail(`The image is ${width} x ${height} pixels; there are no tiles to cut out.`);
+  if (expected !== undefined && (expected < 1 || expected > MAX_FRAMES)) {
+    throw new ToolValidationError(`frames must be 1 to ${MAX_FRAMES}.`, { path: "$.frames" });
+  }
+  let solid: Uint8Array | undefined;
+  let warnings: readonly string[] = [];
+  let groups: Group[] = [];
+  try {
+    ({ solid, warnings } = removeBackground(image));
+    const mask = solid;
+    const parts = components(width, height, (p) => mask[p] === 1);
+    if (parts.length) groups = groupFigures(parts, undefined);
+  } catch (error) {
+    // A seamless sheet has no background; its border is the tiles themselves.
+    if (!(error instanceof ToolValidationError)) throw error;
+  }
+  let boxes: Box[];
+  let columns: number;
+  let rows: number;
+  const largest = Math.max(0, ...groups.map((group) => (group.x1 - group.x0) * (group.y1 - group.y0)));
+  // Tiles are squares of one size; anything much smaller is dirt of the background.
+  const tiles = groups.filter((group) => (group.x1 - group.x0) * (group.y1 - group.y0) > largest * 0.25);
+  if (tiles.length > 1) {
+    if (expected !== undefined && tiles.length !== expected) fail(`Found ${tiles.length} tiles, not ${expected}. Check frames, or ask for wider gaps between the tiles.`);
+    if (tiles.length > MAX_FRAMES) fail(`Found ${tiles.length} tiles; the limit is ${MAX_FRAMES}.`);
+    const order = readingOrder(tiles);
+    columns = Math.max(...order.map((row) => row.length));
+    rows = order.length;
+    const w = median(tiles.map((group) => group.x1 - group.x0));
+    const h = median(tiles.map((group) => group.y1 - group.y0));
+    // A tile with an open side (a ladder) keeps its place in a square of the common size.
+    boxes = order.flat().map((group) => {
+      const x0 = Math.round((group.x0 + group.x1 - w) / 2);
+      const y0 = Math.round((group.y0 + group.y1 - h) / 2);
+      return { x0, y0, x1: x0 + w, y1: y0 + h };
+    });
+  } else {
+    const whole = tiles[0] && (tiles[0].x1 - tiles[0].x0) * (tiles[0].y1 - tiles[0].y0) < width * height * 0.97 ? tiles[0] : { x0: 0, y0: 0, x1: width, y1: height };
+    if (whole.x1 === width && whole.y1 === height && whole.x0 === 0 && whole.y0 === 0) {
+      solid = Uint8Array.from({ length: width * height }, (_, p) => (image.data[p * 4 + 3]! < 128 ? 0 : 1));
+      warnings = [];
+    }
+    if (expected === undefined) fail("The tiles of this picture have no gaps between them: give frames, the number of tiles.");
+    const w = whole.x1 - whole.x0;
+    const h = whole.y1 - whole.y0;
+    // The grid of `expected` cells that are closest to square.
+    const skew = (c: number): number => Math.abs(Math.log((w / c) / (h / (expected! / c))));
+    columns = Array.from({ length: expected! }, (_, i) => i + 1).filter((c) => expected! % c === 0).sort((a, b) => skew(a) - skew(b))[0]!;
+    rows = expected! / columns;
+    if (skew(columns) > 0.25) fail(`${expected} tiles do not divide a picture of ${w} x ${h} pixels into squares. Check frames.`);
+    boxes = Array.from({ length: expected! }, (_, i) => ({
+      x0: whole.x0 + Math.round(((i % columns) * w) / columns), x1: whole.x0 + Math.round((((i % columns) + 1) * w) / columns),
+      y0: whole.y0 + Math.round((Math.floor(i / columns) * h) / rows), y1: whole.y0 + Math.round(((Math.floor(i / columns) + 1) * h) / rows),
+    }));
+  }
+  const inside = boxes.map((box) => ({ x0: Math.max(0, box.x0), y0: Math.max(0, box.y0), x1: Math.min(width, box.x1), y1: Math.min(height, box.y1) }));
+  const pixelSize = findPixelSize(image, solid!, inside);
+  return { solid: solid!, boxes, columns, rows, ...(pixelSize ? { pixelSize } : {}), warnings };
+}
+
 // ---- colours ----
 
-type Lab = readonly [number, number, number];
+export type Lab = readonly [number, number, number];
 
 const LINEAR = Float64Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
 
-function lab(r: number, g: number, b: number): Lab {
+export function lab(r: number, g: number, b: number): Lab {
   const out = new Float64Array(3);
   toOklab(LINEAR[Math.round(r)]!, LINEAR[Math.round(g)]!, LINEAR[Math.round(b)]!, out, 0);
   return [out[0]!, out[1]!, out[2]!];
 }
 
-const PALETTE_LAB = VIC_PALETTE.map(([r, g, b]) => lab(r, g, b));
+export const PALETTE_LAB = VIC_PALETTE.map(([r, g, b]) => lab(r, g, b));
 
 /** Hue counts most, then saturation, then lightness: a red stays red and a saturated colour does not turn grey. */
 const difference = (a: Lab, b: Lab): number => {
@@ -610,15 +687,8 @@ function nearestColor(color: Lab): number {
   return best;
 }
 
-/**
- * The C64 colour of every unit of every figure. The colours of the sheet are grouped first, so that a colour which
- * varies a little between frames or within a surface becomes the same C64 colour everywhere.
- */
-export function drawnColors(figures: readonly Figure[]): Int8Array[] {
-  const labs = figures.map((figure) => Array.from(figure.solid, (solid, p) => (solid ? lab(figure.rgb[p * 3]!, figure.rgb[p * 3 + 1]!, figure.rgb[p * 3 + 2]!) : undefined)));
-  const all = labs.flat().filter((color): color is Lab => color !== undefined);
-  const step = Math.max(1, Math.floor(all.length / 20_000));
-  const sample = all.filter((_, i) => i % step === 0);
+/** Twelve or fewer main colours of a picture, and which of them a colour belongs to. */
+export function groupColors(sample: readonly Lab[]): { centres: Lab[]; closest: (color: Lab) => number } {
   // Farthest-point start, then k-means: deterministic.
   const centres: Lab[] = [sample[0]!];
   const nearest = sample.map((color) => difference(color, centres[0]!));
@@ -642,6 +712,19 @@ export function drawnColors(figures: readonly Figure[]): Int8Array[] {
     }
     sums.forEach((sum, i) => { if (sum[3]) centres[i] = [sum[0]! / sum[3]!, sum[1]! / sum[3]!, sum[2]! / sum[3]!]; });
   }
+  return { centres, closest };
+}
+
+/**
+ * The C64 colour of every unit of every figure. The colours of the sheet are grouped first, so that a colour which
+ * varies a little between frames or within a surface becomes the same C64 colour everywhere.
+ */
+export function drawnColors(figures: readonly Figure[]): Int8Array[] {
+  const labs = figures.map((figure) => Array.from(figure.solid, (solid, p) => (solid ? lab(figure.rgb[p * 3]!, figure.rgb[p * 3 + 1]!, figure.rgb[p * 3 + 2]!) : undefined)));
+  const all = labs.flat().filter((color): color is Lab => color !== undefined);
+  const step = Math.max(1, Math.floor(all.length / 20_000));
+  const sample = all.filter((_, i) => i % step === 0);
+  const { centres, closest } = groupColors(sample);
   const colors = centres.map(nearestColor);
   return labs.map((figure) => Int8Array.from(figure, (color) => (color === undefined ? TRANSPARENT : colors[closest(color)]!)));
 }
@@ -950,7 +1033,7 @@ export function wantsGenerated(args: GeneratedArgs): boolean {
     || (args.inputPath !== undefined && isFolder(args.inputPath));
 }
 
-async function readPictures(paths: readonly string[]): Promise<{ images: RgbaImage[]; files: string[] }> {
+export async function readPictures(paths: readonly string[]): Promise<{ images: RgbaImage[]; files: string[] }> {
   const images: RgbaImage[] = [];
   const files: string[] = [];
   for (const input of paths) {

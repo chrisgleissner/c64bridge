@@ -12,6 +12,7 @@ import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
 import { SPRITE_HEIGHT, SPRITE_WIDTH, convertSprites, spriteCells, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { loadTileSheet } from "../assets/generatedTiles.js";
 import { SPRITE_FITS, loadGenerated, wantsGenerated } from "../assets/generatedImage.js";
 import { MAX_CHARS, convertTiles, renderTileSet, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
@@ -215,6 +216,8 @@ const convertTilesArgs = objectSchema({
     background: optionalSchema(paperSchema(false)),
     sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
+    fit: optionalSchema(stringSchema({ enum: ["auto"], description: "For a picture from an image generator: finds the tiles of a sheet." })),
+    frames: optionalSchema(numberSchema({ integer: true, description: "Tiles expected." })),
   },
   required: ["op"],
   additionalProperties: false,
@@ -431,18 +434,23 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     op: "convert_tiles",
     schema: convertTilesArgs.jsonSchema,
     handler: (rawArgs) => guard(async () => {
-      const args = convertTilesArgs.parse(rawArgs);
+      let args = convertTilesArgs.parse(rawArgs);
       cellLimit(args.tileWidth, "tileWidth", 64);
       cellLimit(args.tileHeight, "tileHeight", 64);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
+      colorIndex(args.sharedColors);
+      // A tile sheet of an image generator (assets/generatedTiles.ts); its tiles are 16 x 16 and multicolor unless asked.
+      const sheet = args.fit !== undefined || args.frames !== undefined
+        ? await loadTileSheet({ ...args, mode: args.mode as "hires" | "multicolor" | undefined, colorMode: args.colorMode as "char" | "tile" | undefined, background: args.background === undefined ? undefined : Number(args.background), sharedColors: args.sharedColors as [number, number] | undefined })
+        : undefined;
+      if (sheet) args = { ...args, tileWidth: sheet.tileWidth, tileHeight: sheet.tileHeight, mode: sheet.mode, background: String(sheet.background), sharedColors: sheet.sharedColors ? [...sheet.sharedColors] : undefined };
       const multicolor = args.mode === "multicolor";
       const scaleX = multicolor ? 2 : 1;
       const { sharedColors } = args;
-      colorIndex(sharedColors);
-      const src = await readSource(args, "tiles");
+      const src = sheet ? { drawing: {} as Drawing, out: outputTarget(args, "tiles"), written: false, preview: args.preview ?? true } : await readSource(args, "tiles");
       const tileWidth = args.tileWidth ?? 8;
       const tileHeight = args.tileHeight ?? 8;
-      const image = await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight });
+      const image: Awaited<ReturnType<typeof loadSheet>> = sheet ? { ...sheet.image, colors: { warnings: [] } } : await loadSheet(src.drawing, { width: Math.ceil(tileWidth / scaleX), height: tileHeight, mirror: args.mirror }, scaleX, { anim: args.anim, width: tileWidth, height: tileHeight });
       let background = args.background === undefined ? undefined : Number(args.background);
       // "." in a drawing means the paper of a C64 screen, black unless the drawing uses black itself.
       if (background === undefined && src.written && image.pixels.includes(TRANSPARENT) && !image.pixels.includes(0)) background = 0;
@@ -470,25 +478,25 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (src.out && animations.some((a) => a.frames.length > PREVIEW_PICTURES)) {
         built.files.push({ name: `${src.out.name}.frames.png`, data: Buffer.from((await frameSheet(rows)).data, "base64") });
       }
-      const files = src.out && writeOutputFiles(src.out.dir, built.files, { overwrite: args.overwrite, inputs: src.drawing.path ? [src.drawing.path] : [] });
+      const files = src.out && writeOutputFiles(src.out.dir, built.files, { overwrite: args.overwrite, inputs: sheet ? [sheet.file] : src.drawing.path ? [src.drawing.path] : [] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         ...(animated ? { animatedChars: animated.runs.reduce((sum, run) => sum + run.chars, 0), ...(animated.kind === "chars" ? { cycles: rewriteCycles(animated.runs) } : { charsets: animated.sets!.length / 2048 }) } : {}),
-        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
+        ...(files ? { files } : {}), clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings), ...sheet?.report,
       };
       const shown = src.written ? {
         clashes: lostColors(image, result.clashes, { label: "tile", width: tileWidth, height: tileHeight, scaleX }),
         charsMax: undefined, tileWidth: undefined, tileHeight: undefined, mapEntryBytes: undefined,
-      } : shownClashes(result.clashes);
+      } : { ...shownClashes(result.clashes), ...sheet?.report };
       const faults = animationFaults(animations, (frame) => frames[frame]!, set.tileWidth, true);
       if (faults.length) (data as Record<string, unknown>).warnings = [...((data as { warnings?: string[] }).warnings ?? []), ...faults];
       const preview = () => {
         if (animated) return frameSheet(rows.map((row, i) => (i ? evenly(row) : row)));
         const map = renderTileSet(set);
         // Cells of pixel text stand apart; a drawn map stays one picture.
-        return image.blocks
+        return image.blocks || sheet
           ? previewCells(cellsOf(map, set.tileWidth, set.tileHeight), set.tileWidth, set.tileHeight)
           : previewCells(cellsOf(map, map.width, map.height), map.width, map.height);
       };
