@@ -441,7 +441,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "render_bitmap",
       ensureDescriptor(graphicsDescriptorIndex, "render_bitmap").inputSchema,
-      { description: "Convert any picture to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer." },
+      { description: "Convert a picture file (imagePath) or your own SVG (svg) to a VIC-II bitmap with the best colours per cell or line (FLI), show it; .prg output is a runnable viewer. SVG returns a preview." },
     ),
     handler: groupedGraphicsHandlers.render_bitmap,
   },

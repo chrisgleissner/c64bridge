@@ -695,3 +695,6 @@ TOOL-999e	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildViewerPr
 TOOL-999f	test	bridge	test:test/captureFrameFile.test.mjs ; see:test/graphicsOnScreen.test.mjs	2026-12-31	capture_frame in src/tools/registry/graphics.ts; the VICE device run compares area screen with the source picture
 TOOL-999g	test	bridge	test:test/viewerPrgVice.test.mjs	2026-12-31	`buildFliViewerPrg` in src/assets/fliViewer.ts; both FLI viewers run in x64sc 3.10 (PAL, NTSC, old NTSC) after two autostart delays and the screenshot equals the predicted picture
 TOOL-999h	test	bridge	test:test/vicConvert.test.mjs	2026-12-31	`convertFli` in src/vicFli.ts and the mode choice in `importImageAsVicBitmap`; synthetic pictures
+TOOL-999i	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`readPicture` in src/vicBitmap.ts, `rasteriseSvg` in src/svgPicture.ts, the preview in src/tools/graphics.ts
+TOOL-999j	test	bridge	test:test/svgPicture.test.mjs	2026-12-31	`textAsPath` and the reference check of `prepare` in src/svgPicture.ts; a local HTTP server receives no request
+TOOL-999k	test	bridge	test:test/shortResultTexts.test.mjs	2026-12-31	`executeGenerateBitmap` in src/tools/graphics.ts

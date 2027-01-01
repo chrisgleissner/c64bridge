@@ -23,7 +23,7 @@ For a moving demo or intro (raster bars, scroller, music) use `.github/skills/as
 2. When the request needs custom loader logic, delegate code generation to `.github/skills/basic-program/SKILL.md` or `.github/skills/assembly-program/SKILL.md`.
 3. Reference `c64://graphics/vic/spec` and any character-set or PETSCII resources needed for the chosen mode. For Upic read `c64://ultimate/upic`; for picture files, palettes and animation loaded from storage read `c64://ultimate/streaming`. Upic cannot be previewed on VICE (no turbo, no sub-slot timing): capture the video stream on `c64u`, and do not call `read_screen` or `read` while it runs, because REST memory access stalls the CPU through DMA. <!-- A:UPIC-093 A:UPIC-091 -->
 
-Host bitmap inputs must be files, not URLs, of at most 4096 by 4096 pixels, in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. Graphics and charset memory spans must avoid `$D000-$DFFF` I/O.
+Host bitmap inputs must be files (or inline `svg`), not URLs, of at most 4096 by 4096 pixels, in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. Graphics and charset memory spans must avoid `$D000-$DFFF` I/O.
 
 ## Validation
 
@@ -52,6 +52,9 @@ Cells with more colours than their mode allows are listed under `clashes`.
 
 ## Bitmap pictures
 
+To create a picture without a source file, write SVG (`viewBox="0 0 320 200"`) and pass it to `render_bitmap` as `svg`, or as a `.svg` file in `imagePath`: the answer has a 320x200 preview of the converted picture, so change the drawing and call again; `display: false` leaves the machine alone, and `preview: true` gives the preview for a pixel image too. <!-- A:TOOL-999i -->
+In SVG, `<text>` is drawn in the C64 font in capitals (`font-size` 8 is one character cell), without `<tspan>`, and nothing outside the source is loaded, except `data:image` PNG, JPEG or GIF URIs. An RGB value of the Palette section of `c64://graphics/vic/spec` means that colour. <!-- A:TOOL-999j -->
+When only hires and multicolor were tried and the picture is not exact, `better` says that a `.prg` in `outputPath` also tries FLI; for a picture of more than 16 colours the text states `clashCells` without the cells. <!-- A:TOOL-999k -->
 `render_bitmap` scales the picture to the screen: one with at most 16 colours (pixel art) keeps its exact colours when it is enlarged, so 160x100 or 80x50 pixels are enough to draw on; any other picture is interpolated. <!-- A:TOOL-942 -->
 `render_bitmap` converts any picture: each 8x8 cell gets the colours with the smallest perceptual error, a picture with more than 16 colours is dithered, and without `format` the closest of the four modes is taken; `meanError` says how far the result is from the source. <!-- A:TOOL-999d -->
 `format` `afli` (hires) and `fli` (multicolour) change the screen colours on every raster line and are taken by themselves only for a `.prg` in `outputPath` and when that lowers `meanError` by more than 0.1: a viewer program shows them (`display` runs it, `outputPath` writes the `.prg`), it keeps the CPU busy, and the three left character columns show one colour per line. Pass `hires` or `multicolor` when your own code needs the bitmap. <!-- A:TOOL-999h -->

@@ -171,7 +171,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       record: "GIF, up to 30 s.",
       capture_frame: "Screenshot: png or outputPath.",
       render_petscii_art: "From a prompt, text or bitmap.",
-      render_bitmap: "Any picture, best fit; runnable .prg.",
+      render_bitmap: "imagePath, or svg source with a preview; .prg.",
       convert_sprites: "Image to sprite data; mode hires or multicolor.",
       convert_font: "Image to charset, tiles and map, or Upic picture.",
       import: "SpritePad, CharPad, Tiled, Petmate, Koala ... to data.",
