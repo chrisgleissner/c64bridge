@@ -1,5 +1,4 @@
 aussiesim/card-ace-spades
-aussiesim/card-king-hearts
 carl-olsen/crossbow
 carl-olsen/spider-alt
 carl-olsen/spider-face
@@ -59,7 +58,6 @@ delapouite/bed-lamp
 delapouite/beer-bottle
 delapouite/berry-bush
 delapouite/black-knight-helm
-delapouite/boat-engine
 delapouite/bone-mace
 delapouite/bouncing-spring
 delapouite/brick-wall
@@ -233,7 +231,6 @@ delapouite/ram-profile
 delapouite/rat
 delapouite/resting-vampire
 delapouite/rhinoceros-horn
-delapouite/ring
 delapouite/river
 delapouite/robber
 delapouite/robber-mask
@@ -268,7 +265,6 @@ delapouite/sitting-dog
 delapouite/skeletal-hand
 delapouite/skier
 delapouite/skull-staff
-delapouite/slime
 delapouite/slingshot
 delapouite/smoking-pipe
 delapouite/smoking-volcano
@@ -448,8 +444,6 @@ lorc/heavy-arrow
 lorc/heavy-rain
 lorc/horned-skull
 lorc/horse-head
-lorc/hydra
-lorc/hydra-shot
 lorc/imp
 lorc/imp-laugh
 lorc/incoming-rocket

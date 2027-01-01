@@ -1,7 +1,7 @@
 // Movements of a named picture: its outlines are bent before they become C64 pixels, so every step is drawn afresh and no
 // pixel is pushed around. A movement is a function of the place in the picture (0 to 1, the ground at 1) and of the time
 // (0 to 1, one round).
-import { boxOf, warped, type Box, type Picture, type Shape, type Warp } from "./pictures.js";
+import { WING_SHAPES, boxOf, warped, type Box, type Picture, type Shape, type Warp } from "./pictures.js";
 
 type Motion = (x: number, y: number, t: number, picture: Body) => readonly [number, number];
 const TURN = 2 * Math.PI;
@@ -15,8 +15,7 @@ export interface Body {
   readonly hip: number;
   readonly legs: readonly number[];
   /** The part of a full turn after which the picture is itself again: 1/4 for a cross, 1 for most. */
-  readonly round: number;
-}
+  readonly round: number; /** Its left half is its right half mirrored. */ readonly mirrored: boolean }
 
 const around = (x: number, y: number, sx: number, sy: number, angle: number, aspect: number): readonly [number, number] => {
   const dx = (x - 0.5) * sx * aspect, dy = (y - 0.5) * sy;
@@ -56,7 +55,11 @@ const MOTIONS: Readonly<Record<string, Motion>> = {
   },
   bob: (x, y, t) => [x, y - 0.06 * sin(t)],
   sway: (x, y, t) => [x + 0.13 * Math.max(0, 1 - y) ** 1.3 * sin(t), y],
-  flap: (x, y, t) => { const out = Math.min(1, Math.abs(x - 0.5) * 2); return [x - (x - 0.5) * 0.2 * (0.5 + 0.5 * cos(t)) * out, y - 0.27 * out ** 1.5 * cos(t) - 0.02 * sin(t)]; },
+  // Seen from the front or above, wings fold towards the body; from the side they swing up and down.
+  flap: (x, y, t, { mirrored }) => {
+    const out = Math.min(1, Math.abs(x - 0.5) * 2), up = 0.5 + 0.5 * cos(t);
+    return mirrored ? [x - (x - 0.5) * 0.5 * up * out ** 0.5, y - 0.2 * out ** 1.5 * (2 * up - 1)] : [x - (x - 0.5) * 0.2 * up * out, y - 0.27 * out ** 1.5 * cos(t) - 0.02 * sin(t)];
+  },
   pulse: (x, y, t) => [0.5 + (x - 0.5) * (1 + 0.11 * sin(t)), 0.5 + (y - 0.5) * (1 + 0.11 * sin(t))],
 };
 /** Movements that need the sides of the picture as they are, not as shares. */
@@ -65,9 +68,10 @@ const TURNS: Readonly<Record<string, (x: number, y: number, t: number, aspect: n
   // A coin: narrow, then its back, which is the front mirrored.
   turn: (x, y, t, aspect) => { const c = cos(t); return around(x, y, Math.abs(c) < 0.16 ? 0.16 : c, 1, 0, aspect); },
 };
-const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", burn: "flicker", swing: "sway", beat: "pulse", slither: "swim", crawl: "walk" };
+const ALSO: Readonly<Record<string, string>> = { jump: "hop", fly: "flap", float: "bob", hover: "bob", rotate: "spin", burn: "flicker", swing: "sway", beat: "pulse", flow: "swim", slither: "swim", crawl: "walk" };
 
 export const MOTION_NAMES: readonly string[] = [...Object.keys(MOTIONS), ...Object.keys(TURNS)];
+/** The movement of water, lava and other materials; a picture that flows swims. */
 export const motionOf = (word: string): string | undefined => { const name = ALSO[word] ?? word; return MOTION_NAMES.includes(name) ? name : undefined; };
 
 const ROWS = 48;
@@ -117,6 +121,15 @@ function roundOf(mask: readonly boolean[][], aspect: number): number {
   return 1 / ([8, 6, 5, 4, 3, 2].find(same) ?? 1);
 }
 
+function isMirrored(mask: readonly boolean[][]): boolean {
+  let both = 0, either = 0;
+  for (const row of mask) for (let x = 0; x < ROWS; x += 1) {
+    if (row[x] && row[ROWS - 1 - x]) both += 1;
+    if (row[x] || row[ROWS - 1 - x]) either += 1;
+  }
+  return both > 0.85 * either;
+}
+
 /** The legs are what stands apart in the lowest part of the picture; the hip is where they meet. */
 export function bodyOf(picture: Picture): Body {
   const mask = maskOf(picture);
@@ -137,7 +150,7 @@ export function bodyOf(picture: Picture): Body {
   }
   let hip = low;
   while (legs.length > 1 && hip > ROWS * 0.45 && pieces(hip).length > 1) hip -= 1;
-  return { tall: picture.height > picture.width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68, round: roundOf(mask, picture.width / picture.height) };
+  return { tall: picture.height > picture.width * 1.15, legs: legs.length > 1 ? legs : [], hip: legs.length > 1 ? hip / ROWS : 0.68, round: roundOf(mask, picture.width / picture.height), mirrored: isMirrored(mask) };
 }
 
 export interface Movement { readonly steps: ReadonlyArray<readonly Shape[]>; readonly box: Box }
@@ -149,6 +162,11 @@ export function movementOf(picture: Picture, name: string, count: number, flip =
   const steps = Array.from({ length: count }, (_, i) => {
     const t = i / count;
     const warp: Warp = (x, y) => (TURNS[name] ? TURNS[name]!(x, y, t, aspect, body.round) : MOTIONS[name]!(x, y, t, body));
+    // Wings that the server added move alone.
+    if (name === "flap" && picture.winged) {
+      const still = { ...body, mirrored: false };
+      return [...warped({ ...picture, shapes: picture.shapes.slice(0, WING_SHAPES) }, (x, y) => MOTIONS.flap!(x, y, t, still), flip), ...warped({ ...picture, shapes: picture.shapes.slice(WING_SHAPES) }, (x, y) => [x, y - 0.03 * cos(t + 0.5)], flip)];
+    }
     return warped(picture, warp, flip);
   });
   return { steps, box: boxOf(steps.flat()) };

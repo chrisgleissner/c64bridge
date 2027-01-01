@@ -7,7 +7,7 @@ import { readHostFile } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { encodeIndexedPng } from "./framePng.js";
-import type { Named, PictureItem } from "./pictures.js";
+import type { Missing, Named, PictureItem } from "./pictures.js";
 import { TRANSPARENT, rgbaToIndexed, type IndexedImage } from "./model.js";
 
 const MAX_TEXT_BYTES = 256 * 1024;
@@ -26,18 +26,21 @@ export interface Drawing {
   readonly placed?: string;
   /** The named pictures of the drawing, for the answer. */
   readonly pictures?: readonly Named[];
+  /** Names of the list that nothing has. */
+  readonly missing?: readonly Missing[];
   /** The file that was read, whatever it holds. */
   readonly path?: string;
 }
 
 /** svg as the caller wrote it: names, markup that places named pictures, or markup. The pack is read only for names. */
-async function named(svg: string, argument: "inputPath" | "imagePath"): Promise<Drawing> {
-  const markup = svg.includes("<");
-  if (markup ? !/<(?:\w+:)?use\b/.test(svg) : !/[a-z]/i.test(svg)) return { svg };
-  const { expandPictures, isPictureList, parsePictureList, screenSvg, usesPictures } = await import("./pictures.js");
+async function named(svg: string, argument: "inputPath" | "imagePath", tiles: boolean): Promise<Drawing> {
+  const outside = svg.replace(/<!--[\s\S]*?-->/g, "").replace(/<([a-z][\w:-]*)\b[\s\S]*<\/\1\s*>|<[^>]*>/gi, "");
+  if (!/[a-z]/i.test(outside) && !/<(?:\w+:)?use\b/.test(svg)) return { svg };
+  const { expandPictures, isPictureList, readPictureList, screenSvg, usesPictures } = await import("./pictures.js");
   if (isPictureList(svg)) {
-    const names = parsePictureList(svg);
-    return { names, pictures: names, ...(argument === "imagePath" ? { svg: screenSvg(names) } : {}) };
+    const { items: names, missing } = readPictureList(svg, { tiles });
+    const pictures = names.flatMap((item): Named[] => (item.markup === undefined ? [item] : expandPictures(item.markup).items));
+    return { names, pictures, ...(missing.length ? { missing } : {}), ...(argument === "imagePath" ? { svg: screenSvg(names) } : {}) };
   }
   if (!usesPictures(svg)) return { svg };
   const { svg: drawn, items } = expandPictures(svg);
@@ -49,7 +52,7 @@ async function named(svg: string, argument: "inputPath" | "imagePath"): Promise<
  * read as such. Undefined when there is none and `optional` allows that.
  */
 export async function pickDrawing(
-  args: { readonly svg?: string; readonly pixels?: string; readonly path?: string }, argument: "inputPath" | "imagePath", optional = false,
+  args: { readonly svg?: string; readonly pixels?: string; readonly path?: string }, argument: "inputPath" | "imagePath", optional = false, tiles = false,
 ): Promise<Drawing | undefined> {
   // Some clients send an empty text for an argument that they do not use.
   const sources = [args.path, args.svg, args.pixels].filter((value) => value !== undefined);
@@ -59,13 +62,13 @@ export async function pickDrawing(
     throw new ToolValidationError(`Give exactly one of ${argument} (a file), svg and pixels${given.length ? `, not ${given.join(" and ")}` : ""}.`, { path: `$.${given[1] ?? argument}` });
   }
   // Some clients escape the markup.
-  if (args.svg !== undefined) return named(/^\s*&lt;(?:\?xml|svg)/.test(args.svg) ? args.svg.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : args.svg, argument);
+  if (args.svg !== undefined) return named(/^\s*&lt;(?:\?xml|svg)/.test(args.svg) ? args.svg.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : args.svg, argument, tiles);
   if (args.pixels !== undefined) return { pixels: args.pixels };
   if (args.path === undefined) return undefined;
   const extension = path.extname(args.path).toLowerCase();
   if (extension !== ".txt" && extension !== ".svg") return { image: args.path, path: args.path };
   const text = (await readHostFile(args.path, { maxBytes: 1024 * 1024 })).toString("utf8");
-  return extension === ".svg" ? { ...await named(text, argument), path: args.path } : { pixels: text, path: args.path };
+  return extension === ".svg" ? { ...await named(text, argument, tiles), path: args.path } : { pixels: text, path: args.path };
 }
 
 export interface Block {

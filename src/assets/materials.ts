@@ -6,8 +6,8 @@ import { VIC_PALETTE } from "../vicBitmap.js";
 /** A point of the tile in pixels, the size of the tile, and the time of a movement from 0 to 1. Gives the number of a colour. */
 type Rule = (x: number, y: number, tile: Tile) => number;
 interface Tile { readonly w: number; readonly h: number; readonly t: number }
-interface Version { readonly word: string; readonly colors: string; readonly rule: Rule; readonly moves?: boolean }
-interface Material { readonly names: readonly string[]; readonly versions: readonly Version[] }
+export interface Version { readonly word: string; readonly colors: string; readonly rule: Rule; readonly moves?: boolean }
+export interface Material { readonly names: readonly string[]; readonly versions: readonly Version[] }
 
 const TURN = 2 * Math.PI;
 const wrap = (value: number, by: number): number => ((value % by) + by) % by;
@@ -71,7 +71,7 @@ const waves = (size: number, length: number): Rule => (x, y, { w, h, t }) => {
 };
 const glow: Rule = (x, y, tile) => {
   const n = patches(x, y, tile, 8, 21) * 0.5 + patches(x, y, tile, 4, 33) * 0.5 + 0.1 * Math.sin(TURN * (tile.t + patches(x, y, tile, 8, 4) * 1.5));
-  return n > 0.62 ? 1 : n > 0.48 ? 2 : 0;
+  return n > 0.53 ? 1 : n > 0.42 ? 2 : 0;
 };
 const veins: Rule = (x, y, tile) => {
   const { edge } = stones(x, y, tile, 8, 8, 5);
@@ -131,11 +131,12 @@ const plate: Rule = (x, y, { w, h }) => {
 };
 const grate: Rule = (x, y) => { const u = wrap(x, 8), v = wrap(y, 8); return u < 2 ? (v < 1 ? 1 : 0) : v < 2 ? (v < 1 ? 1 : 0) : 2; };
 const studs: Rule = (x, y) => { const u = wrap(x + (Math.floor(y / 4) % 2 ? 4 : 0), 8), v = wrap(y, 4); return v >= 1 && v < 3 && u >= 2 && u < 6 ? (v < 2 ? 1 : 2) : 0; };
-const shingles = (wide: number, high: number): Rule => (x, y, tile) => {
-  const { u, v } = courses(x, y, tile, wide, high);
-  const low = high - (high * 0.5) * (Math.abs(u - wide / 2) / (wide / 2)) ** 2.5;
-  // Beside its rounded end a shingle lets the shadow on the next ones be seen.
-  return v > low - 0.6 ? 2 : v < 1 ? 1 : 0;
+/** Overlapping shingles of 8 x 4 pixels: a gap between two, and a round end over the next course. */
+const shingles: Rule = (x, y, tile) => {
+  const { u, v } = courses(x, y, tile, 8, 4);
+  const column = Math.floor(u / 2), row = Math.floor((v * 4) / (tile.h / parts(tile.h, 4)));
+  if (row === 3) return column === 0 ? 0 : 2;
+  return column === 2 ? 2 : row === 0 || (column === 3 && row === 1) ? 1 : 0;
 };
 /** Rounded stones side by side. */
 const cobbles: Rule = (x, y, tile) => {
@@ -179,7 +180,16 @@ const stars: Rule = (x, y, tile) => {
   const near = Math.floor(dx / 2 + 0.5) === 0 && Math.round(dy) === 0;
   return near ? (id % 3 ? 2 : 1) : 0;
 };
-const clouds: Rule = (x, y, tile) => { const n = patches(x, y, tile, 5.4, 52) * 0.75 + patches(x, y, tile, 3, 5) * 0.25; return n > 0.6 ? 1 : n > 0.52 ? 2 : 0; };
+/** Puffs of two clouds: middle, height and radius on 16 x 16 pixels; their lower side is flat and shaded. */
+const PUFFS = [[[3, 5, 2.4], [6.5, 3.5, 3.2], [10, 5, 2.4]], [[11, 13, 2], [14, 12, 2.6], [17, 13, 2]]] as const;
+const clouds: Rule = (x, y, { w, h }) => {
+  const sx = wrap((x * 16) / Math.min(w, 24), 16), sy = wrap((y * 16) / Math.min(h, 24), 16);
+  for (const puffs of PUFFS) for (const shift of [0, 16]) {
+    const floor = puffs[0][1] + 1.2;
+    if (sy < floor && puffs.some(([px, py, r]) => Math.hypot((sx + shift - px) * 0.8, sy - py) < r)) return sy > floor - 1.2 ? 2 : 1;
+  }
+  return 0;
+};
 const facets: Rule = (x, y, tile) => { const { edge, dx, dy, id } = stones(x, y, tile, 8, 8, 8, 0.8); return edge < 0.8 ? 1 : dx + dy < -1 && id % 2 ? 1 : dx > dy ? 2 : 0; };
 const falling: Rule = (x, y, { h, t }) => { const a = Math.floor(x / 2), v = wrap(y - t * h, h); const n = dice(a, 0, 5) * h; const d = wrap(v - n, h); return d < h * 0.3 ? 1 : d > h * 0.6 && dice(a, 1, 5) < 0.6 ? 2 : 0; };
 const belt: Rule = (x, y, { h, t, w }) => { const v = wrap(y, h); if (v < 1 || v >= h - 1) return 1; return wrap(x - t * w + Math.abs(v - h / 2), 8) < 4 ? 0 : 2; };
@@ -214,8 +224,8 @@ export const MATERIALS: readonly Material[] = [
   M("grate, grid, grille, metal grid", ["", "cf0", grate], ["rusty", "870", grate]),
   M("leaves, foliage, hedge, bush, jungle", ["", "5d0", masonry(5.4, 5.4, 0.9, 7, 0.9)], ["autumn", "872", masonry(5.4, 5.4, 0.9, 7, 0.9)], ["dark", "b50", masonry(5.4, 5.4, 0.9, 7, 0.9)]),
   M("cave wall, cave, rock face, cliff", ["", "980", rubble(1)], ["grey", "bc0", rubble(1)], ["blue", "6e0", rubble(1)]),
-  M("roof, roof tiles, shingles", ["", "2a0", shingles(8, 8)], ["blue", "6e0", shingles(8, 8)], ["brown", "980", shingles(8, 8)], ["thatched", "879", straw]),
-  M("scales", ["", "5d0", shingles(8, 5.34)], ["red", "2a0", shingles(8, 5.34)]),
+  M("roof, roof tiles, shingles", ["", "2a0", shingles], ["blue", "6e0", shingles], ["brown", "980", shingles], ["thatched", "879", straw]),
+  M("scales", ["", "5d0", shingles], ["red", "2a0", shingles]),
   M("floor, floor tiles, tiles, tiled floor", ["", "cfb", squares(8, false)], ["checkered", "1b0", squares(8, true)], ["blue", "6e0", squares(8, false)], ["large", "cfb", squares(16, false)]),
   M("marble", ["", "f1c", marble], ["dark", "bc0", marble], ["green", "5d0", marble]),
   M("carpet, rug", ["", "279", carpet], ["blue", "67e", carpet]),

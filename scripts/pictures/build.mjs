@@ -22,6 +22,10 @@ if (!packages) throw new Error("Give the folder that holds @iconify-json.");
 const SIZE = 127;
 const sources = JSON.parse(read("sources.json"));
 const icons = Object.fromEntries(Object.entries(sources).map(([key, source]) => {
+  if (source.own) {
+    const folder = path.join(here, "own");
+    return [key, Object.fromEntries(fs.readdirSync(folder).map((file) => [file.replace(/\.svg$/, ""), { body: fs.readFileSync(path.join(folder, file), "utf8").replace(/<\/?svg[^>]*>/g, "") }]))];
+  }
   const [, name, version] = /^(.+)@([^@]+)$/.exec(source.package);
   const folder = path.join(packages, name);
   const found = JSON.parse(fs.readFileSync(path.join(folder, "package.json"), "utf8")).version;

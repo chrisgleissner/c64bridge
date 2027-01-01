@@ -16,5 +16,8 @@
     "commit": "82d948812bfe3f269ef8f731dcdb07b08160edc4", "package": "@iconify-json/game-icons@1.2.4",
     "licence": "CC-BY-3.0", "licenceUrl": "https://github.com/game-icons/icons/blob/82d948812bfe3f269ef8f731dcdb07b08160edc4/license.txt",
     "licenceFile": "game-icons.txt", "creditDuty": true, "withoutDuty": ["Viscious Speed", "Zeromancer"]
+  },
+  "o": {
+    "name": "C64 Bridge", "by": "this project", "source": "scripts/pictures/own", "own": true, "creditDuty": false
   }
 }

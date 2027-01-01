@@ -51,7 +51,6 @@ black-knight-helm b
 blunderbuss 9
 boar 9
 boar-tusks 9
-boat-engine b
 bone-mace 1
 boots 9
 bouncing-spring f
@@ -267,8 +266,6 @@ hobbit-door 9
 horned-skull 1
 horse-head 9
 hummingbird d
-hydra 5
-hydra-shot 5
 ice-cream-cone 7
 ice-golem e
 ice-pop 7
@@ -470,7 +467,6 @@ skier e
 skull-ring 1
 skull-staff 1
 sliced-bread 9
-slime 5
 slingshot 9
 smoking-pipe 9
 smoking-volcano 2
