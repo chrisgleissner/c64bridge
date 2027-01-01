@@ -35,6 +35,7 @@ The important decisions of C64 Bridge. They bind everybody who changes the proje
 | 0030 | [Animations have 1 to 60 pictures per second](0030-animations-up-to-60-pictures-per-second.md) | 2027-01-01 | Accepted |
 | 0032 | [Figures of several sprites, outline sprites, and characters with sprite parts](0032-figures-of-several-sprites.md) | 2027-01-01 | Accepted |
 | 0033 | [A tune is a short score and one call](0033-score-to-program-in-one-call.md) | 2027-01-01 | Accepted |
+| 0034 | [A drawing can be given by name](0034-pictures-by-name.md) | 2027-01-01 | Accepted |
 
 ### Safety
 
