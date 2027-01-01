@@ -63,7 +63,6 @@ broken-axe f
 broken-bottle e
 broken-shield 9
 broken-wall c
-bucket-wheel-excavator 7
 bull 9
 bulldozer 7
 bullets f
@@ -77,7 +76,6 @@ camping-tent 2
 candle-holder f
 candle-skull 1
 candles 7
-candy-canes f
 cannon-shot 7
 car-battery c
 car-wheel b
@@ -104,7 +102,6 @@ chess-queen 1
 chess-rook 9
 chest 9
 chicken 7
-circuitry d
 circular-saw f
 city-car 2
 claw-hammer f
@@ -114,7 +111,6 @@ coffee-beans 9
 coffee-cup 1
 coffee-mug 9
 coffee-pot b
-coins 7
 coins-pile 7
 commercial-airplane f
 computer-fan c
@@ -131,7 +127,6 @@ crossed-bones 1
 crossed-chains f
 crossed-swords f
 crosshair 2
-crown-coin 7
 crowned-skull 1
 crystal-bars e
 crystal-cluster e
@@ -144,7 +139,6 @@ cut-diamond e
 cut-lemon 7
 cyber-eye e
 cyclops 5
-daggers f
 dead-wood 9
 deer-head 9
 defense-satellite f
@@ -153,7 +147,6 @@ desert 9
 desk-lamp 7
 devil-mask 2
 diamond-ring e
-dice-twenty-faces-twenty 7
 dinosaur-rex 5
 dolphin e
 double-dragon 5
@@ -167,7 +160,6 @@ duck 7
 dungeon-gate b
 dwarf-face 9
 dwarf-helmet f
-dwarf-king 9
 dynamite 2
 eagle-head 9
 earth-crack 9
@@ -219,7 +211,6 @@ fox-head 8
 fragmented-meteor c
 frog 5
 fruit-tree d
-full-pizza 8
 galaxy b
 gargoyle c
 gauntlet f
@@ -265,7 +256,6 @@ imp 2
 imp-laugh 2
 incoming-rocket 2
 interceptor-ship f
-iron-hulled-warship b
 jawless-cyclop 5
 jellyfish e
 jet-pack f
@@ -284,7 +274,6 @@ lantern-flame 7
 laser-blast e
 laser-burst e
 laser-turret f
-laurel-crown d
 laurels-trophy 7
 lava 2
 leather-armor 9
@@ -307,7 +296,6 @@ mayan-pyramid 9
 medieval-gate b
 medusa-head d
 melting-ice-cube e
-metal-golem-head f
 meteor-impact 7
 milk-carton 1
 mimic-chest 9
@@ -318,7 +306,6 @@ mining f
 mining-helmet 7
 minotaur 9
 missile-launcher c
-missile-mech c
 missile-pod c
 missile-swarm c
 money-stack d
@@ -358,16 +345,12 @@ party-hat 7
 pause-button 1
 pearl-necklace 1
 pegasus 1
-pipes c
 piranha 2
 pirate-cannon b
-pirate-captain a
 pirate-grave 9
 pirate-hat b
-pisa-tower 9
 pistol-gun f
 plain-dagger f
-plane-pilot a
 planet-core 7
 pocket-bow 9
 pocket-radio b
@@ -439,7 +422,6 @@ shrimp 8
 silver-bullet f
 sinking-ship c
 sitting-dog 9
-skeletal-hand 1
 skeleton 1
 skeleton-inside 1
 skeleton-key f
@@ -468,7 +450,6 @@ sperm-whale c
 spider-alt b
 spider-face b
 spiked-dragon-head 5
-spiked-fence 9
 spiked-mace f
 spiked-snail 9
 spiked-tentacle 5
@@ -520,7 +501,6 @@ tiger-head 8
 time-bomb b
 time-dynamite 2
 tow-truck d
-tracked-robot c
 transparent-slime d
 treasure-map 9
 tribal-mask 9
@@ -534,7 +514,6 @@ two-feathers 1
 two-handed-sword f
 underground-cave b
 unlit-bomb b
-vampire-dracula 9
 viking-head a
 viking-helmet f
 viking-shield 2
@@ -570,7 +549,6 @@ wizard-staff 9
 wolf-head c
 wolf-howl c
 wolf-trap f
-woman-elf-face a
 wooden-crate 9
 wooden-door 9
 wooden-fence 9

@@ -149,18 +149,22 @@ const cobbles: Rule = (x, y, tile) => {
 };
 /** Stones of a wall without order, on 16 x 16 pixels: left, top, width, height. */
 const RUBBLE = [[0, 0, 10, 5], [10, 0, 6, 8], [0, 5, 6, 6], [6, 5, 4, 3], [6, 8, 10, 4], [-2, 11, 8, 5], [6, 12, 8, 4]] as const;
-const rubble = (bent: number): Rule => (x0, y0, tile) => {
+/** Larger blocks in shifted columns, for rock that grew. */
+const ROCKS = [[0, 0, 8, 9], [8, 4, 8, 7], [0, 9, 8, 7], [8, 11, 8, 9]] as const;
+const blocky = (list: ReadonlyArray<readonly [number, number, number, number]>, bent: number): Rule => (x0, y0, tile) => {
   const { w, h } = tile;
   const sx = (x0 * 16 * parts(w, 16)) / w, sy = (y0 * 16 * parts(h, 16)) / h;
   const x = wrap(sx + bent * 2 * Math.sin((TURN * sy) / 16 + 1), 16), y = wrap(sy + bent * 1.5 * Math.sin((TURN * sx) / 16), 16);
-  for (const [left, top, wide, high] of RUBBLE) {
-    const u = wrap(x - left, 16), v = y - top;
-    if (v < 0 || v >= high || u >= wide) continue;
+  for (const [left, top, wide, high] of list) {
+    const u = wrap(x - left, 16), v = wrap(y - top, 16);
+    if (v >= high || u >= wide) continue;
+    // The corners are off, so that no straight line goes through.
     if (v >= high - 1 || u >= wide - 2 || (v < 1 && u < 2)) return 2;
-    return v < 1 + bent || (u < 2 && v < high - 2) ? 1 : specks(x0, y0, tile, left + 9, 0.06) ? 2 : 0;
+    return v < 1 + bent || (u < 2 && v < high - 2 - bent) ? 1 : specks(x0, y0, tile, left + top + 9, 0.06) ? 2 : 0;
   }
   return 2;
 };
+const rubble = blocky(RUBBLE, 0), cavern = blocky(ROCKS, 1);
 const pebbles = (ground: Rule): Rule => (x, y, tile) => {
   const { dx, dy, id } = stones(x, y, tile, 8, 5.4, 15, 0.6);
   const column = Math.floor(dx / 2 + 0.5), row = Math.round(dy);
@@ -216,7 +220,7 @@ export const MATERIALS: readonly Material[] = [
   M("grass, meadow, lawn", ["", "5db", blades(0.3, 0.16, 2)], ["tall", "5d0", blades(0.5, 0.3, 4)], ["dry", "879", blades(0.35, 0.2, 2)], ["flowery", "5d71", flowers], ["dark", "b50", blades(0.4, 0.2, 2)]),
   M("earth, dirt, soil, ground", ["", "980", grain(0.13, 0.1, 5)], ["cracked", "890", cracks], ["muddy", "9b8", ripples], ["stony", "9f0c", pebbles(grain(0, 0.08, 5))]),
   M("path, gravel", ["", "87bf", pebbles(grain(0, 0.06, 5))], ["grey", "b10f", pebbles(grain(0, 0.06, 5))], ["sandy", "719c", pebbles(grain(0, 0.06, 5))]),
-  M("stone, stone wall, rock wall", ["", "cfb", rubble(0)], ["mossy", "cfb5", over(rubble(0), 0.4, 6)], ["block", "cfb", blocks(16, 8)], ["cracked", "cfb", broken(blocks(16, 8))], ["brown", "980", rubble(0)]),
+  M("stone, stone wall, rock wall", ["", "cfb", rubble], ["mossy", "cfb5", over(rubble, 0.4, 6)], ["block", "cfb", blocks(16, 8)], ["cracked", "cfb", broken(blocks(16, 8))], ["brown", "980", rubble]),
   M("dungeon wall, castle wall", ["", "cfb", blocks(16, 8)], ["mossy", "cfb5", over(blocks(16, 8), 0.4, 6)], ["dark", "bc0", blocks(16, 8)]),
   M("brick, bricks, brick wall, wall", ["", "2a0", blocks(8, 4)], ["large", "2af", blocks(16, 8)], ["grey", "cf0", blocks(8, 4)], ["mossy", "2a05", over(blocks(8, 4), 0.4, 6)], ["broken", "2a0", broken(blocks(8, 4))]),
   M("cobble, cobblestone, cobblestones, pavement, street, road", ["", "cf0b", cobbles], ["brown", "9809", cobbles], ["blue", "e366", cobbles]),
@@ -226,7 +230,7 @@ export const MATERIALS: readonly Material[] = [
   M("metal, steel, iron", ["", "cfb", plate], ["rusty", "8792", over(plate, 0.3, 4)], ["blue", "6e0", plate], ["studded", "cfb", studs]),
   M("grate, grid, grille, metal grid", ["", "cf0", grate], ["rusty", "870", grate]),
   M("leaves, foliage, hedge, bush, jungle", ["", "5d0", masonry(5.4, 5.4, 0.9, 7, 0.9)], ["autumn", "872", masonry(5.4, 5.4, 0.9, 7, 0.9)], ["dark", "b50", masonry(5.4, 5.4, 0.9, 7, 0.9)]),
-  M("cave wall, cave, rock face, cliff", ["", "980", rubble(1)], ["grey", "bc0", rubble(1)], ["blue", "6e0", rubble(1)]),
+  M("cave wall, cave, rock face, cliff", ["", "980", cavern], ["grey", "bc0", cavern], ["blue", "6e0", cavern]),
   M("roof, roof tiles, shingles", ["", "2a0", shingles], ["blue", "6e0", shingles], ["brown", "980", shingles], ["thatched", "879", straw]),
   M("scales", ["", "5d0", shingles], ["red", "2a0", shingles]),
   M("floor, floor tiles, tiles, tiled floor", ["", "cfb", squares(8, false)], ["checkered", "1b0", squares(8, true)], ["blue", "6e0", squares(8, false)], ["large", "cfb", squares(16, false)]),

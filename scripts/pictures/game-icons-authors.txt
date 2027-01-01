@@ -4,7 +4,6 @@ carl-olsen/spider-alt
 carl-olsen/spider-face
 caro-asercion/barn-owl
 caro-asercion/boar
-caro-asercion/bucket-wheel-excavator
 caro-asercion/clock-tower
 caro-asercion/deer-head
 caro-asercion/drum-kit
@@ -19,7 +18,6 @@ caro-asercion/willow-tree
 cathelineau/battleship
 cathelineau/earth-worm
 cathelineau/great-war-tank
-cathelineau/iron-hulled-warship
 cathelineau/medusa-head
 cathelineau/swordman
 cathelineau/swordwoman
@@ -66,7 +64,6 @@ delapouite/cactus-pot
 delapouite/camel-head
 delapouite/camping-tent
 delapouite/candles
-delapouite/candy-canes
 delapouite/car-battery
 delapouite/car-wheel
 delapouite/cargo-crate
@@ -86,7 +83,6 @@ delapouite/clown
 delapouite/coffee-beans
 delapouite/coffee-cup
 delapouite/coffee-pot
-delapouite/coins
 delapouite/coins-pile
 delapouite/commercial-airplane
 delapouite/computer-fan
@@ -101,7 +97,6 @@ delapouite/defense-satellite
 delapouite/desert
 delapouite/devil-mask
 delapouite/diamond-ring
-delapouite/dice-twenty-faces-twenty
 delapouite/dolphin
 delapouite/dragon-shield
 delapouite/drakkar
@@ -131,7 +126,6 @@ delapouite/fly
 delapouite/flying-beetle
 delapouite/forklift
 delapouite/fruit-tree
-delapouite/full-pizza
 delapouite/galaxy
 delapouite/gargoyle
 delapouite/gauntlet
@@ -177,7 +171,6 @@ delapouite/manual-water-pump
 delapouite/mayan-pyramid
 delapouite/medieval-gate
 delapouite/melting-ice-cube
-delapouite/metal-golem-head
 delapouite/mimic-chest
 delapouite/mine-wagon
 delapouite/mini-submarine
@@ -201,13 +194,9 @@ delapouite/paper-boat
 delapouite/paper-windmill
 delapouite/party-hat
 delapouite/pearl-necklace
-delapouite/pipes
 delapouite/piranha
 delapouite/pirate-cannon
-delapouite/pirate-captain
 delapouite/pirate-hat
-delapouite/pisa-tower
-delapouite/plane-pilot
 delapouite/planet-core
 delapouite/pocket-radio
 delapouite/power-ring
@@ -248,7 +237,6 @@ delapouite/shrimp
 delapouite/silver-bullet
 delapouite/sinking-ship
 delapouite/sitting-dog
-delapouite/skeletal-hand
 delapouite/skier
 delapouite/skull-staff
 delapouite/slingshot
@@ -290,12 +278,10 @@ delapouite/throne-king
 delapouite/tiger-head
 delapouite/time-dynamite
 delapouite/tow-truck
-delapouite/tracked-robot
 delapouite/trojan-horse
 delapouite/two-coins
 delapouite/two-handed-sword
 delapouite/underground-cave
-delapouite/vampire-dracula
 delapouite/viking-head
 delapouite/viking-helmet
 delapouite/viking-shield
@@ -316,7 +302,6 @@ delapouite/window-bars
 delapouite/wine-bottle
 delapouite/winter-gloves
 delapouite/wizard-face
-delapouite/woman-elf-face
 delapouite/wooden-crate
 faithtoken/ninja-star
 guard13007/pause-button
@@ -324,7 +309,6 @@ heavenly-dog/catapult
 heavenly-dog/defensive-wall
 john-colburn/pistol-gun
 kier-heyl/dwarf-helmet
-kier-heyl/dwarf-king
 lorc/alien-skull
 lorc/alien-stare
 lorc/angel-outfit
@@ -363,7 +347,6 @@ lorc/cargo-crane
 lorc/cat
 lorc/cauldron
 lorc/checked-shield
-lorc/circuitry
 lorc/claw-hammer
 lorc/coffee-mug
 lorc/cowled
@@ -374,7 +357,6 @@ lorc/crossed-axes
 lorc/crossed-bones
 lorc/crossed-chains
 lorc/crossed-swords
-lorc/crown-coin
 lorc/crowned-skull
 lorc/crystal-bars
 lorc/crystal-cluster
@@ -384,7 +366,6 @@ lorc/curled-tentacle
 lorc/curling-vines
 lorc/cut-diamond
 lorc/cyclops
-lorc/daggers
 lorc/dead-wood
 lorc/desk-lamp
 lorc/dinosaur-rex
@@ -435,7 +416,6 @@ lorc/land-mine
 lorc/lantern
 lorc/lantern-flame
 lorc/laser-blast
-lorc/laurel-crown
 lorc/lever
 lorc/lightning-branches
 lorc/lightning-storm
@@ -449,7 +429,6 @@ lorc/meteor-impact
 lorc/minigun
 lorc/mining
 lorc/minotaur
-lorc/missile-mech
 lorc/missile-pod
 lorc/missile-swarm
 lorc/mountains
@@ -494,7 +473,6 @@ lorc/snowflake-2
 lorc/space-suit
 lorc/spade
 lorc/spears
-lorc/spiked-fence
 lorc/spiked-mace
 lorc/spiked-snail
 lorc/spiked-tentacle
