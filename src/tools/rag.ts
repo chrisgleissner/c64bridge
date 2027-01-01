@@ -1,3 +1,4 @@
+import { readServedDocument } from "../servedDocuments.js";
 import type { RagLanguage, RagReference } from "../rag/types.js";
 import { listKnowledgeResources } from "../rag/knowledgeIndex.js";
 import { selectPassage } from "../rag/retriever.js";
@@ -109,6 +110,18 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
             path: "$.q",
             details: { minLength: 3 },
           });
+        }
+        // An address instead of words: the text itself, for clients whose model cannot read resources.
+        const address = scope === "docs" ? /^c64:\/\/[^\s#]+(?:#.*)?$/.exec(parsed.q.trim())?.[0] : undefined;
+        if (address) {
+          const [uri = "", ...fragment] = address.split("#");
+          // Loaded here because the registry imports this module.
+          const { toolRegistry } = await import("./registry/index.js");
+          const document = readServedDocument(uri, fragment.join("#"), toolRegistry.list());
+          if (!document) {
+            throw new ToolValidationError(`There is no text at ${address}. Ask with words instead, or read c64://skills for the list of recipes.`, { path: "$.q" });
+          }
+          return textResult(document.text, { success: true, uri: document.uri });
         }
         const limit = parsed.k ?? 3;
 

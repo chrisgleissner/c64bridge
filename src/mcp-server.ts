@@ -16,7 +16,7 @@ import { PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./rag/resourceUris.js";
 import { createLazyRagRetriever, initRag } from "./rag/init.js";
 import type { RagRetriever } from "./rag/types.js";
 import { getMcpServerImplementationInfo } from "./mcp/metadata.js";
-import { SKILL_URI_PREFIX, listSkillResources, readSkillResource, rewriteSkillPaths } from "./mcp/skills.js";
+import { listSkillResources } from "./mcp/skills.js";
 import { refuseCursor } from "./mcp/listCursor.js";
 import { RunningCalls } from "./mcp/runningCalls.js";
 import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
@@ -29,9 +29,9 @@ import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
 import { answerPerClient } from "./clientInstructions.js";
-import { HELP_URI_PREFIX, operationsOf, toolHelp } from "./tools/toolHelp.js";
-import { readDocument, readFileParts } from "./rag/documentSections.js";
-import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, SKILL_INDEX_URI, SKILL_TEXT, listedResource } from "./rag/resourceListing.js";
+import { operationsOf } from "./tools/toolHelp.js";
+import { readServedDocument } from "./servedDocuments.js";
+import { RESOURCE_ENTRIES, RESOURCE_TEMPLATES, listedResource } from "./rag/resourceListing.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
 import { describePlatformCapabilities, getPlatformStatus, setPlatform } from "./platform.js";
@@ -410,21 +410,14 @@ async function main() {
         // Served bytes of the catalogue, already rewritten once; digests in skills/list cover exactly these bytes.
         response = { contents: [readSkillExtensionResource(uri)] };
       } else {
-        const skill = readSkillResource(uri) ?? readSkillIndex(uri);
-        const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT) ?? readToolHelp(uri, fragment);
+        const result = readServedDocument(uri, fragment, toolRegistry.list());
         if (!result) {
           // The SDK puts -32602 with data { uri } on the wire for every protocol era; it never emits -32002.
           // Pre-2026 clients also got the `MCP error <code>: ` message prefix of the v1 SDK; the code itself cannot
           // be -32002 any more because the SDK's error encoder maps -32002 to -32602 for every era.
           throw new ResourceNotFoundError(request.params.uri, legacyErrorMessage(ctx, -32002, `Unknown resource: ${request.params.uri}`));
         }
-        // Knowledge text names skills by repository path; clients read them as c64://skills/<name>.
-        const text = rewriteSkillPaths(result.text);
-        // A skill is a list of steps, so its answer starts with them; another long document answers with the names of its sections.
-        const read = result.mimeType === "text/markdown"
-          ? readDocument(text, fragment, skill ? true : undefined)
-          : readFileParts(text, fragment, result.mimeType === "application/yaml");
-        response = { contents: [{ ...result, ...(requestedUri !== uri || (read.found && fragment) ? { uri: request.params.uri } : {}), text: read.text }] };
+        response = { contents: [{ uri: requestedUri !== uri || (result.found && fragment) ? request.params.uri : result.uri, mimeType: result.mimeType, text: result.text }] };
       }
 
       const latency = Date.now() - startedAt;
@@ -819,22 +812,6 @@ export function legacyErrorMessage(ctx: { mcpReq: { envelope?: unknown } } | und
 /** Bytes of the content blocks, for the log line; serialising a large result once more only to count it is wasted time. */
 function contentByteLength(content: ReturnType<typeof toCallToolResult>["content"]): number {
   return content.reduce((sum, block) => sum + Buffer.byteLength(block.type === "text" ? block.text : block.data), 0);
-}
-
-/** `c64://help/<tool>`: the arguments of its operations, which tools/list shortens. Not listed, because the instructions and the errors name it. */
-function readToolHelp(uri: string, operations: string): { uri: string; mimeType: string; text: string } | undefined {
-  const tool = uri.startsWith(HELP_URI_PREFIX) ? toolRegistry.list().find(({ name }) => name === uri.slice(HELP_URI_PREFIX.length)) : undefined;
-  return tool && { uri, mimeType: "text/markdown", text: toolHelp(tool, operations || undefined) };
-}
-
-/** c64://skills: the recipes with one line each, so that resources/list needs only this entry. */
-function readSkillIndex(uri: string): { uri: string; mimeType: "text/markdown"; text: string } | undefined {
-  if (uri !== SKILL_INDEX_URI) return undefined;
-  const lines = listSkillResources().map((skill) => {
-    const name = skill.uri.slice(SKILL_URI_PREFIX.length);
-    return `- ${skill.uri}: ${SKILL_TEXT[name] ?? skill.description}`;
-  });
-  return { uri, mimeType: "text/markdown", text: ["# Recipes", "", ...lines, ""].join("\n") };
 }
 
 /** Every document with its registry description and metadata, for documentation generators and clients that ask for it. */
