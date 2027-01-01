@@ -8,6 +8,7 @@ import { materialNames, materialOf, materialPicture, moves, type Material } from
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TOKEN, parseTag, writeTag } from "../svgPicture.js";
 import { labOf } from "./pictureReduce.js";
+import { SPRITE_COLUMNS, spritePack } from "./spritePack.js";
 import type { PixelSprite } from "./pixelSprites.js";
 
 export interface PictureSource {
@@ -86,7 +87,38 @@ export function pictureLibrary(): Library {
     for (const name of all) byName.set(plain(name), subject);
     return subject;
   });
+  // The names that only the sprites drawn in pixels have, and their synonyms.
+  for (const [name, color, still, , also = []] of spritePack()) {
+    let subject = byName.get(name);
+    if (!subject) {
+      pictures.push(pictureOfPixels(name, color, still));
+      subject = { name, versions: [{ word: "", picture: pictures.length - 1 }] };
+      subjects.push(subject);
+      byName.set(name, subject);
+    }
+    for (const word of also) if (!byName.has(word)) byName.set(word, subject);
+  }
   return (library = { sources: header.sources, pictures, subjects, byName, squeezed: new Map([...byName].map(([name, subject]) => [name.replace(/ /g, ""), subject])) });
+}
+
+/** A sprite as outlines, for the sizes and modes that its pixels do not fit: a shape for each colour, a box for each run of pixels. */
+function pictureOfPixels(name: string, color: number, still: string): Picture {
+  const at = (p: number): readonly [number, number] => [p % SPRITE_COLUMNS, Math.floor(p / SPRITE_COLUMNS)];
+  const drawn = [...still].flatMap((one, p) => (one === "." ? [] : [at(p)]));
+  const left = Math.min(...drawn.map(([x]) => x)), top = Math.min(...drawn.map(([, y]) => y));
+  const width = 2 * (Math.max(...drawn.map(([x]) => x)) + 1 - left), height = Math.max(...drawn.map(([, y]) => y)) + 1 - top;
+  const shapes = ([["0", 0], ["c", color], ["1", 1]] as const).flatMap(([role, ink]): Shape[] => {
+    const commands = [...still.matchAll(new RegExp(role, "g"))].flatMap((match): Command[] => {
+      const [column, row] = at(match.index);
+      if (column && still[match.index - 1] === role) return [];
+      let end = column + 1;
+      while (end < SPRITE_COLUMNS && still[match.index + end - column] === role) end += 1;
+      const [x0, x1, y] = [2 * (column - left), 2 * (end - left), row - top];
+      return [["M", x0, y], ["L", x1, y], ["L", x1, y + 1], ["L", x0, y + 1], ["Z"]];
+    });
+    return commands.length ? [{ color: c64(ink), commands }] : [];
+  });
+  return { id: `o:${name}`, width, height, mono: false, natural: color, evenOdd: false, author: "", shapes };
 }
 
 // Names ----------------------------------------------------------------------------------------------------------------

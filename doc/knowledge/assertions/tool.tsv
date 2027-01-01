@@ -754,5 +754,6 @@ TOOL-996t	test	bridge	test:test/spriteQuality.test.mjs	2027-01-01	`partWarp` in 
 TOOL-996u	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`withPixelSprites` in src/assets/pixelSprites.ts
 TOOL-996v	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`paintedPixels` in src/assets/pixelSprites.ts
 TOOL-996w	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`movingPixels` in src/assets/pixelSprites.ts
+TOOL-996x	test	bridge	test:test/pixelSprites.test.mjs	2027-01-01	`pictureOfPixels` in src/assets/pictures.ts
 TOOL-996d	test	bridge	test:test/looseScores.test.mjs	2027-01-01	`readLoosely` in src/tools/sidsourceReading.ts
 TOOL-996e	test	bridge	test:test/musicInOneCall.test.mjs	2027-01-01	the length of the compiled example is 24 bars of 3 quarter notes at its tempo

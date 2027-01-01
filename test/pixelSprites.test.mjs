@@ -9,7 +9,7 @@ import { allSprites, readSprites } from "../scripts/pictures/sprites.mjs";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
 import { MOTION_NAMES } from "../src/assets/pictureMotion.js";
-import { findPicture, parsePictureList } from "../src/assets/pictures.js";
+import { findPicture, parsePictureList, pictureLibrary } from "../src/assets/pictures.js";
 import { movingPixels, paintedPixels, pixelSprites, withPixelSprites } from "../src/assets/pixelSprites.js";
 
 const quiet = () => {};
@@ -26,18 +26,39 @@ async function sprites(svg, extra = {}) {
     return { data, bin, cells, inc: fs.readFileSync(path.join(dir, "x.inc"), "utf8") };
   } finally { fs.rmSync(dir, { recursive: true }); }
 }
-const source = new Map(allSprites().map(([name, color, still, moves]) => [name, { color, still, moves }]));
+const source = new Map(allSprites().map(([name, color, still, moves, also = []]) => [name, { color, still, moves, also }]));
 /** A drawing of the source in C64 colours. */
 const colored = (text, own, [black, white] = [0, 1]) => [...text].map((one) => ({ ".": -1, 0: black, 1: white, c: own })[one]);
-const SUBJECTS = "cow horse pig sheep chicken rooster dog cat lion bear elephant wolf fox rabbit snake frog spider bat bird eagle fish shark crab bee butterfly dragon hero man woman soldier knight wizard witch archer pirate robot skeleton zombie ghost goblin alien car truck tractor tank motorcycle airplane helicopter ufo rocket ship submarine train tree house gate door chest key sword shield bomb heart coin crown potion barrel torch".split(" ");
+const MORE = "tiger, monkey, mouse, rat, squirrel, deer, goat, donkey, camel, crocodile, turtle, duck, goose, penguin, owl, raven, parrot, flamingo, whale, dolphin, octopus, jellyfish, seahorse, starfish, snail, ladybug, ant, scorpion, worm, dinosaur, unicorn, gorilla, kangaroo, hedgehog, king, queen, princess, ninja, samurai, viking, cowboy, astronaut, diver, mummy, vampire, werewolf, troll, orc, demon, angel, mermaid, snowman, scarecrow, clown, chef, farmer, policeman, boxer, guard, slime, dwarf, elf, pilot, climber, bus, van, racing car, bicycle, fire engine, ambulance, boat, pirate ship, balloon, fighter jet, biplane, spaceship, satellite, minecart, excavator, crane, cannon, catapult, axe, bow, arrow, hammer, gun, dagger, staff, helmet, ring, gem, money bag, scroll, book, lantern, candle, campfire, clock, bell, magnet, telescope, flag, cactus, flower, mushroom, pumpkin, apple, banana, cherry, carrot, bread, cheese, meat, cake, egg, cup, bucket, milk can, wheel, gear, anchor, treasure map, explosion, smoke, cloud, star, moon, sun, castle, tent, windmill, lighthouse, well, bridge, tombstone, mine, rock, button, lever".split(", ");
+const SUBJECTS = [..."cow horse pig sheep chicken rooster dog cat lion bear elephant wolf fox rabbit snake frog spider bat bird eagle fish shark crab bee butterfly dragon hero man woman soldier knight wizard witch archer pirate robot skeleton zombie ghost goblin alien car truck tractor tank motorcycle airplane helicopter ufo rocket ship submarine train tree house gate door chest key sword shield bomb heart coin crown potion barrel torch".split(" "), ...MORE];
 
 test("[A:TOOL-996u] the drawn sprites are packed as the sources say, in a small file", () => {
   const packed = fs.readFileSync(new URL("../data/graphics/sprites.bin", import.meta.url));
-  assert.ok(packed.length < 8_000, `${packed.length} bytes`);
+  assert.ok(packed.length < 15_000, `${packed.length} bytes`);
   assert.deepEqual(JSON.parse(brotliDecompressSync(packed).toString("utf8")), JSON.parse(JSON.stringify(allSprites())));
   assert.deepEqual([...source.keys()].sort(), [...SUBJECTS].sort());
   assert.equal(pixelSprites().size, SUBJECTS.length, "two drawings stand for one picture");
   for (const name of SUBJECTS) assert.equal(pixelSprites().get(findPicture(name).picture.id)?.name, name);
+});
+
+test("[A:TOOL-996x] a name that only the drawn sprites have, and their synonyms, are names like all others", async () => {
+  const { byName, pictures } = pictureLibrary();
+  for (const [name, { also }] of source) for (const word of also) assert.equal(findPicture(word).picture, findPicture(name).picture, word);
+  assert.equal(findPicture("train engine").picture.id, findPicture("train").picture.id);
+  assert.equal(findPicture("bag of gold").picture, findPicture("money bag").picture);
+  for (const name of ["chef", "cook", "van", "pirate ship", "biplane", "milk can", "smoke", "button"]) {
+    const { picture, unknown } = findPicture(name);
+    assert.ok(byName.has(name) && pictures.includes(picture) && unknown === undefined && picture.shapes.length >= 2, name);
+  }
+  // Every other size and mode draws such a name from its pixels.
+  for (const extra of [{ mode: "hires" }, { overlay: true }, { cellWidth: 48, cellHeight: 42 }]) {
+    const { bin, data } = await sprites("milk can", extra);
+    assert.ok(bin.filter(Boolean).length > 40 && data.clashes.length === 0, JSON.stringify(extra));
+  }
+  // A synonym never takes a name from another picture.
+  const two = (also) => `= cow a | ${also}\n${"............\n".repeat(21)}`;
+  assert.deepEqual(readSprites(two("ox, milk cow"))[0][4], ["ox", "milk cow"]);
+  assert.throws(() => readSprites(two("ox,, cow")), /understood/);
 });
 
 test("a source with a wrong row or an unknown line is refused", () => {

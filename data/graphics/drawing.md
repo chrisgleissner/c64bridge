@@ -38,9 +38,10 @@ The server has pictures of about 580 subjects: animals, monsters, people, vehicl
 - Other words for every subject: `flying` adds wings, `left` turns the picture. <!-- A:TOOL-998y -->
 - More sprites with the same two shared colours: give the next call the `sharedColors` of the answer.
 - Mode: without `mode`, sprites are multicolor and have a black line around them, so black is the first of the two shared colours. `sharedColors` without black, such as `[8, 15]`, leaves the line out, for a black screen. `overlay: true` adds the fine outline instead. <!-- A:TOOL-996p -->
-- About 70 usual game subjects (farm and wild animals, heroes and monsters, vehicles, treasure, doors) are drawn pixel by pixel for a multicolor sprite of 24x21, in black, white and one own colour, so lists of them fit one sheet. <!-- A:TOOL-996u -->
+- About 200 usual game subjects (animals, heroes and monsters, vehicles, weapons, treasure, food, buildings, weather) are drawn pixel by pixel for a multicolor sprite of 24x21, in black, white and one own colour, so lists of them fit one sheet. <!-- A:TOOL-996u -->
 - In these, `#6` or a colour word sets the own colour, or the white of a mostly white thing; `sharedColors` replaces black and white. <!-- A:TOOL-996v -->
 - Their `walk`, `run`, `flap`, `open` and other movements have own key pictures where the thing needs them; any other movement bends the same pixels. <!-- A:TOOL-996w -->
+- Names that only these have, such as `chef`, `van`, `pirate ship`, `milk can` or `smoke`, work in every other size and mode too, drawn from the same pixels. <!-- A:TOOL-996x -->
 - Each picture takes the colour that people expect of the thing; in a list it has black, one colour that all share and one of its own. <!-- A:TOOL-996q -->
 - Size: `"dragon 48x42"`, or `cellWidth` and `cellHeight`, up to 192x210 in sprites. `convert_tiles` draws 16x16 multicolor tiles, or the size given, up to 64x64; `convert_font` 8x8 glyphs; `render_bitmap` and `render_petscii_art` put the named pictures side by side on the screen. <!-- A:TOOL-998w -->
 - In markup: `<use href="owl" x="4" y="0" width="16" height="14" fill="#5"/>` places a picture among your shapes, also inside a group that an `<animate...>` element moves. <!-- A:TOOL-998u -->

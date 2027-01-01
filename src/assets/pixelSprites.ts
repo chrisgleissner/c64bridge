@@ -1,14 +1,13 @@
 // Named pictures that are drawn in the pixels of a multicolor sprite. An outline that is made small for 24x21 loses what a
 // sprite needs, such as an eye of one pixel; these replace the usual picture of a name in that size and mode only.
-// data/graphics/sprites.bin holds them, packed by scripts/pictures/sprites.mjs, which describes the form of the sources.
-import { readFileSync } from "node:fs";
-import { brotliDecompressSync } from "node:zlib";
+// scripts/pictures/sprites.mjs describes the form of their sources.
 import type { Drawing } from "./drawing.js";
 import { TRANSPARENT, luminance } from "./model.js";
 import { movedSamples } from "./pictureMotion.js";
 import { findPicture, type PictureItem } from "./pictures.js";
+import { SPRITE_COLUMNS as WIDTH, spritePack } from "./spritePack.js";
 
-const WIDTH = 12, HEIGHT = 21;
+const HEIGHT = 21;
 const CLEAR = -1, BLACK = 0, WHITE = 1, OWN = 2;
 type Pixels = Int8Array;
 
@@ -26,9 +25,8 @@ let sprites: ReadonlyMap<string, PixelSprite> | undefined;
 /** The drawn sprites by the picture that they stand for, so that every synonym of a name finds them. */
 export function pixelSprites(): ReadonlyMap<string, PixelSprite> {
   if (sprites) return sprites;
-  const packed = JSON.parse(brotliDecompressSync(readFileSync(new URL("../../data/graphics/sprites.bin", import.meta.url))).toString("utf8")) as Array<[string, number, string, Record<string, Array<string | number>>]>;
   const pixels = (text: string): Pixels => Int8Array.from(text, (one) => ".01c".indexOf(one) - 1);
-  return (sprites = new Map(packed.map(([name, color, text, moves]) => {
+  return (sprites = new Map(spritePack().map(([name, color, text, moves]) => {
     const still = pixels(text);
     return [findPicture(name).picture.id, { name, color, still, moves: new Map(Object.entries(moves).map(([move, keys]) => {
       const drawn: Pixels[] = [];
