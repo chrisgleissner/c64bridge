@@ -4,6 +4,7 @@
 
 These series compare a model with C64 Bridge and the same model without it. They were measured on 2026-12-31 and 2027-01-01, between version 1.11.0 and the next release, and show both gains and losses. <!-- A:TOOL-996f -->
 
+- C64 Bridge was faster in 32 of the 35 series and had a lower token cost in 22. A series is one group of requests with one model; most have 4 or 8 pairs of runs. <!-- A:TOOL-996f -->
 - **Songs** cost less in all series of Opus 5.6 and Haiku 5.5, and in six of seven series of GPT-6 Luna. In the last series the Claude models needed about a tenth of the time.
 - **Sprites and tiles** cost Haiku 5.5 about 60% less in the last two series. Opus 5.6 paid 15% to 33% more in each series, although it was faster. GPT-6 Luna paid more in five of six series and 14% less in the last one.
 - **Programming and debugging** cost Sonnet 5.6 20% to 42% less per task and was faster in each. GPT-6 Luna paid more in most of these tasks.
